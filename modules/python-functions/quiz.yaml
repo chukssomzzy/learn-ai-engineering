@@ -1,0 +1,64 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: A function ends with `print(total)` instead of `return total`. What does calling it give back?
+  options:
+    a: total
+    b: None
+    c: The text "total"
+    d: An error, always
+  see: lesson.md#return-vs-print
+  salt: 8795b756
+  answers:
+  - e4cd7dd505ae6a251d5cd9579d0afdb4b058b87cf8f011c169b79ce73058726a
+- id: q2
+  type: token
+  prompt: What does `len("hello")` give?
+  see: lesson.md#strings
+  salt: 5375a387
+  answers:
+  - a6270cf5213d7aa8315c1bd86f2e7f4606919b086eff996bccdd24798fa5eb97
+- id: q3
+  type: multi
+  prompt: Which of these values are strings?
+  options:
+    a: '"42"'
+    b: '42'
+    c: '''hi'''
+    d: 'True'
+  see: lesson.md#values-and-types
+  salt: c8567747
+  answers:
+  - b8e80413bd672f5d70e2262b22ca5bba0d637aac89d0b0c514994f93cd2ddaa6
+- id: q4
+  type: token
+  prompt: What is the value of `7 % 2`?
+  see: lesson.md#values-and-types
+  salt: f8923c2e
+  answers:
+  - 53d4a027dd9d850c897b79faa6ad0d6f3c18f8a6b6ac91f42af517a749f737db
+- id: q5
+  type: choice
+  prompt: How does Python know which lines belong inside a function?
+  options:
+    a: Curly braces { }
+    b: The lines are indented under the def line
+    c: The word end at the end of the function
+    d: Blank lines
+  see: lesson.md#functions
+  salt: 2e86c36b
+  answers:
+  - 19c9a5e4eb91ecfd1760446054ba903b90524c392d6fe1c147978bee733d7ea2
+- id: q6
+  type: choice
+  prompt: What does `"Ada Lovelace".split()` give?
+  options:
+    a: '"AdaLovelace"'
+    b: '[''Ada'', ''Lovelace'']'
+    c: '[''A'', ''d'', ''a'']'
+    d: '2'
+  see: lesson.md#strings
+  salt: 5ecc7fa7
+  answers:
+  - 815308046676afab9d1482d308f05796b26c79b3b8bb4e1a49d197072f42807e

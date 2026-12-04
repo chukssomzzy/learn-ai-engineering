@@ -1,0 +1,71 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What is a repository?
+  options:
+    a: A cloud computer that runs your code
+    b: A project folder that Git tracks, including the history of every change
+    c: A Python program that checks your work
+    d: A zip file backup of your project
+  see: lesson.md#what-youre-looking-at
+  salt: 5149176c
+  answers:
+  - 4e97b11bc560ba12adb42cfe18cc89a58711c90c0d98e863a52b2484582d74ae
+- id: q2
+  type: choice
+  prompt: In this course, which folder should you edit?
+  options:
+    a: modules/
+    b: src/
+    c: work/
+    d: Any folder you like
+  see: lesson.md#where-your-work-goes
+  salt: 30c2f82a
+  answers:
+  - 9d28e96c128faf70250912fd903d85e260914babb220c33cca017078cbc94196
+- id: q3
+  type: token
+  prompt: Type the full command that checks your quiz and project in a few seconds.
+  see: lesson.md#the-terminal
+  salt: c8b1aaea
+  answers:
+  - e729f58e8d810b29587c0c22dfec35f7874e0f2e83cc1c3d77d4090dfa8cc476
+  - 547b68897c455a933f1da4653b0eab2acbc28184475cc823503afa6bcdf18bcc
+- id: q4
+  type: choice
+  prompt: What does a commit do?
+  options:
+    a: Uploads your files to GitHub
+    b: Records a snapshot of your changes in your repo's history, with a message
+    c: Deletes old versions of your files
+    d: Runs the course's tests
+  see: lesson.md#saving-your-work-commit-and-push
+  salt: 50812dec
+  answers:
+  - 7a601b271a4a09a6dafab2be5909833fa402842664a54b65e176119582e1f220
+- id: q5
+  type: choice
+  prompt: What does `git push` do?
+  options:
+    a: Sends your commits to GitHub
+    b: Saves the file you're editing
+    c: Creates a new Codespace
+    d: Downloads the latest course
+  see: lesson.md#saving-your-work-commit-and-push
+  salt: 69e28ecd
+  answers:
+  - d383016acb9afee1be2f934022ca9a2aba1c46f12958815c0c7ba859baed08fc
+- id: q6
+  type: choice
+  prompt: You push, and the Actions tab shows a red cross for a module you're still working on. What does
+    it mean?
+  options:
+    a: You broke the course and need to start again
+    b: GitHub is having problems
+    c: That module isn't finished yet
+    d: Your push failed
+  see: lesson.md#automatic-checks-github-actions
+  salt: cc91233d
+  answers:
+  - 1cc97016ecc7916aaf8a00d8437cf18d7db4252151b2229ade2cb59103c3a552

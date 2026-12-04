@@ -1,0 +1,45 @@
+# Grades your work every time you push.
+# Run the same checks in seconds in your Codespace with:  uv run course check
+name: Course check
+
+on:
+  push:            # every branch: Git modules are graded on refs, not just files
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # only used to update the separate `progress` branch
+
+concurrency:
+  group: course-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # full history: Git modules read your commits
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install
+        run: uv sync --frozen
+
+      - name: Grade started modules
+        id: grade
+        run: uv run course ci --progress-dir "$RUNNER_TEMP/progress"
+        env:
+          COURSE_IS_TEMPLATE: ${{ github.event.repository.is_template }}
+
+      - name: Publish progress card
+        if: >-
+          always() && steps.grade.outcome != 'skipped' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          github.event.repository.is_template != true
+        run: uv run course publish-progress "$RUNNER_TEMP/progress"

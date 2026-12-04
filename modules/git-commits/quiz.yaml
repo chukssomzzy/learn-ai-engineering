@@ -1,0 +1,65 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: You edited a file and ran `git add` on it. Where is that change now?
+  options:
+    a: In the history, as a commit
+    b: In the staging area, ready for the next commit
+    c: On GitHub
+    d: Nowhere until you save the file again
+  see: lesson.md#three-places-your-changes-live
+  salt: 8f6796b5
+  answers:
+  - e643f93208fd4d99883f59d7feaebf34d5af66aa054c642962a073bc9f17fe22
+- id: q2
+  type: token
+  prompt: Which git command shows which files are changed, staged or untracked? (type the full command)
+  see: lesson.md#seeing-whats-going-on-status-and-diff
+  salt: f27a86f3
+  answers:
+  - 77facedabee6e81fefac4b36a7b3cfb0df4086cd01544f0f070318c6742d26ec
+- id: q3
+  type: multi
+  prompt: Which of these does a commit record?
+  options:
+    a: A snapshot of the staged files
+    b: A message describing the change
+    c: A link to its parent commit
+    d: Every file on your computer
+  see: lesson.md#making-a-commit
+  salt: e9254dce
+  answers:
+  - 6897181305445e6832a19cbf91511e1020039937ccc0da88b905348b0c9615b1
+- id: q4
+  type: choice
+  prompt: Which is the best commit message for a commit that adds a second journal entry?
+  options:
+    a: stuff
+    b: 'journal: add day 2'
+    c: Added day 2 and fixed the README and renamed some files
+    d: asdfgh
+  see: lesson.md#good-commit-messages
+  salt: b200c5c0
+  answers:
+  - 00058ef2b68ff07a5a20e89f937529b2fd9c598f263e2a34a984c2af6790a6b0
+- id: q5
+  type: choice
+  prompt: You committed notes.tmp last week, and today you add `*.tmp` to .gitignore. What happens to
+    notes.tmp?
+  options:
+    a: Git deletes it
+    b: Git stops tracking it automatically
+    c: Git keeps tracking it until you run `git rm --cached notes.tmp`
+    d: The commit from last week disappears
+  see: lesson.md#ignoring-files-gitignore
+  salt: 6824e73b
+  answers:
+  - 13ac98e8ff90f19cea7e9173049a61fd0da0916d92d639c3dc77faa78ff6c636
+- id: q6
+  type: token
+  prompt: Which git command shows the history, one line per commit? (type the full command, with the option)
+  see: lesson.md#reading-history-git-log
+  salt: beee4041
+  answers:
+  - b3b54c279a75490980645523db208067ac8c244b431a59222dc01891b8495c95

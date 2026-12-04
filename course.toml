@@ -1,0 +1,11 @@
+# Course settings for YOUR copy of the course.
+# `uv run course init` fills in `repo`. `uv run course upgrade` changes `version`.
+
+# Where the official course lives. CI fetches the trusted tests from here.
+upstream = "https://github.com/OWNER/learn-ai-engineering.git"
+
+# Which release of the course you are on. "unreleased" means: use local files.
+version = "unreleased"
+
+# Your GitHub repo, as "your-username/your-repo". Set by `uv run course init`.
+repo = ""

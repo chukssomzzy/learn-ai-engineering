@@ -1,0 +1,26 @@
+# The order learners follow. Folder names under modules/ are slugs, so new
+# modules can be inserted anywhere without renaming anything.
+
+[[module]]
+slug = "workspace"
+title = "Your workspace"
+track = "Start here"
+requires = []
+
+[[module]]
+slug = "git-commits"
+title = "Commits and history"
+track = "Git essentials"
+requires = ["workspace"]
+
+[[module]]
+slug = "python-functions"
+title = "Your first Python functions"
+track = "Python"
+requires = ["workspace"]
+
+[[module]]
+slug = "git-undo"
+title = "Undo anything: reflog and cherry-pick"
+track = "Git, going deeper"
+requires = ["git-commits", "python-functions"]

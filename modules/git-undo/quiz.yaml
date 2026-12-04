@@ -1,0 +1,61 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: token
+  prompt: Which command lists every place HEAD has pointed recently, so you can find "lost" commits? (type
+    the full command)
+  see: lesson.md#the-reflog-gits-flight-recorder
+  salt: 871d7d03
+  answers:
+  - 67daa22b181559f7c118c66a833e72be75b6a82ded9edb4af7aa3f32194f0b71
+  - 47350947851470750c9307ca144583aed5c6382d4041dfb45e1663b25dbaa945
+  - bed76e1f6e55afb2583a3d8f387eb31473a0b97508bdf087755cf15a64e08aad
+  - 3a32c5ac3a215414e7114db3d115d5f89c05f9ee9e5d3bf382578750a7e39d57
+- id: q2
+  type: choice
+  prompt: After `git reset --hard HEAD~1`, what happened to the commit you were on?
+  options:
+    a: It was permanently deleted
+    b: It still exists, but no branch points at it, so git log doesn't show it
+    c: It was moved to a new branch called HEAD~1
+    d: It was pushed to GitHub
+  see: lesson.md#git-reset---hard-moves-the-pointer
+  salt: d477fdfe
+  answers:
+  - 0220132444343e0d9e3fafa62e2fd3bb7c7076cc825d5ca14e8a72908aa38887
+- id: q3
+  type: choice
+  prompt: What does `git cherry-pick <hash>` do?
+  options:
+    a: Deletes that commit
+    b: Moves your branch back to that commit, dropping newer ones
+    c: Applies that commit's changes as a new commit on your current branch
+    d: Shows the commit's changes without applying them
+  see: lesson.md#bringing-a-commit-back-cherry-pick
+  salt: 84c16363
+  answers:
+  - 37af5a07a7d085157c547e1521a3a83d08b5d20ed53423f675d4fb82fceb4061
+- id: q4
+  type: multi
+  prompt: Which statements about the reflog are true?
+  options:
+    a: It only exists on your machine and is never pushed
+    b: It's shared with everyone who clones the repo
+    c: Its entries eventually expire
+    d: It records when HEAD moves, e.g. on commit or reset
+  see: lesson.md#the-reflog-gits-flight-recorder
+  salt: 377d3b1c
+  answers:
+  - afff4b332b16b5507fdaa1156c02df111ede74a85780293147e92b2169642c30
+- id: q5
+  type: choice
+  prompt: What is a git bundle?
+  options:
+    a: A zip of your working folder, without history
+    b: A single file containing commits and branches that can be cloned
+    c: A group of commits squashed into one
+    d: A GitHub release
+  see: lesson.md#sending-history-as-a-file-git-bundle
+  salt: 568b61f6
+  answers:
+  - 551f364cc438c43ef84a967f94f852e381e7fe0ee89de057e27b20b3873b0eee
