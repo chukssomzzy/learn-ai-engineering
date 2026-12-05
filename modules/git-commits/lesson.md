@@ -96,6 +96,14 @@ committed a file, stop tracking it (without deleting it from disk) with:
 git rm --cached path/to/file
 ```
 
+> **Secrets are different.** `git rm --cached` stops tracking a file from now
+> on, but every earlier commit still contains it, and anyone who can see the
+> repo can read old commits. If you ever commit a password or an API key, treat
+> it as leaked: change the password or delete the key and make a new one,
+> straight away. (Cleaning it out of history is possible but hard; see GitHub's
+> guide *Removing sensitive data from a repository*.) The best defence is to add
+> secret files to `.gitignore` **before** your first commit.
+
 ## Your project
 
 Start the module:
@@ -104,7 +112,8 @@ Start the module:
 uv run course start git-commits
 ```
 
-You'll get two files in `work/git-commits/`: `journal.md` and `scratch.tmp`.
+You'll get three files in `work/git-commits/`: `journal.md`, `scratch.tmp` and
+`quiz.yaml`.
 
 1. **See what Git sees.** Run:
 
@@ -125,6 +134,10 @@ You'll get two files in `work/git-commits/`: `journal.md` and `scratch.tmp`.
    *.tmp
    ```
 
+   (Or create it from the terminal in one go:
+   `echo '*.tmp' > work/git-commits/.gitignore`. The `>` writes the text into
+   that file, creating it if needed.)
+
    Run `git status -u` again: `scratch.tmp` has disappeared from the list.
 
 3. **Commit the starter files and your `.gitignore`:**
@@ -134,7 +147,7 @@ You'll get two files in `work/git-commits/`: `journal.md` and `scratch.tmp`.
    git commit -m "git-commits: start the module"
    ```
 
-4. **Write three journal entries, one commit each.** Write each entry at the
+4. **Write your first two journal entries, one commit each.** Write each entry at the
    end of `journal.md`. An entry is a heading line (two `#` signs, a space and a
    title) and a sentence or two:
 
@@ -142,6 +155,8 @@ You'll get two files in `work/git-commits/`: `journal.md` and `scratch.tmp`.
    ## Day 1
    Today I learned what the staging area is for.
    ```
+
+   Leave a blank line between entries so the file is easy to read.
 
    After writing **each** entry, look at the change, stage it, look again, and
    commit:
@@ -155,17 +170,39 @@ You'll get two files in `work/git-commits/`: `journal.md` and `scratch.tmp`.
 
    Every entry commit's message starts with `journal: `. Each must add exactly
    one entry. If one goes wrong, don't worry: just add another entry in its own
-   commit. Only three good ones are needed.
+   commit. Three good ones are needed in total; the third comes in the next step.
 
-5. Run `git log --oneline` and admire your history.
+5. **Choose what goes in a commit.** For your third entry, make two unrelated
+   changes: write the entry in `journal.md`, **and** add a comment line to your
+   `.gitignore`, such as `# Scratch files from experiments`. Now stage only the
+   `.gitignore`:
 
-6. **Answer the quiz** in `work/git-commits/quiz.yaml`, then check:
+   ```bash
+   git add work/git-commits/.gitignore
+   git status
+   ```
+
+   `git status` shows `.gitignore` under "Changes to be committed" and
+   `journal.md` under "Changes not staged". Commit them separately:
+
+   ```bash
+   git commit -m "git-commits: explain the ignore rule"
+   git add work/git-commits/journal.md
+   git commit -m "journal: add day 3"
+   ```
+
+   This is what the staging area is for: one commit per idea.
+
+6. Run `git log --oneline` and admire your history.
+
+7. **Answer the quiz** in `work/git-commits/quiz.yaml`, then check:
 
    ```bash
    uv run course check git-commits
    ```
 
-7. **Commit your quiz answers too, then push.** GitHub only sees what you commit:
+8. **Commit your quiz answers too, then push.** GitHub only sees what you commit
+   **and** push:
 
    ```bash
    git add -A
