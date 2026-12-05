@@ -96,9 +96,13 @@ def print_result(result: ModuleResult, verbose: bool = False) -> None:
             if task.optional and done < len(required):
                 print(dim(f"     ☆ Task {task.number}{tag}: {task.title}  (after the required tasks)"))
                 continue
-            marker = "" if next_shown else bold("  ← next")
+            # Only the next unfinished task is expanded; later ones are one line each,
+            # so a beginner sees one thing to fix at a time.
+            if next_shown:
+                print(f"     {dim('·')} Task {task.number}{tag}: {task.title}  {dim('(after the task above)')}")
+                continue
             next_shown = True
-            print(f"     {red('✗')} Task {task.number}{tag}: {task.title}{marker}")
+            print(f"     {red('✗')} Task {task.number}{tag}: {task.title}{bold('  ← next')}")
             for t in task.checks:
                 name = t.doc or t.name.removeprefix("test_").replace("_", " ")
                 if t.passed:

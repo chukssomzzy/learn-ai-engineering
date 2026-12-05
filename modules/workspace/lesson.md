@@ -111,47 +111,151 @@ your Codespace in seconds. Push when you're happy.
 
 ## Your project
 
-1. Link this copy of the course to your GitHub account:
+Your project is a short **profile** of you, saved in your own repo. You'll build
+it in three small tasks, each on top of the one before. Tasks 1 and 2 complete
+the module. Task 3 is optional.
+
+First, start the module. In the terminal, run:
+
+```bash
+uv run course start workspace
+```
+
+This creates the folder `work/workspace/` with two files: `hello.md` (your
+profile) and `quiz.yaml` (the quiz). Open `work/workspace/quiz.yaml` from the
+Explorer. Write each answer after the colon, like `q1: b`, and save the file
+(**File → Save**, or Ctrl+S; Cmd+S on a Mac). Then check it:
+
+```bash
+uv run course check workspace
+```
+
+Wrong answers come with a link to the section to re-read. The tasks below are
+checked once the quiz passes, so do this first. When it passes, you'll see a
+red ✗ next to each task: that only means you haven't done it yet.
+
+### Task 1: Link the course to your repo
+
+1. Run:
 
    ```bash
    uv run course init
    ```
 
-   This writes your repo's name into `course.toml` and adds your personal
-   progress card to the `README.md`.
+   You should see `✓ This copy of the course belongs to ...` with your GitHub
+   name and repo. It wrote your repo's name into `course.toml` and added your
+   personal progress card to `README.md`.
 
-2. Start this module:
+   If it says it couldn't work out your repo name, give it yourself. Your repo
+   name is at the top of your repo's page on GitHub, like
+   `ada/learn-ai-engineering`:
 
    ```bash
-   uv run course start workspace
+   uv run course init --repo ada/learn-ai-engineering
    ```
 
-3. Open `work/workspace/hello.md` and replace every `___` with your own words.
+   (with your own name, not `ada`).
 
-4. Answer the quiz in `work/workspace/quiz.yaml` (it opens like any file).
-
-5. Commit your work. This module's project checks read what's **committed**, so
-   commit before checking:
+2. Commit. The checks read what's **committed**, so this step matters:
 
    ```bash
    git add -A
-   git commit -m "Complete the workspace module"
+   git commit -m "Link the course to my repo"
    ```
 
-6. Check your work:
+   `git add -A` picks up every change: `course.toml`, `README.md` and your new
+   `work/workspace/` folder.
+
+3. Check:
 
    ```bash
-   uv run course check
+   uv run course check workspace
    ```
 
-   If something's not right yet, fix it, commit again, and re-check. Extra
-   commits are fine.
+   You should see `✓ Task 1: Link the course to your repo`.
 
-7. When everything passes, push:
+### Task 2: Introduce yourself
+
+1. In the Explorer, open `work`, then `workspace`, then click `hello.md`.
+2. Replace every `___` (three underscores) with your own words. For example,
+   `My name is ___.` becomes `My name is Ada.`
+3. Save the file (**File → Save**, or Ctrl+S; Cmd+S on a Mac).
+4. Check:
+
+   ```bash
+   uv run course check workspace
+   ```
+
+   `hello.md has no blanks left` now has a ✓. `Your introduction is committed`
+   doesn't yet: you've saved the file, but Git hasn't recorded it.
+
+5. Commit:
+
+   ```bash
+   git add -A
+   git commit -m "Say hello"
+   ```
+
+6. Check again. Task 2 has a ✓ and you'll see **Module complete**. Task 3
+   still shows a ✗: it's the optional stretch below, not a mistake.
+
+   If something's not right yet, fix it, save, commit again, and re-check.
+   Extra commits are fine.
+
+7. Push, so your work is on GitHub:
 
    ```bash
    git push
    ```
 
-8. Open the **Actions** tab on GitHub and watch your check go green. Then open
-   your repo's front page: your progress card shows 1 module complete.
+8. Open the **Actions** tab on your repo's page and watch your check go green.
+   Then open your repo's front page: your progress card shows 1 module complete
+   (it can take a minute to appear).
+
+### Task 3: Add your goals in a second commit
+
+*Optional.* This is the edit → save → commit → push loop again, on its own,
+because you'll do it many times a day from now on. Your goals must go in a
+**new** commit, after Task 2's.
+
+1. Open `work/workspace/hello.md` again. At the very end, add a blank line, then
+   a `## My goals` heading with a goal or two under it, each on a line starting
+   with `- `:
+
+   ```markdown
+   ## My goals
+
+   - Understand how AI apps work
+   - Build a chatbot that answers questions about my notes
+   ```
+
+   Write your own goals. In Markdown, a line starting with `## ` is a heading
+   and a line starting with `- ` is a list item.
+
+2. Save the file, then check:
+
+   ```bash
+   uv run course check workspace
+   ```
+
+   Task 3 still has a ✗ until you commit.
+
+3. Commit and check again:
+
+   ```bash
+   git add -A
+   git commit -m "Add my goals"
+   uv run course check workspace
+   ```
+
+   You should see `✓ Task 3 (optional): Add your goals in a second commit`.
+   Optional tasks earn a ⭐ on your progress page.
+
+4. Push:
+
+   ```bash
+   git push
+   ```
+
+Stuck on any task? Hints, from gentle to explicit, are in
+`modules/workspace/hints.md`.

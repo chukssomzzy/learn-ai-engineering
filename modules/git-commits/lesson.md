@@ -70,6 +70,36 @@ git log --oneline -- work/git-commits/journal.md   # only commits that touched t
 git show <hash>              # what one commit changed
 ```
 
+## Finding the commit that made a change
+
+Say you want to know *when* a line got into a file. Two commands find it.
+
+First, list only the commits that touched that file:
+
+```bash
+git log --oneline -- work/git-commits/journal.md
+```
+
+```
+a1b2c3d journal: add day 3
+9f8e7d6 journal: add day 2
+4c5d6e7 journal: add day 1
+```
+
+The first column is each commit's short hash. The `--` means "what follows is a
+file name, not an option".
+
+Then look inside one commit with `git show` and its hash:
+
+```bash
+git show 9f8e7d6
+```
+
+It prints the commit's message, author and date, then its changes in the same
+`+`/`-` style as `git diff`. If you see your line with a `+` in front of it, that
+commit added it. (Press `q` to get back to the prompt if the output fills the
+screen.)
+
 ## Ignoring files: .gitignore
 
 Some files should never be committed: temporary files, passwords, things your
@@ -104,7 +134,12 @@ git rm --cached path/to/file
 > guide *Removing sensitive data from a repository*.) The best defence is to add
 > secret files to `.gitignore` **before** your first commit.
 
+
 ## Your project
+
+You'll build one thing in this module: a **Git journal**, a small file where
+you write what you learn, one commit per entry. You'll grow it in five tasks,
+each building on the one before. Run the check after every task to get your ✓.
 
 Start the module:
 
@@ -115,6 +150,16 @@ uv run course start git-commits
 You'll get three files in `work/git-commits/`: `journal.md`, `scratch.tmp` and
 `quiz.yaml`.
 
+**Answer the quiz first.** Open `work/git-commits/quiz.yaml` and answer every
+question. The checker only grades your project once the quiz passes, so do this
+now. Then check:
+
+```bash
+uv run course check git-commits
+```
+
+### Task 1: Ignore temporary files
+
 1. **See what Git sees.** Run:
 
    ```bash
@@ -123,7 +168,7 @@ You'll get three files in `work/git-commits/`: `journal.md`, `scratch.tmp` and
 
    `-u` lists every untracked file one by one. (Plain `git status` shows a new
    folder as a single line, like `work/git-commits/`, and hides the files
-   inside it.) You should see both `journal.md` and `scratch.tmp`.
+   inside it.) You should see `journal.md`, `quiz.yaml` and `scratch.tmp`.
 
 2. **Ignore temporary files.** Create a new file called `.gitignore` (with the
    dot at the start) inside `work/git-commits/`. In the Codespace: right-click
@@ -147,19 +192,22 @@ You'll get three files in `work/git-commits/`: `journal.md`, `scratch.tmp` and
    git commit -m "git-commits: start the module"
    ```
 
-4. **Write your first two journal entries, one commit each.** Write each entry at the
-   end of `journal.md`. An entry is a heading line (two `#` signs, a space and a
-   title) and a sentence or two:
+4. Check: `uv run course check git-commits`. Task 1 gets a ✓.
+
+### Task 2: Commit your first journal entry
+
+1. Open `work/git-commits/journal.md` and write your first entry at the end of
+   it. An entry is a heading line (two `#` signs, a space and a title) and a
+   sentence or two:
 
    ```markdown
    ## Day 1
    Today I learned what the staging area is for.
    ```
 
-   Leave a blank line between entries so the file is easy to read.
+   Leave a blank line before the heading so the file is easy to read. Save.
 
-   After writing **each** entry, look at the change, stage it, look again, and
-   commit:
+2. Look at the change, stage it, look again, and commit:
 
    ```bash
    git diff                                  # your new lines, with a +
@@ -168,14 +216,46 @@ You'll get three files in `work/git-commits/`: `journal.md`, `scratch.tmp` and
    git commit -m "journal: add day 1"
    ```
 
-   Every entry commit's message starts with `journal: `. Each must add exactly
-   one entry. If one goes wrong, don't worry: just add another entry in its own
-   commit. Three good ones are needed in total; the third comes in the next step.
+   Entry commits' messages start with `journal: ` (lowercase, a colon, a
+   space), and each one adds exactly **one** entry.
 
-5. **Choose what goes in a commit.** For your third entry, make two unrelated
-   changes: write the entry in `journal.md`, **and** add a comment line to your
-   `.gitignore`, such as `# Scratch files from experiments`. Now stage only the
-   `.gitignore`:
+3. Check: `uv run course check git-commits`.
+
+### Task 3: Three entries, one commit each
+
+Add two more entries, `## Day 2` and `## Day 3`, the same way as Task 2:
+**write one entry, commit it, then write the next.** Each commit adds exactly
+one entry:
+
+```bash
+git add work/git-commits/journal.md
+git commit -m "journal: add day 2"
+```
+
+(and then the same for day 3, with `"journal: add day 3"`).
+
+If one goes wrong, for example you put two entries in one commit, don't worry:
+you don't need to fix it. Just add another entry in its own commit. The check
+lists every journal commit with ✓ or ✗ and the reason, and needs three ✓.
+
+Run `git log --oneline` and admire your history. Then check:
+`uv run course check git-commits`.
+
+### Task 4: Choose what goes in a commit
+
+Now make two unrelated changes at once, and commit them separately.
+
+1. Write your fourth entry (`## Day 4`) at the end of `journal.md` and save.
+   **Don't commit it yet.**
+
+2. Add a comment line to your `work/git-commits/.gitignore`, on its own line
+   above or below `*.tmp`, and save:
+
+   ```
+   # Scratch files from experiments
+   ```
+
+3. Stage **only** the `.gitignore`, and look:
 
    ```bash
    git add work/git-commits/.gitignore
@@ -183,29 +263,59 @@ You'll get three files in `work/git-commits/`: `journal.md`, `scratch.tmp` and
    ```
 
    `git status` shows `.gitignore` under "Changes to be committed" and
-   `journal.md` under "Changes not staged". Commit them separately:
+   `journal.md` under "Changes not staged". (Don't use `git add -A` here: it
+   would stage both.)
+
+4. Commit the `.gitignore` on its own, then the journal entry on its own:
 
    ```bash
    git commit -m "git-commits: explain the ignore rule"
    git add work/git-commits/journal.md
-   git commit -m "journal: add day 3"
+   git commit -m "journal: add day 4"
    ```
 
-   This is what the staging area is for: one commit per idea.
+This is what the staging area is for: one commit per idea. Check:
+`uv run course check git-commits`.
 
-6. Run `git log --oneline` and admire your history.
+### Task 5: Find the commit that added an entry
 
-7. **Answer the quiz** in `work/git-commits/quiz.yaml`, then check:
+*Optional.* The module is complete without it.
+
+Play detective: which commit added your **second** entry (`## Day 2` if you
+followed the examples)? Use what you learned in
+[Finding the commit that made a change](#finding-the-commit-that-made-a-change):
+
+1. List the commits that touched your journal:
 
    ```bash
-   uv run course check git-commits
+   git log --oneline -- work/git-commits/journal.md
    ```
 
-8. **Commit your quiz answers too, then push.** GitHub only sees what you commit
-   **and** push:
+2. Run `git show <hash>` on the likely one. If you see `+## Day 2` among its
+   added lines, you've found it. If not, try another.
+
+3. Write that commit's hash (at least the 7 characters `git log --oneline`
+   shows) into a new file, `work/git-commits/detective.txt`, and commit it.
+   Replace `9f8e7d6` with your hash:
 
    ```bash
-   git add -A
-   git commit -m "git-commits: answer the quiz"
-   git push
+   echo 9f8e7d6 > work/git-commits/detective.txt
+   git add work/git-commits/detective.txt
+   git commit -m "git-commits: find the day 2 commit"
    ```
+
+4. Check: `uv run course check git-commits`.
+
+### Finish: commit and push
+
+**Commit your quiz answers too, then push.** GitHub only sees what you commit
+**and** push:
+
+```bash
+git add -A
+git commit -m "git-commits: answer the quiz"
+git push
+```
+
+If `git commit` says "nothing to commit", your answers went in with an earlier
+commit already: just run `git push`.

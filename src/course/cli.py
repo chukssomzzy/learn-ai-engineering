@@ -124,7 +124,7 @@ def cmd_init(args) -> int:
             "     Restore README.md with `git checkout -- README.md`, then run `uv run course init` again."
         ))
         return 1
-    print("  Next:  uv run course start workspace")
+    print("  Next:  uv run course status")
     return 0
 
 
