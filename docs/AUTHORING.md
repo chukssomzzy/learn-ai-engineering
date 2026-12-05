@@ -13,6 +13,39 @@
    | `hints.md` | Tiered hints in `<details>` blocks, gentle to explicit. |
    | `setup.py` (optional) | `setup(scenario_dir, work_dir)` builds a practice repo in `.scenarios/<slug>/`. |
 
+## The project: tasks that build one thing
+
+A module's hands-on part is one small project built in **3 to 6 numbered tasks**:
+
+- **Task 1 is a quick win**: almost a copy of a lesson example, so a beginner gets
+  a ✓ within minutes.
+- **Each task builds on the previous one**: same files, same repo, same story.
+  Never a disconnected exercise.
+- **Difficulty rises one step at a time.** Each task adds about one new idea or
+  combines two the learner has already used.
+- **The last 1-2 tasks may be optional** (`OPTIONAL = True`): an extension of the
+  same project for confident learners. A module is complete without them.
+
+One test file per task, named `tests/test_task<N>_<short_name>.py`:
+
+```python
+"""Add up the scores"""          # the task title shown to learners
+
+OPTIONAL = False                     # True for stretch tasks (omit = required)
+
+def test_total_of_empty_list():
+    """total([]) is 0"""           # each test is one check within the task
+    ...
+```
+
+In `lesson.md`, the "Your project" section has a `### Task N: <title>` heading
+per task, matching the test file docstrings, with the steps for that task.
+`hints.md` groups hints by task too.
+
+Every module needs a reference solution in `tests/solutions/<slug_with_underscores>.py`
+(`solve(learner)` completes all required tasks), and its own end-to-end tests in
+`tests/test_module_<slug_with_underscores>.py`.
+
 ## Quiz questions
 
 ```yaml

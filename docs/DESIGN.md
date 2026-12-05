@@ -66,6 +66,20 @@ CI uses local files (with a warning in the job summary) when:
 
 Otherwise it clones `upstream` at `version`.
 
+## A module's project is built in tasks
+
+Each module's hands-on part is **one project, built in numbered tasks**, easy to
+hard. Task 1 is a quick win that's almost a copy of a lesson example. Each later
+task builds on the previous one's work, and the last one or two are **optional**
+extensions of the same project.
+
+- A module is complete when every **required** task passes. Optional tasks earn a
+  ⭐ on the progress page.
+- The checker lists tasks in order with a ✓ each, expands only the next
+  unfinished one, and keeps optional tasks folded until the required ones pass.
+- Tasks come from test file names: `tests/test_task2_<name>.py` is task 2. Its
+  module docstring is the task title, and `OPTIONAL = True` marks a stretch task.
+
 ## Grading a module
 
 1. **Quiz.** `modules/<slug>/quiz.yaml` holds the questions. The learner answers
