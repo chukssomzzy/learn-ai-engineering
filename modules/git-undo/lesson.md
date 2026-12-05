@@ -42,15 +42,16 @@ git reflog
 ```
 
 ```
-9c1d2e4 HEAD@{0}: commit: Add dessert
-5b7f0a1 HEAD@{1}: reset: moving to HEAD~1
-e3a9c88 HEAD@{2}: commit: Add secret sauce
-5b7f0a1 HEAD@{3}: commit (initial): Start the recipe
+b8977e2 HEAD@{0}: commit: Add dessert
+eaff69c HEAD@{1}: reset: moving to HEAD~1
+9021976 HEAD@{2}: commit: Add secret sauce
+eaff69c HEAD@{3}: commit (initial): Start the recipe
 ```
 
 Reading bottom to top tells the story. The commit hash next to "Add secret
 sauce" is your lost commit, and you can use it like any other commit:
-`git show e3a9c88`.
+`git show 9021976`. (This is the reflog of your practice repo, so you'll see
+these exact hashes there. In your own projects they'll be different.)
 
 Facts worth knowing:
 - The reflog is **local**. It's never pushed, and a fresh clone has an empty one.
@@ -72,9 +73,47 @@ main:  A ── D ── C'        (C' has C's changes and message, but a new ha
 This keeps everything on `main` (D) **and** recovers C's work. Compare that with
 `git reset --hard C`, which would bring C back but throw D away.
 
-If the cherry-pick hits a *conflict* (both commits changed the same lines),
-Git stops and asks you to fix the file, then `git add` it and run
-`git cherry-pick --continue`.
+### If a cherry-pick hits a conflict
+
+A *conflict* means both commits changed the same lines, and Git can't decide
+which to keep. It stops and marks the spot in the file:
+
+```
+<<<<<<< HEAD
+- 1 onion
+=======
+- 2 onions
+>>>>>>> 9021976 (Add secret sauce)
+```
+
+The part above `=======` is what your branch has; the part below is what the
+picked commit wants. To finish:
+
+1. Edit the file so it says what you want, and delete the three marker lines.
+2. `git add <file>`
+3. `git cherry-pick --continue`. Git opens an editor with the commit message;
+   save and close it to finish.
+
+Changed your mind? `git cherry-pick --abort` puts everything back as it was
+before the cherry-pick.
+
+(You won't hit a conflict in this module's project, but you will in real work.)
+
+## Everyday undos
+
+The reflog rescues lost commits. Most undos are smaller, and each has its own
+command:
+
+| You want to… | Command |
+|---|---|
+| Throw away unsaved-to-Git edits to a file | `git restore <file>` |
+| Unstage a file (keep the edits) | `git restore --staged <file>` |
+| Fix the message or add a forgotten file to your **last** commit (not yet pushed) | `git commit --amend` |
+| Undo the last commit but keep its changes staged | `git reset --soft HEAD~1` |
+| Undo a commit that's **already pushed**, safely | `git revert <hash>` (adds a new commit that reverses it) |
+
+Rule of thumb: never rewrite history (amend, reset) on commits you've already
+pushed and shared. Use `revert` instead.
 
 ## Sending history as a file: git bundle
 
@@ -87,6 +126,22 @@ git clone answer.bundle checked-copy   # unpack it anywhere
 ```
 
 The course checks your Git surgery by reading your bundle.
+
+## Moving around in the terminal
+
+This project happens in a second repository inside your course folder, so you'll
+move between folders. Four commands:
+
+| Command | What it does |
+|---|---|
+| `pwd` | Prints the folder you're in ("print working directory") |
+| `cd <folder>` | Moves into a folder, e.g. `cd .scenarios/git-undo` |
+| `cd ../..` | Moves up two folders (`..` means "the folder above") |
+| `cat <file>` | Prints a file's contents, e.g. `cat recipe.md` |
+
+Git commands act on the repository of the folder you're in. Inside
+`.scenarios/git-undo` you're working on the practice repo; back in the course
+folder you're working on your course repo.
 
 ## Your project
 
@@ -111,4 +166,23 @@ gone from `main`.
    cd ../..
    ```
 
-6. Answer the quiz, then `uv run course check git-undo`, commit and push.
+   Run `pwd` first if you're unsure where you are: it should end in
+   `.scenarios/git-undo`. If you change the practice repo later, make the
+   bundle again.
+
+   Messed up the practice repo? From the course folder, run
+   `uv run course start git-undo --reset-scenario` for a fresh one.
+
+6. Answer the quiz in `work/git-undo/quiz.yaml`, then check:
+
+   ```bash
+   uv run course check git-undo
+   ```
+
+7. Commit your bundle and quiz answers, then push:
+
+   ```bash
+   git add -A
+   git commit -m "git-undo: rescue the secret sauce"
+   git push
+   ```

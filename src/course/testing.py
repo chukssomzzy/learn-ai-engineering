@@ -71,14 +71,47 @@ def load_solution(filename: str = "solution.py") -> ModuleType:
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
+    except IndentationError as exc:  # must come before SyntaxError: it's a subclass
+        fail(
+            f"Python couldn't read {rel}: the indentation is wrong on line {exc.lineno} ({exc.msg}). "
+            "Lines inside a def, if or for must be indented by exactly 4 spaces more than the line "
+            "that opens them. Don't mix tabs and spaces.",
+            see="lesson.md#functions",
+        )
     except SyntaxError as exc:
         fail(
             f"Python couldn't read {rel}: there's a syntax error on line {exc.lineno}"
-            f" ({exc.msg}). Look for a missing colon, bracket or quote on or just before that line."
+            f" ({exc.msg}). Look for a missing colon, bracket or quote on or just before that line.",
+            see="lesson.md#reading-an-error",
         )
     except Exception as exc:  # noqa: BLE001 - any crash on import is the learner's to fix
-        fail(f"{rel} crashed while loading: {type(exc).__name__}: {exc}")
+        fail(
+            f"{rel} crashed while loading: {type(exc).__name__}: {exc}\n"
+            "Code outside your functions runs as soon as the file loads. If you left a test call "
+            "such as print(greet(\"Ada\")) at the bottom of the file, delete it.",
+            see="lesson.md#try-your-function",
+        )
     return module
+
+
+def get_function(module: ModuleType, name: str):
+    """Fetch a learner function by name, with a friendly message if it's missing."""
+    func = getattr(module, name, None)
+    if func is None:
+        found = [n for n, v in vars(module).items() if callable(v) and not n.startswith("_")]
+        source = Path(module.__file__).read_text() if getattr(module, "__file__", None) else ""
+        if f"def {name}(" in source:
+            fail(
+                f"Your file has `def {name}(` but it's indented, so Python treats it as part of the "
+                f"function above it. Move `def {name}(` to the very left edge of the line.",
+                see="lesson.md#functions",
+            )
+        fail(
+            f"I can't find a function called {name} in your file. Check the spelling of the "
+            f"`def {name}(...)` line. Functions I found: {', '.join(found) or 'none'}.",
+            see="lesson.md#functions",
+        )
+    return func
 
 
 def call(func, *args, **kwargs):
@@ -90,7 +123,11 @@ def call(func, *args, **kwargs):
     except NotImplementedError:
         fail(f"{name}() isn't written yet. Replace the `raise NotImplementedError` line with your code.")
     except Exception as exc:  # noqa: BLE001
-        fail(f"{name}({shown}) crashed with {type(exc).__name__}: {exc}")
+        fail(
+            f"{name}({shown}) crashed with {type(exc).__name__}: {exc}\n"
+            f"Try the same call yourself with `python -i work/{slug()}/solution.py` to see the full error.",
+            see="lesson.md#reading-an-error",
+        )
 
 
 def git(*args: str, cwd: Path | None = None, check: bool = True) -> str:

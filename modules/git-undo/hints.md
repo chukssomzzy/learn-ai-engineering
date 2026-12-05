@@ -12,8 +12,9 @@
 
 ## "dessert.md is missing"
 
-<details><summary>Hint 1</summary>You probably used <code>git reset --hard</code> to jump back to the sauce commit, which threw the dessert away. Reset the scenario (<code>uv run course start git-undo --reset-scenario</code>) and use cherry-pick instead.</details>
+<details><summary>Hint 1</summary>You probably used <code>git reset --hard</code> to jump back to the sauce commit, which threw the dessert away. From the course folder, reset the practice repo (<code>uv run course start git-undo --reset-scenario</code>) and use cherry-pick instead.</details>
 
-## "answer.bundle not found" or it's out of date
+## "answer.bundle doesn't exist", "doesn't contain the practice repo" or "made before that"
 
-<details><summary>Hint 1</summary>Run <code>git bundle create ../../work/git-undo/answer.bundle main</code> from <strong>inside</strong> <code>.scenarios/git-undo</code>, after you've fixed it. Run it again whenever you change the practice repo.</details>
+<details><summary>Hint 1</summary>Run <code>pwd</code>. The bundle command only works from <strong>inside</strong> the practice repo: the path should end in <code>.scenarios/git-undo</code>. If it doesn't, <code>cd .scenarios/git-undo</code> from the course folder first.</details>
+<details><summary>Hint 2</summary>Then run <code>git bundle create ../../work/git-undo/answer.bundle main</code>, and <code>cd ../..</code> to go back. Make the bundle again every time you change the practice repo.</details>

@@ -30,9 +30,10 @@ from course.config import (
 
 # Everything `course upgrade` may replace. Learner files (work/, course.toml) are never listed.
 COURSE_OWNED = [
-    "modules", "src/course", "tests", ".github", ".devcontainer", "docs",
+    "modules", "src/course", "tests", "scripts", ".claude/workflows", ".github", ".devcontainer", "docs",
     "curriculum.toml", "pyproject.toml", "uv.lock", ".python-version", ".gitignore",
-    "README.md", "LICENSE", "LICENSE-CONTENT.md",
+    "README.md", "LICENSE", "LICENSE-CONTENT.md", "CHANGELOG.md",
+    "release-please-config.json", ".release-please-manifest.json",
 ]
 
 PROGRESS_START = "<!-- progress:start -->"
@@ -44,7 +45,13 @@ PROGRESS_END = "<!-- progress:end -->"
 
 def _roots(args) -> Roots:
     work = Path(args.work_root).resolve() if getattr(args, "work_root", None) else find_repo_root()
-    course = Path(args.course_root).resolve() if getattr(args, "course_root", None) else work
+    if getattr(args, "course_root", None):
+        course = Path(args.course_root).resolve()
+    else:
+        # `course_root` in course.toml is for course evaluation only: it points a
+        # stripped learner copy at a hidden, complete course (scripts/eval_sandbox.py).
+        override = load_settings(work).get("course_root")
+        course = Path(override).resolve() if override else work
     return Roots(course=course, work=work)
 
 
@@ -95,13 +102,28 @@ def detect_repo(work: Path) -> str | None:
 def cmd_init(args) -> int:
     roots = _roots(args)
     repo = args.repo or detect_repo(roots.work)
+    if repo and "github.com" in repo:  # a pasted URL: keep just "owner/name"
+        repo = repo_slug_from_url(repo) or repo
     if not repo:
         print("I couldn't work out your GitHub repo name. Run:  uv run course init --repo your-name/your-repo")
         return 1
+    if not re.fullmatch(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+", repo) or repo.lower() in (
+        "your-name/your-repo", "your-github-name/your-repo-name"
+    ):
+        print(f"'{repo}' doesn't look like a GitHub repo name. It should be your username, a slash, "
+              "and the repo name, as shown at the top of your repo's page, e.g. ada/learn-ai-engineering")
+        return 1
     set_setting(roots.work, "repo", repo)
-    apply_progress_block(roots.work / "README.md", repo)
     print(ui.green(f"✓ This copy of the course belongs to {repo}."))
-    print("  Your README now shows your own progress card.")
+    if apply_progress_block(roots.work / "README.md", repo):
+        print("  Your README now shows your own progress card.")
+    else:
+        print(ui.yellow(
+            f"  ⚠  I couldn't add your progress card: README.md is missing the lines "
+            f"{PROGRESS_START} and {PROGRESS_END}.\n"
+            "     Restore README.md with `git checkout -- README.md`, then run `uv run course init` again."
+        ))
+        return 1
     print("  Next:  uv run course start workspace")
     return 0
 
@@ -182,6 +204,27 @@ def cmd_start(args) -> int:
     return 0
 
 
+def uncommitted_changes(work: Path, slugs: list[str]) -> list[str]:
+    """Files under the checked modules' work/ folders (or course.toml/README) not yet committed."""
+    paths = [f"work/{s}" for s in slugs] + ["course.toml", "README.md"]
+    r = _git("status", "--porcelain", "--untracked-files=all", "--", *paths, cwd=work)
+    if r.returncode != 0:
+        return []
+    return [line[3:] for line in r.stdout.splitlines() if line.strip()]
+
+
+def warn_uncommitted(work: Path, slugs: list[str]) -> None:
+    changed = uncommitted_changes(work, slugs)
+    if not changed:
+        return
+    shown = "\n".join(f"       {c}" for c in changed[:8]) + ("\n       ..." if len(changed) > 8 else "")
+    print(ui.yellow(
+        "\n⚠  Not committed yet:\n" + shown + "\n"
+        "   These checks read your saved files, but GitHub grades only what you commit and push.\n"
+        "   When you're happy:  git add -A  then  git commit -m \"...\"  then  git push"
+    ))
+
+
 def cmd_check(args) -> int:
     roots = _roots(args)
     curriculum = load_curriculum(roots.course)
@@ -215,6 +258,7 @@ def cmd_check(args) -> int:
             if missing:
                 print(ui.yellow(f"\n⚠  '{r.module.slug}' builds on {', '.join(missing)}, which isn't complete yet."))
             ui.print_result(r, verbose=args.verbose)
+        warn_uncommitted(roots.work, [r.module.slug for r in results if r.status != grading.NOT_STARTED])
         print()
 
     started = [r for r in results if r.status != grading.NOT_STARTED]
@@ -230,6 +274,10 @@ def trusted_course_root(work: Path) -> tuple[Path, str, bool]:
     upstream = settings.get("upstream", "")
     version = settings.get("version", "unreleased")
     upstream_slug = repo_slug_from_url(upstream) if upstream else None
+
+    if settings.get("course_root"):  # evaluation sandbox: grade against the hidden full course
+        print("Using the course at course_root (evaluation sandbox).")
+        return Path(settings["course_root"]).resolve(), "local", False
 
     reason = None
     if version in ("", "unreleased"):

@@ -4,37 +4,43 @@
 
 <details><summary>Hint 1</summary>
 
+Use `git status -u` to see individual files: plain `git status` shows a new
+folder as one line.
+</details>
+
+<details><summary>Hint 2</summary>
+
 The pattern `*.tmp` matches every file ending in `.tmp`. Put it in a file named
 exactly `.gitignore` (with the dot) inside `work/git-commits/`.
 </details>
 
-<details><summary>Hint 2</summary>
+<details><summary>Hint 3</summary>
 
 If you committed `scratch.tmp` before adding the `.gitignore`, Git keeps tracking
 it. Stop tracking it with `git rm --cached work/git-commits/scratch.tmp`, then
 commit.
 </details>
 
-## "Only N commits start with journal:"
+## "You need 3 commits whose message starts with journal: ..."
 
 <details><summary>Hint 1</summary>
 
-Check your messages with `git log --oneline -- work/git-commits/journal.md`.
-Each entry commit must start with exactly `journal: ` (lowercase, colon, space).
+The check lists every commit that changed your journal, with ✓ or ✗ and the
+reason. Commits marked ✗ don't need fixing: just add more entries, each in its
+own commit with a message starting exactly `journal: ` (lowercase, colon, space).
 </details>
 
 <details><summary>Hint 2</summary>
 
-Made a typo in your **last** commit's message? Fix it with
-`git commit --amend -m "journal: add day 3"`. (Only do this before you push.)
-Otherwise, just add more entries with correct messages: extra commits are fine.
+To add one entry: write it at the end of `journal.md`, save, then
+`git add work/git-commits/journal.md` and
+`git commit -m "journal: add day 4"`. Check again.
 </details>
 
-## "A journal commit added more than one entry"
+## "Your journal has N entries"
 
 <details><summary>Hint 1</summary>
 
-Each `journal:` commit should add exactly one `## ` heading. Write one entry,
-commit it, then write the next. If one commit added two, add another entry
-with its own commit, and make sure each later commit adds only one.
+An entry starts with a heading line: two `#` signs, a space, and a title, e.g.
+`## Day 1`. It has to be committed to count.
 </details>

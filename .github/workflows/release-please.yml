@@ -1,0 +1,23 @@
+# Opens a release PR from conventional commits on main (feat:, fix:, ...).
+# Merging that PR bumps the version (pyproject.toml, course.toml, CHANGELOG.md),
+# creates the vX.Y.Z tag and a GitHub release. Learners' CI grades against that tag.
+name: Release please
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    # Only the course template releases. Learners' copies carry this file but skip it.
+    if: github.event.repository.is_template == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

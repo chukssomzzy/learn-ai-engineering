@@ -30,9 +30,12 @@ You'll see three areas:
 - **Terminal** (bottom): where you type commands. If it's hidden, use the menu:
   **Terminal → New Terminal**.
 
-> Your free Codespaces quota is limited each month. When you stop working,
-> close the tab; GitHub stops the Codespace for you after a while. To stop it
-> straight away, use **Code → Codespaces → ⋯ → Stop codespace**.
+> **Always push before you stop.** Your free Codespaces time is limited each
+> month (GitHub shows your usage under **Settings → Billing**). When you stop
+> working, push your work, then close the tab; GitHub stops the Codespace after a
+> while. To stop it straight away, use **Code → Codespaces → ⋯ → Stop codespace**.
+> A Codespace you don't use for 30 days is **deleted**, along with anything you
+> didn't push. Pushed work is safe on GitHub forever.
 
 ## The terminal
 
@@ -81,6 +84,14 @@ git commit -m "Say hello"
 git push
 ```
 
+If you change files on the GitHub website too, your Codespace falls behind and
+`git push` is rejected. Bring the new commits down first, then push again:
+
+```bash
+git pull --rebase
+git push
+```
+
 You can also use the **Source Control** panel on the left (the icon with three
 dots joined by lines): type a message, click **Commit**, then **Sync Changes**.
 
@@ -119,8 +130,8 @@ your Codespace in seconds. Push when you're happy.
 
 4. Answer the quiz in `work/workspace/quiz.yaml` (it opens like any file).
 
-5. Commit your work. The checks read what's **committed**, so commit before
-   checking:
+5. Commit your work. This module's project checks read what's **committed**, so
+   commit before checking:
 
    ```bash
    git add -A

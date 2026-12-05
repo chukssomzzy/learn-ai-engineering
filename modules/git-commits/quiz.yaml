@@ -19,6 +19,11 @@ questions:
   salt: f27a86f3
   answers:
   - 77facedabee6e81fefac4b36a7b3cfb0df4086cd01544f0f070318c6742d26ec
+  - 771b9198c2ecf9c5b83931d20be58793042d56a3097fcb75f322d8f9fede078e
+  - 64af3ac5a4137c7694dc20980a21f1ac50581eed3a53c5bdfc4f3d4315156de0
+  - 0c3da37b364c0e707d6fbc5b59d1c3b2b6a3e312d081c31613a39eac2f8af24f
+  - 3a3977c16da5523d20944a168aadf8c6ddbc706353fa174ec041014d50296c19
+  - 62b130b8ad8cdf5b57ece11ec26c242f82dbbe3a08137a1368ec1e774f2d0f85
 - id: q3
   type: multi
   prompt: Which of these does a commit record?
