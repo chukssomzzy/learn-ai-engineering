@@ -32,7 +32,8 @@ from course.config import (
 COURSE_OWNED = [
     "modules", "src/course", "tests", "scripts", ".claude/workflows", ".github", ".devcontainer", "docs",
     "curriculum.toml", "pyproject.toml", "uv.lock", ".python-version", ".gitignore",
-    "README.md", "LICENSE", "LICENSE-CONTENT.md",
+    "README.md", "LICENSE", "LICENSE-CONTENT.md", "CHANGELOG.md",
+    "release-please-config.json", ".release-please-manifest.json",
 ]
 
 PROGRESS_START = "<!-- progress:start -->"

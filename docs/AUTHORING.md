@@ -57,7 +57,20 @@ def test_greet():
 
 ## Releasing
 
-1. `uv run pytest`: the platform tests run every module end to end.
-2. Update `version` in this repo's `course.toml` to the new tag, commit, then
-   `git tag vX.Y.Z && git push --tags`. Learners' CI uses the tag in their own
-   `course.toml`; they move to it with `uv run course upgrade`.
+Releases are automated with [release-please](https://github.com/googleapis/release-please).
+Nobody pushes to `main` or creates tags by hand.
+
+1. Work on a branch and open a pull request. Its **title** must be a
+   [conventional commit](https://www.conventionalcommits.org/):
+   - `feat: add the branches-and-PRs module` (new module or feature → minor bump)
+   - `fix: clarify the git-undo bundle step` (fix → patch bump)
+   - `docs:`, `test:`, `ci:`, `chore:` (no release on their own)
+2. CI runs the course check and the platform tests (`uv run pytest`) on the PR.
+3. **Squash-merge** it, so the PR title becomes the one commit on `main`.
+4. release-please opens (or updates) a **release PR** that bumps the version in
+   `pyproject.toml` and `course.toml` and updates `CHANGELOG.md`.
+5. Merge the release PR when you want to ship. release-please then creates the
+   `vX.Y.Z` tag and a GitHub release.
+
+New learners' copies take the bumped `course.toml`, so their CI grades against
+the new tag. Existing learners move to it with `uv run course upgrade`.
