@@ -45,8 +45,10 @@ def normalise(qtype: str, answer: object) -> str:
             parts = [str(a) for a in answer]
         else:
             parts = re.split(r"[\s,]+", str(answer).strip("[]"))
-        letters = sorted({p.strip().strip("`'\"").lower() for p in parts if p.strip().strip("`'\"")})
+        letters = sorted({p.strip().strip("`'\"().").lower() for p in parts if p.strip().strip("`'\"().")})
         return ",".join(letters)
+    if qtype == "choice":  # accept "b", "b)", "(b)", "b."
+        return str(answer).strip().strip("`'\"().").strip().lower()
     text = str(answer).strip().lower()
     text = text.strip("`'\"").strip()  # people often paste `git log` with backticks
     return re.sub(r"\s+", " ", text)

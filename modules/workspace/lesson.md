@@ -119,7 +119,7 @@ your Codespace in seconds. Push when you're happy.
 
 4. Answer the quiz in `work/workspace/quiz.yaml` (it opens like any file).
 
-5. Commit your work. The checks read what's **committed**, so commit before
+5. Commit your work. This module's checks read what's **committed**, so commit before
    checking:
 
    ```bash

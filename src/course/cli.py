@@ -30,7 +30,7 @@ from course.config import (
 
 # Everything `course upgrade` may replace. Learner files (work/, course.toml) are never listed.
 COURSE_OWNED = [
-    "modules", "src/course", "tests", ".github", ".devcontainer", "docs",
+    "modules", "src/course", "tests", "scripts", ".claude/workflows", ".github", ".devcontainer", "docs",
     "curriculum.toml", "pyproject.toml", "uv.lock", ".python-version", ".gitignore",
     "README.md", "LICENSE", "LICENSE-CONTENT.md",
 ]
@@ -44,7 +44,13 @@ PROGRESS_END = "<!-- progress:end -->"
 
 def _roots(args) -> Roots:
     work = Path(args.work_root).resolve() if getattr(args, "work_root", None) else find_repo_root()
-    course = Path(args.course_root).resolve() if getattr(args, "course_root", None) else work
+    if getattr(args, "course_root", None):
+        course = Path(args.course_root).resolve()
+    else:
+        # `course_root` in course.toml is for course evaluation only: it points a
+        # stripped learner copy at a hidden, complete course (scripts/eval_sandbox.py).
+        override = load_settings(work).get("course_root")
+        course = Path(override).resolve() if override else work
     return Roots(course=course, work=work)
 
 
@@ -230,6 +236,10 @@ def trusted_course_root(work: Path) -> tuple[Path, str, bool]:
     upstream = settings.get("upstream", "")
     version = settings.get("version", "unreleased")
     upstream_slug = repo_slug_from_url(upstream) if upstream else None
+
+    if settings.get("course_root"):  # evaluation sandbox: grade against the hidden full course
+        print("Using the course at course_root (evaluation sandbox).")
+        return Path(settings["course_root"]).resolve(), "local", False
 
     reason = None
     if version in ("", "unreleased"):

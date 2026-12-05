@@ -58,7 +58,28 @@ questions:
     b: '[''Ada'', ''Lovelace'']'
     c: '[''A'', ''d'', ''a'']'
     d: '2'
-  see: lesson.md#strings
+  see: lesson.md#lists
   salt: 5ecc7fa7
   answers:
   - 815308046676afab9d1482d308f05796b26c79b3b8bb4e1a49d197072f42807e
+- id: q7
+  type: choice
+  prompt: A function is written as `def sign(n):` and then, indented under it, `if n > 0:` followed by
+    `return "positive"`. There is no else. What does `sign(-5)` give back?
+  options:
+    a: '"positive"'
+    b: '"negative"'
+    c: None
+    d: An error
+  see: lesson.md#making-decisions-if
+  salt: 0030e1ac
+  answers:
+  - a2cc7b1361008221a43e6477fac39d710eb3c86f6fe3c4f4d3a82bd63cd5361a
+- id: q8
+  type: token
+  prompt: A function is written as `def first_length(words):`, then `for w in words:`, then `return len(w)`
+    indented inside the loop. What does `first_length(["hi", "hello"])` give back?
+  see: lesson.md#return-ends-the-function
+  salt: d11fc776
+  answers:
+  - ef64cc64570689bf095892d6c37d426e62cceeabb1a756c7000f033732e50de9

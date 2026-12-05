@@ -46,3 +46,14 @@ def count_vowels(text):
     count_vowels("AEIOU aeiou") -> 10
     """
     raise NotImplementedError
+
+
+# grade(score)
+#
+# Write this whole function yourself, including the `def` line.
+# Return "A" for a score of 90 or more, "B" for 80 or more, "C" for 70 or more,
+# and "F" for anything lower.
+#
+#   grade(95) -> "A"
+#   grade(80) -> "B"
+#   grade(42) -> "F"

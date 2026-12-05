@@ -31,6 +31,15 @@ def initials(full_name):
     return "".join(w[0].upper() + "." for w in full_name.split())
 def count_vowels(text):
     return sum(1 for ch in text.lower() if ch in "aeiou")
+def grade(score):
+    if score >= 90:
+        return "A"
+    elif score >= 80:
+        return "B"
+    elif score >= 70:
+        return "C"
+    else:
+        return "F"
 '''
 
 

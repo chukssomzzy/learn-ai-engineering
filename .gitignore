@@ -13,3 +13,6 @@ __pycache__/
 
 # Plaintext quiz keys for course authors. NEVER commit this file.
 answers.local.toml
+
+# Course evaluation reports (contain quiz answers). Never commit.
+evaluations/
