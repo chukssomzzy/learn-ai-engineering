@@ -322,6 +322,12 @@ const violations = blindnessViolations(learner, box)
 const passed = !!(learner && learner.passed)
 const usedHints = !!(learner && learner.hints_used.length)
 
+if (!learner) {
+  // The blind run never happened (setup or agent error, e.g. network). Don't dress that up as RED.
+  log('INCOMPLETE: the blind learner did not run; no verdict')
+  return { verdict: 'INCOMPLETE', reasons: ['the blind learner or its sandbox setup failed to run; re-run the workflow'], reportPath: null }
+}
+
 let verdict = 'GREEN'
 const reasons = []
 if (!passed) { verdict = 'RED'; reasons.push('the blind learner could not pass') }

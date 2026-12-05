@@ -104,22 +104,71 @@ Start the module:
 uv run course start git-commits
 ```
 
-You'll get `work/git-commits/journal.md` and `work/git-commits/scratch.tmp`.
+You'll get two files in `work/git-commits/`: `journal.md` and `scratch.tmp`.
 
-1. **Ignore temporary files first.** Create `work/git-commits/.gitignore`
-   containing a pattern that ignores every `.tmp` file. Run `git status`:
-   `scratch.tmp` should disappear from the list.
-2. Commit the starter files and your `.gitignore` with any message you like.
-3. **Write three journal entries, one commit each.** Each entry is a heading
-   followed by a sentence or two:
+1. **See what Git sees.** Run:
+
+   ```bash
+   git status -u
+   ```
+
+   `-u` lists every untracked file one by one. (Plain `git status` shows a new
+   folder as a single line, like `work/git-commits/`, and hides the files
+   inside it.) You should see both `journal.md` and `scratch.tmp`.
+
+2. **Ignore temporary files.** Create a new file called `.gitignore` (with the
+   dot at the start) inside `work/git-commits/`. In the Codespace: right-click
+   the `git-commits` folder in the Explorer, choose **New File**, type
+   `.gitignore` and press Enter. Put this one line in it and save:
+
+   ```
+   *.tmp
+   ```
+
+   Run `git status -u` again: `scratch.tmp` has disappeared from the list.
+
+3. **Commit the starter files and your `.gitignore`:**
+
+   ```bash
+   git add -A
+   git commit -m "git-commits: start the module"
+   ```
+
+4. **Write three journal entries, one commit each.** Write each entry at the
+   end of `journal.md`. An entry is a heading line (two `#` signs, a space and a
+   title) and a sentence or two:
 
    ```markdown
    ## Day 1
    Today I learned what the staging area is for.
    ```
 
-   After writing each entry, commit it on its own, with a message starting
-   `journal: `, for example `journal: add day 1`.
-4. Run `git log --oneline` and admire your history.
-5. Answer the quiz in `work/git-commits/quiz.yaml`.
-6. `uv run course check git-commits`, then push.
+   After writing **each** entry, look at the change, stage it, look again, and
+   commit:
+
+   ```bash
+   git diff                                  # your new lines, with a +
+   git add work/git-commits/journal.md
+   git diff --staged                         # what the commit will contain
+   git commit -m "journal: add day 1"
+   ```
+
+   Every entry commit's message starts with `journal: `. Each must add exactly
+   one entry. If one goes wrong, don't worry: just add another entry in its own
+   commit. Only three good ones are needed.
+
+5. Run `git log --oneline` and admire your history.
+
+6. **Answer the quiz** in `work/git-commits/quiz.yaml`, then check:
+
+   ```bash
+   uv run course check git-commits
+   ```
+
+7. **Commit your quiz answers too, then push.** GitHub only sees what you commit:
+
+   ```bash
+   git add -A
+   git commit -m "git-commits: answer the quiz"
+   git push
+   ```

@@ -14,11 +14,12 @@ def committed(path: str) -> str | None:
 
 def test_course_is_linked_to_your_repo():
     """course.toml knows your GitHub repo"""
-    settings = tomllib.loads((work_root() / "course.toml").read_text())
-    repo = settings.get("repo", "")
+    saved = committed("course.toml") or ""
+    repo = tomllib.loads(saved).get("repo", "") if saved else ""
     expect(
         re.fullmatch(r"[\w.-]+/[\w.-]+", repo),
-        "course.toml doesn't have your repo name yet. Run:  uv run course init",
+        "Your committed course.toml doesn't have your repo name yet. Run `uv run course init`, "
+        "then commit.",
         see="lesson.md#your-project",
     )
 

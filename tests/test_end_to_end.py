@@ -267,7 +267,7 @@ def test_stale_bundle_is_caught(learner):
     reflog = git(scenario, "log", "-g", "--format=%H %gs")
     git(scenario, "cherry-pick", next(l.split()[0] for l in reflog.splitlines() if "Add secret sauce" in l))
     r = course(learner, "check", "git-undo")
-    assert r.returncode == 1 and "changed since you made answer.bundle" in r.stdout
+    assert r.returncode == 1 and "made before that" in r.stdout
 
 
 def test_upgrade_replaces_course_files_only(learner, upstream):
@@ -319,3 +319,56 @@ def test_progress_is_published_to_its_own_branch(learner, tmp_path):
     assert git(learner, "rev-parse", "main").strip() == main_before  # main untouched
     # Second publish with no change is a no-op; a change adds one commit.
     assert "unchanged" in course(learner, "publish-progress", str(out)).stdout
+
+
+def test_correct_bundle_survives_scenario_reset(learner):
+    course(learner, "start", "git-undo")
+    answer_quiz(learner, "git-undo")
+    scenario = learner / ".scenarios/git-undo"
+    reflog = git(scenario, "log", "-g", "--format=%H %gs")
+    git(scenario, "cherry-pick", next(l.split()[0] for l in reflog.splitlines() if "Add secret sauce" in l))
+    _bundle(learner)
+    course(learner, "start", "git-undo", "--reset-scenario")  # practice repo rebuilt, bundle still correct
+    r = course(learner, "check", "git-undo")
+    assert r.returncode == 0, r.stdout
+
+
+def test_bundle_from_wrong_folder_is_explained(learner):
+    course(learner, "start", "git-undo")
+    answer_quiz(learner, "git-undo")
+    git(learner, "bundle", "create", "-q", "work/git-undo/answer.bundle", "main")  # course repo, not practice repo
+    r = course(learner, "check", "git-undo")
+    assert r.returncode == 1 and "doesn't contain the practice repo" in r.stdout, r.stdout
+
+
+def test_bad_journal_commit_is_recoverable(learner):
+    course(learner, "start", "git-commits")
+    answer_quiz(learner, "git-commits")
+    d = learner / "work/git-commits"
+    (d / ".gitignore").write_text("*.tmp\n")
+    commit_all(learner, "git-commits: start")
+    journal = d / "journal.md"
+    journal.write_text(journal.read_text() + "\n## Day 1\na\n\n## Day 2\nb\n")
+    commit_all(learner, "journal: two at once")  # a mistake...
+    for day in (3, 4, 5):                          # ...that more good commits make up for
+        journal.write_text(journal.read_text() + f"\n## Day {day}\nx\n")
+        commit_all(learner, f"journal: add day {day}")
+    r = course(learner, "check", "git-commits")
+    assert r.returncode == 0, r.stdout
+
+
+def test_check_warns_about_uncommitted_work(learner):
+    course(learner, "start", "python-functions")
+    answer_quiz(learner, "python-functions")
+    (learner / "work/python-functions/solution.py").write_text(GOOD_SOLUTION)
+    r = course(learner, "check", "python-functions")
+    assert r.returncode == 0 and "Not committed yet" in r.stdout and "solution.py" in r.stdout
+    commit_all(learner, "Done")
+    assert "Not committed yet" not in course(learner, "check", "python-functions").stdout
+
+
+def test_init_rejects_placeholders_and_accepts_urls(learner):
+    assert course(learner, "init", "--repo", "your-name/your-repo").returncode == 1
+    assert course(learner, "init", "--repo", "not a repo").returncode == 1
+    r = course(learner, "init", "--repo", "https://github.com/ada/my-course")
+    assert r.returncode == 0 and 'repo = "ada/my-course"' in (learner / "course.toml").read_text()
