@@ -60,7 +60,8 @@ def test_goals_are_committed():
         return
     expect(
         not goals(on_disk()),
-        "Your goals aren't in your last commit yet. Commit them:\n" + COMMIT,
+        "Your goals are saved, but they aren't in your last commit yet. "
+        "This check reads what's committed, so commit them:\n" + COMMIT,
         see=SEE,
     )
     fail("Write your goals first (see the check above), then commit them.", see=SEE)

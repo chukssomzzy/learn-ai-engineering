@@ -249,6 +249,24 @@ def describe(n):
 Comparisons give a `bool`: `==` (equal; note *two* `=`), `!=` (not equal), `<`,
 `>`, `<=`, `>=`.
 
+To combine conditions, use `and` (both must be `True`), `or` (at least one must
+be `True`) and `not` (flips `True` and `False`):
+
+```python
+def is_teen(age):
+    return age >= 13 and age <= 19
+
+def needs_help(name, score):
+    if name == "" or score < 0:
+        return "check this entry"
+    return "ok"
+```
+
+So `not (score >= 70)` is `True` for a fail. Watch out:
+each side of `or` must be a whole comparison. `score == 80 or 90` does **not**
+mean "80 or 90": the `90` on its own always counts as `True`, so the
+condition is met for every score. Write `score == 80 or score == 90`.
+
 You can have as many `elif` lines as you need. Python checks them **top to
 bottom**, runs the first one that's `True`, and skips the rest. So when
 conditions overlap, order matters:
@@ -267,6 +285,23 @@ def size(n):
 
 If `n >= 1` came first, `size(500)` would return `"small"`, because 500 ≥ 1 is
 `True` and Python would stop there. Put the strictest condition first.
+
+`elif` is what makes Python stop. Separate `if` lines are each checked, one
+after another, so if they store a value instead of returning it, a later one
+overwrites an earlier one:
+
+```python
+def size_wrong(n):
+    label = "none"
+    if n >= 100:
+        label = "huge"
+    if n >= 10:          # ✗ also True for 500, so "huge" is replaced
+        label = "big"
+    return label
+```
+
+`size_wrong(500)` gives `"big"`. Use `if` for the first condition and `elif`
+for every one after it.
 
 Watch out: without the `else`, `describe(0)` would reach the end of the function
 without a `return`, and give back `None`.
@@ -307,6 +342,10 @@ def count_big(numbers):
 2
 ```
 
+Step 1 goes **before** the loop, lined up with `for`, so it runs once. If
+`count = 0` were indented inside the loop, the count would go back to `0` for
+every number, and only the last number could ever be counted.
+
 The same pattern can **remember the best item so far**. Start with the first
 item, and whenever you see a better one, store it instead:
 
@@ -341,7 +380,9 @@ def count_big_wrong(numbers):
 
 `count_big_wrong([5, 20, 30])` gives `0`, because it stopped after looking at `5`.
 If your function only seems to handle the first word or letter, check where
-your `return` is.
+your `return` is. (If it only seems to handle the **last** one, the start
+value, like `count = 0`, is probably inside the loop instead: see *Repeating:
+for loops*.)
 
 ## Functions that use other functions
 
@@ -444,8 +485,9 @@ answers come with a link to the section to re-read.
 functions are already started for you and contain `raise NotImplementedError`,
 Python's way of saying "not written yet". Replace that line with your code,
 indented by 4 spaces. The text in triple quotes under each `def` (a
-*docstring*) says what the function must do. After each task, **try** your
-function (see *Try your function*), then **check**:
+*docstring*) says what the function must do. After each task, **save** the file
+(Ctrl+S, or Cmd+S on a Mac; a dot on the file's tab means it isn't saved yet),
+**try** your function (see *Try your function*), then **check**:
 
 ```bash
 uv run course check python-functions
@@ -463,7 +505,7 @@ The report card opens by greeting the student. `greet("Ada")` must return
 2. Replace `raise NotImplementedError` with one line: `return` followed by an
    f-string. It's almost the `f"Hi, {name}!"` example in *Strings*, with
    `Hello` instead of `Hi`.
-3. Try it:
+3. Save the file, then try it:
 
    ```bash
    python -i work/python-functions/solution.py

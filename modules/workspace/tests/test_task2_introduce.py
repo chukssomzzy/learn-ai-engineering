@@ -2,33 +2,52 @@
 
 import re
 
-from course.testing import expect, fail, git, module_dir, work_root
+from course.testing import expect, fail, git, git_ok, module_dir, work_root
 
 HELLO = "work/workspace/hello.md"
 SEE = "lesson.md#task-2-introduce-yourself"
+SEE_COMMIT = "lesson.md#saving-your-work-commit-and-push"
 COMMIT = '  git add -A\n  git commit -m "Say hello"'
-SAVE = "File → Save, or Ctrl+S; Cmd+S on a Mac"
+SAVE = "Ctrl+S, or Cmd+S on a Mac; or ☰ → File → Save"
+RESTORE = "  cp modules/workspace/starter/hello.md work/workspace/hello.md"
 
 
 def committed(path: str) -> str | None:
-    """The file's contents in the latest commit, or None if it was never committed."""
-    out = git("show", f"HEAD:{path}", check=False)
-    return out if out else None
+    """The file's contents in the latest commit ("" if it was committed empty), or None if it isn't there."""
+    if not git_ok("cat-file", "-e", f"HEAD:{path}"):
+        return None
+    return git("show", f"HEAD:{path}", check=False)
+
+
+def on_disk() -> str:
+    path = work_root() / HELLO
+    return path.read_text() if path.is_file() else ""
+
+
+def prompts() -> list[tuple[str, str]]:
+    """(prompt, starter line) for each blank in the starter, e.g. ("My name is", "My name is ___.")."""
+    starter = (module_dir() / "starter/hello.md").read_text()
+    return [(line.strip().split("___", 1)[0].rstrip(), line.strip()) for line in starter.splitlines() if "___" in line]
 
 
 def emptied_blanks(text: str) -> list[str]:
-    """Starter lines whose ___ was deleted with nothing written in its place, e.g. 'My name is .'"""
-    starter = (module_dir() / "starter/hello.md").read_text()
+    """Starter lines whose ___ was deleted with nothing written in its place, e.g. 'My name is .' or 'My name is'."""
     lines = [line.strip() for line in text.splitlines()]
     found = []
-    for line in starter.splitlines():
-        if "___" not in line:
-            continue
-        before, after = line.strip().split("___", 1)
-        empty = re.compile(re.escape(before.rstrip()) + r"\s*" + re.escape(after.lstrip()))
+    for prompt, starter_line in prompts():
+        empty = re.compile(re.escape(prompt) + r"[\W_]*")  # only spaces and punctuation after the prompt
         if any(empty.fullmatch(have) for have in lines):
-            found.append(line.strip())
+            found.append(starter_line)
     return found
+
+
+def own_sentences(text: str) -> list[str]:
+    """Lines with real words in them that aren't headings."""
+    return [line for line in text.splitlines() if re.search(r"[^\W_]", line) and not line.lstrip().startswith("#")]
+
+
+def filled_in(text: str) -> bool:
+    return "___" not in text and not emptied_blanks(text) and bool(own_sentences(text))
 
 
 def test_hello_has_no_blanks():
@@ -36,17 +55,23 @@ def test_hello_has_no_blanks():
     path = work_root() / HELLO
     expect(
         path.is_file(),
-        f"I can't find {HELLO}. Did you rename or delete it? "
-        "Restore it with `git checkout -- work/workspace/hello.md`.",
+        f"I can't find {HELLO}. Did you rename or delete it? Get a fresh copy with:\n{RESTORE}",
         see=SEE,
     )
     text = path.read_text()
+    expect(
+        text.strip(),
+        f"{HELLO} is empty. Get a fresh copy of the template with:\n{RESTORE}\n"
+        f"then replace each ___ with your own words and save ({SAVE}).",
+        see=SEE,
+    )
     blanks = text.count("___")
     starter_blanks = (module_dir() / "starter/hello.md").read_text().count("___")
     expect(
         blanks < starter_blanks,
-        f"{HELLO} still has all {blanks} blanks (___). If you've typed your answers, save the file "
-        f"({SAVE}), then check again.",
+        f"{HELLO} still has all {blanks} blanks (___). This check reads your saved file, so if you've "
+        f"typed your answers, save the file ({SAVE}), then check again. Make sure you're editing "
+        f"{HELLO}, not the course's copy in modules/.",
         see=SEE,
     )
     expect(
@@ -62,6 +87,12 @@ def test_hello_has_no_blanks():
         "___ was in:\n" + "\n".join(f"  {line}" for line in emptied),
         see=SEE,
     )
+    expect(
+        own_sentences(text),
+        f"{HELLO} has no sentences about you left in it. Get a fresh copy of the template with:\n"
+        f"{RESTORE}\nthen replace each ___ with your own words and save ({SAVE}).",
+        see=SEE,
+    )
 
 
 def test_hello_is_committed():
@@ -69,16 +100,23 @@ def test_hello_is_committed():
     saved = committed(HELLO)
     expect(
         saved is not None,
-        f"{HELLO} has never been committed. Commit it:\n" + COMMIT,
-        see="lesson.md#saving-your-work-commit-and-push",
+        f"{HELLO} has never been committed. This check reads what's committed, so commit it:\n" + COMMIT,
+        see=SEE_COMMIT,
     )
-    if "___" not in saved:
+    if filled_in(saved):
         return
-    on_disk = (work_root() / HELLO).read_text() if (work_root() / HELLO).is_file() else ""
-    if on_disk and "___" not in on_disk:
+    if filled_in(on_disk()):
+        if "___" in saved:
+            what = "the blanks"
+        elif not saved.strip():
+            what = "an empty hello.md"
+        elif emptied_blanks(saved):
+            what = "an empty blank"
+        else:
+            what = "no sentences about you"
         fail(
-            f"You've filled in {HELLO}, but your last commit still has the blanks. "
-            "The checks read what's committed, so commit your answers:\n" + COMMIT,
-            see="lesson.md#saving-your-work-commit-and-push",
+            f"You've filled in {HELLO} and saved it, but your last commit still has {what}. "
+            "This check reads what's committed, so commit your answers:\n" + COMMIT,
+            see=SEE_COMMIT,
         )
-    fail(f"Fill in the blanks in {HELLO} first (see the check above), then commit.", see=SEE)
+    fail(f"Fill in {HELLO} first (see the check above), then commit.", see=SEE)

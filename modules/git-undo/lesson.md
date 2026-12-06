@@ -114,6 +114,12 @@ between `=======` and `>>>>>>>` is what the picked commit wants. To finish:
 Changed your mind? `git cherry-pick --abort` puts everything back as it was
 before the cherry-pick.
 
+Both `--continue` and `--abort` only work while the cherry-pick is still
+stopped. If you already finished it with the markers still in the file (Git
+says `no cherry-pick or revert in progress`), just fix the file and make a
+normal commit: delete the marker lines, save, then
+`git commit -am "Remove conflict markers"`.
+
 You'll solve a real conflict in Task 3 of the project.
 
 ## Everyday undos
@@ -148,13 +154,14 @@ snapshot: if you change the repo afterwards, make the bundle again.
 ## Moving around in the terminal
 
 This project happens in a second repository inside your course folder, so you'll
-move between folders. Four commands:
+move between folders. Five commands:
 
 | Command | What it does |
 |---|---|
 | `pwd` | Prints the folder you're in ("print working directory") |
 | `cd <folder>` | Moves into a folder, e.g. `cd .scenarios/git-undo` |
 | `cd ../..` | Moves up two folders (`..` means "the folder above") |
+| `ls` | Lists the files in the folder you're in (names starting with a dot, like `.scenarios`, are hidden: `ls -a` shows them too) |
 | `cat <file>` | Prints a file's contents, e.g. `cat recipe.md` |
 
 Git commands act on the repository of the folder you're in. Inside
@@ -215,7 +222,16 @@ same hashes, and your files in `work/git-undo/` are kept.
    start of that line are the lost commit's hash.
 
 4. Open `work/git-undo/lost.txt` in the editor (it's empty), paste the hash on
-   the first line, and save. Check it from the terminal:
+   the first line, and save. Or write it from the terminal. You're still inside
+   `.scenarios/git-undo`, two folders below the course folder, so the path
+   starts with `../..`:
+
+   ```bash
+   echo 9021976 > ../../work/git-undo/lost.txt
+   ```
+
+   (From the course folder, the same thing is
+   `echo 9021976 > work/git-undo/lost.txt`.) Check it from the terminal:
 
    ```bash
    cat ../../work/git-undo/lost.txt
@@ -260,15 +276,18 @@ Bring the sauce back onto `main` **without losing the dessert**.
 
    ```bash
    git bundle create ../../work/git-undo/answer.bundle main
+   ls ../../work/git-undo
    cd ../..
    uv run course check git-undo
    ```
 
    Run `pwd` first if you're unsure where you are: the bundle command only
-   works from inside `.scenarios/git-undo`. If you change the practice repo
-   later, make the bundle again.
+   works from inside `.scenarios/git-undo`. When it works it prints nothing,
+   or only a short summary, and `ls ../../work/git-undo` lists `answer.bundle`.
+   If you change the practice repo later, make the bundle again.
 
-4. Commit your answers (`lost.txt`, the bundle and the quiz), then push:
+4. Commit your `work/git-undo/` folder (`lost.txt`, the bundle, the quiz and
+   its README), then push:
 
    ```bash
    git add -A

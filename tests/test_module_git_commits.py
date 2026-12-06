@@ -125,12 +125,90 @@ def test_gitignore_committed_with_journal_is_explained_and_recoverable(learner):
     git(learner, "add", GITIGNORE)
     git(learner, "commit", "-q", "-m", "git-commits: explain the ignore rule")
     r = check(learner)
-    assert "commit the journal entry you held back" in r.stdout, r.stdout
+    assert "that's the entry you held back" in r.stdout, r.stdout
     git(learner, "add", JOURNAL)
     git(learner, "commit", "-q", "-m", "journal: add day 5")
     r = check(learner)
     assert r.returncode == 0, r.stdout
 
+
+
+def do_tasks_1_to_3(learner):
+    (learner / GITIGNORE).write_text("*.tmp\n")
+    commit_all(learner, "git-commits: start the module")
+    for day in (1, 2, 3):
+        add_entry(learner, day)
+        commit_all(learner, f"journal: add day {day}")
+
+
+def test_combined_commit_recovers_with_new_commits_only(learner):
+    """Eval finding: .gitignore + entry committed together used to dead-end in Task 4."""
+    start(learner, "git-commits")
+    do_tasks_1_to_3(learner)
+    # beginner mistake: git add -A takes both files into the .gitignore commit
+    add_entry(learner, 4)
+    (learner / GITIGNORE).write_text("# Scratch files from experiments\n*.tmp\n")
+    commit_all(learner, "git-commits: explain the ignore rule")
+    r = check(learner)
+    assert r.returncode == 1 and "also changed journal.md" in r.stdout, r.stdout
+    assert "you don't need to undo anything" in r.stdout, r.stdout
+    assert "git restore --staged work/git-commits/journal.md" in r.stdout, r.stdout
+    assert "`## Day 5`" in r.stdout, r.stdout
+
+    # follow the message: another comment line, committed on its own
+    (learner / GITIGNORE).write_text("# Scratch files from experiments\n# Ignore editor leftovers\n*.tmp\n")
+    git(learner, "add", GITIGNORE)
+    git(learner, "commit", "-q", "-m", "git-commits: explain the ignore rule again")
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "✓ a commit that changes only .gitignore" in r.stdout, r.stdout
+    # Day 4 is already committed: the message must not send the learner to "nothing to commit"
+    assert "already committed" in r.stdout and "`## Day 5`" in r.stdout, r.stdout
+    assert "journal: add day 4" not in r.stdout.split("already committed")[1].split("\n")[0], r.stdout
+
+    # then one more entry, committed on its own
+    add_entry(learner, 5)
+    git(learner, "add", JOURNAL)
+    git(learner, "commit", "-q", "-m", "journal: add day 5")
+    r = check(learner)
+    assert r.returncode == 0 and ticked(r.stdout, 4), r.stdout
+
+
+def test_entry_committed_before_gitignore_is_explained_and_recoverable(learner):
+    start(learner, "git-commits")
+    do_tasks_1_to_3(learner)
+    add_entry(learner, 4)
+    git(learner, "add", JOURNAL)
+    git(learner, "commit", "-q", "-m", "journal: add day 4")
+    (learner / GITIGNORE).write_text("# Scratch files from experiments\n*.tmp\n")
+    git(learner, "add", GITIGNORE)
+    git(learner, "commit", "-q", "-m", "git-commits: explain the ignore rule")
+    r = check(learner)
+    assert r.returncode == 1 and "already committed" in r.stdout and "`## Day 5`" in r.stdout, r.stdout
+    add_entry(learner, 5)
+    commit_all(learner, "journal: add day 5")
+    r = check(learner)
+    assert r.returncode == 0 and ticked(r.stdout, 4), r.stdout
+
+
+def test_start_commit_is_neutral_and_message_slips_are_named(learner):
+    """Eval finding: the lesson's own Task 1 commit was marked ✗, and `Journal:` got a generic reason."""
+    start(learner, "git-commits")
+    (learner / GITIGNORE).write_text("*.tmp\n")
+    commit_all(learner, "git-commits: start the module")
+    add_entry(learner, 1)
+    commit_all(learner, "Journal: add day 1")
+    add_entry(learner, 2)
+    commit_all(learner, "journal:add day 2")
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    start_lines = [l.strip() for l in r.stdout.splitlines() if "git-commits: start the module" in l]
+    assert start_lines and all(l.startswith("·") for l in start_lines), r.stdout
+    day1 = next(l for l in r.stdout.splitlines() if "Journal: add day 1" in l)
+    assert day1.strip().startswith("✗") and "`Journal` must be all lowercase" in day1, r.stdout
+    day2 = next(l for l in r.stdout.splitlines() if "journal:add day 2" in l)
+    assert "needs a space after the colon" in day2, r.stdout
+    assert "Earlier commits are fine as they are" in r.stdout, r.stdout
 
 def test_detective_task_can_be_done(learner):
     start(learner, "git-commits")

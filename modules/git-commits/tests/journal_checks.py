@@ -47,8 +47,29 @@ def good_journal_commits() -> list[tuple[str, str]]:
     return [(sha, subj) for sha, subj in journal_commits() if is_labelled(subj) and entries_added(sha) == 1]
 
 
+def label_problem(subject: str) -> str:
+    """Why a message isn't a `journal: ` label, naming the common slips."""
+    m = re.match(r"(journal)\s*:(\s*)", subject, flags=re.IGNORECASE)
+    if not m:
+        return "message doesn't start with `journal: `"
+    slips = []
+    if m.group(1) != "journal":
+        slips.append(f"`{m.group(1)}` must be all lowercase")
+    if subject[m.end(1)] != ":":
+        slips.append("no space before the colon")
+    if m.group(2) != " ":
+        slips.append("put exactly one space after the colon" if m.group(2) else "needs a space after the colon")
+    if not slips:
+        return "message doesn't start with `journal: `"
+    return "message must start exactly `journal: `: " + ", ".join(slips)
+
+
 def journal_report() -> str:
-    """Every journal commit with ✓/✗ and the reason, for failure messages."""
+    """Every journal commit with ✓/✗ and the reason, for failure messages.
+
+    Commits that were never meant to be entries (like Task 1's "git-commits: start the
+    module") get a neutral · so a learner doesn't think they did something wrong.
+    """
     good = good_journal_commits()
     lines = []
     for sha, subj in journal_commits():
@@ -56,8 +77,14 @@ def journal_report() -> str:
             lines.append(f"  ✓ {sha[:7]} {subj}")
             continue
         n = entries_added(sha)
+        attempt = re.match(r"\s*journal", subj, flags=re.IGNORECASE)
+        if not is_labelled(subj) and n == 0 and not attempt:
+            lines.append(f"  · {sha[:7]} {subj}  (not an entry commit; that's fine)")
+            continue
         if not is_labelled(subj):
-            why = "message doesn't start with `journal: `"
+            why = label_problem(subj)
+        elif n <= 0:
+            why = "adds no entry: an entry starts with a heading line like `## Day 1`"
         else:
             why = f"adds {n} entries, should add exactly 1"
         lines.append(f"  ✗ {sha[:7]} {subj}  ({why})")

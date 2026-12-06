@@ -14,6 +14,20 @@ from solutions.python_functions import FUNCTIONS
 
 MODULE = ROOT / "modules/python-functions"
 
+# The start value moved inside the loop: it's reset on every pass, so only the last item counts.
+INITIALS_START = '    result = ""\n    for word in full_name.split():\n'
+INITIALS_START_IN_LOOP = '    for word in full_name.split():\n        result = ""\n'
+COUNT_START = "    count = 0\n    for score in scores:\n"
+COUNT_START_IN_LOOP = "    for score in scores:\n        count = 0\n"
+
+GRADE_SEPARATE_IFS = (
+    '\ndef grade(score):\n    letter = "F"\n'
+    '    if score >= 90:\n        letter = "A"\n'
+    '    if score >= 80:\n        letter = "B"\n'
+    '    if score >= 70:\n        letter = "C"\n'
+    '    return letter\n'
+)
+
 
 def check(learner):
     return course(learner, "check", "python-functions")
@@ -76,6 +90,12 @@ MISTAKES = {
                      '    elif score >= 80:\n        return "B"\n    elif score >= 90:\n        return "A"\n'
                      '    else:\n        return "F"\n'),
         "check the highest score first",
+        "separate if lines",
+    ),
+    "grade_separate_ifs": (  # no elif: a later if overwrites the letter
+        dict(grade=GRADE_SEPARATE_IFS),
+        "Your conditions are separate if lines",
+        "check the highest score first",
     ),
     "grade_no_else": (
         dict(grade=FUNCTIONS["grade"].replace('    else:\n        return "F"\n', "")),
@@ -85,6 +105,17 @@ MISTAKES = {
     "initials_return_in_loop": (
         dict(initials=FUNCTIONS["initials"].replace("    return result", "        return result")),
         "only the first word was used",
+        "LAST word",
+    ),
+    "initials_reset_in_loop": (  # returns 'L.' for 'Ada Lovelace'
+        dict(initials=FUNCTIONS["initials"].replace(INITIALS_START, INITIALS_START_IN_LOOP)),
+        "only the LAST word was kept",
+        "Is your return",
+    ),
+    "initials_replaces_result": (  # result = word[0].upper() + "." also keeps only the last word
+        dict(initials=FUNCTIONS["initials"].replace("result = result + ", "result = ")),
+        "only the LAST word was kept",
+        "Is your return",
     ),
     "initials_lowercase": (
         dict(initials=FUNCTIONS["initials"].replace("word[0].upper()", "word[0]")),
@@ -134,6 +165,22 @@ MISTAKES = {
     "count_passes_return_in_loop": (
         dict(count_passes=FUNCTIONS["count_passes"].replace("    return count", "        return count")),
         "only the first score was counted",
+        "count = 0 indented",
+    ),
+    "count_passes_return_in_if": (
+        dict(count_passes=FUNCTIONS["count_passes"].replace("    return count", "            return count")),
+        "only the first score was counted",
+        "count = 0 indented",
+    ),
+    "count_passes_reset_in_loop": (  # count([]) would crash: the loop check explains it first
+        dict(count_passes=FUNCTIONS["count_passes"].replace(COUNT_START, COUNT_START_IN_LOOP)),
+        "only the LAST score was counted. Is count = 0 indented inside the loop?",
+        ("Is your return", "UnboundLocalError"),
+    ),
+    "count_passes_reset_and_return_in_loop": (  # the return shows first; fixing it reveals the reset
+        dict(count_passes=FUNCTIONS["count_passes"].replace(COUNT_START, COUNT_START_IN_LOOP)
+             .replace("    return count", "        return count")),
+        "Is your return indented inside the loop?",
     ),
     "count_passes_strict_mark": (
         dict(count_passes=FUNCTIONS["count_passes"].replace(">= 70", "> 70")),
@@ -153,28 +200,52 @@ def test_wrong_report_line_is_not_called_right(learner, code):
     assert r.returncode == 1 and "gets the right answer" not in r.stdout, r.stdout
 
 
+def not_shown(wrong):
+    return (wrong,) if isinstance(wrong, str) else wrong
+
+
 @pytest.mark.parametrize("name", MISTAKES)
 def test_likely_mistake_gets_its_own_message(learner, name):
-    replace, message = MISTAKES[name]
+    replace, message, *wrong = MISTAKES[name]
     start(learner, "python-functions")
     python_functions.write(learner, **replace)
     r = check(learner)
     assert r.returncode == 1, r.stdout
     assert message in r.stdout, r.stdout
+    for w in not_shown(wrong[0]) if wrong else ():
+        assert w not in r.stdout, r.stdout
 
+
+def test_separate_ifs_that_return_straight_away_pass(learner):
+    start(learner, "python-functions")
+    python_functions.write(learner, grade=FUNCTIONS["grade"].replace("elif", "if"))
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+
+
+BEST = FUNCTIONS["best_score"]
+BEST_START = "    best = scores[0]\n    for score in scores:\n"
 
 OPTIONAL_MISTAKES = {
     "best_return_in_loop": (
-        FUNCTIONS["best_score"].replace("    return best", "        return best"), "the first score"),
-    "best_kept_lowest": (FUNCTIONS["best_score"].replace("score > best", "score < best"), "the LOWEST score"),
+        BEST.replace("    return best", "        return best"), "the first score", "forgot it"),
+    "best_reset_in_loop": (  # best = scores[0] inside the loop: returns max(first, last)
+        BEST.replace(BEST_START, "    for score in scores:\n        best = scores[0]\n"),
+        "it found 95, then forgot it. Is best = scores[0] indented inside the loop?", "Is your return"),
+    "best_reset_to_zero_in_loop": (  # best = 0 inside the loop: returns the last score
+        BEST.replace(BEST_START, "    for score in scores:\n        best = 0\n"), "the LAST score", "Is your return"),
+    "best_no_if": (
+        BEST.replace("        if score > best:\n            best = score", "        best = score"),
+        "the LAST score", "Is your return"),
+    "best_kept_lowest": (BEST.replace("score > best", "score < best"), "the LOWEST score", "LAST score"),
 }
 
 
 @pytest.mark.parametrize("name", OPTIONAL_MISTAKES)
 def test_optional_task_mistakes_are_explained_without_failing_the_module(learner, name):
-    code, message = OPTIONAL_MISTAKES[name]
+    code, message, wrong = OPTIONAL_MISTAKES[name]
     start(learner, "python-functions")
     python_functions.write(learner, best_score=code)
     r = check(learner)
     assert r.returncode == 0, r.stdout
-    assert message in r.stdout, r.stdout
+    assert message in r.stdout and wrong not in r.stdout, r.stdout

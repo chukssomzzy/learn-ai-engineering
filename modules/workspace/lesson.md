@@ -1,5 +1,8 @@
 # Module 0: Your workspace
 
+> Reading this in your Codespace? Right-click `lesson.md` in the Explorer and
+> choose **Open Preview** to see it formatted, with working links.
+
 Welcome! By the end of this module you'll have your own copy of the course,
 a coding workspace in your browser, and your first piece of work saved on GitHub.
 
@@ -23,12 +26,17 @@ the VS Code editor.
 
 To open it: on your repo's page, click **Code → Codespaces → Create codespace on main**.
 
+Coming back later? Open your repo's page, click **Code → Codespaces** and click
+your Codespace's name (or go to github.com/codespaces). Only use **Create
+codespace** the first time: a new one starts without any work you didn't push.
+
 You'll see three areas:
 
 - **Explorer** (left): the files in your repo.
 - **Editor** (middle): where files open.
-- **Terminal** (bottom): where you type commands. If it's hidden, use the menu:
-  **Terminal → New Terminal**.
+- **Terminal** (bottom): where you type commands. If it's hidden, press
+  Ctrl+` (the backtick key, usually left of 1), or click the ☰ menu icon at the
+  top left → **Terminal → New Terminal**.
 
 > **Always push before you stop.** Your free Codespaces time is limited each
 > month (GitHub shows your usage under **Settings → Billing**). When you stop
@@ -124,15 +132,20 @@ uv run course start workspace
 This creates the folder `work/workspace/` with two files: `hello.md` (your
 profile) and `quiz.yaml` (the quiz). Open `work/workspace/quiz.yaml` from the
 Explorer. Write each answer after the colon, like `q1: b`, and save the file
-(**File → Save**, or Ctrl+S; Cmd+S on a Mac). Then check it:
+(Ctrl+S, or Cmd+S on a Mac; or ☰ → **File → Save**). Then check it:
 
 ```bash
 uv run course check workspace
 ```
 
-Wrong answers come with a link to the section to re-read. The tasks below are
-checked once the quiz passes, so do this first. When it passes, you'll see a
-red ✗ next to each task: that only means you haven't done it yet.
+Wrong answers come with a link to the section to re-read, like
+`lesson.md#the-terminal`: the part after `#` names the heading in this lesson
+(here, "The terminal"). The tasks below are checked once the quiz passes, so do
+this first. When it passes, you'll see a red ✗ next to each task: that only
+means you haven't done it yet.
+
+From your first check, you'll also see a yellow **⚠ Not committed yet** note
+listing `hello.md` and `quiz.yaml`. That's expected: Task 1 commits them.
 
 ### Task 1: Link the course to your repo
 
@@ -156,7 +169,8 @@ red ✗ next to each task: that only means you haven't done it yet.
 
    (with your own name, not `ada`).
 
-2. Commit. The checks read what's **committed**, so this step matters:
+2. Commit. Both Task 1 checks read your last **commit**, not just your saved
+   files, so this step matters:
 
    ```bash
    git add -A
@@ -179,15 +193,21 @@ red ✗ next to each task: that only means you haven't done it yet.
 1. In the Explorer, open `work`, then `workspace`, then click `hello.md`.
 2. Replace every `___` (three underscores) with your own words. For example,
    `My name is ___.` becomes `My name is Ada.`
-3. Save the file (**File → Save**, or Ctrl+S; Cmd+S on a Mac).
+3. Save the file: Ctrl+S (Cmd+S on a Mac), or ☰ → **File → Save**.
 4. Check:
 
    ```bash
    uv run course check workspace
    ```
 
-   `hello.md has no blanks left` now has a ✓. `Your introduction is committed`
-   doesn't yet: you've saved the file, but Git hasn't recorded it.
+   `course check` looks at both: some checks read your saved file, others read
+   your last commit. GitHub only sees commits you've pushed.
+
+   - `hello.md has no blanks left` reads your **saved** file, so it now has a ✓.
+   - `Your introduction is committed` reads your **last commit**, so it doesn't
+     have a ✓ yet: you've saved the file, but Git hasn't recorded it. The yellow
+     **⚠ Not committed yet** note under the checks lists `hello.md` for the same
+     reason.
 
 5. Commit:
 
@@ -238,7 +258,8 @@ because you'll do it many times a day from now on. Your goals must go in a
    uv run course check workspace
    ```
 
-   Task 3 still has a ✗ until you commit.
+   The `My goals` check reads your saved file, so it passes now. The other two
+   Task 3 checks read your commits, so Task 3 still has a ✗ until you commit.
 
 3. Commit and check again:
 

@@ -13,6 +13,11 @@
 <details><summary>Hint 1</summary>You want to copy that commit's changes onto <code>main</code> as a new commit. Which command in the lesson does that?</details>
 <details><summary>Hint 2</summary><code>git cherry-pick 9021976</code>, from inside <code>.scenarios/git-undo</code>.</details>
 
+### The check says there's no "Add secret sauce" commit, but the sauce line is there
+
+<details><summary>Hint 1</summary>The check looks for the commit by its message. Cherry-pick keeps the original message; a commit you made by hand has your own message.</details>
+<details><summary>Hint 2</summary>If that commit is your newest one, rename it from inside <code>.scenarios/git-undo</code> with <code>git commit --amend -m "Add secret sauce"</code>, then make the bundle again. Otherwise reset the practice repo (<code>uv run course start git-undo --reset-scenario</code>) and use <code>git cherry-pick 9021976</code>.</details>
+
 ### "dessert.md is missing"
 
 <details><summary>Hint 1</summary>You probably used <code>git reset --hard</code> to jump back to the sauce commit, which threw the dessert away. From the course folder, reset the practice repo (<code>uv run course start git-undo --reset-scenario</code>) and use cherry-pick instead. Then make the bundle again.</details>
@@ -32,7 +37,12 @@
 
 <details><summary>Hint 1</summary>That's expected. <code>git status</code> shows recipe.md under "Unmerged paths". Open recipe.md: Git put both versions of the last line in it, between marker lines.</details>
 <details><summary>Hint 2</summary>You want both new lines: the sauce and the garnish. Delete only the three marker lines (the ones starting with <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code>, <code>=======</code> and <code>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</code>), save, then <code>git add recipe.md</code> and <code>git cherry-pick --continue --no-edit</code>.</details>
-<details><summary>Hint 3</summary>Want to start the cherry-pick over? <code>git cherry-pick --abort</code> puts everything back as it was before it.</details>
+<details><summary>Hint 3</summary>Want to start the cherry-pick over? <code>git cherry-pick --abort</code> puts everything back as it was before it. (That only works while Git is still stopped at the conflict.)</details>
+
+### I already finished the cherry-pick and the markers are in the commit
+
+<details><summary>Hint 1</summary>Git says <code>no cherry-pick or revert in progress</code> because the cherry-pick is over, so <code>--continue</code> and <code>--abort</code> won't work. Fix it with a normal commit instead.</details>
+<details><summary>Hint 2</summary>Open recipe.md, keep the sauce and the garnish lines, delete the three marker lines and save. Then <code>git commit -am "Remove conflict markers"</code> and make the bundle again. If your newest commit isn't called "Add a basil garnish", run <code>git commit -a --amend -m "Add a basil garnish"</code> instead: it fixes the file and the name in one go.</details>
 
 ### A text editor opened in the terminal
 

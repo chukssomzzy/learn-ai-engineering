@@ -33,12 +33,17 @@ An entry starts with a heading line: two `#` signs, a space, and a title, e.g.
 
 <details><summary>Hint 2</summary>
 
-The commit message must start exactly `journal: ` (lowercase, colon, space):
+The commit message must start exactly `journal: ` (lowercase, colon, space).
+`Journal: add day 1` (capital J) and `journal:add day 1` (no space) don't count:
 
 ```bash
 git add work/git-commits/journal.md
 git commit -m "journal: add day 1"
 ```
+
+Don't try to fix an earlier commit. Write another entry and commit it with the
+right message. The commit marked `·` (your Task 1 commit) isn't an entry, and
+that's fine.
 </details>
 
 ## Task 3: Three entries, one commit each
@@ -46,8 +51,9 @@ git commit -m "journal: add day 1"
 <details><summary>Hint 1</summary>
 
 The check lists every commit that changed your journal, with ✓ or ✗ and the
-reason. Commits marked ✗ don't need fixing: just add more entries, each in its
-own commit with a message starting exactly `journal: `.
+reason (`·` means "not an entry", like your Task 1 commit). Commits marked ✗ or
+`·` don't need fixing: just add more entries, each in its own commit with a
+message starting exactly `journal: `.
 </details>
 
 <details><summary>Hint 2</summary>
@@ -62,9 +68,20 @@ committing. Commit after **each** entry. To add one more: write it at the end of
 
 <details><summary>Hint 1</summary>
 
-The commit has to change **only** `work/git-commits/.gitignore`. If you used
-`git add -A`, it took your journal too. That's fine: make another small edit to
-`.gitignore` (another comment line) and try again.
+The commit has to change **only** `work/git-commits/.gitignore`. Run
+`git status` before committing: if `journal.md` is staged too, unstage it with
+`git restore --staged work/git-commits/journal.md` (your edits stay).
+
+Already committed both together (for example with `git add -A`)? That's fine;
+don't undo it. Make two new commits:
+
+1. Add another comment line to `.gitignore` and save. Stage only that file
+   with `git add work/git-commits/.gitignore` and commit it on its own.
+2. Your Day 4 entry is already committed, so write a **new** entry (`## Day 5`)
+   at the end of `journal.md`, then `git add work/git-commits/journal.md` and
+   `git commit -m "journal: add day 5"`.
+
+The entry commit has to come **after** the `.gitignore`-only commit.
 </details>
 
 <details><summary>Hint 2</summary>

@@ -40,7 +40,7 @@ def test_course_toml_has_your_repo():
     expect(
         not repo_in(on_disk("course.toml")),
         "You ran `uv run course init`, but its changes aren't committed yet. "
-        "The checks read what's committed, so commit them:\n" + COMMIT,
+        "This check reads what's committed, so commit them:\n" + COMMIT,
         see=SEE,
     )
     fail(
@@ -57,7 +57,8 @@ def test_readme_shows_your_progress_card():
         return
     expect(
         not has_card(on_disk("README.md")),
-        "Your README has your progress card, but it isn't committed yet. Commit it:\n" + COMMIT,
+        "Your README has your progress card, but it isn't committed yet. "
+        "This check reads what's committed, so commit it:\n" + COMMIT,
         see=SEE,
     )
     fail(

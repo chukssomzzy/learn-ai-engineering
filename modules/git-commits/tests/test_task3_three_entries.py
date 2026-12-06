@@ -28,6 +28,6 @@ def test_one_commit_per_entry():
         len(good) >= NEEDED,
         f"You need {NEEDED} commits whose message starts with `journal: ` and that each add exactly "
         f"one entry. You have {len(good)}. Your journal's commits:\n" + journal_report()
-        + "\nAdd more entries, one per commit. Earlier commits marked ✗ are fine: you don't need to fix them.",
+        + "\nAdd more entries, one per commit. Earlier commits marked ✗ or · are fine: you don't need to fix them.",
         see="lesson.md#good-commit-messages",
     )

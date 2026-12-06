@@ -46,9 +46,10 @@ Then commit.
 <details><summary>Hint 1</summary>
 
 "still has all 3 blanks" even though you typed your answers? The file isn't
-saved yet. Click into `hello.md` and use **File → Save** (Ctrl+S, or Cmd+S on a
-Mac). A dot or circle next to the file name in its tab means it has unsaved
-changes.
+saved yet. Click into `hello.md` and press Ctrl+S (Cmd+S on a Mac), or use
+☰ → **File → Save**. A dot or circle next to the file name in its tab means it
+has unsaved changes. Also make sure you typed into `work/workspace/hello.md`,
+not the course's copy in `modules/workspace/starter/`.
 </details>
 
 <details><summary>Hint 2</summary>
@@ -60,9 +61,9 @@ its place: `My name is .` counts as an empty blank.
 
 <details><summary>Hint 3</summary>
 
-"your last commit still has the blanks" or "has never been committed": the
-checks read what's **committed**, not just what's saved. Run `git add -A` then
-`git commit -m "Say hello"`, and check again.
+"your last commit still has ..." or "has never been committed": the
+`Your introduction is committed` check reads your last **commit**, not your
+saved file. Run `git add -A` then `git commit -m "Say hello"`, and check again.
 </details>
 
 ## Task 3 (optional): Add your goals in a second commit
