@@ -37,6 +37,11 @@ pick ... Add the wifi details
 <details><summary>Hint 1</summary><code>fixup</code> melds a commit into the one just <strong>above</strong> it in the list. A fix-up left where it was ends up in the wrong commit; a <code>fixup</code> on a real commit swallows it.</details>
 <details><summary>Hint 2</summary>Undo that rebase and redo it. Right after it: <code>git reset --hard ORIG_HEAD</code>. Later: <code>git reflog soup</code>, find the line from before the mistake, and <code>git reset --hard soup@{N}</code> with its number.</details>
 
+### "The wifi details were squashed into ..." or "has lost the "Add the wifi details" commit"
+
+<details><summary>Hint 1</summary>Only the "fix typo" and "oops" lines change in Task 2. A <code>fixup</code> on the "Add the wifi details" line melds it into the commit above it; deleting that line (or changing it to <code>drop</code>) throws the commit away.</details>
+<details><summary>Hint 2</summary>Undo that rebase with <code>git reset --hard ORIG_HEAD</code> (or find the line from before it in <code>git reflog soup</code> and <code>git reset --hard soup@{N}</code>), then redo it with <code>pick</code> on the wifi line.</details>
+
 ### A terminal editor opened (Vim or nano)
 
 <details><summary>Hint 1</summary>In Vim (a screen with <code>~</code> on empty lines): press <code>i</code> to type, then <code>Esc</code>, <code>:wq</code> and Enter to save and close. In nano: Ctrl+O, Enter, then Ctrl+X.</details>
@@ -63,6 +68,11 @@ pick ... Add the wifi details
 
 <details><summary>Hint 1</summary>You kept one side only. The soup line gone means you kept main's side (HEAD, "Accept Current Change"): undo that rebase with <code>git reset --hard ORIG_HEAD</code> (or <code>git reflog soup</code>) and redo it.</details>
 <details><summary>Hint 2</summary>The toastie back at 4.00 means you kept only your side. Edit menu.md to say <code>- Cheese toastie: 4.20</code>, then <code>git commit -am "Fix the menu after the rebase"</code> and make the bundle again.</details>
+
+### "Your soup line ... should be exactly"
+
+<details><summary>Hint 1</summary>The soup line is there, but its words or price differ from <code>- Tomato soup: 3.50</code>. Capital letters and the bullet (<code>-</code> or <code>*</code>) don't matter.</details>
+<details><summary>Hint 2</summary>The rebase is finished, so fix it with a normal commit: edit menu.md, then <code>git commit -am "Fix the menu after the rebase"</code> and make the bundle again.</details>
 
 ### "still has conflict marker lines"
 

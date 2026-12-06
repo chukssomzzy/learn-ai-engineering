@@ -141,6 +141,22 @@ git log --oneline --graph --all   # every branch, drawn as a graph
 git log --oneline main..soup      # only the commits on soup that main doesn't have
 ```
 
+**Rebasing onto GitHub's main.** In a real project, your teammates push to
+`main` on GitHub, and your local `main` only learns about it when you fetch.
+`git rebase main` builds on your local `main`, which may be behind. To build
+on the latest work, fetch first, then rebase onto the remote's copy:
+
+```bash
+git fetch                  # download new commits; moves origin/main, not main
+git rebase origin/main     # put your branch on top of GitHub's main
+```
+
+(Or bring `main` up to date first, with `git switch main` and `git pull`, then
+`git switch soup` and `git rebase main`.) `git pull --rebase`, from the
+remotes module, does the fetch and the rebase in one step, onto the branch
+you're tracking. The practice repo has no remote, so here you'll rebase onto
+the local `main`.
+
 ## When a rebase hits a conflict
 
 A rebase replays your commits one at a time. If one of them changed the same
@@ -614,6 +630,11 @@ verb. Two of yours don't. Rename them to exactly:
    `Add the cooking steps`, save and close. Then it opens `menu`: replace it
    with `Put the soup on the menu`, save and close.
 
+   After each message Git prints a line like
+   `[detached HEAD 4d5e6f7] Add the cooking steps`. That's normal: while a
+   rebase runs, Git builds the new commits without being on any branch
+   ("detached HEAD"), and moves `soup` to them when it's done.
+
 4. Check, and hand it in:
 
    ```bash
@@ -656,7 +677,7 @@ would), then bring `soup` up to date. This time there's a conflict.
    git status
    git rebase --abort
    git status
-   git log --oneline -3
+   git log --oneline -3   # only the newest 3 commits
    ```
 
    You're back on `soup` exactly as before. Now start again for real:
@@ -746,6 +767,11 @@ so the commit is never lost.
    git cherry-pick <hash>
    git log --oneline -2
    ```
+
+   `git switch -c wifi main` makes a new branch called `wifi` that starts
+   from `main` (the second name is where it starts; without it, the new
+   branch starts from the branch you're on). `git log --oneline -2` shows
+   only the newest 2 commits.
 
    `wifi` now has one commit on top of `main`: "Add the wifi details".
 

@@ -4,23 +4,32 @@ from _bundle import (
     BUNDLE_CMD,
     LOST_NOTE,
     RECIPE,
-    SOUP_LINE,
+    SEE_UNDO,
     SOUP_NO_PRICE,
     TITLE,
     TITLE_TYPO,
     UNDO_NOTE,
+    WIFI,
     answer,  # noqa: F401 - pytest fixture
+    changed_files,
     commit_list,
+    extra_commits,
     find,
     leftover_fixups,
     lines,
     menu_commit,
     method_commit,
     notes,
+    only_its_commits,
+    only_wifi,
     own_commits,
     recipe_commit,
+    same,
     show,
+    soup_priced,
     task2_done,
+    wifi_commit,
+    wifi_kept,
 )
 from course.testing import expect, fail
 
@@ -67,8 +76,7 @@ def test_fixup_commits_are_gone(answer):
     check_no_fixups(answer)
 
 
-def test_each_fix_is_inside_the_commit_it_fixes(answer):
-    """the typo fix is in the recipe commit, the price is in the menu commit"""
+def check_fixes_in_place(answer) -> None:
     check_no_fixups(answer)
     recipe = recipe_commit(answer)
     if recipe is None or menu_commit(answer) is None:
@@ -96,15 +104,15 @@ def test_each_fix_is_inside_the_commit_it_fixes(answer):
             see=SEE_FIXUP,
         )
     menu = menu_commit(answer)
-    if SOUP_LINE not in lines(show(answer, menu.sha, "menu.md")):
-        if SOUP_NO_PRICE in lines(show(answer, "soup", "menu.md")):
+    if not soup_priced(show(answer, menu.sha, "menu.md")):
+        if not soup_priced(show(answer, "soup", "menu.md")):
             fail(
                 f"menu.md on soup has `{SOUP_NO_PRICE}` with no price: the \"oops\" commit was dropped, not "
                 "squashed. To squash it, keep its line in the todo list and change pick to fixup."
                 + LOST_NOTE + notes(answer, task2_done),
                 see=SEE_FIXUP,
             )
-        holder = find(answer, "menu.md", lambda text: SOUP_LINE in lines(text))
+        holder = find(answer, "menu.md", soup_priced)
         fail(
             f"The soup's price ended up in \"{holder.subject if holder else 'another commit'}\" instead of the "
             f"commit that puts the soup on the menu (\"{menu.subject}\"). fixup melds a commit into the one "
@@ -114,8 +122,12 @@ def test_each_fix_is_inside_the_commit_it_fixes(answer):
         )
 
 
-def test_the_real_work_is_still_three_commits(answer):
-    """the recipe, the cooking steps and the menu are still three separate commits"""
+def test_each_fix_is_inside_the_commit_it_fixes(answer):
+    """the typo fix is in the recipe commit, the price is in the menu commit"""
+    check_fixes_in_place(answer)
+
+
+def check_three_separate(answer) -> None:
     check_no_fixups(answer)
     found = {"the recipe": recipe_commit(answer), "the cooking steps": method_commit(answer),
              "the menu line": menu_commit(answer)}
@@ -136,3 +148,66 @@ def test_the_real_work_is_still_three_commits(answer):
                 "keep pick on the others." + UNDO_NOTE + notes(answer, task2_done),
                 see=SEE,
             )
+
+
+def test_the_real_work_is_still_three_commits(answer):
+    """the recipe, the cooking steps and the menu are still three separate commits"""
+    check_three_separate(answer)
+
+
+def test_the_wifi_commit_is_still_its_own(answer):
+    """"Add the wifi details" is still a commit of its own"""
+    check_fixes_in_place(answer)
+    check_three_separate(answer)
+    if wifi_kept(answer):
+        return
+    wifi = wifi_commit(answer)
+    if wifi is None:
+        fail(
+            f"soup in your bundle has lost the \"{WIFI}\" commit (wifi.md is gone): its line was deleted from "
+            "the todo list, or changed to drop. Only \"fix typo\" and \"oops\" should change in Task 2; keep "
+            f"pick on the \"{WIFI}\" line. (It doesn't belong on soup, but optional Task 5 moves it to its own "
+            "branch first, so it's never lost.)" + LOST_NOTE + notes(answer, task2_done),
+            see=SEE_UNDO,
+        )
+    if not only_wifi(answer, wifi):
+        others = [f for f in changed_files(answer, wifi) if f != "wifi.md"]
+        if not same(wifi.subject, WIFI):
+            fail(
+                f"The wifi details were squashed into \"{wifi.subject}\": that commit now adds wifi.md as well "
+                f"as its own change to {', '.join(others)}, and \"{WIFI}\" is no longer a commit of its own. "
+                "The `fixup` (or `squash`) went on the wifi line too. Only \"fix typo\" and \"oops\" should be "
+                f"fixups; keep pick on the \"{WIFI}\" line." + UNDO_NOTE + notes(answer, task2_done),
+                see=SEE_FIXUP,
+            )
+        fail(
+            f"The \"{WIFI}\" commit should add wifi.md and nothing else, but it also changes "
+            f"{', '.join(others)}: another commit was melded into it. fixup melds a commit into the one just "
+            "ABOVE it in the todo list, so each fix-up must sit right below the commit it fixes."
+            + UNDO_NOTE + notes(answer, task2_done),
+            see=SEE_FIXUP,
+        )
+    fail(
+        f"The commit that adds wifi.md is now called \"{wifi.subject}\" instead of \"{WIFI}\". Only \"wip\" "
+        "and \"menu\" get new messages. Put it back: from inside .scenarios/git-rebase run `git rebase -i main`, "
+        f"change pick to reword on that line, save and close, then write `{WIFI}` as the message. Then make "
+        f"the bundle again:\n  {BUNDLE_CMD}" + notes(answer, task2_done),
+        see="lesson.md#reword",
+    )
+
+
+def test_soup_has_exactly_its_four_commits(answer):
+    """soup has exactly four commits of its own: recipe, cooking steps, menu, wifi"""
+    check_no_fixups(answer)
+    if only_its_commits(answer):
+        return
+    fail(
+        "soup in your bundle has commits besides the recipe, the cooking steps, the menu and the wifi "
+        "details:\n" + commit_list(extra_commits(answer))
+        + "\nAfter Task 2, soup should have exactly four commits of its own. soup's own commits now:\n"
+        + commit_list(own_commits(answer))
+        + "\nIf one of the extra commits repairs another, squash it in: from inside .scenarios/git-rebase run "
+        "`git rebase -i main`, move its line to just below the commit it repairs and change pick to fixup. "
+        f"Save and close, then make the bundle again:\n  {BUNDLE_CMD}" + notes(answer, task2_done),
+        see=SEE_FIXUP,
+    )

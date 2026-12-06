@@ -6,7 +6,7 @@ Commits are found by what they change, never by hash or position:
 
     recipe  the soup commit that adds soup.md
     method  the soup commit that adds "## Method" to soup.md
-    menu    the soup commit that adds a "- Tomato soup" line to menu.md
+    menu    the soup commit that adds a soup line to menu.md (any spelling)
     wifi    the soup commit that adds wifi.md
 
 because rewording changes subjects and Task 5 removes the wifi commit. Each
@@ -18,6 +18,7 @@ so the practice repo is used for nicer messages only.
 
 from __future__ import annotations
 
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -123,8 +124,34 @@ def adds(repo: Path, commit: Commit, path: str, has) -> bool:
     return not has(show(repo, f"{commit.sha}^", path)) and has(show(repo, commit.sha, path))
 
 
+def item(line: str) -> str:
+    """A menu line compared the forgiving way: the bullet (-, * or +), capital letters and spaces don't
+    matter, so "* Tomato Soup : 3.50" counts as "- Tomato soup: 3.50"."""
+    text = line.strip().lstrip("-*+").casefold()
+    return " ".join(re.sub(r"\s*:\s*", ": ", text).split())
+
+
+def soup_lines(text: str | None) -> list[str]:
+    """menu.md's lines about the soup, as written: any spelling, price or bullet. main's menu has none."""
+    return [
+        line.strip() for line in lines(text)
+        if not line.lstrip().startswith(("#", *MARKERS)) and any(w in line.casefold() for w in ("soup", "tomato"))
+    ]
+
+
 def has_soup_line(text: str | None) -> bool:
-    return any(line.startswith(SOUP_NO_PRICE) for line in lines(text))
+    """True if menu.md still has a soup line at all, even a mistyped one (so a typo isn't "lost work")."""
+    return bool(soup_lines(text))
+
+
+def soup_line_right(text: str | None) -> bool:
+    """True if menu.md has the soup line with its price, written the forgiving way (see item())."""
+    return any(item(line) == item(SOUP_LINE) for line in lines(text))
+
+
+def soup_priced(text: str | None) -> bool:
+    """True if menu.md's soup line has a price, i.e. "oops" is in. Spelling is Task 4's business."""
+    return any(any(ch.isdigit() for ch in line) for line in soup_lines(text))
 
 
 def has_method(text: str | None) -> bool:
@@ -184,7 +211,8 @@ def soup_merges(repo: Path) -> list[Commit]:
 
 
 def soup_work_kept(repo: Path) -> bool:
-    """soup still has its recipe, cooking steps and menu line (the wifi commit is Task 5's business)."""
+    """soup still has its recipe, cooking steps and a menu line about the soup (its exact text is
+    Task 4's business, the wifi commit Task 2's)."""
     recipe = show(repo, "soup", "soup.md")
     return recipe is not None and has_method(recipe) and has_soup_line(show(repo, "soup", "menu.md"))
 
@@ -215,12 +243,37 @@ def typo_fixed_in_recipe(repo: Path) -> bool:
 
 def price_in_menu_commit(repo: Path) -> bool:
     c = menu_commit(repo)
-    return c is not None and SOUP_LINE in lines(show(repo, c.sha, "menu.md"))
+    return c is not None and soup_priced(show(repo, c.sha, "menu.md"))
 
 
 def three_separate(repo: Path) -> bool:
     found = [recipe_commit(repo), method_commit(repo), menu_commit(repo)]
     return all(found) and len({c.sha for c in found}) == 3
+
+
+def only_wifi(repo: Path, commit: Commit | None) -> bool:
+    return commit is not None and changed_files(repo, commit) == ["wifi.md"]
+
+
+def wifi_kept(repo: Path) -> bool:
+    """The "Add the wifi details" commit is still a commit of its own: on soup (adds wifi.md and nothing
+    else, under its own message), or, after Task 5 moved it, on the wifi branch."""
+    on_soup = wifi_commit(repo)
+    if on_soup is not None:
+        return only_wifi(repo, on_soup) and same(on_soup.subject, WIFI)
+    return only_wifi(repo, wifi_commit(repo, "wifi"))
+
+
+def extra_commits(repo: Path) -> list[Commit]:
+    """soup's own commits besides the recipe, cooking steps, menu and wifi ones."""
+    known = {c.sha for c in (recipe_commit(repo), method_commit(repo), menu_commit(repo), wifi_commit(repo)) if c}
+    return [c for c in own_commits(repo) if c.sha not in known]
+
+
+def only_its_commits(repo: Path) -> bool:
+    """After Tasks 2-3, soup has exactly its 4 commits (3 once Task 5 moved wifi). Task 4's fix-up advice
+    may add a "Fix the menu after the rebase" commit, so extras are fine once Ada's prices are on main."""
+    return PRICES in subjects(repo, "main") or not extra_commits(repo)
 
 
 def task2_done(repo: Path | None) -> bool:
@@ -230,6 +283,8 @@ def task2_done(repo: Path | None) -> bool:
         and typo_fixed_in_recipe(repo)
         and price_in_menu_commit(repo)
         and three_separate(repo)
+        and wifi_kept(repo)
+        and only_its_commits(repo)
     )
 
 
@@ -244,10 +299,11 @@ def task3_done(repo: Path | None) -> bool:
 
 
 def menu_right(text: str | None) -> bool:
+    """Ada's prices and your soup line, written the forgiving way (see item()), and no markers."""
     return (
         not has_markers(text)
-        and sorted(food(text)) == sorted([TOASTIE_NEW, SOUP_LINE])
-        and TEA_NEW in lines(text)
+        and sorted(item(line) for line in food(text)) == sorted(item(x) for x in (TOASTIE_NEW, SOUP_LINE))
+        and any(item(line) == item(TEA_NEW) for line in lines(text))
     )
 
 

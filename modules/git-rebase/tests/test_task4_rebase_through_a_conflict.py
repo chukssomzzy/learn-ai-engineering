@@ -15,9 +15,12 @@ from _bundle import (
     food,
     has_markers,
     has_soup_line,
+    item,
     lines,
     notes,
     show,
+    soup_line_right,
+    soup_lines,
     soup_merges,
     subjects,
     task4_done,
@@ -89,7 +92,8 @@ def test_menu_keeps_both_changes(answer):
             see=SEE,
         )
     got = food(menu)
-    if TOASTIE_NEW in got and not has_soup_line(menu):
+    norm = [item(line) for line in got]  # "* Tomato Soup: 3.50" counts as "- Tomato soup: 3.50"
+    if item(TOASTIE_NEW) in norm and not has_soup_line(menu):
         fail(
             f"The menu on soup has Ada's `{TOASTIE_NEW}` but your `{SOUP_LINE}` is gone: the conflict was "
             "solved by keeping only the HEAD side (or \"Accept Current Change\"). In a rebase the sides are "
@@ -98,30 +102,38 @@ def test_menu_keeps_both_changes(answer):
             + UNDO_NOTE + notes(answer, task4_done),
             see=SEE_SIDES,
         )
-    if TOASTIE_OLD in got and TOASTIE_NEW not in got:
+    if item(TOASTIE_OLD) in norm and item(TOASTIE_NEW) not in norm:
         fail(
             f"The menu on soup says `{TOASTIE_OLD}`, so Ada's new price (`{TOASTIE_NEW}`) was undone: the "
             "conflict was solved by keeping only your side. Keep Ada's toastie line and your soup line. "
             + FIX_COMMIT + notes(answer, task4_done),
             see=SEE_SIDES,
         )
-    if TOASTIE_OLD in got and TOASTIE_NEW in got:
+    if item(TOASTIE_OLD) in norm and item(TOASTIE_NEW) in norm:
         fail(
             f"The menu on soup has two toastie lines, `{TOASTIE_NEW}` and `{TOASTIE_OLD}` (that's what "
             f"\"Accept Both Changes\" does here). Keep only Ada's `{TOASTIE_NEW}`. "
             + FIX_COMMIT + notes(answer, task4_done),
             see=SEE,
         )
+    soup = soup_lines("\n".join(got))
+    if soup and not soup_line_right("\n".join(got)):
+        fail(
+            f"Your soup line is in menu.md on soup, but it reads `{soup[0]}` and should be exactly "
+            f"`{SOUP_LINE}` (capital letters and the bullet don't matter; the words and the price do). "
+            "Correct that line. " + FIX_COMMIT + notes(answer, task4_done),
+            see=SEE,
+        )
     expected = [TOASTIE_NEW, SOUP_LINE]
     expect(
-        sorted(got) == sorted(expected),
+        sorted(norm) == sorted(item(line) for line in expected),
         "\"## Food\" in menu.md on soup should be exactly Ada's toastie line and your soup line:\n"
         f"{bullet_list(expected)}\nYour bundle has:\n{bullet_list(got)}\n" + FIX_COMMIT
         + notes(answer, task4_done),
         see=SEE,
     )
     expect(
-        TEA_NEW in lines(menu),
+        any(item(line) == item(TEA_NEW) for line in lines(menu)),
         f"The menu on soup lost Ada's other change: tea should be `{TEA_NEW}`"
         + (f", not `{TEA_OLD}`" if TEA_OLD in lines(menu) else "") + ". " + FIX_COMMIT + notes(answer, task4_done),
         see=SEE,

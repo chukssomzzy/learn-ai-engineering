@@ -3,6 +3,7 @@
 import json
 import shutil
 
+import pytest
 from helpers import commit_all, course, git, start
 from solutions import git_rebase as sol
 
@@ -364,4 +365,99 @@ def test_correct_bundle_survives_scenario_reset(learner, tmp_path):
     course(learner, "start", SLUG, "--reset-scenario")
     r = check(learner)
     assert r.returncode == 0, r.stdout
+    assert task_status(learner, tmp_path) == done_up_to(5)
+
+
+def test_stray_fixup_on_the_wifi_line_is_named(learner, tmp_path):
+    start(learner, SLUG)
+    sol.task1(learner)
+    plan = [("fixup" if s == "Add the wifi details" else v, s) for v, s in sol.TIDY]  # one fixup too many
+    sol.rebase_i(learner, plan)
+    sol.bundle(learner)
+    r = check(learner)
+    assert 'The wifi details were squashed into "menu"' in r.stdout, r.stdout
+    assert "git reset --hard ORIG_HEAD" in r.stdout, r.stdout
+    assert task_status(learner, tmp_path) == done_up_to(1)
+
+    git(sol.scenario(learner), "reset", "-q", "--hard", "ORIG_HEAD")  # following the advice
+    sol.task2(learner)
+    assert task_status(learner, tmp_path) == done_up_to(2)
+
+
+def test_dropped_wifi_commit_gets_the_reflog_hint(learner, tmp_path):
+    start(learner, SLUG)
+    sol.task1(learner)
+    sol.rebase_i(learner, [(v, s) for v, s in sol.TIDY if s != "Add the wifi details"])  # line deleted
+    sol.bundle(learner)
+    r = check(learner)
+    assert 'has lost the "Add the wifi details" commit' in r.stdout, r.stdout
+    assert "git reflog soup" in r.stdout and "squashed into" not in r.stdout, r.stdout
+    assert task_status(learner, tmp_path) == done_up_to(1)
+
+    git(sol.scenario(learner), "reset", "-q", "--hard", "ORIG_HEAD")
+    sol.task2(learner)
+    sol.task3(learner)
+    sol.task4(learner)
+    assert task_status(learner, tmp_path) == done_up_to(4)
+
+
+def test_extra_commit_after_task2_is_named(learner, tmp_path):
+    start(learner, SLUG)
+    sol.task1(learner)
+    sol.task2(learner)
+    repo = sol.scenario(learner)
+    (repo / "soup.md").write_text((repo / "soup.md").read_text() + "Serve hot.\n")
+    git(repo, "commit", "-q", "-am", "more soup")
+    sol.bundle(learner)
+    r = check(learner)
+    assert "should have exactly four commits of its own" in r.stdout and "- more soup" in r.stdout, r.stdout
+    assert task_status(learner, tmp_path) == done_up_to(1)
+
+
+@pytest.mark.parametrize("soup_line", ["- Tomato Soup: 3.50", "  * tomato soup : 3.50  "])
+def test_soup_line_case_and_bullet_are_accepted(learner, tmp_path, soup_line):
+    start(learner, SLUG)
+    sol.task1(learner)
+    sol.task2(learner)
+    sol.task3(learner)
+    repo = sol.start_price_conflict(learner)
+    sol.resolve(repo / "menu.md", lambda ours, theirs: ours + [soup_line])
+    sol.continue_rebase(learner, "menu.md")
+    sol.bundle(learner)
+    r = check(learner)
+    assert r.returncode == 0 and "lost some of its work" not in r.stdout, r.stdout
+    assert task_status(learner, tmp_path) == done_up_to(4)
+
+
+def test_mistyped_soup_line_is_a_menu_mismatch_not_lost_work(learner, tmp_path):
+    start(learner, SLUG)
+    sol.task1(learner)
+    sol.task2(learner)
+    sol.task3(learner)
+    repo = sol.start_price_conflict(learner)
+    sol.resolve(repo / "menu.md", lambda ours, theirs: ours + ["- Tomatoe soup: 3.5"])
+    sol.continue_rebase(learner, "menu.md")
+    sol.bundle(learner)
+    r = check(learner)
+    assert "reads `- Tomatoe soup: 3.5` and should be exactly `- Tomato soup: 3.50`" in r.stdout, r.stdout
+    assert "lost some of its work" not in r.stdout and "reset --hard" not in r.stdout, r.stdout
+    assert task_status(learner, tmp_path) == done_up_to(3)
+
+    # following the advice fixes it
+    menu = repo / "menu.md"
+    menu.write_text(menu.read_text().replace("- Tomatoe soup: 3.5", "- Tomato soup: 3.50"))
+    git(repo, "commit", "-q", "-am", "Fix the menu after the rebase")
+    sol.bundle(learner)
+    assert task_status(learner, tmp_path) == done_up_to(4)
+
+
+def test_task5_before_task4_keeps_tasks_2_and_3(learner, tmp_path):
+    """Task 5 moves the wifi commit off soup: Task 2 counts it on the wifi branch."""
+    start(learner, SLUG)
+    sol.task1(learner)
+    sol.task2(learner)
+    sol.task3(learner)
+    sol.task5(learner)
+    assert task_status(learner, tmp_path) == {**done_up_to(3), 5: True}
+    sol.task4(learner)
     assert task_status(learner, tmp_path) == done_up_to(5)

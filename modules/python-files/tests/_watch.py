@@ -42,6 +42,10 @@ def main() -> None:
         return None
 
     real_open = io.open
+    # Finding the learner's line reads source files (traceback -> linecache), and on
+    # Python 3.13 those reads go through the patched open again. Inside our own
+    # bookkeeping, opens pass straight through, or it recurses forever.
+    busy = [False]
 
     def watched_open(file, mode="r", buffering=-1, encoding=None, errors=None, newline=None,
                      closefd=True, opener=None):
@@ -49,14 +53,24 @@ def main() -> None:
         if spec.get("windows") and writing and newline is None:
             newline = "\r\n"  # what Windows does when newline isn't given
         f = real_open(file, mode, buffering, encoding, errors, newline, closefd, opener)
-        line = where()
+        if busy[0]:
+            return f
+        busy[0] = True
+        try:
+            line = where()
+        finally:
+            busy[0] = False
         if line:
             opened.append((f, line))
         return f
 
     def show(message, category, filename, lineno, file=None, line=None):
-        if issubclass(category, EncodingWarning):
-            here = where()
+        if issubclass(category, EncodingWarning) and not busy[0]:
+            busy[0] = True
+            try:
+                here = where()
+            finally:
+                busy[0] = False
             if here and here not in found["no_encoding"]:
                 found["no_encoding"].append(here)
 
