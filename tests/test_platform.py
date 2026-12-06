@@ -96,7 +96,7 @@ def test_progress_is_published_to_its_own_branch(learner, tmp_path):
     origin = tmp_path / "origin.git"
     files = git(origin, "ls-tree", "--name-only", "progress").split()
     assert "progress.svg" in files and "PROGRESS.md" in files
-    assert "1 / 12 modules complete" in git(origin, "show", "progress:PROGRESS.md")
+    assert "1 / 16 modules complete" in git(origin, "show", "progress:PROGRESS.md")
     assert git(learner, "rev-parse", "main").strip() == main_before  # main untouched
     assert "unchanged" in course(learner, "publish-progress", str(out)).stdout
 
@@ -121,7 +121,8 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
     """Each module's reference solution completes it, and CI agrees once committed."""
     from solutions import (
         git_branches, git_capstone, git_commits, git_conflicts, git_pull_requests, git_remotes, git_undo,
-        python_dicts, python_lists, python_text, workspace,
+        git_rebase, python_dicts, python_errors, python_files, python_lists, python_testing, python_text,
+        workspace,
     )
 
     for slug, sol in [("workspace", workspace), ("git-commits", git_commits),
@@ -129,7 +130,9 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
                       ("git-conflicts", git_conflicts), ("git-remotes", git_remotes),
                       ("git-capstone", git_capstone),
                       ("python-functions", python_functions), ("python-lists", python_lists),
-                      ("git-undo", git_undo), ("python-dicts", python_dicts), ("python-text", python_text)]:
+                      ("git-undo", git_undo), ("python-dicts", python_dicts), ("python-text", python_text),
+                      ("python-files", python_files), ("python-errors", python_errors),
+                      ("python-testing", python_testing), ("git-rebase", git_rebase)]:
         start(learner, slug)
         sol.solve(learner)
         commit_all(learner, f"{slug}: done") if git(learner, "status", "--porcelain").strip() else None

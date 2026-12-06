@@ -1,0 +1,73 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: You're on the `soup` branch and run `git rebase main`. What happens?
+  options:
+    a: main's new commits are copied onto the end of soup
+    b: soup's own commits are replayed on top of main's newest commit, as new commits with new hashes
+    c: soup and main are joined by a new merge commit
+    d: soup is deleted and you're moved to main
+  see: lesson.md#what-rebase-does
+  salt: d482b57b
+  answers:
+  - d3704f5612a9b778b7d0bca8fa92bd7151a3baed9aed38d5ee566a020477e466
+- id: q2
+  type: multi
+  prompt: Which of these branches is it OK to rebase? (pick all that apply)
+  options:
+    a: A branch that's only on your computer, never pushed
+    b: main, which the whole team pulls from
+    c: Your own pull request branch that nobody else commits to (then push it with --force-with-lease)
+    d: A branch two teammates are both pushing to
+  see: lesson.md#the-golden-rule
+  salt: 1ba173c7
+  answers:
+  - ecde8021441c1343d77d05253dfea699aeb1dd09629a08313c30085b458029dc
+- id: q3
+  type: choice
+  prompt: In a `git rebase -i` todo list, a "fix typo" line sits right below the commit it fixes. Which word,
+    at the start of the "fix typo" line, melds it into that commit and throws its message away?
+  options:
+    a: pick
+    b: reword
+    c: fixup
+    d: drop
+  see: lesson.md#squash-and-fixup
+  salt: a71f80dc
+  answers:
+  - 3413fabfc9338dc24a4a98987657df5388c82208eb8ac43abe22a8dc92b7d617
+- id: q4
+  type: choice
+  prompt: '`git rebase main` stops with a conflict in menu.md. What is between the `<<<<<<< HEAD` and `=======`
+    lines?'
+  options:
+    a: 'main''s version: the branch you''re rebasing onto'
+    b: Your own commit's version
+    c: The file as it was before either change
+    d: 'Nothing: a rebase conflict has no HEAD side'
+  see: lesson.md#ours-and-theirs-are-swapped
+  salt: 6f1ddadb
+  answers:
+  - 7aa59a823d6ae3888ee258fbaefa93d5f1502696758fa73782276ec70a76156d
+- id: q5
+  type: token
+  prompt: During a rebase, you've fixed the conflicted file and run `git add menu.md`. Which command carries
+    on with the rebase? (type the full command)
+  see: lesson.md#when-a-rebase-hits-a-conflict
+  salt: 542b7348
+  answers:
+  - 77a73f031fbcc675807829dd465db43d98d1c808daa85bd1f94d2836e4456def
+- id: q6
+  type: choice
+  prompt: A rebase finished a minute ago, and you notice it lost one of your commits. Which command puts your
+    branch back to how it was just before that rebase?
+  options:
+    a: 'Nothing can: a rebase deletes the old commits'
+    b: git push --force
+    c: git rebase --abort
+    d: git reset --hard ORIG_HEAD
+  see: lesson.md#undoing-a-botched-rebase
+  salt: dce0d2e0
+  answers:
+  - 17df40b37682e8372025593e7f07c72e2e112d5b3b768e2ed0ddde44c70ae267

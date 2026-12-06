@@ -1,0 +1,73 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: In the `prices.py` traceback in *Reading an error*, on which line of `prices.py` did the error
+    actually happen?
+  options:
+    a: line 12, the print(total(...)) line
+    b: line 8, inside total
+    c: line 2, inside parse_price
+    d: the first line of the traceback
+  see: lesson.md#reading-an-error
+  salt: 1c33c048
+  answers:
+  - 3520a6583d48ff90bf4ac6468cbcd4131e5a3456474f8bfb755ee07a8c7d6726
+- id: q2
+  type: choice
+  prompt: Which error does `int("12a")` raise?
+  options:
+    a: TypeError
+    b: ValueError
+    c: KeyError
+    d: SyntaxError
+  see: lesson.md#common-exception-types
+  salt: 03fc9b71
+  answers:
+  - c00312baa87c5e41a2f2ebfc793611e9461739e66e6b76af1711e703d285f03d
+- id: q3
+  type: multi
+  prompt: 'Which of these `except` lines would catch the error raised by `{"a": 1}["b"]`? (Pick every
+    one that would, e.g. `a,b`.)'
+  options:
+    a: 'except KeyError:'
+    b: 'except IndexError:'
+    c: 'except Exception:'
+    d: 'except ValueError:'
+  see: lesson.md#common-exception-types
+  salt: b86e255e
+  answers:
+  - 8968323f583e417765d1c81a0e0c0f051b6e33719e6bd3010434c6cac5a55b59
+- id: q4
+  type: choice
+  prompt: Your function is given a value it can't use. What should it do?
+  options:
+    a: print("bad value") and return None
+    b: return -1, so the caller can check for it
+    c: raise an error with a clear message, like raise ValueError("port must be a number, got 'abc'")
+    d: 'wrap its code in try / except: so nothing can go wrong'
+  see: lesson.md#raising-an-error
+  salt: 92dafd1b
+  answers:
+  - e2f851e4beec32bf5810e4136b6ec43bbf6d8e6e49c0720964acd40e8852910c
+- id: q5
+  type: token
+  prompt: Inside `except FileNotFoundError as err:`, which word goes in the gap so the traceback shows
+    the FileNotFoundError as the direct cause? `raise SettingsError("can't find the file") ____ err`
+  see: lesson.md#keeping-the-original-error-from-err
+  salt: f8d92737
+  answers:
+  - 8b52f58996e0ac4a5e5d3fa69d34089d5ab6ff4619a92d685b8eabdc6cb7814c
+- id: q6
+  type: choice
+  prompt: A `try` block is followed by `except ValueError:`, `else:` and `finally:` blocks. A line in
+    the `try` block raises a ValueError. Which blocks run after that?
+  options:
+    a: only the except block
+    b: the except block, then the finally block
+    c: the except block, then else, then finally
+    d: the else block, then the finally block
+  see: lesson.md#else-and-finally
+  salt: acd476b0
+  answers:
+  - b23880c21298b6d672a3b58d5bf3930c808f83f3ae501320231524ac8b939916
