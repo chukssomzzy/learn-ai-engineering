@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.4.0...v0.5.0) (2026-12-06)
+
+
+### Features
+
+* finish Python foundations (files, errors, testing, rebase) ([#9](https://github.com/chukssomzzy/learn-ai-engineering/issues/9)) ([8d8a47f](https://github.com/chukssomzzy/learn-ai-engineering/commit/8d8a47f3e1db6c32364b2c7bf6aae16cd51c934f))
+
 ## [0.4.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.3.0...v0.4.0) (2026-12-06)
 
 
