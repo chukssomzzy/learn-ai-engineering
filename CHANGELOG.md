@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.3.0...v0.4.0) (2026-12-06)
+
+
+### Features
+
+* add the Python foundations modules ([#6](https://github.com/chukssomzzy/learn-ai-engineering/issues/6)) ([e9c9610](https://github.com/chukssomzzy/learn-ai-engineering/commit/e9c9610770abfcc362c539abdf59d6c6671f23ee))
+* complete the Git essentials track ([#5](https://github.com/chukssomzzy/learn-ai-engineering/issues/5)) ([40d56ce](https://github.com/chukssomzzy/learn-ai-engineering/commit/40d56ced6618d5aa5addd7db0cdd2b7a76ad8569))
+
 ## [0.3.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.2.0...v0.3.0) (2026-12-06)
 
 
