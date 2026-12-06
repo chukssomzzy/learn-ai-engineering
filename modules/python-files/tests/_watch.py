@@ -11,7 +11,10 @@ only place a CSV opened without newline="" shows its blank lines.
 
 The spec is {"solution": path, "function": name, "args": [paths], "windows": bool,
 "report": path}. The report is JSON: {"no_encoding": [...], "unclosed": [...]},
-each item {"function", "line", "code"} for a line in the learner's file.
+each item {"function", "line", "code"} for a line in the learner's file. If the
+file wouldn't load or the function crashed (even with exit()), the report also
+has "error": what went wrong, so the checks can say they couldn't watch it
+instead of passing. No report at all means this run died before the end.
 """
 
 import builtins
@@ -63,7 +66,8 @@ def main() -> None:
     try:
         module_spec.loader.exec_module(module)
         func = getattr(module, spec["function"])
-    except Exception:  # noqa: BLE001 - the task's own checks explain a file that won't load
+    except BaseException as exc:  # noqa: BLE001 - reported, so the checks don't pass silently
+        found["error"] = f"solution.py crashed while loading: {type(exc).__name__}: {exc}"
         Path(spec["report"]).write_text(json.dumps(found), encoding="utf-8")
         return
 
@@ -74,8 +78,11 @@ def main() -> None:
             warnings.showwarning = show
             try:
                 func(*[Path(a) for a in spec["args"]])
-            except Exception:  # noqa: BLE001 - crashes are explained by the task's own checks
-                pass
+            except BaseException as exc:  # noqa: BLE001 - exit() too: reported, never passed
+                if isinstance(exc, SystemExit):
+                    found["error"] = "it called exit(), which stops Python there and then"
+                else:
+                    found["error"] = f"it crashed with {type(exc).__name__}: {exc}"
     finally:
         builtins.open = io.open = real_open
 

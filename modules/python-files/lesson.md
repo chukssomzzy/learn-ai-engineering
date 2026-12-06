@@ -174,8 +174,9 @@ with open(path, encoding="utf-8") as f:
     text = f.read()          # the whole file, as one string
 ```
 
-The second thing in the brackets is the **mode**, a string saying what you want
-to do:
+`open` takes the path first. After it you can give the **mode**, a string
+saying what you want to do. The example above leaves it out, so it gets `"r"`,
+read; `open(path, "r", encoding="utf-8")` means the same thing:
 
 | Mode | Meaning |
 |---|---|
@@ -331,12 +332,13 @@ commas (or quotes, or newlines) in them: the title `Day 2, evening` would
 become two columns. The `csv` module handles all of that: a value with a comma
 in it gets quotes around it, `"Day 2, evening"`, so it stays in one column.
 
-**Writing.** Open the file with `newline=""` and hand it to `csv.writer`:
+**Writing.** Open the file you're writing, `out_path` here, with `newline=""`
+and hand it to `csv.writer`:
 
 ```python
 import csv
 
-with open(path, "w", newline="", encoding="utf-8") as f:
+with open(out_path, "w", newline="", encoding="utf-8") as f:
     writer = csv.writer(f)
     writer.writerow(["title", "words"])        # one row: a list of values
     writer.writerow(["Day 1", 23])
@@ -351,6 +353,11 @@ with open(path, "w", newline="", encoding="utf-8") as f:
   Windows, Python adds another one after it unless you say `newline=""`, so
   every row gets a blank line after it. On a Mac or Linux you won't see the
   problem, which is exactly why you must always write it.
+- **`"w"`, not `"a"`**, for a file you make from scratch. `"w"` starts it
+  again from empty; `"a"` adds to whatever is there, so running your code twice
+  leaves two header rows and every row twice.
+- Open `out_path`, the file you're making, never the file you're reading:
+  `"w"` empties a file the moment it opens it (see the warning in *JSON*).
 
 **Reading.** `csv.reader` gives you each row as a list of **strings**, numbers
 included:
@@ -402,7 +409,7 @@ others work with files:
 | | to JSON | from JSON |
 |---|---|---|
 | with a string | `json.dumps(data)` gives back a string | `json.loads(text)` gives back the data |
-| with a file | `json.dump(data, f)` writes to the file | `json.load(f)` reads from the file |
+| with a file | `json.dump(data, f)` writes to the file (and gives back `None`) | `json.load(f)` reads from the file |
 
 ```python
 >>> json.loads('{"entries": 4, "longest": null}')
@@ -411,12 +418,12 @@ others work with files:
 
 **Writing a file.** `json.dump` takes the data first, then the file object.
 `indent=2` puts each item on its own line, indented by 2 spaces, so a person
-can read it too:
+can read it too. Here `out_path` is the file to write:
 
 ```python
-summary = {"entries": 4, "longest": "Day 3"}
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(summary, f, indent=2)
+data = {"entries": 4, "longest": "Day 3"}
+with open(out_path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
 ```
 
 The file then holds:
@@ -428,18 +435,40 @@ The file then holds:
 }
 ```
 
-Without `indent`, it's all on one line. (`path.write_text(json.dumps(summary,
+Without `indent`, it's all on one line. (`out_path.write_text(json.dumps(data,
 indent=2), encoding="utf-8")` writes the same thing in one step.)
+
+In the project the data comes from your `summary` function, so **call** it,
+with the path in brackets: `json.dump(summary(path), f, indent=2)`. Without the
+brackets, `json.dump(summary, f)` is handed the function itself and stops with
+`TypeError: Object of type function is not JSON serializable`.
+
+**Open the file you're writing, never the one you're reading.** In the project,
+`write_summary(path, out_path)` reads the journal at `path` and writes the file
+at `out_path`. `"w"` empties a file the moment it opens it, so
+`open(path, "w", ...)` wipes your journal before anything has read it. If that
+happens to the sample journal, copy it back from the course's starter folder.
+In the terminal, in the course folder:
+
+```bash
+cp modules/python-files/starter/journal.md work/python-files/journal.md
+```
+
+**Letters like é.** By default `json.dump` writes them as a code: `Café`
+becomes `"Café"` in the file. That's still correct JSON, and `json.load`
+turns it back into `Café`. To see the letter itself in the file, add
+`ensure_ascii=False`: `json.dump(data, f, indent=2, ensure_ascii=False)`.
 
 **Reading it back:**
 
 ```python
-with open(path, encoding="utf-8") as f:
-    summary = json.load(f)
+with open(out_path, encoding="utf-8") as f:
+    data = json.load(f)
 ```
 
-`str(summary)` is **not** JSON: it gives `{'entries': 4, 'longest': None}`, with
-single quotes and `None`, which `json.load` can't read. Always let the `json`
+`str()` of a dictionary is **not** JSON: `str({"entries": 0, "longest": None})`
+gives `{'entries': 0, 'longest': None}`, with single quotes and `None`, which
+`json.load` can't read. Always let the `json`
 module write JSON. One more difference: JSON keys are always strings, so a
 dictionary like `{1: "a"}` comes back from JSON as `{'1': 'a'}`.
 
@@ -461,8 +490,21 @@ that you used the path you meant: `open("path")`, with quotes, opens a file
 called `path`, not the file in your `path` variable.
 
 `path.exists()` asks first, without crashing. Writing (`"w"`) creates a file
-that isn't there yet, but not the folders above it. The next module, on
-errors, shows how a program can catch an error like this and carry on.
+that isn't there yet, but not the folders above it: writing to
+`work/python-files/reports/summary.json` crashes with `FileNotFoundError` while
+there's no `reports` folder. Make the folder first:
+
+```python
+>>> out_path = Path("work/python-files/reports/summary.json")
+>>> out_path.parent.mkdir(parents=True, exist_ok=True)
+```
+
+`out_path.parent` is the folder the file goes in. `parents=True` makes every
+missing folder on the way, and `exist_ok=True` means "fine if it's already
+there" (without it, `mkdir` stops with a `FileExistsError` the second time).
+
+The next module, on errors, shows how a program can catch an error like this
+and carry on.
 
 ## Functions
 
@@ -691,26 +733,33 @@ with three keys:
 {'entries': 4, 'words': 77, 'longest': 'Day 3'}
 ```
 
-1. Find `def summary(path):`. Get the entries with your `entries(path)`.
+1. Find `def summary(path):`. Get the entries with your `entries(path)` and
+   keep them in a variable called `found`: `found = entries(path)`. (The
+   `found` inside `entries` belongs to that function: `summary` needs its own.)
 2. Before the loop: `words = 0`, `longest = None` and `most = 0` (the most
    words seen so far).
-3. Loop: `for title, body in found:`. Work out `count = len(body.split())` and
-   add it to `words`. Then, `if longest is None or count > most:`, this entry
-   is the longest so far: set `longest = title` and `most = count`. (`>`, not
-   `>=`: an entry that only ties with the best so far doesn't replace it, so
-   the first one wins.)
-4. After the loop, return
+3. Loop: `for title, body in found:`. Inside the loop, work out
+   `count = len(body.split())` and add it to the total:
+   `words = words + count`. Then, `if longest is None or count > most:`, this
+   entry is the longest so far: set `longest = title` and `most = count`.
+   (`>`, not `>=`: an entry that only ties with the best so far doesn't replace
+   it, so the first one wins.)
+4. After the loop (lined up with `for`, not inside it), return
    `{"entries": len(found), "words": words, "longest": longest}`.
-5. Try it on `SAMPLE`. Then check: the `summary` checks get their ✓ even before
-   `write_summary` is written.
+5. Try it: `summary(SAMPLE)` should give the dictionary above. Then check: the
+   `summary` checks get their ✓ even before `write_summary` is written.
 
 Then `write_summary(path, out_path)` writes `summary(path)` to the file
 `out_path` as JSON, indented by 2 spaces. It doesn't need to return anything:
 the file is the result.
 
 6. Find `def write_summary(path, out_path):`. Open `out_path` for writing, with
-   the encoding, in a `with` block (see *Opening a file with with*).
-7. Inside the block, `json.dump(summary(path), f, indent=2)` (see *JSON*).
+   the encoding, in a `with` block (see *Opening a file with with*):
+   `with open(out_path, "w", encoding="utf-8") as f:`. Open `out_path`, not
+   `path`: `path` is the journal, and `"w"` would empty it (see *JSON*).
+7. Inside the block, indented 4 more spaces,
+   `json.dump(summary(path), f, indent=2)` (see *JSON*). Write `summary(path)`,
+   with brackets, so `json.dump` gets the dictionary, not the function.
 8. Try it:
 
    ```python
@@ -737,10 +786,12 @@ Day 4,12
 ```
 
 1. Find `def write_csv(path, out_path):`. Open `out_path` for writing with
-   `newline=""` and the encoding, in a `with` block (see *CSV*).
+   `newline=""` and the encoding, in a `with` block (see *CSV*):
+   `with open(out_path, "w", newline="", encoding="utf-8") as f:`.
 2. Inside the block, make `writer = csv.writer(f)` and write the header row
    with `writer.writerow(["title", "words"])`.
-3. Loop over `entries(path)`, and write one row per entry:
+3. Still inside the block, loop over the entries,
+   `for title, body in entries(path):`, and write one row per entry:
    `writer.writerow([title, len(body.split())])`.
 4. Try it, then open `work/python-files/entries.csv` in the editor:
 

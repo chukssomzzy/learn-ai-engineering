@@ -44,7 +44,7 @@ def check_port(value):
             value = parse_port(value)
         except ValueError as err:
             raise SettingsError(str(err)) from err
-    if not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, int):
         raise SettingsError(f"port must be a whole number, got {value}")
     if value < 1 or value > 65535:
         raise SettingsError(f"port must be between 1 and 65535, got {value}")

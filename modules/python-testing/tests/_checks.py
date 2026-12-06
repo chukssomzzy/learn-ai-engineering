@@ -33,6 +33,7 @@ REL = f"work/python-testing/{TEST_FILE}"
 RUN_TIMEOUT = 40  # seconds for one batch of runs; generous because CI machines can be slow
 
 # Lesson anchors
+FUNCTIONS = "lesson.md#functions"
 FIRST_TEST = "lesson.md#your-first-test-file"
 RUNNING = "lesson.md#running-your-tests"
 READING = "lesson.md#reading-an-error"
@@ -159,6 +160,13 @@ class Case:
     outcome: str  # passed | failed | error | skipped
     message: str = ""
     details: str = ""
+    classname: str = ""
+
+    @property
+    def load_error(self) -> bool:
+        """pytest couldn't load the file at all (a collection error), so no test function ran."""
+        return self.outcome == "error" and (self.message == "collection failure"
+                                            or not self.classname)
 
 
 @dataclass
@@ -173,9 +181,18 @@ class Run:
 
     @property
     def caught(self) -> bool:
-        """The learner's tests went red: some test failed or errored. (A run that ran out of
-        time is neither green nor caught: the checks say so instead.)"""
-        return self.code not in (0, None)
+        """A real test function went red: it failed, or errored while setting up.
+
+        A file that couldn't even load (exit code 2: code outside the test functions broke, so
+        no test ran) is not a catch, and nor is a run that ran out of time: the checks say so
+        instead."""
+        return self.code == 1 and any(c.outcome in ("failed", "error") and not c.load_error
+                                      for c in self.cases)
+
+    @property
+    def load_failed(self) -> bool:
+        """pytest couldn't load test_shop.py on this version, so none of its tests ran."""
+        return self.code == 2 or any(c.load_error for c in self.cases)
 
 
 def read_report(path: Path) -> list[Case]:
@@ -195,7 +212,8 @@ def read_report(path: Path) -> list[Case]:
                 message = el.get("message", "")
                 details = el.text or ""
                 break
-        cases.append(Case(tc.get("name", ""), outcome, message, details))
+        cases.append(Case(tc.get("name", ""), outcome, message, details,
+                          tc.get("classname", "")))
     return cases
 
 
@@ -286,6 +304,75 @@ def find_tests(tree: ast.Module) -> list[str]:
             if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) and n.name.startswith("test")]
 
 
+def learner_tree() -> ast.Module:
+    """test_shop.py, parsed (preflight() has already made sure it parses)."""
+    return ast.parse((work_dir() / TEST_FILE).read_text(), filename=TEST_FILE)
+
+
+def _is_raises(node: ast.AST) -> bool:
+    return isinstance(node, ast.With) and any(
+        "raises" in ast.unparse(item.context_expr) for item in node.items)
+
+
+def checks_outside_tests(tree: ast.Module) -> list[int]:
+    """Line numbers of asserts and `with pytest.raises` blocks at the left edge of the file.
+
+    They run once, when pytest loads the file, and pytest never counts them as tests."""
+    return [n.lineno for n in tree.body if isinstance(n, ast.Assert) or _is_raises(n)]
+
+
+def unprefixed_tests(tree: ast.Module) -> list[str]:
+    """Functions that look like tests, but pytest skips them because the name doesn't start
+    with test. A helper (one the file uses, or a fixture) isn't one of them."""
+    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+    used |= {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    used |= {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}  # fixtures
+    found = []
+    for n in tree.body:
+        if not isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef) or n.name.startswith("test"):
+            continue
+        decorators = " ".join(ast.unparse(d) for d in n.decorator_list)
+        a = n.args
+        takes_args = bool(a.posonlyargs or a.args or a.kwonlyargs or a.vararg or a.kwarg)
+        helper = "fixture" in decorators or n.name in used
+        if helper or (takes_args and "parametrize" not in decorators):
+            continue
+        if any(isinstance(x, ast.Assert) or _is_raises(x) for x in ast.walk(n)):
+            found.append(n.name)
+    return found
+
+
+def prefixed_name(name: str) -> str:
+    """What a function pytest skips should be called: `shipping_works` -> `test_shipping_works`."""
+    if name.lower().startswith("test"):
+        return "test_" + name[4:].lstrip("_")
+    return "test_" + name
+
+
+def skipped_note(tree: ast.Module) -> str:
+    """A sentence naming functions pytest skips for lack of the test_ prefix, or ''."""
+    names = unprefixed_tests(tree)
+    if not names:
+        return ""
+    renames = ", ".join(f"{n} to {prefixed_name(n)}" for n in names)
+    which = names[0] if len(names) == 1 else ", ".join(names)
+    return (f"pytest skips {which}: a function only runs as a test when its name starts with "
+            f"test_. Rename {renames}.\n")
+
+
+def duplicate_def(tree: ast.Module) -> tuple[str, int, int] | None:
+    """The first function defined twice in the same place: (name, first line, second line)."""
+    bodies = [tree.body] + [n.body for n in tree.body if isinstance(n, ast.ClassDef)]
+    for body in bodies:
+        seen: dict[str, int] = {}
+        for n in body:
+            if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef):
+                if n.name in seen:
+                    return n.name, seen[n.name], n.lineno
+                seen[n.name] = n.lineno
+    return None
+
+
 def preflight() -> str:
     """Read test_shop.py ourselves first, so a broken or empty file gets a clear message."""
     path = work_dir() / TEST_FILE
@@ -298,7 +385,7 @@ def preflight() -> str:
     except IndentationError as exc:
         fail(f"Python couldn't read {REL}: the indentation is wrong on line {exc.lineno} "
              f"({exc.msg}). The lines inside a def must be indented by exactly 4 spaces more than "
-             "the def line. Don't mix tabs and spaces.", see="lesson.md#functions")
+             "the def line. Don't mix tabs and spaces.", see=FUNCTIONS)
     except SyntaxError as exc:
         fail(f"Python couldn't read {REL}: there's a syntax error on line {exc.lineno} ({exc.msg}). "
              "Look for a missing colon, bracket or quote on or just before that line.",
@@ -309,13 +396,19 @@ def preflight() -> str:
         if indented:
             fail(f"{REL} has `def {indented.group(1)}(` but it's indented, so Python treats it as "
                  "part of the code above it. Move the def to the very left edge of the line.",
-                 see="lesson.md#functions")
+                 see=FUNCTIONS)
         others = [n.name for n in tree.body if isinstance(n, ast.FunctionDef)]
         if others:
             fail(f"pytest only runs functions whose names start with test_, and {REL} has none. "
                  f"Rename {', '.join(others)} so each name starts with test_.", see=FIRST_TEST)
         fail(f"{REL} has no tests yet. A test is a function whose name starts with test_, "
              "written at the left edge of the file. Start with Task 1.", see=FIRST_TEST)
+    twice = duplicate_def(tree)
+    if twice:
+        name, first, second = twice
+        fail(f"{REL} has two functions called {name} (lines {first} and {second}). When two "
+             "functions share a name, Python keeps only the last one, so the first never runs. "
+             "Give each test its own name that says what it checks.", see=FUNCTIONS)
     return text
 
 
@@ -397,13 +490,34 @@ def out_of_time(run: Run) -> None:
              "test_shop.py that might never end.", see=RUNNING)
 
 
+def not_caught(run: Run, version: str, when_green: str, see: str) -> None:
+    """Say why the learner's tests didn't go red on one version of shop.py (`version` names it:
+    "a version of shop.py with a planted bug", say). Only called when `run` isn't a catch."""
+    tree = learner_tree()
+    note = skipped_note(tree)
+    if run.load_failed:
+        lines = checks_outside_tests(tree)
+        where = (f" (line{'s' if len(lines) > 1 else ''} {', '.join(map(str, lines))})"
+                 if lines else "")
+        fail(f"Your file has code outside test functions{where}. On {version}, that code broke "
+             f"while pytest was loading {REL}, so no test ran at all, and a file that fails to "
+             "load doesn't count as a test catching a bug. An assert at the left edge of the file "
+             "isn't a test: move each assert into a `def test_...():` function, one behaviour "
+             f"per test.\n{note}".rstrip(), see=FUNCTIONS)
+    if run.green:
+        fail(note + when_green, see=see)  # the rename leads: it's the likelier cause
+    fail(f"pytest couldn't run your tests on {version} (exit code {run.code}). Run "
+         "`uv run pytest work/python-testing` to see what it says.", see=RUNNING)
+
+
 def catches(name: str) -> None:
-    """The learner's tests must fail on the mutant `name`."""
+    """The learner's tests must fail on the mutant `name`: a real test function must go red."""
     healthy()
     run = run_on(name)
     out_of_time(run)
     if run.caught:
         return
     behaviour, advice, see = SLIPPED[name]
-    fail(f"A version of shop.py where {behaviour} still passes all your tests, so they wouldn't "
-         f"notice that bug. {advice}", see=see)
+    not_caught(run, "a version of shop.py with a planted bug",
+               f"A version of shop.py where {behaviour} still passes all your tests, so they "
+               f"wouldn't notice that bug. {advice}", see)

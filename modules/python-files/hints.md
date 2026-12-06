@@ -11,6 +11,7 @@
 <details><summary>Hint 4: "without saying which encoding"?</summary>It worked on your computer, but on many others Python guesses a different encoding and garbles letters like é. Add <code>encoding="utf-8"</code> to <code>read_text(...)</code> or <code>open(...)</code>.</details>
 <details><summary>Hint 5: "never closes it"?</summary>You opened the file with <code>f = open(...)</code>, and nothing closes it. Use <code>with open(path, encoding="utf-8") as f:</code> and <code>return f.read()</code> inside the block, or skip <code>open</code> altogether with <code>path.read_text(encoding="utf-8")</code>.</details>
 <details><summary>Hint 6: "'str' object has no attribute 'read_text'" at the prompt?</summary>You called it with a string, like <code>read_journal("work/python-files/journal.md")</code>. Pass a <code>Path</code>: <code>read_journal(SAMPLE)</code>, or <code>read_journal(Path("work/python-files/journal.md"))</code>.</details>
+<details><summary>Hint 7: "I couldn't check how ... opens files"?</summary>The checks run your function a second time, in a fresh Python, to watch how it opens files, and that run crashed, called <code>exit()</code> or never finished. Run <code>python -i work/python-files/solution.py</code>, call the function on <code>SAMPLE</code> and read the error. Take out any <code>exit()</code> or <code>input()</code>, and any loop that never ends.</details>
 
 ## Task 2: Split the journal into entries
 
@@ -32,6 +33,8 @@
 <details><summary>Hint 6: "isn't JSON" or "what str() shows"?</summary><code>str(data)</code> and <code>print(data)</code> write Python's way of showing a dictionary, with <code>'</code> quotes and <code>None</code>. JSON needs <code>"</code> quotes and <code>null</code>: let <code>json.dump</code> write it.</details>
 <details><summary>Hint 7: all on one line?</summary>Add <code>indent=2</code>: <code>json.dump(summary(path), f, indent=2)</code>.</details>
 <details><summary>Hint 8: "didn't create the file it was given"?</summary>Write to <code>out_path</code>, the second parameter, not to a name like <code>"summary.json"</code>. And <code>json.dumps</code> (with an s) only makes a string: <code>json.dump</code> writes it to the file.</details>
+<details><summary>Hint 9: "Object of type function is not JSON serializable"?</summary>You gave <code>json.dump</code> the function <code>summary</code> itself. Call it, with brackets: <code>json.dump(summary(path), f, indent=2)</code>.</details>
+<details><summary>Hint 10: "wrote over the journal it was given"?</summary>You opened <code>path</code>, the journal, with <code>"w"</code>, which empties it. Open <code>out_path</code> instead. If your sample journal is now empty, copy it back, in the terminal: <code>cp modules/python-files/starter/journal.md work/python-files/journal.md</code></details>
 
 ## Task 4: Save the entries as CSV
 
@@ -41,6 +44,7 @@
 <details><summary>Hint 4: a title with a comma split into two columns?</summary>Don't build the lines with <code>",".join(...)</code> yourself. <code>csv.writer</code> puts quotes around a value with a comma or quotes in it, so it stays in one column.</details>
 <details><summary>Hint 5: the header came out one letter per column?</summary><code>writerows</code> (with an s) writes many rows. For one row, use <code>writerow</code>: <code>writer.writerow(["title", "words"])</code>.</details>
 <details><summary>Hint 6: "rows in the file twice"?</summary>Mode <code>"a"</code> adds to the end of the file. Use <code>"w"</code>, which starts it again from empty.</details>
+<details><summary>Hint 7: "wrote over the journal it was given"?</summary>Open <code>out_path</code> with <code>"w"</code>, not <code>path</code>: that's the journal, and <code>"w"</code> empties it. If your sample journal is now empty, copy it back, in the terminal: <code>cp modules/python-files/starter/journal.md work/python-files/journal.md</code></details>
 
 ## Task 5: Summarise a whole folder
 

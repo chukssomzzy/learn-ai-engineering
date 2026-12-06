@@ -6,10 +6,12 @@ function itself and explains every way of not raising: printing, returning None,
 returning the message, returning the error object.
 """
 
+import ast
 import contextlib
 import inspect
 import io
 import json
+import textwrap
 from pathlib import Path
 
 from course.testing import expect, fail, get_function, load_solution, slug
@@ -22,6 +24,7 @@ TRY = "lesson.md#catching-an-error-try-and-except"
 AS_ERR = "lesson.md#the-error-object-as-err"
 READING = "lesson.md#reading-an-error"
 PROJECT = "lesson.md#your-project"
+CATCH_OR_CRASH = "lesson.md#catch-it-or-let-it-crash"
 
 GOOD = {"name": "Pet shop", "port": 8080, "debug": False}
 
@@ -75,6 +78,25 @@ def source(func):
         return inspect.getsource(func)
     except (OSError, TypeError):
         return ""
+
+
+def has_except(func, error_name):
+    """Whether func's code has an `except` naming error_name (alone, as json.X, or in a tuple).
+
+    Reads the code itself, not its text: the starter docstrings mention FileNotFoundError and
+    JSONDecodeError long before the learner writes an except for them.
+    """
+    try:
+        tree = ast.parse(textwrap.dedent(source(func)))
+    except SyntaxError:
+        return False
+    for handler in ast.walk(tree):
+        if isinstance(handler, ast.ExceptHandler) and handler.type is not None:
+            for node in ast.walk(handler.type):
+                if (isinstance(node, ast.Name) and node.id == error_name
+                        or isinstance(node, ast.Attribute) and node.attr == error_name):
+                    return True
+    return False
 
 
 def raised_in(exc):
@@ -254,8 +276,25 @@ def planted(name):
     return buggy
 
 
-def lets_bug_through(module, func, args, swapped, task, see=ONLY_EXPECTED):
-    """With `swapped` replaced by a buggy stand-in, func(*args) must crash with the bug."""
+NARROW_EXCEPT = ("Your except catches every kind of error: name only the error you expect, like "
+                 "except ValueError as err: (not except: or except Exception:), and let anything "
+                 "else crash.")
+
+
+def no_except_needed(name, helpers):
+    """The fix for a function the lesson says should catch nothing at all.
+    `helpers` is what already raises SettingsError, e.g. "check_port() already raises"."""
+    return (f"{name}() doesn't need a try/except at all: {helpers} SettingsError for a settings "
+            "problem. Take the try/except out and let errors go up to the code that called "
+            f"{name}().")
+
+
+def lets_bug_through(module, func, args, swapped, task, see=ONLY_EXPECTED, fix=NARROW_EXCEPT):
+    """With `swapped` replaced by a buggy stand-in, func(*args) must crash with the bug.
+
+    `fix` says what to change if the bug gets hidden: narrow the except where catching is
+    right (check_port), or remove it where the lesson says to catch nothing.
+    """
     name = func.__name__
     what = f"{name}({shown(args)})"
     buggy = planted(swapped)
@@ -272,16 +311,12 @@ def lets_bug_through(module, func, args, swapped, task, see=ONLY_EXPECTED):
         if buggy.calls:
             fail(f"{intro} {what} turned that bug into {type(exc).__name__}: {exc}\n"
                  "So a real bug would be reported as a problem with the settings, and nobody "
-                 "would look for it in the code. Your except catches every kind of error: name "
-                 "only the error you expect, like except ValueError as err: (not except: or "
-                 "except Exception:).", see=see)
+                 f"would look for it in the code. {fix}", see=see)
         explain_crash(what, exc)
     else:
         if buggy.calls:
             fail(f"{intro} {what} carried on anyway and gave back {got!r}, so the bug was "
-                 "hidden. Your except catches every kind of error: name only the error you "
-                 "expect (not except: or except Exception:), and let anything else crash.",
-                 see=see)
+                 f"hidden. {fix}", see=see)
     expect(buggy.calls,
            f"{what} doesn't use your {swapped}() function. Call {swapped}() from {task} instead "
            "of repeating its work, so each rule is written once.", see=see)

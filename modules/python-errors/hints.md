@@ -27,10 +27,11 @@
 
 ## Task 4: Reject bad values
 
-<details><summary>Hint 1: check_port</summary><code>if isinstance(value, str):</code> then, in a <code>try</code>, <code>value = parse_port(value)</code>, with <code>except ValueError as err: raise SettingsError(str(err)) from err</code>. Then <code>if not isinstance(value, int):</code> raise the "whole number" error, <code>if value &lt; 1 or value &gt; 65535:</code> raise the "between" error, and <code>return value</code>.</details>
+<details><summary>Hint 1: check_port</summary><code>if isinstance(value, str):</code> then, in a <code>try</code>, <code>value = parse_port(value)</code>, with <code>except ValueError as err: raise SettingsError(str(err)) from err</code>. Then <code>if isinstance(value, bool) or not isinstance(value, int):</code> raise the "whole number" error (the <code>bool</code> part is there because <code>isinstance(True, int)</code> is <code>True</code>), <code>if value &lt; 1 or value &gt; 65535:</code> raise the "between" error, and <code>return value</code>.</details>
 <details><summary>Hint 2: "'&lt;' not supported between instances"?</summary>You compared before checking the type. Text goes through <code>parse_port</code> first, and anything that still isn't an <code>int</code> is rejected before you compare it with 1 and 65535.</details>
 <details><summary>Hint 3: validate</summary><code>for key in REQUIRED:</code> then <code>if key not in settings: raise SettingsError(f"missing setting: {key}")</code>. Then <code>name = settings["name"]</code> and <code>if not isinstance(name, str):</code> raise the name error. Last, <code>clean = dict(settings)</code>, <code>clean["port"] = check_port(settings["port"])</code>, <code>return clean</code>.</details>
 <details><summary>Hint 4: "doesn't hide a bug"?</summary>Don't wrap the call to <code>parse_port</code> or <code>check_port</code> in <code>except Exception:</code>. Catch only <code>ValueError</code> around <code>parse_port</code>, and nothing at all around <code>check_port</code>: it already raises SettingsError.</details>
+<details><summary>Hint 5: check_port(True) gave back True?</summary>Python counts <code>True</code> and <code>False</code> as whole numbers, so <code>isinstance(True, int)</code> is <code>True</code>. Rule them out first: <code>if isinstance(value, bool) or not isinstance(value, int):</code>.</details>
 
 ## Task 5: Fill in the defaults
 

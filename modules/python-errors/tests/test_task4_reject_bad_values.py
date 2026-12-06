@@ -1,8 +1,8 @@
 """Reject bad values"""
 
 from _checks import (
-    FROM_ERR, GOOD, OWN_CLASS, earlier_tasks_done, expect_cause, expect_message,
-    lets_bug_through, raises, returns, settings_error, shown, solution, source,
+    CATCH_OR_CRASH, FROM_ERR, GOOD, OWN_CLASS, earlier_tasks_done, expect_cause, expect_message,
+    lets_bug_through, no_except_needed, raises, returns, settings_error, shown, solution, source,
 )
 
 from course.testing import expect, fail, get_function
@@ -12,6 +12,9 @@ ISINSTANCE = "lesson.md#checking-a-values-type-isinstance"
 PARSE_PORT = [("parse_port", "Task 1", ("8080",), 8080, "lesson.md#task-1-turn-text-into-a-port-number")]
 RANGE = "SettingsError(f\"port must be between 1 and 65535, got {value}\")"
 WHOLE = "SettingsError(f\"port must be a whole number, got {value}\")"
+BOOL = ("A JSON true becomes Python's True, and isinstance(True, int) is True: Python counts True "
+        "and False as whole numbers. Rule them out first: if isinstance(value, bool) or not "
+        "isinstance(value, int), raise " + WHOLE + ".")
 
 
 def port_crashes(SettingsError):
@@ -97,10 +100,11 @@ def test_check_port_rejects_values_that_are_not_whole_numbers():
     module = solution()
     SettingsError = settings_error(module)
     check_port = get_function(module, "check_port")
-    for value in [80.5, None, [8080]]:
+    for value in [80.5, None, [8080], True]:
         what = f"check_port({value!r})"
-        exc = raises(check_port, value, should="raise SettingsError", see=ISINSTANCE,
-                     hint="It isn't a whole number: check isinstance(value, int).")
+        hint = (BOOL if isinstance(value, bool)
+                else "It isn't a whole number: check isinstance(value, int).")
+        exc = raises(check_port, value, should="raise SettingsError", see=ISINSTANCE, hint=hint)
         if isinstance(exc, TypeError):
             fail(f"{what} crashed with {type(exc).__name__}: {exc}\nCheck the type BEFORE you "
                  "compare: if not isinstance(value, int), raise "
@@ -194,4 +198,6 @@ def test_validate_lets_bugs_crash():
     module = solution()
     validate = get_function(module, "validate")
     returns(validate, dict(GOOD))  # validate() must be written before this check means anything
-    lets_bug_through(module, validate, (dict(GOOD),), "check_port", "this task")
+    lets_bug_through(module, validate, (dict(GOOD),), "check_port", "this task",
+                     see=CATCH_OR_CRASH,
+                     fix=no_except_needed("validate", "check_port() already raises"))

@@ -165,6 +165,11 @@ def written(write_summary, tmp_path, name="cafe.md", text=CAFE):
     out = tmp_path / "out" / "summary.json"
     out.parent.mkdir(exist_ok=True)
     got = run(write_summary, path, out)
+    if path.read_text(encoding="utf-8", errors="replace") != text:
+        fail("write_summary() wrote over the journal it was given (path), so the journal is gone. "
+             "path is the journal to READ; open out_path, the second thing in the brackets, with "
+             "\"w\". If you tried it on SAMPLE, get the sample journal back: see JSON in the lesson.",
+             see=JSON)
     if not out.is_file():
         if isinstance(got, (str, dict)):
             fail(f"write_summary() gave back {got!r}, but didn't write anything to out_path. "
@@ -178,7 +183,9 @@ def written(write_summary, tmp_path, name="cafe.md", text=CAFE):
     except UnicodeDecodeError:
         fail("The JSON file isn't saved as UTF-8. Open it with encoding=\"utf-8\".", see=ENCODING)
     if not content.strip():
-        closes_files(watch("write_summary", path, tmp_path / "watched.json"), ["write_summary"])
+        # Only a file left open explains an empty file; otherwise the message below says what to do.
+        closes_files(watch("write_summary", path, tmp_path / "watched.json") | {"error": None},
+                     ["write_summary"])
         fail("write_summary() created out_path, but it's empty. Write the summary into it with "
              "json.dump(summary(path), f, indent=2), inside the with block.", see=JSON)
     return content

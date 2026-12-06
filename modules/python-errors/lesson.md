@@ -8,13 +8,13 @@ expect, and to raise clear ones of your own. You'll build a **safe settings
 loader** that turns this:
 
 ```
-json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes: line 4 column 1 (char 40)
+json.decoder.JSONDecodeError: Expecting ',' delimiter: line 3 column 3 (char 25)
 ```
 
 into this:
 
 ```
-SettingsError: settings.json is not valid JSON (line 4)
+SettingsError: settings.json is not valid JSON (line 3)
 ```
 
 Start the module now, so your files are ready while you read:
@@ -128,7 +128,7 @@ ones you'll meet most:
 | `IndexError` | `[1, 2, 3][5]` | The list has no item at that position. |
 | `FileNotFoundError` | `Path("nope.txt").read_text()` | There's no file with that name. |
 | `ZeroDivisionError` | `10 / 0` | You divided by zero. |
-| `json.JSONDecodeError` | `json.loads('{"a": 1,}')` | The text isn't valid JSON. |
+| `json.JSONDecodeError` | `json.loads('{"a": 1 "b": 2}')` | The text isn't valid JSON. |
 
 And here's what each one says:
 
@@ -139,7 +139,7 @@ KeyError: 'b'
 IndexError: list index out of range
 FileNotFoundError: [Errno 2] No such file or directory: 'nope.txt'
 ZeroDivisionError: division by zero
-json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 9 (char 8)
+json.decoder.JSONDecodeError: Expecting ',' delimiter: line 1 column 9 (char 8)
 ```
 
 `JSONDecodeError` belongs to the `json` module, so its full name is
@@ -203,12 +203,12 @@ An error is an object with information in it. To use it, give it a name with
 ```python
 >>> import json
 >>> try:
-...     json.loads('{"a": 1,}')
+...     json.loads('{"a": 1 "b": 2}')
 ... except json.JSONDecodeError as err:
 ...     print("message:", err)
 ...     print("line:", err.lineno)
 ...
-message: Expecting property name enclosed in double quotes: line 1 column 9 (char 8)
+message: Expecting ',' delimiter: line 1 column 9 (char 8)
 line: 1
 ```
 
@@ -516,12 +516,21 @@ True
 False
 >>> isinstance(None, str)
 False
+>>> isinstance(True, int)        # careful: Python counts True and False as whole numbers
+True
 ```
 
 The types you'll check: `str` (text), `int` (a whole number), `float` (a
-number with a point), `list` and `dict`. Check the type **before** you use
-the value: `None < 1` crashes with a `TypeError`, but
-`isinstance(None, int)` just says `False`.
+number with a point), `bool` (`True` or `False`), `list` and `dict`. Check
+the type **before** you use the value: `None < 1` crashes with a `TypeError`,
+but `isinstance(None, int)` just says `False`.
+
+Watch out for `True` and `False`. A JSON `true` becomes Python's `True`, and
+`isinstance(True, int)` says `True`, because Python treats `True` as `1` and
+`False` as `0`. So `isinstance(value, int)` alone lets `"port": true` through
+as port 1. To accept only real whole numbers, rule out `bool` first:
+`isinstance(value, bool) or not isinstance(value, int)` is `True` for
+anything that isn't a proper whole number.
 
 ## Functions
 
@@ -566,7 +575,7 @@ on. `HERE`, at the top of `solution.py`, is the folder `solution.py` is in, so
 `HERE / "settings.json"` is the path to one of them:
 
 - `settings.json`: good settings.
-- `broken.json`: a comma too many on line 3, so line 4 isn't valid JSON.
+- `broken.json`: the comma at the end of line 2 is missing, so line 3 isn't valid JSON.
 - `bad_port.json`: valid JSON, but the port is `70000`.
 - `short.json`: only a name, no port.
 
@@ -591,7 +600,7 @@ settings gets a clear `SettingsError`:
 >>> load_settings(HERE / "broken.json")
 Traceback (most recent call last):
   ...
-SettingsError: /workspaces/my-course/work/python-errors/broken.json is not valid JSON (line 4)
+SettingsError: /workspaces/my-course/work/python-errors/broken.json is not valid JSON (line 3)
 >>> validate({"name": "Pet shop", "port": "abc"})
 Traceback (most recent call last):
   ...
@@ -695,7 +704,7 @@ own message: the file's name, and the line where the JSON breaks.
 >>> load_settings(HERE / "broken.json")
 Traceback (most recent call last):
   ...
-SettingsError: /workspaces/my-course/work/python-errors/broken.json is not valid JSON (line 4)
+SettingsError: /workspaces/my-course/work/python-errors/broken.json is not valid JSON (line 3)
 ```
 
 1. In `load_settings`, put `return json.loads(text)` inside a second `try`
@@ -721,10 +730,11 @@ Valid JSON can still hold bad settings. This task has two functions. First,
 8080
 >>> check_port("abc")       # SettingsError: port must be a number, got 'abc'
 >>> check_port(80.5)        # SettingsError: port must be a whole number, got 80.5
+>>> check_port(True)        # SettingsError: port must be a whole number, got True
 >>> check_port(70000)       # SettingsError: port must be between 1 and 65535, got 70000
 ```
 
-The last three each raise `SettingsError`, with the message shown in the comment.
+The last four each raise `SettingsError`, with the message shown in the comment.
 
 1. Find `def check_port(value):`. If the value is text
    (`isinstance(value, str)`, see *Checking a value's type: isinstance*), turn
@@ -737,8 +747,11 @@ The last three each raise `SettingsError`, with the message shown in the comment
        raise SettingsError(str(err)) from err
    ```
 
-2. Now `value` should be a number. If `not isinstance(value, int)`, raise
-   `SettingsError(f"port must be a whole number, got {value}")`.
+2. Now `value` should be a whole number. If
+   `isinstance(value, bool) or not isinstance(value, int)`, raise
+   `SettingsError(f"port must be a whole number, got {value}")`. The `bool`
+   part rejects `True` and `False`, which `isinstance(value, int)` alone lets
+   through (see *Checking a value's type: isinstance*).
 3. If `value < 1 or value > 65535`, raise
    `SettingsError(f"port must be between 1 and 65535, got {value}")`.
 4. At the end, `return value`. Try every example above.

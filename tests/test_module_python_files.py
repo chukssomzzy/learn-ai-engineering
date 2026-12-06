@@ -292,6 +292,19 @@ return {"entries": len(found), "words": words, "longest": longest}""")),
                               'json.dump(summary(path), open(out_path, "w", encoding="utf-8"), indent=2)')),
         "never closes it",
     ),
+    "write_function_not_called": (  # the lesson's old example named its dictionary summary
+        dict(write_summary=WRITE.replace("json.dump(summary(path),", "json.dump(summary,")),
+        "That's the function summary itself",
+        "takes the data first and the file second",
+    ),
+    "write_dump_to_path": (
+        dict(write_summary=fn("write_summary(path, out_path)", "json.dump(summary(path), out_path, indent=2)")),
+        "json.dump() needs the open file f, not the Path",
+    ),
+    "write_opens_the_journal": (
+        dict(write_summary=WRITE.replace('open(out_path, "w",', 'open(path, "w",')),
+        "wrote over the journal it was given (path)",
+    ),
     "write_works_it_out_again": (
         dict(write_summary=WRITE.replace("summary(path)", "my_summary(path)")
              + SUMMARY.replace("def summary(", "def my_summary(")),
@@ -345,6 +358,14 @@ writer.writerow(["title", "words"])
 for title, body in entries(path):
     writer.writerow([title, len(body.split())])""")),
         "never closes it",
+    ),
+    "csv_writer_on_path": (
+        dict(write_csv=CSV.replace("csv.writer(f)", "csv.writer(out_path)")),
+        "csv.writer() needs the open file f, not the Path",
+    ),
+    "csv_opens_the_journal": (
+        dict(write_csv=CSV.replace('open(out_path, "w",', 'open(path, "w",')),
+        "wrote over the journal it was given (path)",
     ),
     "csv_fixed_name": (
         dict(write_csv=CSV.replace("open(out_path,", 'open("entries.csv",')),
@@ -472,3 +493,102 @@ def test_other_correct_solutions_pass(learner, code):
     python_files.write(learner, **code)
     r = check(learner)
     assert r.returncode == 0 and "✗" not in r.stdout, r.stdout
+
+
+# ---- the lesson: steps a beginner can follow word for word ---------------------------------
+
+def lesson_part(start, level="##"):
+    """The lesson text from the heading `start` up to the next heading of the same level."""
+    text = (MODULE / "lesson.md").read_text()
+    begin = text.index(f"\n{level} {start}\n")
+    end = text.find(f"\n{level} ", begin + 1)
+    return text[begin:end if end != -1 else None]
+
+
+def code_blocks(text):
+    return re.findall(r"```\w*\n(.*?)```", text, re.DOTALL)
+
+
+def test_task3_steps_make_found_before_looping_over_it():
+    steps = lesson_part("Task 3: Summarise the journal as JSON", "###")
+    assert "found = entries(path)" in steps
+    assert steps.index("found = entries(path)") < steps.index("for title, body in found:")
+    assert "words = words + count" in steps
+    assert 'with open(out_path, "w", encoding="utf-8") as f:' in steps
+
+
+def test_task4_steps_spell_out_every_line():
+    steps = lesson_part("Task 4: Save the entries as CSV", "###")
+    for line in ('with open(out_path, "w", newline="", encoding="utf-8") as f:',
+                 "writer = csv.writer(f)", "for title, body in entries(path):",
+                 "writer.writerow([title, len(body.split())])"):
+        assert line in steps
+
+
+def test_json_example_doesnt_reuse_the_project_function_name():
+    json_part = lesson_part("JSON")
+    for code in code_blocks(json_part):
+        assert not re.search(r"^\s*summary\s*=", code, re.MULTILINE), code
+        assert "json.dump(summary," not in code, code
+    assert "Object of type function is not JSON serializable" in json_part
+
+
+def test_write_examples_open_out_path_never_the_input():
+    for part in ("JSON", "CSV"):
+        writes = [m for code in code_blocks(lesson_part(part))
+                  for m in re.findall(r'open\((\w+), "w"', code)]
+        assert writes and set(writes) == {"out_path"}, (part, writes)
+
+
+def test_lesson_says_how_to_get_the_sample_journal_back():
+    lesson = (MODULE / "lesson.md").read_text()
+    assert "cp modules/python-files/starter/journal.md work/python-files/journal.md" in lesson
+    assert (MODULE / "starter/journal.md").is_file()
+
+
+# ---- the file-watching run: when it can't finish, the checks it feeds must fail -------------
+
+WATCHED = 'if __name__ == "learner_watched":  # only in the run that watches open()\n'
+
+
+def only_when_watched(code, name, failure):
+    """`code` for function `name`, but doing `failure` first in the watched run only."""
+    head = f"def {name}("
+    first, rest = code.split(":\n", 1)
+    assert first.lstrip("\n").startswith(head)
+    return f"{first}:\n    {WATCHED}        {failure}\n{rest}"
+
+
+@pytest.mark.parametrize("name, code, failure, why", [
+    ("read_journal", READ, "exit()", "it called exit()"),
+    ("write_summary", WRITE, 'raise RuntimeError("only when watched")', "RuntimeError: only when watched"),
+    ("write_csv", CSV, "import os; os._exit(1)", "it stopped before it finished"),
+])
+def test_a_watch_that_cant_finish_fails_its_checks(learner, name, code, failure, why):
+    start(learner, "python-files")
+    python_files.write(learner, **{name: only_when_watched(code, name, failure)})
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert f"I couldn't check how {name}() opens files" in r.stdout, r.stdout
+    assert why in r.stdout and "python -i work/python-files/solution.py" in r.stdout, r.stdout
+
+
+def test_csv_checks_that_watch_fail_when_the_watch_dies(learner):
+    """Both the newline="" (Windows) check and the UTF-8/closing check rely on the watch."""
+    start(learner, "python-files")
+    python_files.write(learner, write_csv=only_when_watched(CSV, "write_csv", "import os; os._exit(1)"))
+    r = check(learner)
+    assert re.search(r"✗ write_csv\(\) opens the file with newline=", r.stdout), r.stdout
+    assert re.search(r"✗ write_csv\(\) writes UTF-8 and closes the file", r.stdout), r.stdout
+
+
+def test_a_watch_that_takes_too_long_fails_its_checks(learner):
+    checks = learner / "modules/python-files/tests/_checks.py"
+    text = checks.read_text()
+    assert "WATCH_SECONDS = 30" in text
+    checks.write_text(text.replace("WATCH_SECONDS = 30", "WATCH_SECONDS = 2"))
+    start(learner, "python-files")
+    python_files.write(learner, write_csv=only_when_watched(CSV, "write_csv", "while True: pass"))
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "I couldn't check how write_csv() opens files: it took longer than 2 seconds" in r.stdout, r.stdout

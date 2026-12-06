@@ -2,7 +2,8 @@
 
 import csv
 
-from _checks import CSV, ENCODING, WHERE, closes_files, journal, needs, run, says_encoding, watch
+from _checks import (CSV, ENCODING, WHERE, closes_files, journal, needs, run, says_encoding, watch,
+                     watch_failed)
 
 from course.testing import expect, fail, get_function, load_solution
 
@@ -47,6 +48,10 @@ def written(write_csv, tmp_path, name="simple.md", text=SIMPLE, out_name="entrie
     out = tmp_path / "out" / out_name
     out.parent.mkdir(exist_ok=True)
     got = run(write_csv, path, out)
+    if path.read_text(encoding="utf-8", errors="replace") != text:
+        fail("write_csv() wrote over the journal it was given (path), so the journal is gone. path "
+             "is the journal to READ; open out_path, the second thing in the brackets, with \"w\". "
+             "If you tried it on SAMPLE, get the sample journal back: see CSV in the lesson.", see=CSV)
     if not out.is_file():
         if got is not None:
             fail(f"write_csv() gave back {got!r}, but didn't write anything to out_path. It should "
@@ -55,7 +60,8 @@ def written(write_csv, tmp_path, name="simple.md", text=SIMPLE, out_name="entrie
              "second thing in the brackets of the def line, not to a name you typed in.", see=WHERE)
     rows = rows_of(out)
     if not rows:
-        closes_files(watch("write_csv", path, tmp_path / "watched.csv"), ["write_csv"])
+        # Only a file left open explains an empty file; otherwise the message below says what to do.
+        closes_files(watch("write_csv", path, tmp_path / "watched.csv") | {"error": None}, ["write_csv"])
         fail("write_csv() created out_path, but it's empty. Write the rows with "
              "writer.writerow([...]), inside the with block.", see=CSV)
     if [] in rows:
@@ -138,12 +144,13 @@ def test_write_csv_has_no_blank_lines_on_windows(tmp_path):
     explain_rows(written(write_csv, tmp_path), SIMPLE_ROWS, SIMPLE)
     path = journal(tmp_path, "simple.md", SIMPLE)
     out = tmp_path / "windows.csv"
-    watch("write_csv", path, out, windows=True)
+    found = watch("write_csv", path, out, windows=True)
     if out.is_file() and b"\r\r\n" in out.read_bytes():
         fail("Opened without newline=\"\", this CSV gets a blank line after every row on Windows. "
              "(You can't see it on a Mac or Linux, but the checks act like Windows here.) The csv "
              "module writes its own line endings, so open the file with newline=\"\" to stop Python "
              "adding more: open(out_path, \"w\", newline=\"\", encoding=\"utf-8\").", see=CSV)
+    watch_failed(found)
 
 
 def test_write_csv_uses_entries(tmp_path):

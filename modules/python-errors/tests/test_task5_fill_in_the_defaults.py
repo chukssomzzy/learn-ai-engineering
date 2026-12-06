@@ -3,8 +3,8 @@
 from pathlib import Path
 
 from _checks import (
-    GOOD, OWN_CLASS, earlier_tasks_done, expect_message, lets_bug_through, raises, returns,
-    settings_error, solution, write_json,
+    GOOD, OWN_CLASS, earlier_tasks_done, expect_message, lets_bug_through, no_except_needed,
+    raises, returns, settings_error, solution, write_json,
 )
 
 from course.testing import expect, get_function
@@ -150,4 +150,6 @@ def test_load_with_defaults_lets_bugs_crash(tmp_path, monkeypatch):
         load_with_defaults = get_function(module, "load_with_defaults")
         returns(load_with_defaults, path, defaults(), label="load_with_defaults(...)")
         lets_bug_through(module, load_with_defaults, (path, defaults()), swapped, task,
-                         see=CATCH_OR_CRASH)
+                         see=CATCH_OR_CRASH,
+                         fix=no_except_needed("load_with_defaults",
+                                              "load_settings() and validate() already raise"))

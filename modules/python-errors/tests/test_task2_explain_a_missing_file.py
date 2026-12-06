@@ -3,8 +3,8 @@
 from pathlib import Path
 
 from _checks import (
-    GOOD, ONLY_EXPECTED, OWN_CLASS, TRY, expect_cause, expect_message, not_written, raises,
-    returns, settings_error, solution, source, write_json,
+    GOOD, ONLY_EXPECTED, OWN_CLASS, TRY, expect_cause, expect_message, has_except, not_written,
+    raises, returns, settings_error, solution, write_json,
 )
 
 from course.testing import expect, fail, get_function
@@ -42,8 +42,7 @@ def test_load_settings_explains_a_missing_file(tmp_path, monkeypatch):
     what = "load_settings(Path('missing.json'))"
     exc = raises(load_settings, Path("missing.json"), should="raise SettingsError", see=STEPS)
     if isinstance(exc, FileNotFoundError):
-        code = source(load_settings)
-        if "FileNotFoundError" in code and "try" in code:
+        if has_except(load_settings, "FileNotFoundError"):
             fail(f"{what} crashed with Python's own FileNotFoundError: {exc}\nYou have an except "
                  "FileNotFoundError, but the line that reads the file isn't inside its try, so it "
                  "can't catch anything. Move text = path.read_text() into the try block.",

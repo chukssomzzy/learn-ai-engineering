@@ -62,8 +62,15 @@ def test_starter_sample_files_match_the_lesson():
     here = namespace["HERE"]
     SettingsError = namespace["SettingsError"]
     assert namespace["load_settings"](here / "settings.json") == {"name": "Pet shop", "port": 8080, "debug": False}
-    with pytest.raises(SettingsError, match=r"broken\.json is not valid JSON \(line 4\)"):
+    broken = (here / "broken.json").read_text()
+    with pytest.raises(json.JSONDecodeError) as decode:
+        json.loads(broken)
+    line = decode.value.lineno  # this Python's own answer, so a version change can't break it
+    with pytest.raises(SettingsError, match=rf"broken\.json is not valid JSON \(line {line}\)"):
         namespace["load_settings"](here / "broken.json")
+    # The lesson shows the real output: same line, and the same error on Python 3.12 and 3.13.
+    assert f"broken.json is not valid JSON (line {line})" in (MODULE / "lesson.md").read_text()
+    assert decode.value.msg == "Expecting ',' delimiter"
     with pytest.raises(SettingsError, match="between 1 and 65535, got 70000"):
         namespace["validate"](namespace["load_settings"](here / "bad_port.json"))
     got = namespace["load_with_defaults"](here / "short.json", {"port": 8000, "debug": False})
@@ -112,6 +119,52 @@ def test_missing_settings_error_class_is_explained(learner):
     assert r.returncode == 1, r.stdout
     assert "✓ Task 1" in r.stdout
     assert "I can't find SettingsError in your file" in r.stdout
+
+
+def starter_docstring(name):
+    """The docstring a function has in the starter, which learners keep as they write it."""
+    tree = ast.parse((MODULE / "starter/solution.py").read_text())
+    return next(ast.get_docstring(n) for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+
+
+def test_task2_only_load_settings_is_told_task3_is_next(learner):
+    """After Task 2, the starter docstring mentions JSONDecodeError, but there's no except for it yet."""
+    doc = starter_docstring("load_settings")
+    assert "JSONDecodeError" in doc  # otherwise this test proves nothing
+    task2_only = LOAD.replace('''    try:
+        return json.loads(text)
+    except json.JSONDecodeError as err:
+        raise SettingsError(f"{path} is not valid JSON (line {err.lineno})") from err''',
+                              "    return json.loads(text)")
+    assert task2_only != LOAD
+    code = task2_only.replace("def load_settings(path):\n",
+                              f'def load_settings(path):\n    """{doc}"""\n')
+    start(learner, "python-errors")
+    python_errors.write(learner, load_settings=code)
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "✓ Task 2" in r.stdout, r.stdout
+    assert "doesn't handle broken JSON yet: that's Task 3" in r.stdout, r.stdout
+    assert "You have an except" not in r.stdout, r.stdout
+
+
+def test_task3_only_load_settings_is_not_told_it_has_a_file_except(learner):
+    """The starter docstring mentions FileNotFoundError: that's not an except in the code."""
+    doc = starter_docstring("load_settings")
+    assert "FileNotFoundError" in doc  # otherwise this test proves nothing
+    code = fn("load_settings(path)", f'''
+"""{doc}"""
+text = path.read_text()
+try:
+    return json.loads(text)
+except json.JSONDecodeError as err:
+    raise SettingsError(f"{{path}} is not valid JSON (line {{err.lineno}})") from err''')
+    start(learner, "python-errors")
+    python_errors.write(learner, load_settings=code)
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "Catch it and raise a clearer error instead" in r.stdout, r.stdout
+    assert "You have an except" not in r.stdout, r.stdout
 
 
 MISTAKES = {
@@ -312,10 +365,15 @@ return value''')),
         "1 and 65535 are both allowed",
     ),
     "check_no_int_check": (
-        dict(check_port=CHECK.replace('''    if not isinstance(value, int):
+        dict(check_port=CHECK.replace('''    if isinstance(value, bool) or not isinstance(value, int):
         raise SettingsError(f"port must be a whole number, got {value}")
 ''', "")),
         "It isn't a whole number: check isinstance(value, int)",
+    ),
+    "check_accepts_true": (  # isinstance(True, int) is True, so the int check alone lets it through
+        dict(check_port=CHECK.replace("isinstance(value, bool) or not isinstance(value, int)",
+                                      "not isinstance(value, int)")),
+        ("check_port(True) gave back True", "isinstance(True, int) is True"),
     ),
     "check_value_error_escapes": (
         dict(check_port=CHECK.replace('''        try:
@@ -375,7 +433,8 @@ return value''')),
         clean["port"] = check_port(settings["port"])
     except Exception as err:
         raise SettingsError(str(err)) from err''')),
-        "turned that bug into SettingsError",
+        ("turned that bug into SettingsError", "validate() doesn't need a try/except at all"),
+        "like except ValueError as err:",
     ),
     "validate_no_check_port": (
         dict(validate=VALIDATE.replace('clean["port"] = check_port(settings["port"])',
@@ -449,8 +508,9 @@ except Exception:
 }
 
 
-def not_shown(wrong):
-    return (wrong,) if isinstance(wrong, str) else wrong
+def as_tuple(text):
+    """One string, or a tuple of them, as a tuple."""
+    return (text,) if isinstance(text, str) else text
 
 
 @pytest.mark.parametrize("name", MISTAKES)
@@ -460,8 +520,9 @@ def test_likely_mistake_gets_its_own_message(learner, name):
     python_errors.write(learner, **replace)
     r = check(learner)
     assert r.returncode == 1, r.stdout
-    assert message in r.stdout, r.stdout
-    for w in not_shown(wrong[0]) if wrong else ():
+    for m in as_tuple(message):  # one message, or several that must all be shown
+        assert m in r.stdout, r.stdout
+    for w in as_tuple(wrong[0]) if wrong else ():
         assert w not in r.stdout, r.stdout
 
 
@@ -481,6 +542,8 @@ return validate(settings)'''))
     assert r.returncode == 1, r.stdout
     assert "✓ load_with_defaults() still raises SettingsError for a missing or broken file" in r.stdout
     assert "turned that bug into SettingsError" in r.stdout
+    assert "load_with_defaults() doesn't need a try/except at all" in r.stdout, r.stdout
+    assert "like except ValueError as err:" not in r.stdout, r.stdout
 
 
 @pytest.mark.parametrize("code", [
@@ -528,7 +591,9 @@ if isinstance(value, str):
         value = parse_port(value)
     except ValueError as err:
         raise SettingsError(str(err)) from err
-if not isinstance(value, int):
+if isinstance(value, bool):
+    raise SettingsError(f"port must be a number, not {value}")
+elif not isinstance(value, int):
     raise SettingsError(f"port must be a whole number, got {value}")
 elif not 1 <= value <= 65535:
     raise SettingsError(f"port must be between 1 and 65535, got {value}")

@@ -61,8 +61,15 @@ Python functions*:
 - The `def` line ends with a colon `:`, and the body is indented by 4 spaces.
 - A test function's name **starts with `test_`**: that's how pytest finds it.
   `def check_average():` is never run.
-- A test takes no arguments (the one exception is in *Temporary files*) and
-  returns nothing. It calls the function it tests and `assert`s on the answer.
+- A test normally takes no arguments (the exceptions come later, in
+  *parametrize* and *Temporary files*) and returns nothing. It calls the
+  function it tests and `assert`s on the answer.
+- Every `assert` goes **inside** a test function. An `assert` at the left edge
+  of the file isn't a test: it runs once, while pytest loads the file, and
+  pytest never counts it.
+- Every test needs **its own name**. If two functions share a name, Python
+  keeps only the last one, so the first never runs. If pytest finds fewer tests
+  than you wrote, look for two with the same name.
 
 Your tests call the functions in another file. You don't change those
 functions to test them: you import them, like you import from Python's own
@@ -279,12 +286,15 @@ a question to ask before you write the code.
 
 Sometimes the right behaviour **is** an error. `letter_grade(101)` should raise
 `ValueError`, because 101 isn't a valid score. Check that with
-`pytest.raises`:
+`pytest.raises`. Add `import pytest` as the first line of `test_grades.py`,
+and add the new test below your other tests:
 
 ```python
 import pytest
 
-from grades import letter_grade
+from grades import average, letter_grade
+
+# ... your other tests ...
 
 
 def test_score_over_100_is_refused():
@@ -305,7 +315,9 @@ the comparison happens, so the test crashes instead of checking anything.
 ## Many cases at once: parametrize
 
 Testing a boundary needs several cases, and five near-identical tests are a lot
-of typing. `@pytest.mark.parametrize` runs **one test with many inputs**:
+of typing. `@pytest.mark.parametrize` runs **one test with many inputs**. Add
+this to `test_grades.py` too, below your other tests (it uses the
+`import pytest` at the top of the file):
 
 ```python
 @pytest.mark.parametrize("score, expected", [
@@ -325,14 +337,15 @@ def test_letter_grade(score, expected):
 - The list has one pair per case. pytest runs the test once for each pair, with
   `score` and `expected` set to that pair's values.
 
-With `-v` you see each case as its own test, so a failure names the case:
+With `-v` you see each case as its own test, so a failure names the case. Your
+other tests are listed above these lines, so your percentages may differ:
 
 ```
-work/python-testing/test_grades.py::test_letter_grade[95-A] PASSED       [ 16%]
-work/python-testing/test_grades.py::test_letter_grade[90-A] PASSED       [ 33%]
-work/python-testing/test_grades.py::test_letter_grade[89-B] PASSED       [ 50%]
-work/python-testing/test_grades.py::test_letter_grade[70-C] PASSED       [ 66%]
-work/python-testing/test_grades.py::test_letter_grade[69-F] PASSED       [ 83%]
+work/python-testing/test_grades.py::test_letter_grade[95-A] PASSED       [ 55%]
+work/python-testing/test_grades.py::test_letter_grade[90-A] PASSED       [ 66%]
+work/python-testing/test_grades.py::test_letter_grade[89-B] PASSED       [ 77%]
+work/python-testing/test_grades.py::test_letter_grade[70-C] PASSED       [ 88%]
+work/python-testing/test_grades.py::test_letter_grade[69-F] PASSED       [100%]
 ```
 
 ## Temporary files: the tmp_path fixture
@@ -481,6 +494,9 @@ Write **three** tests, one for each behaviour:
 3. `cart_total` adds up every item in the cart. Use two or more items with
    different prices.
 
+Give each test its own name (see *Functions*): if two tests share a name, only
+the last one runs, and pytest shows one dot fewer than you expect.
+
 Run your tests: all green. Then check. If a planted bug slips through, the
 check says which behaviour your tests missed: add or change a test, and check
 again.
@@ -515,7 +531,9 @@ test, then fix it: red, green (see *Red, green, refactor*).
    Work out each expected value from the spec, not from what `shipping` gives
    back.
 2. Run your tests. One fails. Read its `E` lines (see *Reading an error*):
-   which side is wrong, the test or `shop.py`? Check against the spec.
+   which side is wrong, the test or `shop.py`? Check against the spec. (If
+   pytest shows fewer dots than the tests you wrote, two of them probably
+   share a name.)
 3. **Green.** Fix `shipping()` in `shop.py`, with the smallest change that
    makes the code follow the spec. Don't change the test to match the code.
 4. Run your tests again: every one passes. Then check. Task 5 checks that your

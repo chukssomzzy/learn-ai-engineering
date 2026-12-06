@@ -42,7 +42,7 @@ def load_settings(path):
     Task 2: if the file doesn't exist, raise SettingsError from the FileNotFoundError:
         SettingsError: can't find the settings file missing.json
     Task 3: if the file isn't valid JSON, raise SettingsError from the JSONDecodeError:
-        SettingsError: broken.json is not valid JSON (line 4)
+        SettingsError: broken.json is not valid JSON (line 3)
 
     load_settings(HERE / "settings.json") -> {"name": "Pet shop", "port": 8080, "debug": False}
     """
@@ -60,6 +60,7 @@ def check_port(value):
     check_port("8080") -> 8080
     check_port("abc") -> SettingsError: port must be a number, got 'abc'
     check_port(80.5) -> SettingsError: port must be a whole number, got 80.5
+    check_port(True) -> SettingsError: port must be a whole number, got True
     check_port(70000) -> SettingsError: port must be between 1 and 65535, got 70000
     """
     raise NotImplementedError

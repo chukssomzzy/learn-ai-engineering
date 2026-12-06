@@ -17,7 +17,9 @@ WHERE = "lesson.md#relative-and-absolute-paths"
 JSON = "lesson.md#json"
 CSV = "lesson.md#csv"
 MISSING = "lesson.md#when-a-file-isnt-there"
+TRY = "lesson.md#try-your-function"
 WATCH = Path(__file__).with_name("_watch.py")
+WATCH_SECONDS = 30  # how long the watched run may take before it counts as stuck
 
 PATH_METHODS = ("read_text", "write_text", "open", "glob", "name", "suffix", "stem", "parent",
                 "exists", "iterdir", "is_file")
@@ -44,8 +46,24 @@ CRASHES = [
     ("codec can't encode",
      "Some letters in the text can't be written in the encoding you chose. Write with "
      "encoding=\"utf-8\".", ENCODING),
+    # First match wins, so the specific "not JSON serializable" causes come before the general one.
+    ("Object of type function is not JSON serializable",
+     "That's the function summary itself, not what it gives back. Call it, with the path in "
+     "brackets, so json.dump() gets the dictionary: json.dump(summary(path), f, indent=2).", JSON),
+    ("Object of type TextIOWrapper is not JSON serializable",
+     "json.dump() takes the data first and the file second: json.dump(summary(path), f, indent=2).",
+     JSON),
     ("is not JSON serializable",
-     "json.dump() takes the data first and the file second: json.dump(data, f, indent=2).", JSON),
+     "JSON can only hold dictionaries, lists, strings, numbers, True, False and None. Write the "
+     "dictionary summary(path) gives back: json.dump(summary(path), f, indent=2).", JSON),
+    *[(f"'{kind}' object has no attribute 'write'",
+       "json.dump() needs the open file f, not the Path. Open out_path first and pass f: "
+       "with open(out_path, \"w\", encoding=\"utf-8\") as f: then json.dump(summary(path), f, indent=2).",
+       WITH) for kind in ("PosixPath", "WindowsPath")],
+    ("argument 1 must have a \"write\" method",
+     "csv.writer() needs the open file f, not the Path. Open out_path first and pass f: "
+     "with open(out_path, \"w\", newline=\"\", encoding=\"utf-8\") as f: then writer = csv.writer(f).",
+     CSV),
     ("missing 1 required positional argument: 'fp'",
      "json.dump() needs the file too: json.dump(data, f, indent=2). (json.dumps(data), with an s, "
      "gives back a string instead of writing to a file.)", JSON),
@@ -165,7 +183,9 @@ def watch(name, *paths, windows=False):
     """Run the learner's function `name` in a fresh Python, watching how it opens files.
 
     Gives back {"no_encoding": [...], "unclosed": [...]}: lines of solution.py that opened a
-    text file without encoding=..., and lines that opened a file and never closed it.
+    text file without encoding=..., and lines that opened a file and never closed it. If that
+    run didn't finish (it crashed, called exit() or took too long), there's also an "error":
+    the message for watch_failed() to show, so no check passes without having looked.
     """
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.json"
@@ -173,17 +193,37 @@ def watch(name, *paths, windows=False):
                 "args": [str(p) for p in paths], "windows": windows, "report": str(report)}
         env = {k: v for k, v in os.environ.items() if k not in ("PYTHONUTF8", "PYTHONWARNINGS")}
         try:
-            subprocess.run(
+            done = subprocess.run(
                 [sys.executable, "-X", "warn_default_encoding", "-X", "utf8=0", str(WATCH),
                  json.dumps(spec)],
-                cwd=tmp, env=env, capture_output=True, text=True, timeout=30,
+                cwd=tmp, env=env, capture_output=True, text=True, timeout=WATCH_SECONDS,
             )
         except subprocess.TimeoutExpired:
-            fail(f"{name}() took longer than 30 seconds. Is there a loop that never ends?",
-                 see="lesson.md#reading-line-by-line")
-        if not report.is_file():
-            return {"no_encoding": [], "unclosed": []}
-        return json.loads(report.read_text(encoding="utf-8"))
+            return failed(name, f"it took longer than {WATCH_SECONDS} seconds (is there a loop "
+                                "that never ends?)")
+        try:
+            found = json.loads(report.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            last = [line for line in (done.stderr or "").splitlines() if line.strip()]
+            return failed(name, f"it crashed ({last[-1].strip()})" if last else
+                          "it stopped before it finished")
+        if found.get("error"):  # keep what it found before it stopped: that's more specific
+            found["error"] = failed(name, found["error"])["error"]
+        return found
+
+
+def failed(name, why):
+    """What watch() gives back when its run didn't finish: nothing found, and why."""
+    return {"no_encoding": [], "unclosed": [],
+            "error": f"I couldn't check how {name}() opens files: {why}. Run "
+                     "`python -i work/python-files/solution.py` and call it on SAMPLE yourself "
+                     "to see the error."}
+
+
+def watch_failed(found):
+    """Fail if watch() couldn't finish its run: a check that didn't look must not pass."""
+    if found.get("error"):
+        fail(found["error"], see=TRY)
 
 
 def mine(lines, names):
@@ -199,6 +239,7 @@ def says_encoding(found, names, example):
              "guesses from your computer's settings, and on some computers (most Windows ones) it "
              "guesses wrong, so letters like é come out garbled. Say it every time: "
              f"{example}", see=ENCODING)
+    watch_failed(found)
 
 
 def closes_files(found, names):
@@ -208,6 +249,7 @@ def closes_files(found, names):
              f"solution.py:\n    {line['code']}\nAn open file holds on to the computer's resources, "
              "and text you write may not reach the disk until it's closed. Open it with "
              "`with open(...) as f:` so Python closes it for you at the end of the block.", see=WITH)
+    watch_failed(found)
 
 
 def needs(module, name, task, see, check):

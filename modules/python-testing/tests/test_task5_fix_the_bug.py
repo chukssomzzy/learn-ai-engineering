@@ -1,7 +1,7 @@
 """Find and fix the real bug"""
 
-from _checks import (PROJECT, RED_GREEN, correct_source, explain_wrong_test, healthy, out_of_time,
-                     run_on)
+from _checks import (PROJECT, RED_GREEN, correct_source, explain_wrong_test, healthy, not_caught,
+                     out_of_time, run_on)
 
 from course.testing import call, expect, fail, get_function, load_solution
 
@@ -9,7 +9,7 @@ from course.testing import call, expect, fail, get_function, load_solution
 SAMPLES = {
     "shipping": [(0,), (2000,), (4999,), (5000,), (5001,), (12000,)],
     "price_with_tax": [(1000,), (999,), (250,), (0,)],
-    "apply_discount": [(2000, 25), (2000, 0), (2000, 100), (999, 10)],
+    "apply_discount": [(2000, 25), (2000, 0), (2000, 100), (995, 10)],  # 895.5: rounded down
     "cart_total": [([],), ([(250, 4), (1000, 1)],)],
 }
 
@@ -32,13 +32,15 @@ def revealed():
     healthy()
     given = run_on("given")
     out_of_time(given)
-    expect(
-        given.caught,
+    if given.caught:
+        return
+    not_caught(
+        given, "the shop.py you were given",
         "All your tests pass on the shop.py you were given, so they don't reveal its bug yet. "
         "Write the shipping() tests from Task 5, one behaviour per test: an order under 5000, an "
         "order over 5000, and an order of exactly 5000. Work out each expected value from the "
         "spec, not from what shipping() gives back.",
-        see="lesson.md#task-5-find-and-fix-the-real-bug",
+        "lesson.md#task-5-find-and-fix-the-real-bug",
     )
 
 

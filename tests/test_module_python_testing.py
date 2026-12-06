@@ -103,6 +103,7 @@ def test_lesson_spec_examples_hold(monkeypatch):
     assert shop["apply_discount"](2000, 25) == 1500
     assert shop["apply_discount"](2000, 0) == 2000
     assert shop["apply_discount"](2000, 100) == 0
+    assert shop["apply_discount"](995, 10) == 895  # rounded down: round() would give 896
     assert shop["cart_total"]([(250, 4), (1000, 1)]) == 2000
     assert shop["cart_total"]([(250, 4)]) == 1000
     assert shop["cart_total"]([]) == 0
@@ -275,3 +276,196 @@ def test_a_test_that_never_ends_is_stopped(learner):
     r = check(learner)
     assert r.returncode == 1
     assert "took longer than 40 seconds" in r.stdout
+
+
+# ---------------------------------------------------------------- code pytest never runs as a test
+
+
+# Every Task 2-5 check written as bare lines at the left edge of the file, not inside a test.
+TOP_LEVEL = '''
+assert apply_discount(2000, 25) == 1500
+assert cart_total([(250, 4)]) == 1000
+assert cart_total([(250, 1), (1000, 1)]) == 1250
+assert cart_total([]) == 0
+assert apply_discount(2000, 0) == 2000
+assert apply_discount(2000, 100) == 0
+with pytest.raises(ValueError):
+    apply_discount(2000, 150)
+with pytest.raises(ValueError):
+    apply_discount(2000, -10)
+assert shipping(2000) == 499
+assert shipping(8000) == 0
+assert shipping(5000) == 0
+'''
+
+
+def test_asserts_outside_tests_catch_no_planted_bug(learner):
+    """A planted bug that only stops the file loading is not a catch (pytest says "1 passed")."""
+    start(learner, SLUG)
+    ref.write_tests(learner, "tax", extra=TOP_LEVEL)
+    ref.fix_shop(learner)
+    r = check(learner)
+    assert r.returncode == 1
+    assert "✓ Task 1" in r.stdout, r.stdout
+    for task in (2, 3, 4, 5):
+        assert f"✓ Task {task}" not in r.stdout, r.stdout
+    assert "Your file has code outside test functions (lines " in r.stdout, r.stdout
+    assert "move each assert into a `def test_...():` function" in r.stdout
+
+
+def test_tax_assert_outside_a_test_does_not_pass_task_1(learner):
+    start(learner, SLUG)
+    ref.write_tests(learner, "discount", extra="\nassert price_with_tax(1000) == 1200\n")
+    r = check(learner)
+    assert r.returncode == 1
+    assert "✓ Task 1" not in r.stdout, r.stdout
+    assert "Your file has code outside test functions (line " in r.stdout, r.stdout
+
+
+def test_shipping_assert_outside_a_test_does_not_reveal_the_bug(learner):
+    start(learner, SLUG)
+    ref.write_tests(learner, *[n for n in REQUIRED if n != "shipping"],
+                    extra="\nassert shipping(5000) == 0\n")
+    ref.fix_shop(learner)
+    r = check(learner)
+    assert r.returncode == 1
+    for task in (1, 2, 3, 4):
+        assert f"✓ Task {task}" in r.stdout, r.stdout
+    assert "✓ Task 5" not in r.stdout
+    assert "code outside test functions" in r.stdout and "On the shop.py you were given" in r.stdout
+
+
+def run_junit(tmp_path, test_file):
+    """Run pytest on one file and read its report the way the checks do."""
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    (tmp_path / "test_shop.py").write_text(test_file)
+    code = subprocess.run([sys.executable, "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider",
+                           "--junitxml", "report.xml", "-o", "junit_family=xunit2", "test_shop.py"],
+                          cwd=tmp_path, capture_output=True, text=True).returncode
+    c = checks_module()
+    return c.Run(code, c.read_report(tmp_path / "report.xml"))
+
+
+@pytest.mark.parametrize("test_file", [
+    "def test_ok():\n    assert 1 + 1 == 3\n",
+    "class TestShop:\n    def test_ok(self):\n        assert 1 + 1 == 3\n",
+    "import pytest\n\n@pytest.fixture\ndef cart():\n    raise ValueError('bad')\n\n"
+    "def test_ok(cart):\n    pass\n",
+], ids=["function", "class_method", "fixture_error"])
+def test_a_real_test_going_red_is_a_catch(tmp_path, test_file):
+    run = run_junit(tmp_path, test_file)
+    assert run.caught and not run.load_failed
+
+
+def test_a_file_that_fails_to_load_is_not_a_catch(tmp_path):
+    run = run_junit(tmp_path, "def test_ok():\n    pass\n\nassert 1 + 1 == 3\n")
+    assert run.code == 2 and run.load_failed and not run.caught
+
+
+def test_checks_outside_tests_are_found():
+    c = checks_module()
+    tree = ast.parse("import pytest\nassert 1 == 1\n\ndef test_a():\n    assert True\n\n"
+                     "with pytest.raises(ValueError):\n    int('x')\n")
+    assert c.checks_outside_tests(tree) == [2, 7]
+
+
+# ---------------------------------------------------------------- tests pytest skips by name
+
+
+def test_name_without_test_prefix_is_named(learner):
+    start(learner, SLUG)
+    renamed = TESTS["shipping"].replace("def test_order_of_exactly_5000_ships_free",
+                                        "def shipping_works")
+    ref.write_tests(learner, *[n for n in REQUIRED if n != "shipping"], extra=renamed)
+    ref.fix_shop(learner)
+    r = check(learner)
+    assert r.returncode == 1
+    assert "pytest skips shipping_works" in r.stdout, r.stdout
+    assert "Rename shipping_works to test_shipping_works" in r.stdout
+    assert "don't reveal its bug yet" in r.stdout
+
+
+def test_name_without_test_prefix_is_named_in_a_slipped_message(learner):
+    start(learner, SLUG)
+    ref.write_tests(learner, "discount",
+                    extra="\ndef price_with_tax_works():\n    assert price_with_tax(1000) == 1200\n")
+    r = check(learner)
+    assert "Rename price_with_tax_works to test_price_with_tax_works" in r.stdout, r.stdout
+    assert "adds no tax at all" in r.stdout
+
+
+def test_helpers_and_fixtures_are_not_called_skipped_tests():
+    c = checks_module()
+    tree = ast.parse('''
+import pytest
+
+def check_tax(price, expected):
+    assert price_with_tax(price) == expected
+
+def check_cart():
+    assert cart_total([]) == 0
+
+@pytest.fixture
+def cart():
+    assert True
+    return []
+
+def test_tax(cart):
+    check_tax(1000, 1200)
+    check_cart()
+
+def shipping_works():
+    assert shipping(5000) == 0
+
+@pytest.mark.parametrize("price, expected", [(1000, 1200)])
+def tax_cases(price, expected):
+    assert price_with_tax(price) == expected
+
+def Test_refused():
+    with pytest.raises(ValueError):
+        apply_discount(2000, 150)
+
+def not_a_test():
+    return 1
+''')
+    assert c.unprefixed_tests(tree) == ["shipping_works", "tax_cases", "Test_refused"]
+    assert c.prefixed_name("Test_refused") == "test_refused"
+    assert c.prefixed_name("shipping_works") == "test_shipping_works"
+
+
+# ---------------------------------------------------------------- two tests with one name
+
+
+def test_two_tests_with_one_name_are_named(learner):
+    start(learner, SLUG)
+    copy = '''
+def test_cart_total_multiplies_by_quantity():
+    assert cart_total([(250, 1), (1000, 1)]) == 1250
+'''
+    ref.write_tests(learner, "tax", "discount", "quantity", extra=copy)
+    r = check(learner)
+    assert r.returncode == 1
+    assert re.search(r"has two functions called test_cart_total_multiplies_by_quantity "
+                     r"\(lines \d+ and \d+\)", r.stdout), r.stdout
+    assert "Python keeps only the last one" in r.stdout
+
+
+def test_duplicate_methods_in_a_test_class_are_found():
+    c = checks_module()
+    tree = ast.parse("class TestShop:\n    def test_a(self):\n        pass\n\n"
+                     "    def test_a(self):\n        pass\n")
+    assert c.duplicate_def(tree) == ("test_a", 2, 5)
+    assert c.duplicate_def(ast.parse("def test_a():\n    pass\n")) is None
+
+
+def test_a_stray_assert_outside_a_test_only_reds_the_task_it_breaks(learner):
+    """Every other version is still judged on its own after one fails to load."""
+    start(learner, SLUG)
+    ref.write_tests(learner, *REQUIRED, extra="\nassert price_with_tax(1000) == 1200\n")
+    ref.fix_shop(learner)
+    r = check(learner)
+    assert r.returncode == 1
+    assert "✓ Task 1" not in r.stdout, r.stdout
+    assert "code outside test functions (line " in r.stdout
+    for task in (2, 3, 4, 5):
+        assert f"✓ Task {task}" in r.stdout, r.stdout
