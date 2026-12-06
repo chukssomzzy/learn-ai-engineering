@@ -275,10 +275,13 @@ let learner = null
 
 const DIMENSIONS = [{ key: 'blind-learner' }, ...REVIEWERS]
 
+const failed = []
+
 async function runDimension(d) {
   if (d.key !== 'blind-learner') {
     const r = await agent(d.prompt, { label: `review:${d.key}`, phase: 'Learn & review', schema: FINDINGS_SCHEMA })
-    return (r ? r.findings : []).map((f) => ({ ...f, dimension: d.key }))
+    if (!r) { failed.push(`review:${d.key}`); return [] }  // an error is not "no findings"
+    return r.findings.map((f) => ({ ...f, dimension: d.key }))
   }
   box = await agent(
     `Run exactly this and return the three paths it prints as JSON:\n  cd ${repo} && uv run python scripts/eval_sandbox.py blind ${work}/blind\nIf it fails, report the error text in every field.`,
@@ -310,9 +313,11 @@ const unverified = sorted.filter((f) => !toVerify.includes(f))
 if (unverified.length) log(`${unverified.length} finding(s) not verified (lows, or over the cap of ${MAX_VERIFY}); listed as unverified`)
 
 phase('Verify')
-const all = (await parallel(toVerify.map((f, i) => () =>
+const verified = (await parallel(toVerify.map((f, i) => () =>
   agent(verifyPrompt(f.dimensions.join(' + '), f), { label: `verify#${i + 1}:${f.dimensions.join('+')}`, phase: 'Verify', schema: VERDICT_SCHEMA })
-    .then((v) => ({ ...f, dimension: f.dimensions.join(' + '), verdict: v }))))).filter(Boolean)
+    .then((v) => ({ ...f, dimension: f.dimensions.join(' + '), verdict: v })))))
+verified.forEach((f, i) => { if (!f || !f.verdict) failed.push(`verify#${i + 1}`) })
+const all = verified.filter((f) => f && f.verdict)
 
 phase('Report')
 const confirmed = all.filter((f) => f.verdict && f.verdict.real)
@@ -322,10 +327,10 @@ const violations = blindnessViolations(learner, box)
 const passed = !!(learner && learner.passed)
 const usedHints = !!(learner && learner.hints_used.length)
 
-if (!learner) {
-  // The blind run never happened (setup or agent error, e.g. network). Don't dress that up as RED.
-  log('INCOMPLETE: the blind learner did not run; no verdict')
-  return { verdict: 'INCOMPLETE', reasons: ['the blind learner or its sandbox setup failed to run; re-run the workflow'], reportPath: null }
+if (!learner || failed.length) {
+  // Some agents never ran (setup/API errors, e.g. network). Don't dress that up as a verdict.
+  log(`INCOMPLETE: ${!learner ? 'blind learner did not run; ' : ''}failed agents: ${failed.join(', ') || 'none'}`)
+  return { verdict: 'INCOMPLETE', reasons: [`agents failed: ${[!learner && 'blind-learner', ...failed].filter(Boolean).join(', ')}; re-run (resume) the workflow`], reportPath: null }
 }
 
 let verdict = 'GREEN'
