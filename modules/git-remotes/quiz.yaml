@@ -1,0 +1,75 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: token
+  prompt: Which command lists your repository's remotes, with the address of each? (type the full command)
+  see: lesson.md#listing-remotes-git-remote--v
+  salt: 40dfcc6d
+  answers:
+  - 0c1bd8313aa9bf56e1bcbb89e53bb4c8c8906cf8a61bd5869c7d2e16ad316438
+  - 4c20f340bd1d666736ef5158b75b49c8f10bb45971f1207756872dbf6fc32646
+- id: q2
+  type: choice
+  prompt: What's the difference between `git fetch` and `git pull`?
+  options:
+    a: fetch uploads your commits; pull downloads your teammates' commits
+    b: fetch downloads new commits and moves origin/main, without changing your main or your files; pull
+      fetches, then brings those commits into your main
+    c: They do exactly the same thing
+    d: pull only works on branches you created yourself
+  see: lesson.md#getting-new-commits-fetch-and-pull
+  salt: bf438eda
+  answers:
+  - f4be1aa1eca5ac165552760ee9a7905712514837202559584e833ad72155e426
+- id: q3
+  type: choice
+  prompt: '`git status` says: Your branch is ahead of ''origin/main'' by 2 commits. What does that mean?'
+  options:
+    a: origin has 2 commits that you haven't pulled yet
+    b: 'You have 2 commits that aren''t on origin yet (as far as your clone knows): push them'
+    c: 2 of your files have merge conflicts
+    d: You need to force-push
+  see: lesson.md#ahead-and-behind-git-status
+  salt: dd143900
+  answers:
+  - b98c8ecd06cbc612cdb512014c0e4af6334f5b3163247ebad39af64cd1b989d0
+- id: q4
+  type: multi
+  prompt: Which statements about `origin/main` in your clone are true?
+  options:
+    a: It's your clone's memory of where main was on origin the last time you fetched, pulled or pushed
+    b: It moves by itself the moment someone pushes to origin
+    c: '`git fetch` moves it'
+    d: You make your commits on it
+  see: lesson.md#remote-tracking-branches-originmain
+  salt: f7e2ea97
+  answers:
+  - 898def564a17edf84607b8dcf5e530afeece32615770d449aaddce0c187b9a93
+- id: q5
+  type: choice
+  prompt: Your `git push` to main is rejected with `(fetch first)`, because a teammate pushed while you
+    were working. What should you do?
+  options:
+    a: '`git push --force`, so your version wins'
+    b: '`git pull --rebase`, then `git push`'
+    c: Delete your clone, clone again and redo your work
+    d: Make the same commit again, then push
+  see: lesson.md#when-a-push-is-rejected
+  salt: d0c3ee81
+  answers:
+  - a5aa37f6e75f0d56e3b0ae32a6e11b5637536a135190f0e1964bb2970811b002
+- id: q6
+  type: token
+  prompt: You made a new branch called `party-plan` in your clone and you're on it. Which command pushes
+    it to `origin` and makes it track `origin/party-plan`? (type the full command)
+  see: lesson.md#pushing-a-new-branch
+  salt: 9e80646a
+  answers:
+  - 04bd2ea0414dee83cf131fb8ab2a920b425a8cb3fe12b32b09e4cd9182c0f090
+  - 1df68aa21c2e7d09b2b6bdb6cae0b259f226124bec0e091a022158ed14fb1947
+  - 467f471b951e93aa5aedf98e9f0f269814ee9311d0cfd5be048d1c090afb25a4
+  - 4906c17658a9661a4e02512208ab6ca293bf62f09f15be77b097f52b645471dc
+  - 60a5489459074c5194b3f95d5289be4e6ee94d88a8e2a2fdcecae0b4c8d536e2
+  - 6ae9823bfc62c7429e9db52eafc0f2cdf64f13be42854cd7a922da332f033721
+  - 95ec04d3f5f3b19dda881fe3f5278e04fe0444f17582875e7bb2b591957b18f8
+  - a2c113babe00834553127db32e04dfd67cd978a60b42e108068187d6eb77cf56

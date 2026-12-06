@@ -279,7 +279,7 @@ const failed = []
 
 async function runDimension(d) {
   if (d.key !== 'blind-learner') {
-    const r = await agent(d.prompt, { label: `review:${d.key}`, phase: 'Learn & review', schema: FINDINGS_SCHEMA })
+    const r = await agent(d.prompt, { label: `review:${d.key}`, phase: 'Learn & review', schema: FINDINGS_SCHEMA, model: 'sonnet' })
     if (!r) { failed.push(`review:${d.key}`); return [] }  // an error is not "no findings"
     return r.findings.map((f) => ({ ...f, dimension: d.key }))
   }
@@ -335,9 +335,16 @@ if (!learner || failed.length) {
 
 let verdict = 'GREEN'
 const reasons = []
-if (!passed) { verdict = 'RED'; reasons.push('the blind learner could not pass') }
+const failureRefuted = refuted.some((f) => f.title === 'Blind learner could not complete the module')
+const blockedByBrowser = !passed && failureRefuted && learner && learner.unsimulated.length > 0
+if (blockedByBrowser) {
+  // The learner stopped at a browser-only step (e.g. github.com) and the verifier agreed the
+  // lesson wasn't at fault. That is a limit of the sandbox, not a RED module.
+  verdict = 'NEEDS HUMAN CHECK'
+  reasons.push(`the blind learner stopped at browser-only steps the sandbox can't do (${learner.unsimulated.length}); a person must walk those`)
+} else if (!passed) { verdict = 'RED'; reasons.push('the blind learner could not pass') }
 if (count('high')) { verdict = 'RED'; reasons.push(`${count('high')} confirmed high-severity finding(s)`) }
-if (verdict !== 'RED') {
+if (verdict !== 'RED' && !blockedByBrowser) {
   if (usedHints) { verdict = 'AMBER'; reasons.push('the learner needed hints.md') }
   if (count('medium')) { verdict = 'AMBER'; reasons.push(`${count('medium')} confirmed medium finding(s)`) }
   if (violations.length) { verdict = 'AMBER'; reasons.push('the blind run read files it should not have, so its pass is not trusted') }

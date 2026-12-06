@@ -1,0 +1,77 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What is a pull request?
+  options:
+    a: A command that downloads the newest commits from GitHub
+    b: A request on GitHub to merge one branch into another, on a page where the change can be reviewed
+      first
+    c: A copy of someone else's repository
+    d: Another name for a merge commit
+  see: lesson.md#what-a-pull-request-is
+  salt: b4546635
+  answers:
+  - bebb1c3a2b77d2cacb0b87ac9380406a34f6e9deb5fe1ab59c47a71fa59a8643
+- id: q2
+  type: token
+  prompt: You made a branch called add-faq in your Codespace. Which command sends it to GitHub for the
+    first time and links it, so a plain `git push` works next time? (type the full command)
+  see: lesson.md#pushing-a-branch
+  salt: 3678d328
+  answers:
+  - 0ed05d4b230cb4dd08e148061691f3d90b4d191d6bfe7a78264e238b525cadf9
+  - ab71a2c21e818f0a42ce0bb85c2657fd62dd3f81eabe7ac8844d3a115ccf8e9c
+  - 52a2c00a6541cd60caeff661a96f2bfd32a316b48e1baa7be150baf798a91526
+  - a060754f3e550a00820f111df559446cde54e91ded591da8a7816cbe883e9cf8
+  - 66f5a008d5ac36ee2dc89e3fe905a6cfd3296897ef11a7bc0f6399645c29ba52
+  - abde4739ad6daf8bf77afef91c2cd44d13a6faf0226ee22e3412076f4ef5e3a0
+- id: q3
+  type: choice
+  prompt: 'A new pull request says `base: main ← compare: add-glossary`. Which branch receives the changes
+    when it''s merged?'
+  options:
+    a: main
+    b: add-glossary
+    c: Both of them
+    d: 'Neither: you choose when you merge'
+  see: lesson.md#opening-a-pull-request
+  salt: 36c03080
+  answers:
+  - 8623646b403b08b0b70be843910e886210bc0742677a139e299dab2afed45240
+- id: q4
+  type: multi
+  prompt: Which of these can you do on a pull request's page on GitHub?
+  options:
+    a: See every line the branch changes, in the Files changed tab
+    b: Leave a comment on one exact line
+    c: Merge the branch into main
+    d: Update your Codespace's main branch
+  see: lesson.md#what-a-pull-request-is
+  salt: e64c8c8c
+  answers:
+  - 29f53bbe0b4801b007ef5b03cae97e1d7c47856e3107bd64a236240105ba510d
+- id: q5
+  type: choice
+  prompt: Your pull request is open, and a reviewer asks you to fix a typo. What do you do?
+  options:
+    a: Close the pull request and open a new one with the fix
+    b: 'Fix it, commit on the same branch, and push: the pull request updates by itself'
+    c: Fix it with a commit on main
+    d: Merge first, then fix it in a second pull request
+  see: lesson.md#updating-a-pull-request
+  salt: d6f62913
+  answers:
+  - 3cb805e737cb8f813a9b884125ca6e63a0c33832e009fc8614124575e9806e54
+- id: q6
+  type: choice
+  prompt: You just clicked Merge pull request on GitHub. What does your Codespace's main branch have?
+  options:
+    a: 'The merge commit: GitHub sends it to your Codespace straight away'
+    b: 'Not the merge commit yet: run `git switch main` and then `git pull` to bring it in'
+    c: 'Not the merge commit, and it can''t get it: run `git merge add-faq` to make your own'
+    d: 'Nothing: merging on GitHub deletes your local main'
+  see: lesson.md#bringing-the-merge-home-git-pull
+  salt: 750b2002
+  answers:
+  - e4697f18c64cc16248b86135fc142b985077df63b5ce2807139f7a158dced329

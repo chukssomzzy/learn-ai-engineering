@@ -96,7 +96,7 @@ def test_progress_is_published_to_its_own_branch(learner, tmp_path):
     origin = tmp_path / "origin.git"
     files = git(origin, "ls-tree", "--name-only", "progress").split()
     assert "progress.svg" in files and "PROGRESS.md" in files
-    assert "1 / 4 modules complete" in git(origin, "show", "progress:PROGRESS.md")
+    assert "1 / 9 modules complete" in git(origin, "show", "progress:PROGRESS.md")
     assert git(learner, "rev-parse", "main").strip() == main_before  # main untouched
     assert "unchanged" in course(learner, "publish-progress", str(out)).stdout
 
@@ -119,9 +119,15 @@ def test_init_rejects_placeholders_and_accepts_urls(learner):
 
 def test_every_module_solution_passes_and_ci_is_green(learner):
     """Each module's reference solution completes it, and CI agrees once committed."""
-    from solutions import git_commits, git_undo, workspace
+    from solutions import (
+        git_branches, git_capstone, git_commits, git_conflicts, git_pull_requests, git_remotes, git_undo,
+        workspace,
+    )
 
     for slug, sol in [("workspace", workspace), ("git-commits", git_commits),
+                      ("git-branches", git_branches), ("git-pull-requests", git_pull_requests),
+                      ("git-conflicts", git_conflicts), ("git-remotes", git_remotes),
+                      ("git-capstone", git_capstone),
                       ("python-functions", python_functions), ("git-undo", git_undo)]:
         start(learner, slug)
         sol.solve(learner)
