@@ -57,10 +57,10 @@ later modules assume it. The track ends in the Python capstone.
 | # | Module | What you learn | Project and its tasks | Status |
 | --- | --- | --- | --- | --- |
 | 6 | Your first Python functions | Values, strings, lists, functions, return vs print, if/elif/else, loops | **Report-card toolkit:** `greet` → `grade` → `initials` → `report_line` using the others → `count_passes` from scratch → *`best_score` without `max()`* | Built |
-| 7 | Lists and loops in depth | Indexing, slicing, `range`, list methods, `enumerate`, comprehensions | **Gradebook stats:** class average → students above average → rank the class → *top three with ties handled* | Planned |
+| 7 | Lists and loops in depth | Indexing, slicing, `range`, list methods, `sorted` vs `.sort()`, `enumerate`, `zip`, `sum`/`min`/`max`, comprehensions, mutability, `while` | **Gradebook stats:** class average → students above average → rank the class without changing your lists → number the top students → *share places when scores tie* | Built, unreleased |
 | 8 | Undo anything: reflog and cherry-pick | HEAD, `reset`, reflog, cherry-pick, conflicts, everyday undos, bundles | **Rescue the recipe repo:** find the lost commit → cherry-pick it back → *rescue a garnish through a real conflict* | Built |
-| 9 | Dictionaries and sets | Key-value lookups, counting, grouping, set operations | **Word-frequency counter:** count words → ignore case and punctuation → top N words → *words two texts share* | Planned |
-| 10 | Text processing | `split`/`join`, string formatting, cleaning messy input | **Contact-list cleaner:** parse one line → normalise names and emails → format a table → *flag duplicates* | Planned |
+| 9 | Dictionaries and sets | Key-value lookups, `.get()`, counting, grouping, sorting by value with `key=`, tuples, set operations | **Word-frequency counter:** count words → ignore case and punctuation → top words with ties in order → group words by first letter → *words two texts share* → *leave out stop words* | Built, unreleased |
+| 10 | Text processing | String methods, `split`/`join`, f-string widths and alignment, character checks, returning two values, `enumerate(start=1)` | **Contact-list cleaner:** tidy a name → split a line into fields → line contacts up in a table → clean a whole list and report skipped lines → *flag duplicate emails* → *keep only the phone digits* | Built, unreleased |
 | 11 | Files and paths | `pathlib`, reading and writing text, CSV and JSON | **Journal analyser:** read your Git journal → count entries and words → write a JSON summary → *a CSV of entries by day* | Planned |
 | 12 | Errors and exceptions | Tracebacks, `try`/`except`, raising your own errors, validation | **Safe settings loader:** load a config file → explain a missing file → reject bad values with clear messages → *defaults for missing keys* | Planned |
 | 13 | Testing with pytest | Writing tests, `assert`, fixtures, test-first fixes, using AI coding assistants well and checking their output with tests | **Bug hunt:** write tests for a given function → your tests catch three planted bugs → fix them → *a parametrised test* | Planned |
@@ -112,22 +112,21 @@ built in tasks like any module.
 
 | Capstone | After module | Project | Status |
 | --- | --- | --- | --- |
-| Git: team workflow | 5 | Scripted teammates push to a shared remote. You branch, merge through merge commits, resolve conflicts and sync to ship three features without losing anyone's work, then *tag a release*. | In progress |
+| Git: team workflow | 5 | Scripted teammates push to a shared remote. You branch, merge through merge commits, resolve conflicts and sync to ship three features without losing anyone's work, then *tag a release*. | Built, unreleased |
 | Python: study tracker | 24 | A packaged command-line app that logs study sessions to a database, reports progress, is validated with Pydantic, is fully tested, runs in a container and is released by CI from a tag. | Planned |
 | LLM: course assistant | 42 | A deployed assistant that answers questions about this course with RAG and citations, uses tools, returns structured output, passes its eval suite and is defended against prompt injection. | Planned |
 
 ## Build order and totals
 
-8 of 43 modules are built: 0, 1, 6 and 8 are released, and 2–5 are built and waiting to be
-released. The Git capstone is being written. Modules are built in course order, each one
+11 of 43 modules and 1 capstone are built: 0, 1, 6 and 8 are released; 2–5, 7, 9, 10 and the Git
+capstone are built and waiting to be released. Modules are built in course order, each one
 finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
 released before the next.
 
-1. **Finish Git essentials:** the Git capstone.
-2. **Python foundations:** modules 7 and 9 to 13, then Rebase (14).
-3. **Python for real projects:** modules 15 to 24, including the optional Databases and SQL,
+1. **Python foundations:** modules 11 to 13, then Rebase (14).
+2. **Python for real projects:** modules 15 to 24, including the optional Databases and SQL,
    Docker and Docker Compose modules, then the Python capstone.
-4. **LLM track:** modules 25 to 42, then the LLM capstone.
+3. **LLM track:** modules 25 to 42, then the LLM capstone.
 
 ### Open questions
 
