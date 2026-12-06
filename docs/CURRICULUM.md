@@ -42,10 +42,10 @@ capstone.
 | # | Module | What you learn | Project and its tasks | Status |
 | --- | --- | --- | --- | --- |
 | 1 | Commits and history | Status, staging, commits, diff, log, `.gitignore`, `git restore --staged`, secrets | **Your Git journal:** ignore temp files → first entry → three entries, one commit each → choose what goes in a commit → *find the commit that added an entry* | Built |
-| 2 | Branches | What a branch is, `switch`, `merge`, fast-forward vs merge commit, `log --graph`, deleting branches | **Grow your site on branches:** start a branch → merge it back with a merge commit → two features in parallel → *read the branch graph* | Built, unreleased |
-| 3 | Pull requests on GitHub | Pushing a branch, opening a PR, updating it, reviewing, merging, cleaning up branches | **Your first PRs:** push a branch → open and merge a PR → update a PR before merging → *tidy up*. Graded from the PR merge commits in your repo's history | Built, unreleased |
-| 4 | Merge conflicts | Why conflicts happen, conflict markers, ours vs theirs (and how a rebase swaps them), `git diff --check`, `merge --abort` | **Settle a recipe dispute:** resolve your first conflict → keep both changes → a conflict across two files → *combine two edits into one line* | Built, unreleased |
-| 5 | Remotes and syncing | `clone`, `fetch` vs `pull`, remote-tracking branches, rejected pushes, `pull --rebase`, working on a teammate's branch | **Keep up with a teammate:** clone the shared repo and push → get your teammate's work → push after a rejection → *share a branch* | Built, unreleased |
+| 2 | Branches | What a branch is, `switch`, `merge`, fast-forward vs merge commit, `log --graph`, deleting branches | **Grow your site on branches:** start a branch → merge it back with a merge commit → two features in parallel → *read the branch graph* | Built |
+| 3 | Pull requests on GitHub | Pushing a branch, opening a PR, updating it, reviewing, merging, cleaning up branches | **Your first PRs:** push a branch → open and merge a PR → update a PR before merging → *tidy up*. Graded from the PR merge commits in your repo's history | Built |
+| 4 | Merge conflicts | Why conflicts happen, conflict markers, ours vs theirs (and how a rebase swaps them), `git diff --check`, `merge --abort` | **Settle a recipe dispute:** resolve your first conflict → keep both changes → a conflict across two files → *combine two edits into one line* | Built |
+| 5 | Remotes and syncing | `clone`, `fetch` vs `pull`, remote-tracking branches, rejected pushes, `pull --rebase`, working on a teammate's branch | **Keep up with a teammate:** clone the shared repo and push → get your teammate's work → push after a rejection → *share a branch* | Built |
 
 ## Track 2: Python, with Git going deeper
 
@@ -57,14 +57,14 @@ later modules assume it. The track ends in the Python capstone.
 | # | Module | What you learn | Project and its tasks | Status |
 | --- | --- | --- | --- | --- |
 | 6 | Your first Python functions | Values, strings, lists, functions, return vs print, if/elif/else, loops | **Report-card toolkit:** `greet` → `grade` → `initials` → `report_line` using the others → `count_passes` from scratch → *`best_score` without `max()`* | Built |
-| 7 | Lists and loops in depth | Indexing, slicing, `range`, list methods, `sorted` vs `.sort()`, `enumerate`, `zip`, `sum`/`min`/`max`, comprehensions, mutability, `while` | **Gradebook stats:** class average → students above average → rank the class without changing your lists → number the top students → *share places when scores tie* | Built, unreleased |
+| 7 | Lists and loops in depth | Indexing, slicing, `range`, list methods, `sorted` vs `.sort()`, `enumerate`, `zip`, `sum`/`min`/`max`, comprehensions, mutability, `while` | **Gradebook stats:** class average → students above average → rank the class without changing your lists → number the top students → *share places when scores tie* | Built |
 | 8 | Undo anything: reflog and cherry-pick | HEAD, `reset`, reflog, cherry-pick, conflicts, everyday undos, bundles | **Rescue the recipe repo:** find the lost commit → cherry-pick it back → *rescue a garnish through a real conflict* | Built |
-| 9 | Dictionaries and sets | Key-value lookups, `.get()`, counting, grouping, sorting by value with `key=`, tuples, set operations | **Word-frequency counter:** count words → ignore case and punctuation → top words with ties in order → group words by first letter → *words two texts share* → *leave out stop words* | Built, unreleased |
-| 10 | Text processing | String methods, `split`/`join`, f-string widths and alignment, character checks, returning two values, `enumerate(start=1)` | **Contact-list cleaner:** tidy a name → split a line into fields → line contacts up in a table → clean a whole list and report skipped lines → *flag duplicate emails* → *keep only the phone digits* | Built, unreleased |
-| 11 | Files and paths | `pathlib`, reading and writing text, CSV and JSON | **Journal analyser:** read your Git journal → count entries and words → write a JSON summary → *a CSV of entries by day* | Planned |
-| 12 | Errors and exceptions | Tracebacks, `try`/`except`, raising your own errors, validation | **Safe settings loader:** load a config file → explain a missing file → reject bad values with clear messages → *defaults for missing keys* | Planned |
-| 13 | Testing with pytest | Writing tests, `assert`, fixtures, test-first fixes, using AI coding assistants well and checking their output with tests | **Bug hunt:** write tests for a given function → your tests catch three planted bugs → fix them → *a parametrised test* | Planned |
-| 14 | Rewriting history: rebase | `rebase`, interactive rebase, squash, reword, when not to rewrite | **Tidy a messy branch:** rebase onto main → squash fix-up commits → reword messages → *split one commit in two* | Planned |
+| 9 | Dictionaries and sets | Key-value lookups, `.get()`, counting, grouping, sorting by value with `key=`, tuples, set operations | **Word-frequency counter:** count words → ignore case and punctuation → top words with ties in order → group words by first letter → *words two texts share* → *leave out stop words* | Built |
+| 10 | Text processing | String methods, `split`/`join`, f-string widths and alignment, character checks, returning two values, `enumerate(start=1)` | **Contact-list cleaner:** tidy a name → split a line into fields → line contacts up in a table → clean a whole list and report skipped lines → *flag duplicate emails* → *keep only the phone digits* | Built |
+| 11 | Files and paths | `pathlib`, encodings, `with open`, reading line by line, `glob`, CSV, JSON, relative vs absolute paths | **Journal analyser:** read the journal → split it into entries → summarise it as JSON → save the entries as CSV → *summarise a whole folder* | Built, unreleased |
+| 12 | Errors and exceptions | Tracebacks, exception types, `try`/`except`, catching only what you expect, `raise`, your own exception class, `raise ... from err`, `else`/`finally` | **Safe settings loader:** turn text into a port → explain a missing file → explain broken JSON → reject bad values → fill in defaults → *report every problem at once* | Built, unreleased |
+| 13 | Testing with pytest | Writing tests, `assert`, reading pytest output, edge cases, `pytest.raises`, `parametrize`, test-first fixes, using AI coding assistants well and checking their output with tests | **Bug hunt:** you write the tests for a small shop module → they must catch planted bugs → edge cases → bad discounts raise → find and fix the real bug → *a parametrised test* | Built, unreleased |
+| 14 | Rewriting history: rebase | `rebase`, interactive rebase (fixup, reword, reorder, drop), conflicts mid-rebase, the golden rule, recovering with `ORIG_HEAD` and the reflog | **Tidy a messy branch:** put your branch on top of main → squash fix-ups → reword messages → rebase through a conflict → *move a stray commit to its own branch* | Built, unreleased |
 | 15 | Modules, packages and uv | Imports, project layout, `pyproject.toml`, `uv add`, command-line entry points | **Package your toolkit:** split into modules → a proper package → a `report` command → *a third-party dependency* | Planned |
 | 16 | Classes and dataclasses | Objects, methods, `@dataclass`, when to use a class | **Library system:** a `Book` dataclass → a `Library` that lends and returns → overdue fines → *save and load to JSON* | Planned |
 | 17 | Databases and SQL *(optional: skip if you know SQL)* | Tables, `SELECT`, `WHERE`, `JOIN`, `GROUP BY`, indexes, transactions, SQLite from Python, avoiding SQL injection | **Library database:** create the tables → load books and loans → query overdue loans with a join → *a report with GROUP BY and an index* | Planned |
@@ -112,21 +112,20 @@ built in tasks like any module.
 
 | Capstone | After module | Project | Status |
 | --- | --- | --- | --- |
-| Git: team workflow | 5 | Scripted teammates push to a shared remote. You branch, merge through merge commits, resolve conflicts and sync to ship three features without losing anyone's work, then *tag a release*. | Built, unreleased |
+| Git: team workflow | 5 | Scripted teammates push to a shared remote. You branch, merge through merge commits, resolve conflicts and sync to ship three features without losing anyone's work, then *tag a release*. | Built |
 | Python: study tracker | 24 | A packaged command-line app that logs study sessions to a database, reports progress, is validated with Pydantic, is fully tested, runs in a container and is released by CI from a tag. | Planned |
 | LLM: course assistant | 42 | A deployed assistant that answers questions about this course with RAG and citations, uses tools, returns structured output, passes its eval suite and is defended against prompt injection. | Planned |
 
 ## Build order and totals
 
-11 of 43 modules and 1 capstone are built: 0, 1, 6 and 8 are released; 2–5, 7, 9, 10 and the Git
-capstone are built and waiting to be released. Modules are built in course order, each one
-finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
+All of modules 0–14 (15 of 43) and the Git capstone are built: 0–10 and the capstone are released
+in v0.4.0, and 11–14 are built and waiting to be released. Modules are built in course order, each
+one finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
 released before the next.
 
-1. **Python foundations:** modules 11 to 13, then Rebase (14).
-2. **Python for real projects:** modules 15 to 24, including the optional Databases and SQL,
+1. **Python for real projects:** modules 15 to 24, including the optional Databases and SQL,
    Docker and Docker Compose modules, then the Python capstone.
-3. **LLM track:** modules 25 to 42, then the LLM capstone.
+2. **LLM track:** modules 25 to 42, then the LLM capstone.
 
 ### Open questions
 

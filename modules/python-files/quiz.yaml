@@ -1,0 +1,69 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What does `Path("work/python-files/journal.md").suffix` give?
+  options:
+    a: '''.md'''
+    b: '''md'''
+    c: '''journal'''
+    d: '''journal.md'''
+  see: lesson.md#paths-with-pathlib
+  salt: 067a9481
+  answers:
+  - 1a79a1b53a961b735de21fac7bb9622ba071a109d71d2eb2462f63c7e4860fd2
+- id: q2
+  type: choice
+  prompt: Why open a file with `with open(...) as f:` instead of `f = open(...)`?
+  options:
+    a: It's the only way to read a file line by line
+    b: It creates the file if it isn't there yet
+    c: It closes the file when the block ends, even if something goes wrong inside it
+    d: It reads the file as UTF-8 without you saying so
+  see: lesson.md#opening-a-file-with-with
+  salt: 2afa681b
+  answers:
+  - 91b423e0d69d17742fed8daafb9d221b920334afbca12ad46dc2b5d48e239d3c
+- id: q3
+  type: token
+  prompt: Your terminal is in the folder `/home/ada/course` when you start Python. Which absolute path does `Path("work/notes.txt").resolve()` give? Type the path.
+  see: lesson.md#relative-and-absolute-paths
+  salt: 150fdfbe
+  answers:
+  - c3f3b0d4e9bd16b6e4103d0b17c93871fa65f14086b3eec59f5489381d1f0d30
+- id: q4
+  type: choice
+  prompt: Which line opens `out.csv` the right way for writing it with `csv.writer`?
+  options:
+    a: open("out.csv", "w", encoding="utf-8")
+    b: open("out.csv", "a", newline="", encoding="utf-8")
+    c: open("out.csv", "w", newline="", encoding="utf-8")
+    d: open("out.csv", newline="", encoding="utf-8")
+  see: lesson.md#csv
+  salt: 1200fb81
+  answers:
+  - 0e7be9e519d60ecb8ac9abfa687d5aae0b50a86a4e17415c66677c960d793842
+- id: q5
+  type: multi
+  prompt: 'Which of these give back a string? (`data` is a dictionary, `f` an open file, `path` a Path, and `text` is `''{"a": 1}''`.) List every letter that''s right, like `a,b`.'
+  options:
+    a: json.dumps(data)
+    b: json.dump(data, f)
+    c: path.read_text(encoding="utf-8")
+    d: json.loads(text)
+  see: lesson.md#json
+  salt: 8a3f2adb
+  answers:
+  - df7a08c1cafd600b4c97f057643517e233a11871d7e21102a8e61fffabd1fbdf
+- id: q6
+  type: choice
+  prompt: 'What does `json.dumps({"ok": True, "note": None})` give?'
+  options:
+    a: '''{"ok": True, "note": None}'''
+    b: '''{"ok": true, "note": null}'''
+    c: '"{''ok'': True, ''note'': None}"'
+    d: '''{ok: true, note: null}'''
+  see: lesson.md#json
+  salt: 7db022c9
+  answers:
+  - f2e46092d606a41d6e0873f666b51beb711923032cb9dc487df6d48cc4f94fd3

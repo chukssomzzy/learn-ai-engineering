@@ -1,0 +1,73 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Which of these functions in test_shop.py does pytest run as a test?
+  options:
+    a: '`def check_total():`'
+    b: '`def test_total():`'
+    c: '`def total_test():`'
+    d: 'All three: pytest runs every function in the file'
+  see: lesson.md#functions
+  salt: 7f3398b0
+  answers:
+  - 7e7e3ee3d189247dd47d62a1b52c5caa885f9293261a9f74cfcb9180e9ba69fe
+- id: q2
+  type: choice
+  prompt: '`triple(x)` should give back `x * 3`, but its code wrongly says `x + 2`. Which test still PASSES,
+    so it would miss the bug?'
+  options:
+    a: '`assert triple(1) == 3`'
+    b: '`assert triple(2) == 6`'
+    c: '`assert triple(5) == 15`'
+    d: '`assert triple(10) == 30`'
+  see: lesson.md#choosing-good-test-values
+  salt: 2e6bf53f
+  answers:
+  - 43c0613d5fcecdd85cc1cc5bcee38d818d9fdce6ff7d8a14137dfc8678b479d0
+- id: q3
+  type: token
+  prompt: 'Fill the gap, so the test passes only if the call raises ValueError: `with pytest.____(ValueError):`'
+  see: lesson.md#testing-that-an-error-is-raised
+  salt: 3a9bca93
+  answers:
+  - 146401aa57bd368590067fcbd3754da67ac569f3253ad418e13de5e13c24b3ad
+  - 1b84782aa553da7ef23e2f318ca4081aa2531c7e3f1ea13155da70d00a4e09b6
+  - e5cf3c3a91782b6dfc0fc528d4e5b1dd76a6091fa7be6e6a409c31218dee77eb
+  - f6dca92e601f0c6b8b2c7b62b5a186f8f5a18a53a64f67670515940e72009aba
+- id: q4
+  type: multi
+  prompt: Which of these are edge cases for `cart_total(items)`? (Pick every one that is, e.g. `a,b`.)
+  options:
+    a: '`cart_total([])`'
+    b: '`cart_total([(500, 0)])`, a quantity of 0'
+    c: '`cart_total([(250, 4), (1000, 1)])`'
+  see: lesson.md#edge-cases
+  salt: 80f8d4a7
+  answers:
+  - dd3c64583d9aefdcfa437f70df497219fdcbf2f344693207ed973a33c4c857d7
+- id: q5
+  type: choice
+  prompt: You've found a bug. Following red, green, refactor, what do you do FIRST?
+  options:
+    a: Fix the code, then write a test for it
+    b: Write a test that shows the bug, and run it to watch it fail
+    c: Tidy up the code around the bug
+    d: Delete the tests that might fail
+  see: lesson.md#red-green-refactor
+  salt: 00445982
+  answers:
+  - a52b45938e791e23cc81150d66fcc05284ea4dcb58fd51c2ef6470aeb34a87dc
+- id: q6
+  type: choice
+  prompt: An AI assistant writes a function and some tests for it. The tests pass, but you can't explain
+    how the function works. What should you do?
+  options:
+    a: 'Accept it: the tests pass, so it must be right'
+    b: Ask the assistant to change the expected values if a test ever fails
+    c: Don't accept it until you can explain it, and check it with tests you understand
+    d: Run the tests a second time to be sure
+  see: lesson.md#working-with-ai-coding-assistants
+  salt: 956e11ec
+  answers:
+  - e6b9718b51f9271a1604c535e93b1a03ae1a71d8920f7af68595f361b854b4fd

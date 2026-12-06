@@ -72,3 +72,27 @@ slug = "python-text"
 title = "Text processing"
 track = "Python"
 requires = ["python-dicts"]
+
+[[module]]
+slug = "python-files"
+title = "Files and paths"
+track = "Python"
+requires = ["python-text"]
+
+[[module]]
+slug = "python-errors"
+title = "Errors and exceptions"
+track = "Python"
+requires = ["python-files"]
+
+[[module]]
+slug = "python-testing"
+title = "Testing with pytest"
+track = "Python"
+requires = ["python-errors"]
+
+[[module]]
+slug = "git-rebase"
+title = "Rewriting history: rebase"
+track = "Git, going deeper"
+requires = ["git-undo"]
