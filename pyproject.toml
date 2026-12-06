@@ -1,6 +1,6 @@
 [project]
 name = "course"
-version = "0.2.0"
+version = "0.3.0"
 description = "Hands-on course: Git, then Python, then LLM application engineering. Graded by tests on GitHub Actions."
 readme = "README.md"
 requires-python = ">=3.12"
