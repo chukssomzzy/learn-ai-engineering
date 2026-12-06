@@ -42,22 +42,37 @@ git reflog
 ```
 
 ```
-b8977e2 HEAD@{0}: commit: Add dessert
-eaff69c HEAD@{1}: reset: moving to HEAD~1
-9021976 HEAD@{2}: commit: Add secret sauce
-eaff69c HEAD@{3}: commit (initial): Start the recipe
+b8977e2 HEAD@{0}: checkout: moving from garnish to main
+3f51c5d HEAD@{1}: commit: Add a basil garnish
+b8977e2 HEAD@{2}: checkout: moving from main to garnish
+b8977e2 HEAD@{3}: commit: Add dessert
+eaff69c HEAD@{4}: reset: moving to HEAD~1
+9021976 HEAD@{5}: commit: Add secret sauce
+eaff69c HEAD@{6}: commit (initial): Start the recipe
 ```
 
-Reading bottom to top tells the story. The commit hash next to "Add secret
-sauce" is your lost commit, and you can use it like any other commit:
-`git show 9021976`. (This is the reflog of your practice repo, so you'll see
-these exact hashes there. In your own projects they'll be different.)
+The newest line is at the top, so read it bottom to top to follow the story:
+the recipe was started, the secret sauce was committed, then `reset` moved back
+one commit (throwing the sauce away), then the dessert was committed. After
+that, someone switched to a branch called `garnish`, committed a basil garnish
+there, and switched back to `main` (the two `checkout` lines).
+
+The 7 characters at the start of each line are a commit's **hash**, its short
+ID. The hash next to "Add secret sauce" is your lost commit, and you can use it
+like any other commit: `git show 9021976`. (This is the reflog of your practice
+repo, so you'll see these exact hashes there. In your own projects they'll be
+different.)
+
+The reflog rescues **deleted branches** too. `git branch -D garnish` deletes
+the label, not the commits, so the garnish commit (`3f51c5d`) is still there.
 
 Facts worth knowing:
 - The reflog is **local**. It's never pushed, and a fresh clone has an empty one.
 - Entries expire. Entries for commits no longer on any branch (like your lost
   commit) are kept for 30 days by default; the rest for 90. After that, Git may
   clean the lost commits up for good, so rescue them soon.
+- The `HEAD@{5}` numbers count back from now, so they shift every time HEAD
+  moves. The hashes never change: use those.
 
 ## Bringing a commit back: cherry-pick
 
@@ -75,29 +90,37 @@ This keeps everything on `main` (D) **and** recovers C's work. Compare that with
 
 ### If a cherry-pick hits a conflict
 
-A *conflict* means both commits changed the same lines, and Git can't decide
-which to keep. It stops and marks the spot in the file:
+A *conflict* means both your branch and the picked commit changed the same
+lines, and Git can't decide which to keep. It stops, says `CONFLICT`, and marks
+the spot in the file:
 
 ```
 <<<<<<< HEAD
 - 1 onion
 =======
 - 2 onions
->>>>>>> 9021976 (Add secret sauce)
+>>>>>>> a1b2c3d (Use two onions)
 ```
 
-The part above `=======` is what your branch has; the part below is what the
-picked commit wants. To finish:
+The part between `<<<<<<<` and `=======` is what your branch has. The part
+between `=======` and `>>>>>>>` is what the picked commit wants. To finish:
 
-1. Edit the file so it says what you want, and delete the three marker lines.
-2. `git add <file>`
-3. `git cherry-pick --continue`. Git opens an editor with the commit message;
-   save and close it to finish.
+1. Open the file and make it say what you want: keep one side, the other, or
+   both. Then delete the three marker lines (`<<<<<<<`, `=======`, `>>>>>>>`).
+2. `git add <file>` tells Git the conflict is solved.
+3. `git cherry-pick --continue --no-edit` makes the commit with the original
+   message. (`--no-edit` stops Git from opening a text editor to change it.)
 
 Changed your mind? `git cherry-pick --abort` puts everything back as it was
 before the cherry-pick.
 
-(You won't hit a conflict in this module's project, but you will in real work.)
+Both `--continue` and `--abort` only work while the cherry-pick is still
+stopped. If you already finished it with the markers still in the file (Git
+says `no cherry-pick or revert in progress`), just fix the file and make a
+normal commit: delete the marker lines, save, then
+`git commit -am "Remove conflict markers"`.
+
+You'll solve a real conflict in Task 3 of the project.
 
 ## Everyday undos
 
@@ -125,64 +148,210 @@ git bundle create answer.bundle main   # pack the main branch
 git clone answer.bundle checked-copy   # unpack it anywhere
 ```
 
-The course checks your Git surgery by reading your bundle.
+The course checks your Git surgery by reading your bundle. A bundle is a
+snapshot: if you change the repo afterwards, make the bundle again.
 
 ## Moving around in the terminal
 
 This project happens in a second repository inside your course folder, so you'll
-move between folders. Four commands:
+move between folders. Five commands:
 
 | Command | What it does |
 |---|---|
 | `pwd` | Prints the folder you're in ("print working directory") |
 | `cd <folder>` | Moves into a folder, e.g. `cd .scenarios/git-undo` |
 | `cd ../..` | Moves up two folders (`..` means "the folder above") |
+| `ls` | Lists the files in the folder you're in (names starting with a dot, like `.scenarios`, are hidden: `ls -a` shows them too) |
 | `cat <file>` | Prints a file's contents, e.g. `cat recipe.md` |
 
 Git commands act on the repository of the folder you're in. Inside
 `.scenarios/git-undo` you're working on the practice repo; back in the course
-folder you're working on your course repo.
+folder you're working on your course repo. `uv run course ...` commands only
+work from the course folder.
 
 ## Your project
 
+Someone on your team had a bad day in the recipe repo. They added the secret
+sauce to the soup, then ran `git reset --hard HEAD~1` by mistake, then committed
+a dessert on top. Later they added a basil garnish on a branch called
+`garnish`, and deleted that branch. You'll rescue their work in three tasks,
+all in the same practice repo.
+
+Start the module from the course folder:
+
 ```bash
 uv run course start git-undo
-cd .scenarios/git-undo
 ```
 
-Someone on your team added the secret sauce to the soup recipe, then ran
-`git reset --hard HEAD~1` by mistake, then committed a dessert. The sauce is
-gone from `main`.
+This creates your files in `work/git-undo/` and the practice repo in
+`.scenarios/git-undo/`.
 
-1. Look around with `git log --oneline` and `cat recipe.md`. The sauce is missing.
-2. Find the lost commit with `git reflog`.
-3. Bring the sauce back onto `main` **without losing the dessert**.
-4. Check with `git log --oneline`: you should see the recipe start, the dessert
-   *and* the secret sauce.
-5. Create your answer bundle and go back to the course folder:
+**Answer the quiz first**, in `work/git-undo/quiz.yaml`, then run
+`uv run course check git-undo`. The tasks are only checked once the quiz
+passes. Wrong answers come with a link to the section to re-read.
+
+Messed up the practice repo? From the course folder, run
+`uv run course start git-undo --reset-scenario` for a fresh one. It has the
+same hashes, and your files in `work/git-undo/` are kept.
+
+### Task 1: Find the lost commit
+
+1. Go into the practice repo and check where you are:
 
    ```bash
-   git bundle create ../../work/git-undo/answer.bundle main
-   cd ../..
+   cd .scenarios/git-undo
+   pwd
    ```
 
-   Run `pwd` first if you're unsure where you are: it should end in
-   `.scenarios/git-undo`. If you change the practice repo later, make the
-   bundle again.
+   The path should end in `.scenarios/git-undo`.
 
-   Messed up the practice repo? From the course folder, run
-   `uv run course start git-undo --reset-scenario` for a fresh one.
-
-6. Answer the quiz in `work/git-undo/quiz.yaml`, then check:
+2. Look around. The sauce is missing from the recipe:
 
    ```bash
+   git log --oneline
+   cat recipe.md
+   ```
+
+3. Find the lost commit:
+
+   ```bash
+   git reflog
+   ```
+
+   Find the line that says `commit: Add secret sauce`. The 7 characters at the
+   start of that line are the lost commit's hash.
+
+4. Open `work/git-undo/lost.txt` in the editor (it's empty), paste the hash on
+   the first line, and save. Or write it from the terminal. You're still inside
+   `.scenarios/git-undo`, two folders below the course folder, so the path
+   starts with `../..`:
+
+   ```bash
+   echo 9021976 > ../../work/git-undo/lost.txt
+   ```
+
+   (From the course folder, the same thing is
+   `echo 9021976 > work/git-undo/lost.txt`.) Check it from the terminal:
+
+   ```bash
+   cat ../../work/git-undo/lost.txt
+   ```
+
+5. Go back to the course folder and check:
+
+   ```bash
+   cd ../..
    uv run course check git-undo
    ```
 
-7. Commit your bundle and quiz answers, then push:
+   Task 1 should get a ✓. (Task 2 fails for now: that's next.)
+
+### Task 2: Rescue the secret sauce
+
+Bring the sauce back onto `main` **without losing the dessert**.
+
+1. Go back into the practice repo and cherry-pick the lost commit, using the
+   hash from `lost.txt`:
+
+   ```bash
+   cd .scenarios/git-undo
+   git cherry-pick 9021976
+   ```
+
+   Don't use `git reset --hard 9021976`: it would bring the sauce back but
+   throw the dessert away.
+
+2. Check the result:
+
+   ```bash
+   git log --oneline
+   cat recipe.md
+   ```
+
+   The log should show three commits: "Add secret sauce" at the top (with a new
+   hash), then "Add dessert" and "Start the recipe". The recipe ends with the
+   sauce line, and `dessert.md` is still there (`ls` lists it).
+
+3. Hand in your work as a bundle, then go back to the course folder and check:
+
+   ```bash
+   git bundle create ../../work/git-undo/answer.bundle main
+   ls ../../work/git-undo
+   cd ../..
+   uv run course check git-undo
+   ```
+
+   Run `pwd` first if you're unsure where you are: the bundle command only
+   works from inside `.scenarios/git-undo`. When it works it prints nothing,
+   or only a short summary, and `ls ../../work/git-undo` lists `answer.bundle`.
+   If you change the practice repo later, make the bundle again.
+
+4. Commit your `work/git-undo/` folder (`lost.txt`, the bundle, the quiz and
+   its README), then push:
 
    ```bash
    git add -A
    git commit -m "git-undo: rescue the secret sauce"
+   git push
+   ```
+
+That completes the module. Task 3 is optional.
+
+### Task 3: Rescue the garnish and solve a conflict
+
+*Optional.* The garnish was committed on a branch that was then deleted.
+Bring it back onto `main` too. This time Git will stop with a conflict, and
+you'll solve it.
+
+1. Find the garnish commit in the reflog:
+
+   ```bash
+   cd .scenarios/git-undo
+   git reflog
+   ```
+
+   Look for `commit: Add a basil garnish`. (Its `HEAD@{...}` number has changed
+   since Task 2, because your cherry-pick moved HEAD. Its hash hasn't.)
+
+2. Cherry-pick it, using its hash:
+
+   ```bash
+   git cherry-pick 3f51c5d
+   ```
+
+   Git says `CONFLICT (content): Merge conflict in recipe.md`. That's expected:
+   your sauce commit and the garnish commit both added a line at the end of the
+   recipe, so Git asks you which to keep.
+
+3. Look at the conflict:
+
+   ```bash
+   git status
+   cat recipe.md
+   ```
+
+4. Open `.scenarios/git-undo/recipe.md` in the editor (in Codespaces,
+   `code recipe.md` opens it). Keep **both** the sauce line and the garnish
+   line, and delete the three marker lines. Save. Check that no markers are
+   left with `cat recipe.md`.
+
+5. Tell Git the conflict is solved, and finish the cherry-pick:
+
+   ```bash
+   git add recipe.md
+   git cherry-pick --continue --no-edit
+   git log --oneline
+   ```
+
+   The log now shows four commits, with "Add a basil garnish" at the top.
+
+6. Make the bundle again, check, then commit and push:
+
+   ```bash
+   git bundle create ../../work/git-undo/answer.bundle main
+   cd ../..
+   uv run course check git-undo
+   git add -A
+   git commit -m "git-undo: rescue the garnish"
    git push
    ```

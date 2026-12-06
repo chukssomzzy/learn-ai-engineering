@@ -36,7 +36,10 @@ def render_markdown(report: dict) -> str:
         quiz = f"{q['correct']}/{q['total']}" if q else "–"
         t = m["tests"]
         tests = f"{t['passed']}/{t['total']}" if t["total"] else "–"
-        lines.append(f"| {i} | {m['title']} | {ICON.get(m['status'], '')} {m['status']} | {quiz} | {tests} |")
+        opt = m.get("optional") or {"done": 0, "total": 0}
+        stars = " " + "⭐" * opt["done"] if opt["done"] else ""
+        lines.append(f"| {i} | {m['title']} | {ICON.get(m['status'], '')} {m['status']}{stars} | {quiz} | {tests} |")
+    lines += ["", "⭐ = an optional extension task completed."]
     lines += ["", f"_Graded against course version `{report.get('course_version', '?')}`._", ""]
     return "\n".join(lines)
 

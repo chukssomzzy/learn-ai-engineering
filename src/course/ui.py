@@ -80,24 +80,43 @@ def print_result(result: ModuleResult, verbose: bool = False) -> None:
         print(red(f"  ⚠️  {result.message}"))
 
     if result.tests:
-        passed = sum(t.passed for t in result.tests)
-        label = green("all passing") if passed == len(result.tests) else yellow("not yet")
-        print(f"  🔧 Project: {passed}/{len(result.tests)} checks passing, {label}")
+        tasks = result.tasks
+        required = [t for t in tasks if not t.optional]
+        done = sum(t.passed for t in required)
+        label = green("all done") if done == len(required) else yellow("not yet")
+        print(f"  🔧 Project: {done}/{len(required)} tasks done, {label}")
         shown = set()
-        for t in result.tests:
-            name = t.doc or t.name.removeprefix("test_").replace("_", " ")
-            if t.passed:
-                print(f"     {green('✓')} {name}")
-            else:
-                print(f"     {red('✗')} {name}")
+        next_shown = False
+        for task in tasks:
+            tag = " (optional)" if task.optional else ""
+            if task.passed:
+                print(f"     {green('✓')} Task {task.number}{tag}: {task.title}")
+                continue
+            # Optional tasks stay folded until every required task is done.
+            if task.optional and done < len(required):
+                print(dim(f"     ☆ Task {task.number}{tag}: {task.title}  (after the required tasks)"))
+                continue
+            # Only the next unfinished task is expanded; later ones are one line each,
+            # so a beginner sees one thing to fix at a time.
+            if next_shown:
+                print(f"     {dim('·')} Task {task.number}{tag}: {task.title}  {dim('(after the task above)')}")
+                continue
+            next_shown = True
+            print(f"     {red('✗')} Task {task.number}{tag}: {task.title}{bold('  ← next')}")
+            for t in task.checks:
+                name = t.doc or t.name.removeprefix("test_").replace("_", " ")
+                if t.passed:
+                    print(f"        {green('✓')} {name}")
+                    continue
+                print(f"        {red('✗')} {name}")
                 if t.friendly in shown:
-                    print(dim("        (same problem as above)"))
+                    print(dim("           (same problem as above)"))
                     continue
                 shown.add(t.friendly)
                 for line in (t.friendly or "failed").splitlines():
-                    print(f"        {line}")
+                    print(f"           {line}")
                 if t.see:
-                    print(dim(f"        📖 see: {lesson_link(m.slug, t.see)}"))
+                    print(dim(f"           📖 see: {lesson_link(m.slug, t.see)}"))
         if result.status == grading.PROJECT:
             print(dim(f"     Stuck? Hints, from gentle to explicit: modules/{m.slug}/hints.md"))
 

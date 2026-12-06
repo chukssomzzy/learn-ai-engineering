@@ -1,8 +1,9 @@
 # Your first Python functions
 
 Python is the language you'll use for the rest of this course, all the way to
-building AI applications. In this module you'll write six small functions and
-learn to try them out yourself, the way programmers do every day.
+building AI applications. In this module you'll build a small report-card
+toolkit, one function at a time, and learn to try your functions out yourself,
+the way programmers do every day.
 
 Start the module now, so your files are ready while you read:
 
@@ -120,6 +121,19 @@ count = count + 1   # count is now 1
 'Hi, ada lovelace!'
 ```
 
+An f-string is a string with an `f` right before the opening quote. Each `{...}`
+inside it is replaced by its value. You can use as many as you like, and
+numbers work too:
+
+```python
+>>> year = 1815
+>>> f"{name} was born in {year}."
+'ada lovelace was born in 1815.'
+```
+
+Without the `f`, the braces stay as plain text: `"Hi, {name}!"` is just
+`'Hi, {name}!'`.
+
 `.upper()`, `.lower()` and `.title()` are **methods**: actions a value can do.
 You write the value, a dot, the method name and brackets.
 
@@ -235,6 +249,24 @@ def describe(n):
 Comparisons give a `bool`: `==` (equal; note *two* `=`), `!=` (not equal), `<`,
 `>`, `<=`, `>=`.
 
+To combine conditions, use `and` (both must be `True`), `or` (at least one must
+be `True`) and `not` (flips `True` and `False`):
+
+```python
+def is_teen(age):
+    return age >= 13 and age <= 19
+
+def needs_help(name, score):
+    if name == "" or score < 0:
+        return "check this entry"
+    return "ok"
+```
+
+So `not (score >= 70)` is `True` for a fail. Watch out:
+each side of `or` must be a whole comparison. `score == 80 or 90` does **not**
+mean "80 or 90": the `90` on its own always counts as `True`, so the
+condition is met for every score. Write `score == 80 or score == 90`.
+
 You can have as many `elif` lines as you need. Python checks them **top to
 bottom**, runs the first one that's `True`, and skips the rest. So when
 conditions overlap, order matters:
@@ -253,6 +285,23 @@ def size(n):
 
 If `n >= 1` came first, `size(500)` would return `"small"`, because 500 ≥ 1 is
 `True` and Python would stop there. Put the strictest condition first.
+
+`elif` is what makes Python stop. Separate `if` lines are each checked, one
+after another, so if they store a value instead of returning it, a later one
+overwrites an earlier one:
+
+```python
+def size_wrong(n):
+    label = "none"
+    if n >= 100:
+        label = "huge"
+    if n >= 10:          # ✗ also True for 500, so "huge" is replaced
+        label = "big"
+    return label
+```
+
+`size_wrong(500)` gives `"big"`. Use `if` for the first condition and `elif`
+for every one after it.
 
 Watch out: without the `else`, `describe(0)` would reach the end of the function
 without a `return`, and give back `None`.
@@ -293,6 +342,27 @@ def count_big(numbers):
 2
 ```
 
+Step 1 goes **before** the loop, lined up with `for`, so it runs once. If
+`count = 0` were indented inside the loop, the count would go back to `0` for
+every number, and only the last number could ever be counted.
+
+The same pattern can **remember the best item so far**. Start with the first
+item, and whenever you see a better one, store it instead:
+
+```python
+def lowest(numbers):
+    smallest = numbers[0]      # 1. start with the first item
+    for n in numbers:          # 2. look at each item
+        if n < smallest:       # 3. smaller than the smallest so far?
+            smallest = n       #    then remember it instead
+    return smallest            # 4. return it AFTER the loop
+```
+
+```python
+>>> lowest([7, 3, 9])
+3
+```
+
 ## Return ends the function
 
 `return` gives back a value **and stops the function immediately**. Any lines
@@ -310,7 +380,32 @@ def count_big_wrong(numbers):
 
 `count_big_wrong([5, 20, 30])` gives `0`, because it stopped after looking at `5`.
 If your function only seems to handle the first word or letter, check where
-your `return` is.
+your `return` is. (If it only seems to handle the **last** one, the start
+value, like `count = 0`, is probably inside the loop instead: see *Repeating:
+for loops*.)
+
+## Functions that use other functions
+
+Once a function exists, any other function in the same file can call it, just
+like you call `len()` or `print()`. A call can even go inside the `{}` of an
+f-string:
+
+```python
+def double(n):
+    return n * 2
+
+def double_message(n):
+    return f"{n} doubled is {double(n)}"
+```
+
+```python
+>>> double_message(4)
+'4 doubled is 8'
+```
+
+`double_message` doesn't repeat the `n * 2` work: it asks `double` for the
+answer. Reusing a function like this means you write each idea once, and if you
+fix a bug in `double`, `double_message` gets the fix for free.
 
 ## Try your function
 
@@ -361,43 +456,170 @@ Errors are normal. Every programmer sees dozens a day.
 
 ## Your project
 
+You'll build a small **report-card toolkit**: functions a teacher could use to
+write report cards. Each task adds one function to the same file,
+`work/python-functions/solution.py`, and later functions use the earlier ones.
+When you're done:
+
+```python
+>>> report_line("Ada Lovelace", 95)
+'A.L. scored 95: A'
+>>> count_passes([95, 40, 72])
+2
+```
+
 You started the module at the top of this lesson. (If not, run
-`uv run course start python-functions` now.) Your files are in
-`work/python-functions/`.
+`uv run course start python-functions` now.)
 
-1. **Answer the quiz** in `work/python-functions/quiz.yaml`, then check it:
+**First, the quiz.** Answer the questions in `work/python-functions/quiz.yaml`,
+then check it:
+
+```bash
+uv run course check python-functions
+```
+
+The project is only graded once the quiz passes, so do this first. Wrong
+answers come with a link to the section to re-read.
+
+**How every task works.** Open `work/python-functions/solution.py`. Most
+functions are already started for you and contain `raise NotImplementedError`,
+Python's way of saying "not written yet". Replace that line with your code,
+indented by 4 spaces. The text in triple quotes under each `def` (a
+*docstring*) says what the function must do. After each task, **save** the file
+(Ctrl+S, or Cmd+S on a Mac; a dot on the file's tab means it isn't saved yet),
+**try** your function (see *Try your function*), then **check**:
+
+```bash
+uv run course check python-functions
+```
+
+Each task gets a ✓ when its checks pass. The checker points at the next
+unfinished task and explains what's wrong.
+
+### Task 1: Greet a student
+
+The report card opens by greeting the student. `greet("Ada")` must return
+`"Hello, Ada!"`.
+
+1. In `solution.py`, find `def greet(name):`.
+2. Replace `raise NotImplementedError` with one line: `return` followed by an
+   f-string. It's almost the `f"Hi, {name}!"` example in *Strings*, with
+   `Hello` instead of `Hi`.
+3. Save the file, then try it:
 
    ```bash
-   uv run course check python-functions
+   python -i work/python-functions/solution.py
    ```
 
-   The project is only graded once the quiz passes, so do this first. Wrong
-   answers come with a link to the section to re-read.
-
-2. **Write the functions** in `work/python-functions/solution.py`, one at a
-   time. Each starts with `raise NotImplementedError`, Python's way of saying
-   "not written yet": replace that line with your code. The text in triple
-   quotes under each `def` (a *docstring*) says what the function must do.
-
-3. After each function, **try it** (see *Try your function*), then **check**:
-
-   ```bash
-   uv run course check python-functions
+   ```python
+   >>> greet("Ada")
+   'Hello, Ada!'
+   >>> exit()
    ```
 
-   Each function has its own check, so you'll see them turn green one by one.
+4. Run `uv run course check python-functions`. Task 1 gets its ✓.
 
-4. The last one, `grade`, has no `def` line yet. You write the whole function
-   yourself, at the bottom of the file, with `def` at the very left edge (not
-   indented).
+### Task 2: Turn a score into a grade
 
-5. When every check passes, commit and push:
+`grade(score)` turns a test score into a letter: **90 or more is `"A"`, 80 or
+more is `"B"`, 70 or more is `"C"`, and anything lower is `"F"`.**
 
-   ```bash
-   git add -A
-   git commit -m "python-functions: complete the project"
-   git push
-   ```
+1. Find `def grade(score):` and replace `raise NotImplementedError`.
+2. Use `if` / `elif` / `else`, like `size()` in *Making decisions: if*. Start
+   with the highest grade (`if score >= 90:`), then the next one down, and end
+   with `else:` returning `"F"`.
+3. Try it (restart `python -i` so it loads your new code): `grade(95)` should
+   give `'A'`, `grade(80)` should give `'B'`, `grade(42)` should give `'F'`.
+4. Check.
+
+### Task 3: Build a student's initials
+
+`initials(full_name)` gives a name's initials, in capitals, each followed by a
+dot: `initials("Ada Lovelace")` is `"A.L."`, and
+`initials("grace brewster hopper")` is `"G.B.H."`. It must work for any number
+of words.
+
+1. Find `def initials(full_name):` and replace `raise NotImplementedError`.
+2. Split the name into a list of words with `full_name.split()`.
+3. Start with an empty result, `result = ""`.
+4. Loop over the words. For each word, add its first letter in capitals
+   (`word[0].upper()`) and a dot to `result`.
+5. After the loop (not inside it), return `result`.
+6. Try `initials("Ada Lovelace")` and `initials("martin luther king jr")`, then
+   check.
+
+### Task 4: Write a report line
+
+Now put your functions together. `report_line(full_name, score)` returns one
+line of the report card:
+
+```python
+>>> report_line("Ada Lovelace", 95)
+'A.L. scored 95: A'
+>>> report_line("grace brewster hopper", 72)
+'G.B.H. scored 72: C'
+```
+
+1. Find `def report_line(full_name, score):` and replace
+   `raise NotImplementedError`.
+2. Return an f-string with three `{}`: `initials(full_name)`, then `score`,
+   then `grade(score)`. Call your functions from Tasks 2 and 3, like
+   `double_message` calls `double` in *Functions that use other functions*.
+   Don't copy their code in here.
+3. Match the format exactly: the initials, a space, `scored`, a space, the
+   score, a colon, a space, the grade.
+4. Try it, then check.
+
+### Task 5: Count the passes
+
+`count_passes(scores)` takes a list of scores and returns how many are
+**passes**. A pass is a score of **70 or more** (any score `grade()` doesn't
+turn into an `"F"`).
+
+```python
+>>> count_passes([95, 40, 72])
+2
+>>> count_passes([])
+0
+```
+
+This one has no `def` line yet: you write the whole function yourself.
+
+1. In `solution.py`, find the comment block that starts with
+   `# Task 5: count_passes(scores)`.
+2. On a new line right after its last line (`#   count_passes([]) -> 0`), at
+   the very left edge (not indented), write `def count_passes(scores):`.
+3. Indented by 4 spaces under it, follow the counting pattern from `count_big`
+   in *Repeating: for loops*: start a count at `0`, loop over the scores, add 1
+   for each score that is 70 or more, and return the count **after** the loop.
+4. Try `count_passes([95, 40, 72])` and `count_passes([])`, then check.
+
+That's every required task. Commit and push your work:
+
+```bash
+git add -A
+git commit -m "python-functions: complete the project"
+git push
+```
 
 For this module the checks read your saved files, so you can check before
 committing. Your work only counts on GitHub once it's pushed.
+
+### Task 6: Find the best score
+
+This task is **optional**: the module is complete without it, and finishing it
+earns a ⭐ on your progress page.
+
+`best_score(scores)` returns the highest score in a list, **without** using
+Python's built-in `max()` (writing the loop yourself is the practice). The list
+always has at least one score.
+
+```python
+>>> best_score([70, 95, 80])
+95
+```
+
+1. Find `def best_score(scores):` and replace `raise NotImplementedError`.
+2. Follow `lowest()` in *Repeating: for loops*, but keep the **biggest** score
+   so far instead of the smallest. Start with the first score, `scores[0]`.
+3. Try it, check, then commit and push again.

@@ -124,7 +124,7 @@ def cmd_init(args) -> int:
             "     Restore README.md with `git checkout -- README.md`, then run `uv run course init` again."
         ))
         return 1
-    print("  Next:  uv run course start workspace")
+    print("  Next:  uv run course status")
     return 0
 
 
@@ -220,7 +220,8 @@ def warn_uncommitted(work: Path, slugs: list[str]) -> None:
     shown = "\n".join(f"       {c}" for c in changed[:8]) + ("\n       ..." if len(changed) > 8 else "")
     print(ui.yellow(
         "\n⚠  Not committed yet:\n" + shown + "\n"
-        "   These checks read your saved files, but GitHub grades only what you commit and push.\n"
+        "   Some checks above read your saved files, others your last commit. GitHub grades only\n"
+        "   what you commit and push, so commit these before you push.\n"
         "   When you're happy:  git add -A  then  git commit -m \"...\"  then  git push"
     ))
 

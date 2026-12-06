@@ -30,6 +30,29 @@ class TestResult:
     friendly: str | None = None
     see: str | None = None
     raw: str | None = None
+    task: int = 1
+    task_title: str = "Project"
+    optional: bool = False
+
+
+@dataclass
+class TaskResult:
+    number: int
+    title: str
+    optional: bool
+    checks: list[TestResult]
+
+    @property
+    def passed(self) -> bool:
+        return all(c.passed for c in self.checks)
+
+
+def group_tasks(tests: list[TestResult]) -> list[TaskResult]:
+    tasks: dict[int, TaskResult] = {}
+    for t in tests:
+        task = tasks.setdefault(t.task, TaskResult(t.task, t.task_title, t.optional, []))
+        task.checks.append(t)
+    return [tasks[n] for n in sorted(tasks)]
 
 
 @dataclass
@@ -45,7 +68,13 @@ class ModuleResult:
     def passed(self) -> bool:
         return self.status == PASSED
 
+    @property
+    def tasks(self) -> list[TaskResult]:
+        return group_tasks(self.tests)
+
     def to_json(self) -> dict:
+        tasks = self.tasks
+        optional = [t for t in tasks if t.optional]
         return {
             "slug": self.module.slug,
             "title": self.module.title,
@@ -59,6 +88,11 @@ class ModuleResult:
                 "total": len(self.quiz.questions),
             },
             "tests": {"passed": sum(t.passed for t in self.tests), "total": len(self.tests)},
+            "tasks": [
+                {"number": t.number, "title": t.title, "optional": t.optional, "passed": t.passed}
+                for t in tasks
+            ],
+            "optional": {"done": sum(t.passed for t in optional), "total": len(optional)},
         }
 
 
@@ -81,7 +115,8 @@ def grade_module(roots: Roots, module: Module) -> ModuleResult:
     tests, raw, error = run_tests(roots, module.slug, tests_dir)
     if error:
         return ModuleResult(module, BROKEN, quiz=quiz_result, message=error, raw_output=raw)
-    status = PASSED if tests and all(t.passed for t in tests) else PROJECT
+    required = [t for t in tests if not t.optional]
+    status = PASSED if required and all(t.passed for t in required) else PROJECT
     return ModuleResult(module, status, quiz=quiz_result, tests=tests, raw_output=raw)
 
 
@@ -132,6 +167,9 @@ def run_tests(roots: Roots, slug: str, tests_dir: Path) -> tuple[list[TestResult
             friendly=t["friendly"],
             see=t["see"],
             raw=t["raw"],
+            task=t.get("task", 1),
+            task_title=t.get("task_title", "Project"),
+            optional=t.get("optional", False),
         )
         for t in data["tests"]
     ]
