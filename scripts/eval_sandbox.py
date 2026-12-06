@@ -50,7 +50,7 @@ def init_repo_with_origin(root: Path, origin: Path) -> None:
     git(root, "config", "user.email", "learner@example.com")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "Initial commit")
-    git(origin.parent, "init", "-q", "--bare", str(origin))
+    git(origin.parent, "init", "-q", "--bare", "-b", "main", str(origin))
     git(root, "remote", "add", "origin", str(origin))
     git(root, "push", "-q", "-u", "origin", "main")
 
