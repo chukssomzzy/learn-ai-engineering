@@ -17,10 +17,19 @@ CRASHES = [
     ("expected str instance",
      "join can only glue strings together, and one of the items in the list isn't a string.",
      SPLIT_JOIN),
-    ("'list' object has no attribute",
+]
+
+# String methods a beginner might call on the list that split() gave back. Only these get the
+# "split() gives back a list" advice: a list missing some other method (add, say) is a
+# different mistake, which the task's own check explains.
+STRING_METHODS = ("strip", "lstrip", "rstrip", "lower", "upper", "title", "capitalize",
+                  "replace", "split", "startswith", "endswith", "find", "isdigit", "isalpha")
+CRASHES += [
+    (f"'list' object has no attribute '{method}'",
      "split() gives back a LIST of pieces, and a list doesn't have string methods like strip(), "
      "lower() or title(). Use them on each piece instead: parts[0].strip(), parts[1].strip(), ...",
-     SPLIT_JOIN),
+     SPLIT_JOIN)
+    for method in STRING_METHODS
 ]
 
 

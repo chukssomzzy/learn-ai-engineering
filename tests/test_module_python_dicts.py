@@ -27,6 +27,10 @@ TOP_SORTS = ("    by_word = sorted(counts.items())\n"
 GROUP_START = "    groups = {}\n    for word in count_words(text):\n"
 GROUP_NEW_LIST = "        if letter not in groups:\n            groups[letter] = []\n"
 GROUP_SORT = "    for letter in groups:\n        groups[letter].sort()\n"
+CLEAN_LINE = "        word = word.lower().strip(\".,!?\")\n"
+CLEAN_SKIP = "        if word != \"\":\n            result.append(word)\n"
+# clean_words() as the lesson had it before Task 2 skipped empty words: "..." stays as "".
+CLEAN_KEEPS_EMPTY = CLEAN.replace(CLEAN_SKIP, "        result.append(word)\n")
 
 
 def check(learner):
@@ -139,9 +143,7 @@ MISTAKES = {
         "the words came back unchanged",
     ),
     "clean_method_alone": (
-        dict(clean_words=CLEAN.replace("        result.append(word.lower().strip(\".,!?\"))\n",
-                                       "        word.lower()\n        word.strip(\".,!?\")\n"
-                                       "        result.append(word)\n")),
+        dict(clean_words=CLEAN.replace(CLEAN_LINE, "        word.lower()\n        word.strip(\".,!?\")\n")),
         "the words came back unchanged",
     ),
     "clean_strip_no_args": (
@@ -159,6 +161,11 @@ MISTAKES = {
     "clean_return_in_loop": (
         dict(clean_words=CLEAN.replace("    return result", "        return result")),
         "only one word came back",
+    ),
+    "clean_keeps_empty_words": (  # the lesson's pattern before empty words were skipped
+        dict(clean_words=CLEAN_KEEPS_EMPTY),
+        "became an empty word",
+        "Try the same call yourself",
     ),
     "count_still_splits": (
         dict(count_words=COUNT_WORDS_TASK1),
@@ -214,6 +221,16 @@ MISTAKES = {
                                    "    pairs = counts.items()\n    pairs.sort(key=get_count, reverse=True)\n"
                                    "    return pairs[:n]\n")),
         "counts.items() isn't a list, so it has no .sort()",
+    ),
+    "top_sorts_keys_with_get_count": (  # sorted(counts, ...): get_count gets 'b', and 'b'[1] fails
+        dict(top_words=TOP.replace(TOP_SORTS, "    by_count = sorted(counts, key=get_count, reverse=True)\n")),
+        "get_count was handed a word, not a (word, count) pair. Sort counts.items(), not counts.",
+        "Try the same call yourself",
+    ),
+    "top_sorts_keys_twice": (
+        dict(top_words=TOP.replace("sorted(counts.items())", "sorted(counts)")),
+        "get_count was handed a word, not a (word, count) pair",
+        "Try the same call yourself",
     ),
     "top_key_called": (
         dict(top_words=TOP.replace("key=get_count,", "key=get_count(),")),
@@ -272,6 +289,14 @@ MISTAKES = {
         dict(words_by_first_letter=GROUP.replace("count_words(text)", "clean_words(text)")),
         "'bob' appears twice",
     ),
+    # An empty word reaching word[0]. With the old clean_words() Task 2 fails first and Task 4
+    # waits behind it, so feed the "" in directly to reach Task 4's own explanation.
+    "group_empty_word": (
+        dict(words_by_first_letter=GROUP.replace("for word in count_words(text):",
+                                                 "for word in [*count_words(text), \"\"]:")),
+        "an empty string has no first letter",
+        "Try the same call yourself",
+    ),
 }
 
 
@@ -317,6 +342,28 @@ def test_other_correct_groupings_pass(learner, code):
     python_dicts.write(learner, words_by_first_letter=code)
     r = check(learner)
     assert r.returncode == 0, r.stdout
+
+
+@pytest.mark.parametrize("code", [
+    # `if word:` is the same test as `if word != "":`.
+    CLEAN.replace('if word != "":', "if word:"),
+    # Clean and append in one line, skipping empty words with len().
+    CLEAN.replace(CLEAN_LINE + CLEAN_SKIP,
+                  "        if len(word.strip(\".,!?\")) > 0:\n"
+                  "            result.append(word.lower().strip(\".,!?\"))\n"),
+])
+def test_other_correct_cleanings_pass(learner, code):
+    start(learner, "python-dicts")
+    python_dicts.write(learner, clean_words=code)
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+
+
+def test_reference_clean_words_skips_empty_words():
+    assert CLEAN_KEEPS_EMPTY != CLEAN and CLEAN_LINE in CLEAN
+    namespace = {}
+    exec(CLEAN, namespace)
+    assert namespace["clean_words"]("Wait ... what?") == ["wait", "what"]
 
 
 OPTIONAL_MISTAKES = {

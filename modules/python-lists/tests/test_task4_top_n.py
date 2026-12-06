@@ -1,6 +1,9 @@
 """Number the top students"""
 
-from _checks import NAMES, RANKED, SCORES, attempt, check, crashed, fresh, needs, no_return, shown
+from _checks import (
+    NAMES, RANKED, SCORES, TIED, attempt, check, crashed, fresh, needs, no_return, ranks_tricky_classes,
+    shown,
+)
 
 from course.testing import call, expect, fail, get_function, load_solution
 
@@ -8,6 +11,7 @@ SLICING = "lesson.md#slicing-a-piece-of-a-list"
 NUMBERING = "lesson.md#looping-with-positions-enumerate"
 LOOP = "lesson.md#building-a-list-in-a-loop"
 FUNCTIONS = "lesson.md#functions"
+RANK_TASK = "lesson.md#task-3-rank-the-class"
 
 CLASS = (NAMES, SCORES)
 
@@ -81,7 +85,11 @@ def checked_top(top_n):
 
 def checked_function():
     module = load_solution("solution.py")
-    needs(module, "top_n", "ranked", 3, CLASS, RANKED, "lesson.md#task-3-rank-the-class")
+    needs(module, "top_n", "ranked", 3, CLASS, RANKED, RANK_TASK)
+    if not ranks_tricky_classes(get_function(module, "ranked")):
+        fail("top_n() uses ranked() from Task 3, which isn't working yet: it loses a student "
+             "when two scores tie (or two students share a name). Get Task 3 passing first.",
+             see=RANK_TASK)
     return module, get_function(module, "top_n")
 
 
@@ -112,6 +120,15 @@ def test_top_n_any_n():
     if exc is not None:
         crashed(top_n, too_many)
     check(top_n, too_many, ["1. Grace", "2. Ada", "3. Bo", "4. Linus", "5. Cy"], SLICING)
+    tied = (*TIED, 3)
+    got = call(top_n, *fresh(tied))
+    right = (["1. Bo", "2. Ada", "3. Cy"], ["1. Bo", "2. Cy", "3. Ada"])
+    expect(
+        got in right,
+        f"{shown(top_n, tied)} should return {right[0]!r} or {right[1]!r} (Ada and Cy tied, so "
+        f"either order is fine), but it returned {got!r}.",
+        see=NUMBERING,
+    )
 
 
 def test_top_n_uses_your_ranked():

@@ -10,6 +10,15 @@ NAMES = ("Linus", "Ada", "Grace", "Cy", "Bo")
 SCORES = (72, 91, 98, 60, 85)
 RANKED = ["Grace", "Ada", "Bo", "Linus", "Cy"]
 
+# Classes where a ranking can go wrong even though the sample class works. Each comes with
+# every right answer: Ada and Cy tie on 80, so they can be in either order; in the second
+# class two different students are both called Ada, and both must come back.
+TIED = (("Ada", "Bo", "Cy"), (80, 90, 80))
+TIED_RANKED = (["Bo", "Ada", "Cy"], ["Bo", "Cy", "Ada"])
+SAME_NAME = (("Ada", "Bo", "Ada"), (70, 90, 85))
+SAME_NAME_RANKED = (["Bo", "Ada", "Ada"],)
+TRICKY_CLASSES = ((TIED, TIED_RANKED), (SAME_NAME, SAME_NAME_RANKED))
+
 
 def fn(name):
     """Load solution.py fresh and fetch one function from it."""
@@ -75,6 +84,18 @@ def check(func, args, expected, see):
         see=see,
     )
     return got
+
+
+def ranks_tricky_classes(ranked):
+    """True if ranked() gets every right answer for the tied and same-name classes."""
+    for cls, right in TRICKY_CLASSES:
+        try:
+            got = ranked(*fresh(cls))
+        except Exception:  # noqa: BLE001 - Task 3's own check explains the crash
+            return False
+        if got not in right:
+            return False
+    return True
 
 
 def needs(module, caller, name, task, args, expected, see):

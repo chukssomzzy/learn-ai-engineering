@@ -11,6 +11,12 @@ CRASHES = [
      "groups[letter].append(word) has nothing to append to. Before appending, start a list for "
      "a new letter: if letter not in groups: groups[letter] = []",
      SEE),
+    (IndexError, "string index out of range",
+     "word[0] was run on an empty word, '', and an empty string has no first letter. A word "
+     "made only of punctuation, like '!' or '...', is '' once it's stripped. Fix it in "
+     "clean_words() (Task 2): append a cleaned word only if it isn't empty, "
+     "if word != \"\": result.append(word).",
+     "lesson.md#cleaning-text-before-counting"),
     (UnboundLocalError, "groups",
      "The loop never ran (the text has no words), so groups was never made. Is groups = {} "
      "indented inside the loop? Move it above the for, lined up with it, so it runs once.",
@@ -122,3 +128,4 @@ def test_groups_each_word_once_cleaned():
         )
     check(group, (text,), expected, SEE, CRASHES)
     check(group, ("The cat saw the cow",), {"t": ["the"], "c": ["cat", "cow"], "s": ["saw"]}, SEE, CRASHES)
+    check(group, ("hi ! there ...",), {"h": ["hi"], "t": ["there"]}, SEE, CRASHES)

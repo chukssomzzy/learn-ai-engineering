@@ -23,7 +23,10 @@ def count_words(text):
 def clean_words(text):
     """Return the words of `text` in small letters, with . , ! ? stripped from each word.
 
+    A word that was only punctuation is "" once stripped: leave it out.
+
     clean_words("Hello, hello world!") -> ["hello", "hello", "world"]
+    clean_words("Wait ... what?") -> ["wait", "what"]
     clean_words("") -> []
 
     Then change count_words() to count clean_words(text) instead of text.split().

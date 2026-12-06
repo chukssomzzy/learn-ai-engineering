@@ -18,7 +18,9 @@ def count_words(text):
 def clean_words(text):
     result = []
     for word in text.split():
-        result.append(word.lower().strip(".,!?"))
+        word = word.lower().strip(".,!?")
+        if word != "":
+            result.append(word)
     return result
 ''',
     "top_words": '''

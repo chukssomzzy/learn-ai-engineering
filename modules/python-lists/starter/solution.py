@@ -39,6 +39,7 @@ def above_average(names, scores):
 def ranked(names, scores):
     """Return the names in order of score, highest first.
 
+    Every student appears exactly once, even when two scores tie.
     Don't change the names or scores lists you're given.
 
     ranked(["Linus", "Ada", "Grace", "Cy", "Bo"], [72, 91, 98, 60, 85])

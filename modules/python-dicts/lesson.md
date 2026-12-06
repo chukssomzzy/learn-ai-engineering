@@ -253,7 +253,14 @@ Two string methods fix this:
 "don't"
 >>> "cat.".strip()             # with nothing in the brackets, only spaces go
 'cat.'
+>>> "...".strip(".,!?")        # only punctuation: nothing is left
+''
 ```
+
+`''` is the **empty string**, a string with no characters in it. It isn't a
+word, so skip it rather than keep it: `if word != "":` is true only when
+something is left. An empty string also has no first letter: `""[0]` stops
+with `IndexError: string index out of range`.
 
 A string method gives back a **new** string. It never changes the original, so
 a line that just says `word.lower()` on its own does nothing useful. Store the
@@ -582,9 +589,17 @@ word:
 1. Find `def clean_words(text):` and replace `raise NotImplementedError`.
 2. Start a new list, `result = []`. Loop over `text.split()`. For each word,
    make it lower case and strip `".,!?"` from it (see *Cleaning text before
-   counting*), then append the cleaned word to `result`. Return `result` after
-   the loop.
-3. Try `clean_words("Hello, hello world!")` and `clean_words("Wow!! Really?")`.
+   counting*), and store the result: `word = word.lower().strip(".,!?")`.
+3. If the cleaned word is empty (it was only punctuation, like `...`), skip it:
+   only append it to `result` when `word != ""`. Return `result` after the
+   loop.
+4. Try `clean_words("Hello, hello world!")`, `clean_words("Wow!! Really?")` and
+   `clean_words("Wait ... what?")`:
+
+   ```python
+   >>> clean_words("Wait ... what?")
+   ['wait', 'what']
+   ```
 
 **Then,** make `count_words()` use it: in `count_words`, change `text.split()`
 to `clean_words(text)`. That's the only change. Now:

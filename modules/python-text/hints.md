@@ -42,11 +42,13 @@
 
 <details><summary>Hint 1</summary>Two sets: <code>seen = set()</code> and <code>duplicates = set()</code>. For each contact, if its email is <code>in seen</code>, <code>duplicates.add(email)</code>; otherwise <code>seen.add(email)</code>. Return <code>sorted(duplicates)</code>.</details>
 <details><summary>Hint 2: an email listed twice?</summary>A list keeps every copy you append. A set keeps each value once, so collect the duplicates in a set and sort it at the end.</details>
+<details><summary>Hint 3: "'list' object has no attribute 'add'" (or 'dict')?</summary><code>[]</code> makes an empty list, which has <code>append()</code>, not <code>add()</code>. <code>{}</code> makes an empty dictionary, not a set. Start both with <code>set()</code>: <code>seen = set()</code> and <code>duplicates = set()</code>.</details>
+<details><summary>Hint 4: "only came out A to Z by luck"?</summary>A set has no order of its own, so <code>list(duplicates)</code> can come out in any order. <code>sorted(duplicates)</code> gives back a list sorted A to Z every time.</details>
 
 ## Task 6 (optional): Keep only the phone digits
 
 <details><summary>Hint 1</summary>It's <code>letters_only</code> from the lesson with <code>ch.isdigit()</code> instead of <code>ch.isalpha()</code>: collect the digits in a list, then <code>return "".join(kept)</code>.</details>
-<details><summary>Hint 2: +, brackets or dashes still there?</summary>Keep a character only when <code>ch.isdigit()</code> is <code>True</code>. Removing spaces with <code>replace</code> leaves the other symbols behind.</details>
+<details><summary>Hint 2: +, brackets, dashes, dots or letters still there?</summary>Keep a character only when <code>ch.isdigit()</code> is <code>True</code>. Removing symbols with <code>replace</code> leaves behind every symbol you didn't name, and <code>isalnum()</code> keeps letters as well as digits.</details>
 
 ## "gave back None"
 

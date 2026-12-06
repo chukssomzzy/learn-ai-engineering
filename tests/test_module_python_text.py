@@ -267,6 +267,11 @@ return "\\n".join(lines)''')),
         "only has a row for the LAST contact",
         "Is your return",
     ),
+    "table_add_on_list": (  # a list crash that has nothing to do with split()
+        dict(format_table=TABLE.replace("lines.append(", "lines.add(")),
+        "'list' object has no attribute 'add'",
+        "split() gives back a LIST",
+    ),
     "table_repeats_the_f_string": (
         dict(format_table=TABLE.replace(
             'format_row(contact["name"], contact["email"], contact["phone"])',
@@ -480,9 +485,38 @@ OPTIONAL_MISTAKES = {
         DUPS.replace("return sorted(duplicates)", "return sorted(duplicates, reverse=True)"),
         "not sorted A to Z"),
     "dups_returns_set": (DUPS.replace("return sorted(duplicates)", "return duplicates"), "Return a sorted list"),
+    "dups_list_add": (
+        DUPS.replace("seen = set()", "seen = []").replace("duplicates = set()", "duplicates = []"),
+        "[] makes an empty LIST, and a list has append(), not add()",
+        "split() gives back a LIST"),
+    "dups_dict_add": (
+        DUPS.replace("seen = set()", "seen = {}").replace("duplicates = set()", "duplicates = {}"),
+        "{} makes an empty DICTIONARY, not an empty set",
+        "Try the same call yourself"),
+    "dups_in_repeat_order": (  # no sorted(): the emails come back in the order they repeat
+        fn("find_duplicates(contacts)", '''
+seen = []
+duplicates = []
+for contact in contacts:
+    email = contact["email"]
+    if email in seen and email not in duplicates:
+        duplicates.append(email)
+    seen.append(email)
+return duplicates'''),
+        "not sorted A to Z"),
+    "dups_list_of_set": (  # passes or fails with the hash seed unless the check looks for a sort
+        DUPS.replace("return sorted(duplicates)", "return list(duplicates)"),
+        "Return sorted(duplicates)"),
     "digits_keeps_symbols": (
         DIGITS.replace("if ch.isdigit():", 'if ch != " ":'),
         "+, (, ) and - must go too"),
+    "digits_isalnum": (DIGITS.replace("ch.isdigit()", "ch.isalnum()"), "it still has letters in it"),
+    "digits_replace_chain": (
+        fn("phone_digits(phone)", '''
+for symbol in ["+", " ", "-", "(", ")"]:
+    phone = phone.replace(symbol, "")
+return phone'''),
+        "dots and slashes must go too"),
     "digits_list": (DIGITS.replace('return "".join(kept)', "return kept"), "a list. Join the kept characters"),
     "digits_space_join": (DIGITS.replace('return "".join(kept)', 'return " ".join(kept)'), "spaces between the digits"),
     "digits_int": (DIGITS.replace('return "".join(kept)', 'return int("".join(kept) or 0)'), "Keep it a string"),
@@ -493,10 +527,23 @@ OPTIONAL_MISTAKES = {
 
 @pytest.mark.parametrize("name", OPTIONAL_MISTAKES)
 def test_optional_task_mistakes_are_explained_without_failing_the_module(learner, name):
-    code, message = OPTIONAL_MISTAKES[name]
+    code, message, *wrong = OPTIONAL_MISTAKES[name]
     func = "find_duplicates" if name.startswith("dups") else "phone_digits"
     start(learner, "python-text")
     python_text.write(learner, **{func: code})
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert message in r.stdout, r.stdout
+    assert f"✗ Task {5 if func == 'find_duplicates' else 6} (optional)" in r.stdout, r.stdout
+    for w in wrong:
+        assert w not in r.stdout, r.stdout
+
+
+def test_unsorted_set_that_comes_out_sorted_by_luck_is_still_caught(learner, monkeypatch):
+    """With this hash seed, list(duplicates) happens to come out A to Z for every check's data."""
+    monkeypatch.setenv("PYTHONHASHSEED", "125")
+    start(learner, "python-text")
+    python_text.write(learner, find_duplicates=DUPS.replace("return sorted(duplicates)", "return list(duplicates)"))
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "only came out A to Z by luck" in r.stdout, r.stdout

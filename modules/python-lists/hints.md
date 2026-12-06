@@ -32,6 +32,7 @@
 <details><summary>Hint 6: "nothing was sorted"?</summary><code>sorted()</code> gives back a NEW list and leaves the old one alone. A line that only says <code>sorted(pairs, reverse=True)</code> does nothing useful: store its answer, <code>in_order = sorted(pairs, reverse=True)</code>, and take the names from <code>in_order</code>.</details>
 <details><summary>Hint 7: got the pairs or the scores back, not the names?</summary>After sorting, keep only item 1 of each <code>[score, name]</code> pair: <code>[pair[1] for pair in in_order]</code>.</details>
 <details><summary>Hint 8: only one name came back?</summary>The first one only: a <code>return</code> is indented inside a loop; move it after the loop. The last one only: <code>pairs = []</code> is inside the loop; move it above the <code>for</code>.</details>
+<details><summary>Hint 9: a student came back twice and another one is missing?</summary>Two students have the same score, and you looked their names up with <code>.index()</code>, e.g. <code>names[scores.index(s)]</code>. <code>.index()</code> always finds the <strong>first</strong> match, so both tied scores give the first student's name. Build <code>[score, name]</code> pairs instead (Hint 2): each name then travels with its own score. Every student must come back exactly once.</details>
 
 ## Task 4: Number the top students
 
@@ -47,11 +48,13 @@
 ## Task 5 (optional): Share places when scores tie
 
 <details><summary>Hint 1</summary>Sort <code>[score, name]</code> pairs as in Task 3, but keep the pairs, so you have each score. Before the loop: <code>place = 0</code> and <code>previous = None</code>.</details>
-<details><summary>Hint 2</summary>In the loop, <code>for position, pair in enumerate(sorted_pairs, start=1):</code>, take <code>score = pair[0]</code>. <code>if score != previous: place = position</code>. Then append <code>f"{place}. {pair[1]} ({score})"</code>, and finally <code>previous = score</code>.</details>
+<details><summary>Hint 2</summary>Sorted pairs: <code>sorted_pairs = sorted(pairs, reverse=True)</code>. Before the loop: <code>result = []</code>. In the loop, <code>for position, pair in enumerate(sorted_pairs, start=1):</code>, take <code>score = pair[0]</code> and <code>name = pair[1]</code>. <code>if score != previous: place = position</code>. Then <code>result.append(f"{place}. {name} ({score})")</code>, and finally <code>previous = score</code>. After the loop, <code>return result</code>.</details>
 <details><summary>Hint 3: everyone gets a new place (1, 2, 3, 4...)?</summary>A student only gets a new place when their score differs from the one before. Check that <code>previous = None</code> is <strong>above</strong> the loop and that <code>previous = score</code> is the <strong>last</strong> line inside it, so the next round can compare with it.</details>
 <details><summary>Hint 4: got 1, 2, 2, 3 instead of 1, 2, 2, 4?</summary>After a tie, the next place is the student's <strong>position</strong> in the list, not one more than the last place: <code>place = position</code>, not <code>place = place + 1</code>.</details>
 <details><summary>Hint 5: a tied student gets place 0?</summary><code>place = 0</code> is inside the loop, so it's wiped on every pass. Move it above the <code>for</code>: a tied student then keeps the place of the student before them.</details>
-<details><summary>Hint 6: only the first or the last line came back?</summary>The first only: <code>return lines</code> is inside the loop; move it after the loop. The last only: <code>lines = []</code> is inside the loop; move it above the <code>for</code>.</details>
+<details><summary>Hint 6: only the first or the last line came back?</summary>The first only: <code>return result</code> is inside the loop; move it after the loop. The last only: <code>result = []</code> is inside the loop; move it above the <code>for</code>.</details>
+<details><summary>Hint 7: every line shows the same student?</summary>The first lines inside the loop must be <code>score = pair[0]</code> and <code>name = pair[1]</code>. Without them, <code>name</code> and <code>score</code> still hold the last student from the <code>zip</code> loop that built the pairs.</details>
+<details><summary>Hint 8: three tied students got 2, 2, 3?</summary>A tied student keeps the place of the student before them: when the score is the same as <code>previous</code>, don't change <code>place</code> at all. Only a new score gets <code>place = position</code>.</details>
 
 ## "gave back None"
 

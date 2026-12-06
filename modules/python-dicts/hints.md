@@ -12,10 +12,11 @@
 
 ## Task 2: Ignore case and punctuation
 
-<details><summary>Hint 1</summary>For each word in <code>text.split()</code>: make it lower case with <code>.lower()</code>, strip the punctuation with <code>.strip(".,!?")</code>, and append the result to a new list. Return the list after the loop.</details>
+<details><summary>Hint 1</summary>For each word in <code>text.split()</code>: make it lower case with <code>.lower()</code>, strip the punctuation with <code>.strip(".,!?")</code>, and append the result to a new list if it isn't empty. Return the list after the loop.</details>
 <details><summary>Hint 2: the words come back unchanged?</summary>String methods give back a <strong>new</strong> string, so a line that only says <code>word.lower()</code> changes nothing. And <code>word = word.lower()</code> inside the loop changes the name <code>word</code>, not the list you're looping over. Build a new list: <code>result = []</code> before the loop, <code>result.append(word.lower().strip(".,!?"))</code> inside it.</details>
 <details><summary>Hint 3: the punctuation is still there?</summary>Put the characters to remove inside the brackets: <code>.strip(".,!?")</code>. With nothing in the brackets, <code>.strip()</code> only removes spaces. Strip each <strong>word</strong>, not the whole text: on the whole text it only reaches the very first and last characters.</details>
-<details><summary>Hint 4: count_words() still counts "The" and "the" separately?</summary>Once <code>clean_words</code> works, change one thing in <code>count_words</code>: loop over <code>clean_words(text)</code> instead of <code>text.split()</code>.</details>
+<details><summary>Hint 4: an empty word '' in the list?</summary>A "word" made only of punctuation, like <code>...</code> or <code>!</code>, is <code>''</code> once it's stripped. Store the cleaned word first, <code>word = word.lower().strip(".,!?")</code>, then append it only if something is left: <code>if word != "":</code> and, indented under it, <code>result.append(word)</code>.</details>
+<details><summary>Hint 5: count_words() still counts "The" and "the" separately?</summary>Once <code>clean_words</code> works, change one thing in <code>count_words</code>: loop over <code>clean_words(text)</code> instead of <code>text.split()</code>.</details>
 
 ## Task 3: Find the top words
 
@@ -23,7 +24,7 @@
 <details><summary>Hint 2</summary>Write <code>def get_count(pair): return pair[1]</code> above <code>top_words</code>. Then <code>by_word = sorted(counts.items())</code> and <code>by_count = sorted(by_word, key=get_count, reverse=True)</code>. Return <code>by_count[:n]</code>.</details>
 <details><summary>Hint 3: least common first, or sorted by word?</summary>The sort by count needs both <code>key=get_count</code> and <code>reverse=True</code>, and it must be the <strong>last</strong> sort: the last sort decides the final order.</details>
 <details><summary>Hint 4: tied words in the wrong order?</summary>Ties keep the order the list was in before the sort by count. Sort by word first, with <code>sorted(counts.items())</code> and <strong>no</strong> <code>reverse</code>, then sort that list by count. If ties come out Z to A, <code>reverse=True</code> is on the word sort too: take it off there.</details>
-<details><summary>Hint 5: got a dictionary, words only, or None?</summary>Return the sorted list of pairs itself: <code>sorted(...)</code> of <code>counts.items()</code> (not of <code>counts</code>, which gives only the words), sliced. Don't turn it back into a dictionary. <code>.sort()</code> gives back <code>None</code>, so use <code>sorted()</code>.</details>
+<details><summary>Hint 5: got a dictionary, words only, None, or an IndexError in get_count?</summary>Return the sorted list of pairs itself: <code>sorted(...)</code> of <code>counts.items()</code> (not of <code>counts</code>, which gives only the words), sliced. If <code>get_count</code> crashes on <code>pair[1]</code> with <code>IndexError: string index out of range</code>, it was handed a word, not a <code>(word, count)</code> pair: you sorted <code>counts</code> instead of <code>counts.items()</code>. Don't turn it back into a dictionary. <code>.sort()</code> gives back <code>None</code>, so use <code>sorted()</code>.</details>
 
 ## Task 4: Group words by first letter
 
@@ -32,6 +33,7 @@
 <details><summary>Hint 3: KeyError, or got {}?</summary>A new letter has no list yet, so start one before appending: <code>if letter not in groups: groups[letter] = []</code>. <code>groups.get(letter, []).append(word)</code> doesn't work: the new list from <code>.get()</code> is never stored in <code>groups</code>.</details>
 <details><summary>Hint 4: only one word per letter?</summary><code>groups[letter] = [word]</code> replaces the list every time. Only create the list when the letter is new, and <code>.append()</code> every word.</details>
 <details><summary>Hint 5: a word appears twice, or with capitals?</summary>Loop over <code>count_words(text)</code> rather than <code>text.split()</code>: it cleans the words and has each one only once.</details>
+<details><summary>Hint 6: IndexError at word[0]?</summary>An empty word, <code>''</code>, has no first letter. It comes from a "word" that was only punctuation, like <code>!</code>, which is <code>''</code> once stripped. Fix it where the words are cleaned: in <code>clean_words()</code> (Task 2), append a word only if it isn't empty, <code>if word != "":</code>.</details>
 
 ## Task 5 (optional): Find the words two texts share
 
@@ -41,7 +43,7 @@
 ## Task 6 (optional): Leave out stop words
 
 <details><summary>Hint 1</summary>Follow <code>only_passes()</code>: <code>result = {}</code>, then <code>for word, count in counts.items():</code>, and copy the pair with <code>result[word] = count</code> when <code>word not in stop_words</code>. Return <code>result</code>.</details>
-<details><summary>Hint 2: "changed the counts dictionary it was given"?</summary><code>del</code> and <code>.pop()</code> change the caller's dictionary, and <code>result = counts</code> is just a second name for that same dictionary. Start from an empty <code>result = {}</code> and only ever add to it.</details>
+<details><summary>Hint 2: "changed the counts dictionary it was given"?</summary><code>del</code> changes the caller's dictionary, and <code>result = counts</code> is just a second name for that same dictionary. Start from an empty <code>result = {}</code> and only ever add to it.</details>
 
 ## "gave back None"
 

@@ -239,7 +239,9 @@ function norm(p) {
 function blindnessViolations(r, box) {
   if (!r || !box) return []
   const root = norm(box.learner)
-  return r.files_read.map(norm).map((p) => (p.startsWith('/') ? p : `${root}/${p}`)).filter((p) =>
+  // The harness saves oversized command output to its own tool-results files; reading those
+  // back is reading the learner's own output, not peeking at the course.
+  return r.files_read.map(norm).map((p) => (p.startsWith('/') ? p : `${root}/${p}`)).filter((p) => !p.includes('/tool-results/')).filter((p) =>
     !p.startsWith(root) || p.includes('/../') ||
     p.includes('/.grader/') ||
     p.includes(`${root}/src/`) ||

@@ -30,6 +30,34 @@ RANKED_START = "    pairs = []\n    for name, score in zip(names, scores):\n"
 TOP = FUNCTIONS["top_n"]
 TOP_START = "    lines = []\n    for place, name in enumerate(ranked(names, scores)[:n], start=1):\n"
 STANDINGS = FUNCTIONS["standings"]
+# Task 5 written line by line from the lesson's steps (pairs built with a zip loop, so
+# name and score are left over from that loop: the steps must redefine them).
+STANDINGS_AS_TAUGHT = '''
+def standings(names, scores):
+    pairs = []
+    for name, score in zip(names, scores):
+        pairs.append([score, name])
+    sorted_pairs = sorted(pairs, reverse=True)
+    result = []
+    place = 0
+    previous = None
+    for position, pair in enumerate(sorted_pairs, start=1):
+        score = pair[0]
+        name = pair[1]
+        if score != previous:
+            place = position
+        result.append(f"{place}. {name} ({score})")
+        previous = score
+    return result
+'''
+# ranked() that turns sorted scores back into names with .index(): fine until two scores tie.
+RANKED_INDEX = '''
+def ranked(names, scores):
+    result = []
+    for s in sorted(scores, reverse=True):
+        result.append(names[scores.index(s)])
+    return result
+'''
 
 
 def check(learner):
@@ -44,6 +72,39 @@ def test_task_titles_match_the_lesson():
         number = re.match(r"test_task(\d+)_", f.name).group(1)
         title = ast.get_docstring(ast.parse(f.read_text())).strip()
         assert (number, title) in headings, f"{f.name}: no '### Task {number}: {title}' in lesson.md"
+
+
+def lesson_section(heading):
+    """The text of one `### ...` section of lesson.md, up to the next heading."""
+    text = (MODULE / "lesson.md").read_text()
+    line = f"### {heading}\n"
+    rest = text[text.index(line) + len(line):]
+    end = re.search(r"^#{1,3} ", rest, re.MULTILINE)
+    return rest[: end.start()] if end else rest
+
+
+def test_task5_steps_spell_out_every_variable():
+    """A literal follower of the Task 5 steps defines every name the loop uses."""
+    steps = lesson_section("Task 5: Share places when scores tie")
+    for line in ("sorted_pairs = sorted(pairs, reverse=True)", "result = []", "place = 0",
+                 "previous = None", "for position, pair in enumerate(sorted_pairs, start=1):",
+                 "score = pair[0]", "name = pair[1]", "place = position",
+                 'result.append(f"{place}. {name} ({score})")', "previous = score",
+                 "return result"):
+        assert line in steps, f"Task 5 steps never show: {line}"
+
+
+def test_task3_says_every_student_appears_once():
+    steps = lesson_section("Task 3: Rank the class")
+    assert "exactly once" in steps
+
+
+def test_lesson_teaches_in_before_remove_and_index():
+    text = (MODULE / "lesson.md").read_text()
+    list_methods = text[text.index("## List methods"): text.index("### sort() vs sorted()")]
+    for fragment in ('"Bo" in queue', "not in queue", "ValueError"):
+        assert fragment in list_methods, f"List methods never shows {fragment}"
+    assert "ValueError" in text[text.index("## Reading an error"): text.index("## Your project")]
 
 
 def test_starter_sample_class_matches_the_checks():
@@ -125,6 +186,7 @@ def top_n(names, scores, n):
         place = place + 1
     return lines
 '''),
+    "standings_as_the_lesson_steps_say": dict(standings=STANDINGS_AS_TAUGHT),
     "standings_ties_alphabetical": dict(standings=STANDINGS.replace(
         "pairs.append([score, name])", "pairs.append([-score, name])").replace(
         "sorted(pairs, reverse=True)", "sorted(pairs)").replace(
@@ -298,6 +360,22 @@ def ranked(names, scores):
         "only one name, the LAST one",
         "Is a return",
     ),
+    "ranked_index_lookup": (
+        dict(ranked=RANKED_INDEX),
+        "scores.index(80) always finds the FIRST 80",
+        "changed the names list",
+    ),
+    "ranked_one_entry_per_name": (
+        dict(ranked='''
+def ranked(names, scores):
+    by_name = {}
+    for name, score in zip(names, scores):
+        by_name[name] = score
+    return sorted(by_name, key=by_name.get, reverse=True)
+'''),
+        "every student must come back exactly once",
+        "scores.index",
+    ),
     # Task 4
     "top_no_numbers": (
         dict(top_n="\ndef top_n(names, scores, n):\n    return ranked(names, scores)[:n]\n"),
@@ -364,6 +442,20 @@ def top_n(names, scores, n):
 }
 
 
+def test_index_based_ranked_fails_task_4_too(learner):
+    """top_n() is built on ranked(), so a ranked() that loses tied students fails Task 4 as well."""
+    start(learner, "python-lists")
+    python_lists.write(learner, ranked=RANKED_INDEX)
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "✗ Task 3: Rank the class" in r.stdout, r.stdout
+    # Task 4 is folded under Task 3 ("· ... (after the task above)"), but it isn't ticked:
+    # only Tasks 1 and 2 count as done.
+    assert "2/4 tasks done" in r.stdout, r.stdout
+    assert "✓ Task 4" not in r.stdout, r.stdout
+    assert "Module complete" not in r.stdout, r.stdout
+
+
 def not_shown(wrong):
     return (wrong,) if isinstance(wrong, str) else wrong
 
@@ -405,6 +497,14 @@ OPTIONAL_MISTAKES = {
         STANDINGS.replace("    place = 0\n", "").replace(
             "        score = pair[0]\n", "        place = 0\n        score = pair[0]\n"),
         "a student who ties gets place 0", "start at 0"),
+    "standings_stale_pair_values": (
+        STANDINGS_AS_TAUGHT.replace("        score = pair[0]\n        name = pair[1]\n", ""),
+        "every line shows the same student", "4th, not 3rd"),
+    "standings_one_back_on_ties": (
+        STANDINGS.replace("        if score != previous:\n            place = position\n",
+                          "        if score == previous:\n            place = position - 1\n"
+                          "        else:\n            place = position\n"),
+        "all three share 2nd", "every student got a new place"),
 }
 
 

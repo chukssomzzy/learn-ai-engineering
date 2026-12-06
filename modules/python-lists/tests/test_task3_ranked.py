@@ -1,6 +1,9 @@
 """Rank the class"""
 
-from _checks import NAMES, RANKED, SCORES, attempt, check, crashed, fn, fresh, no_return, shown, source
+from _checks import (
+    NAMES, RANKED, SCORES, TIED, TRICKY_CLASSES, attempt, check, crashed, fn, fresh, no_return, shown,
+    source,
+)
 
 from course.testing import expect, fail
 
@@ -8,6 +11,7 @@ SEE = "lesson.md#lists-inside-lists"
 SORTING = "lesson.md#sort-vs-sorted"
 CHANGING = "lesson.md#changing-a-list-changes-it-everywhere"
 LOOP = "lesson.md#building-a-list-in-a-loop"
+METHODS = "lesson.md#list-methods"
 
 CLASS = (NAMES, SCORES)
 OTHER = (("Di", "Eve", "Al"), (55, 99, 70))
@@ -127,3 +131,53 @@ def test_ranked_any_class():
     check(ranked, OTHER, ["Eve", "Al", "Di"], SEE)
     check(ranked, (["Ada"], [80]), ["Ada"], SEE)
     check(ranked, ([], []), [], SEE)
+
+
+def counted(items):
+    """['Bo', 'Ada', 'Ada'] -> {'Bo': 1, 'Ada': 2}, keeping first-seen order."""
+    return {x: items.count(x) for x in items}
+
+
+def test_ranked_tied_scores():
+    """ranked() keeps every student when scores tie"""
+    ranked = fn("ranked")
+    checked_ranked(ranked)
+    for cls, right in TRICKY_CLASSES:
+        got, exc = unchanged(ranked, cls)
+        if exc is not None:
+            crashed(ranked, cls)
+        if got is None:
+            no_return(ranked, cls)
+        names = list(cls[0])
+        if not isinstance(got, list) or not all(isinstance(x, str) for x in got):
+            fail(f"{shown(ranked, cls)} should return {right[0]!r}, but it returned {got!r}.",
+                 see=SEE)
+        want, have = counted(names), counted(got)
+        repeated = [n for n in have if have[n] > want.get(n, 0)]
+        missing = [n for n in want if have.get(n, 0) < want[n]]
+        if cls == TIED and len(got) == len(names) and repeated and missing:
+            fail(
+                f"{shown(ranked, cls)} returned {got!r}: {' and '.join(repeated)} more than once "
+                f"and {' and '.join(missing)} not at all. Ada and Cy both scored 80, and "
+                "scores.index(80) always finds the FIRST 80 (Ada's, at position 0), so looking "
+                "each name up with .index() gives Ada for both 80s. Build [score, name] pairs "
+                "instead, so each name travels with its own score, then sort the pairs.",
+                see=METHODS,
+            )
+        if repeated or missing:
+            two_adas = " (this class has two different students called Ada)" if cls != TIED else ""
+            fail(
+                f"{shown(ranked, cls)} returned {got!r}, but every student must come back exactly "
+                f"once{two_adas}: {len(names)} students, so {len(names)} names. Make one "
+                "[score, name] pair per student with zip(names, scores), sort the pairs, and "
+                "take every name back out.",
+                see=SEE,
+            )
+        either = " or ".join(repr(r) for r in right)
+        tie_note = " (Ada and Cy tied, so either order is fine)" if cls == TIED else ""
+        expect(
+            got in right,
+            f"{shown(ranked, cls)} should return {either}{tie_note}, highest score first, but it "
+            f"returned {got!r}.",
+            see=SEE,
+        )

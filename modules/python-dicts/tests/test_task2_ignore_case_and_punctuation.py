@@ -27,6 +27,23 @@ def test_clean_words_punctuation():
     check(clean_words, ("",), [], SEE)
 
 
+def test_clean_words_skips_empty_words():
+    """clean_words() leaves out words that were only punctuation"""
+    clean_words = get_function(load_solution("solution.py"), "clean_words")
+    checked_clean(clean_words)
+    text = "Wait ... what?"
+    got = run(clean_words, text)
+    expect(
+        not (isinstance(got, list) and "" in got),
+        f"clean_words({text!r}) returned {got!r}: the '...' became an empty word, ''. A word "
+        "made only of punctuation is '' once it's stripped. Store the cleaned word first, then "
+        "append it only if it isn't empty: if word != \"\": result.append(word)",
+        see=SEE,
+    )
+    check(clean_words, (text,), ["wait", "what"], SEE)
+    check(clean_words, ("hi ! there ?!",), ["hi", "there"], SEE)
+
+
 def test_count_words_uses_clean_words():
     """count_words() ignores case and punctuation"""
     module = load_solution("solution.py")

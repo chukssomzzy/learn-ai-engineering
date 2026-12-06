@@ -42,9 +42,10 @@ def standings_of(standings, cls):
 def checked_loop(standings):
     """Explain the loop and numbering mistakes first, so every check reports the same problem.
 
-    A return inside the loop keeps only the top line; lines = [] inside the loop keeps only
-    the bottom one; enumerate without start=1 numbers from 0; place = 0 inside the loop
-    gives tied students place 0.
+    A return inside the loop keeps only the top line; result = [] inside the loop keeps only
+    the bottom one; no score = pair[0] / name = pair[1] in the loop repeats one student (the
+    last one from the zip loop); enumerate without start=1 numbers from 0; place = 0 inside
+    the loop gives tied students place 0.
     """
     got = standings_of(standings, TIES)
     if not isinstance(got, list) or not all(isinstance(line, str) for line in got):
@@ -59,9 +60,17 @@ def checked_loop(standings):
     expect(
         got != ["6. Di (60)"],
         f"{shown(standings, TIES)} returned ['6. Di (60)']: only the LAST line was kept, "
-        "because each pass of the loop throws away the lines from before. Is lines = [] "
+        "because each pass of the loop throws away the lines from before. Is result = [] "
         "indented inside the loop? Move it above the for, lined up with it, so it runs once.",
         see=LOOP,
+    )
+    expect(
+        not (len(got) > 1 and len(set(got)) == 1),
+        f"{shown(standings, TIES)} returned {got!r}: every line shows the same student. Inside "
+        "the loop, take the two values out of this round's pair first: score = pair[0] and "
+        "name = pair[1]. Without them, name and score still hold whatever an earlier loop left "
+        "in them (here the last student of the zip loop), so every round uses the same values.",
+        see=SEE,
     )
     places = [place_of(line) for line in got]
     expect(
@@ -118,6 +127,24 @@ def test_standings_shared_places():
     expect(
         matches(got, TIES_LINES),
         f"{shown(standings, TIES)} should return {TIES_LINES!r} (students who share a place "
+        f"can be in either order), but it returned {got!r}.",
+        see=SEE,
+    )
+    three = (("Al", "Bea", "Cal", "Dot", "Eli"), (90, 80, 80, 80, 70))
+    got = standings_of(standings, three)
+    places = [place_of(line) for line in got] if isinstance(got, list) else []
+    if places == [1, 2, 2, 3, 5]:
+        fail(
+            f"{shown(standings, three)} returned {got!r}: Bea, Cal and Dot all scored 80, so all "
+            "three share 2nd: 1, 2, 2, 2, 5. A tied student keeps the place of the student "
+            "before them, so when the score is the same as previous, leave place alone (don't "
+            "work it out from position).",
+            see=SEE,
+        )
+    three_lines = ["1. Al (90)", "2. Bea (80)", "2. Cal (80)", "2. Dot (80)", "5. Eli (70)"]
+    expect(
+        matches(got, three_lines),
+        f"{shown(standings, three)} should return {three_lines!r} (students who share a place "
         f"can be in either order), but it returned {got!r}.",
         see=SEE,
     )

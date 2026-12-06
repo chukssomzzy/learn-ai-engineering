@@ -203,6 +203,38 @@ Two methods answer questions without changing anything:
 2
 ```
 
+`.remove()` and `.index()` need the item to be in the list. Ask for one that
+isn't, and Python stops with a `ValueError`:
+
+```python
+>>> names = ["Ada", "Bo"]
+>>> names.remove("Zed")
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+ValueError: list.remove(x): x not in list
+>>> names.index("Zed")
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+ValueError: 'Zed' is not in list
+```
+
+To ask first, use `in` (or `not in`), which works on lists just as it does on
+strings. It gives back `True` or `False` and changes nothing:
+
+```python
+>>> queue = ["Ada", "Bo"]
+>>> "Bo" in queue
+True
+>>> "Zed" not in queue
+True
+>>> if "Zed" in queue:
+...     queue.remove("Zed")      # only runs when "Zed" is there
+...
+```
+
+`.index()` finds the **first** match only. In `[70, 85, 70, 90]`,
+`marks.index(70)` is always `0`, even when you mean the second 70.
+
 ### sort() vs sorted()
 
 There are two ways to sort, and the difference matters:
@@ -606,6 +638,7 @@ you're most likely to meet:
 | `IndexError: list index out of range` | You asked for a position the list doesn't have, like `names[5]` in a list of 5 (the last one is `names[4]`). |
 | `ZeroDivisionError: division by zero` | You divided by `len()` of an empty list. Check for an empty list first. |
 | `AttributeError: 'NoneType' object has no attribute 'append'` | The variable holds `None`, not a list. Look for `x = x.append(...)` or `x = x.sort()` earlier on. |
+| `ValueError: list.remove(x): x not in list` (or `... is not in list`) | You called `.remove()` or `.index()` with an item the list doesn't have. Check with `if item in names:` first. |
 | `TypeError: 'NoneType' object is not iterable` | You looped over `None`, often the result of `.sort()`. Use `sorted()`, which gives back a list. |
 
 ## Your project
@@ -703,9 +736,11 @@ student who scored exactly the average is not above it.
 ### Task 3: Rank the class
 
 `ranked(names, scores)` returns the names in order of score, **highest
-first**. It must **not change** the lists it was given: the teacher still needs
-them in class order afterwards. (If two students have the same score, either
-order is fine for now. Task 5 deals with ties.)
+first**. Every student appears **exactly once**, even when two of them have
+the same score (or the same name). It must **not change** the lists it was
+given: the teacher still needs them in class order afterwards. (Two students
+with the same score can come out in either order for now. Task 5 deals with
+ties.)
 
 ```python
 >>> ranked(["Linus", "Ada", "Grace", "Cy", "Bo"], [72, 91, 98, 60, 85])
@@ -720,6 +755,10 @@ order is fine for now. Task 5 deals with ties.)
    *Changing a list changes it everywhere*). And remember `.sort()` gives back
    `None`.
 4. Return just the names: item 1 of each pair, with a loop or a comprehension.
+   Take each name from its own pair. Looking it up with
+   `names[scores.index(score)]` goes wrong when two scores tie: `.index()`
+   always finds the **first** match, so one tied student comes back twice and
+   the other not at all.
 5. Save, then try it. Afterwards, type `NAMES` and `SCORES` to make sure they're
    still in class order:
 
@@ -729,6 +768,9 @@ order is fine for now. Task 5 deals with ties.)
    >>> SCORES
    [72, 91, 98, 60, 85]
    ```
+
+   Try a tie too: `ranked(["Ada", "Bo", "Cy"], [80, 90, 80])` should give
+   Bo first, then Ada and Cy in either order, each of them once.
 
 6. Check.
 
@@ -785,17 +827,25 @@ Students who share a place can be in either order (`'2. Ada (91)'` before
 
 1. Find `def standings(names, scores):` and replace
    `raise NotImplementedError`.
-2. Build and sort `[score, name]` pairs, highest first, as in Task 3. This time
-   you need the scores too, so keep the pairs.
-3. Before the loop, make two variables: `place = 0` and `previous = None` (the
-   score of the student before; nobody yet).
-4. Loop with `for position, pair in enumerate(sorted_pairs, start=1):`. Each
-   round, if this student's score is different from `previous`, they get a new
-   place: `place = position`. If it's the same, they keep the place of the
-   student before them, so leave `place` alone.
-5. Append `f"{place}. {name} ({score})"`, then store this student's score in
-   `previous` for the next round.
-6. Try `standings(["Ada", "Bo", "Cy", "Di"], [91, 98, 91, 70])`, check, then
+2. Build the `[score, name]` pairs as in Task 3, then sort them, highest
+   first, and keep the sorted pairs (this time you need the scores too):
+   `sorted_pairs = sorted(pairs, reverse=True)`.
+3. Before the loop, make three variables, lined up with the `for` to come:
+   `result = []` (the lines you'll give back), `place = 0` and
+   `previous = None` (the score of the student before; nobody yet).
+4. Loop with `for position, pair in enumerate(sorted_pairs, start=1):`. The
+   first lines inside the loop take the two values out of this round's pair:
+   `score = pair[0]` and `name = pair[1]`. Don't skip them: if you built the
+   pairs with `for name, score in zip(...)`, `name` and `score` still hold the
+   **last** student from that loop, and every line would show that student.
+5. Still inside the loop: if `score` is different from `previous`, this
+   student gets a new place: `place = position`. If it's the same, they keep
+   the place of the student before them, so leave `place` alone.
+6. Then `result.append(f"{place}. {name} ({score})")`, and as the last line
+   inside the loop, store this student's score for the next round:
+   `previous = score`.
+7. After the loop, lined up with `for`: `return result`.
+8. Try `standings(["Ada", "Bo", "Cy", "Di"], [91, 98, 91, 70])`, check, then
    commit and push again:
 
    ```bash

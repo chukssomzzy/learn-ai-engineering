@@ -9,6 +9,15 @@ COUNT_WORDS = [
     ("count_words", "Tasks 1 and 2", ("The cat. the",), {"the": 2, "cat": 1},
      "lesson.md#task-2-ignore-case-and-punctuation"),
 ]
+CRASHES = [
+    # sorted(counts, key=get_count): looping over a dictionary gives its keys, so get_count('b')
+    # runs 'b'[1]. ("list index out of range" is a different mistake, so match strings only.)
+    (IndexError, "string index out of range",
+     "get_count was handed a word, not a (word, count) pair. Sort counts.items(), not counts. "
+     "Looping over a dictionary (and sorting it) gives only its keys, the words, so pair[1] "
+     "looks for a second letter in a word instead of the count in a pair.",
+     SEE),
+]
 # b: 3, c: 2, a: 1. Every way of sorting these gives a different answer.
 ARGS = ("b a c b c b", 2)
 EXPECTED = [("b", 3), ("c", 2)]
@@ -28,7 +37,7 @@ TIES_EXPECTED = [("apple", 2), ("fig", 2), ("pear", 2)]
 
 def checked_shape(top_words, args, example):
     """The answer must be a list of (word, count) pairs: explain anything else first."""
-    got = run(top_words, *args)
+    got = run(top_words, *args, crashes=CRASHES)
     if got is None:
         fail(
             f"top_words({shown(args)}) gave back None. If you used .sort(), it sorts a list in "
@@ -80,8 +89,8 @@ def test_top_words_most_common_first():
     """top_words() returns (word, count) pairs, most common first"""
     top_words = fn_after_count_words()
     checked_top(top_words)
-    check(top_words, ARGS, EXPECTED, SEE)
-    check(top_words, ("x y y z z z z", 3), [("z", 4), ("y", 2), ("x", 1)], SEE)
+    check(top_words, ARGS, EXPECTED, SEE, CRASHES)
+    check(top_words, ("x y y z z z z", 3), [("z", 4), ("y", 2), ("x", 1)], SEE, CRASHES)
 
 
 def test_top_words_ties():
@@ -105,16 +114,16 @@ def test_top_words_ties():
         "with key=get_count, reverse=True.",
         see=SEE,
     )
-    check(top_words, TIES, TIES_EXPECTED, SEE)
+    check(top_words, TIES, TIES_EXPECTED, SEE, CRASHES)
 
 
 def test_top_words_at_most_n():
     """top_words() returns at most n pairs"""
     top_words = fn_after_count_words()
     checked_top(top_words)
-    check(top_words, ("b a c b c b", 1), [("b", 3)], SEE)
-    check(top_words, ("hi hi yo", 5), [("hi", 2), ("yo", 1)], SEE)
-    check(top_words, ("", 3), [], SEE)
+    check(top_words, ("b a c b c b", 1), [("b", 3)], SEE, CRASHES)
+    check(top_words, ("hi hi yo", 5), [("hi", 2), ("yo", 1)], SEE, CRASHES)
+    check(top_words, ("", 3), [], SEE, CRASHES)
 
 
 def test_top_words_uses_count_words():
@@ -132,10 +141,10 @@ def test_top_words_uses_count_words():
         "instead of from text.split().",
         see="lesson.md#task-3-find-the-top-words",
     )
-    check(top_words, args, [("the", 3)], SEE)
+    check(top_words, args, [("the", 3)], SEE, CRASHES)
     # Swap in a stand-in: if top_words() really calls count_words(), its counts show up.
     module.count_words = lambda text: {"zz": 5, "yy": 7}
-    got = run(top_words, "anything", 1)
+    got = run(top_words, "anything", 1, crashes=CRASHES)
     expect(
         got == [("yy", 7)],
         "top_words() gets the right answer, but doesn't call your count_words() function. Get "
