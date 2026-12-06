@@ -50,7 +50,25 @@ track = "Python"
 requires = ["workspace"]
 
 [[module]]
+slug = "python-lists"
+title = "Lists and loops in depth"
+track = "Python"
+requires = ["python-functions"]
+
+[[module]]
 slug = "git-undo"
 title = "Undo anything: reflog and cherry-pick"
 track = "Git, going deeper"
 requires = ["git-commits", "python-functions"]
+
+[[module]]
+slug = "python-dicts"
+title = "Dictionaries and sets"
+track = "Python"
+requires = ["python-lists"]
+
+[[module]]
+slug = "python-text"
+title = "Text processing"
+track = "Python"
+requires = ["python-dicts"]
