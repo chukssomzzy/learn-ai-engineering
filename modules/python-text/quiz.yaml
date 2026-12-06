@@ -1,0 +1,70 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What does `"  hi  ".rstrip()` give?
+  options:
+    a: '''hi'''
+    b: '''hi  '''
+    c: '''  hi'''
+    d: '''  hi  '''
+  see: lesson.md#trimming-spaces-strip
+  salt: 3269cbab
+  answers:
+  - 55ea9becc6ecc4f0d4e9273d0dcae9ca69b7af0fd7bb49a1345a0c7725dd0dca
+- id: q2
+  type: choice
+  prompt: After `name = "  Ada  "` and then a line that says just `name.strip()`, what is `name`?
+  options:
+    a: '''  Ada  '''
+    b: '''Ada'''
+    c: '''Ada  '''
+    d: None
+  see: lesson.md#a-method-gives-back-a-new-string
+  salt: b4efbd76
+  answers:
+  - b97a0b34bfccda12296fbd8ca4ec056264b2d0d478901956647bae93e1be7e3e
+- id: q3
+  type: choice
+  prompt: '`words` is the list `["a", "b", "c"]`. Which line gives the string `"a-b-c"`?'
+  options:
+    a: words.join("-")
+    b: '"-".join(words)'
+    c: words.split("-")
+    d: join("-", words)
+  see: lesson.md#splitting-and-joining
+  salt: b8f2929a
+  answers:
+  - 82f8aa959f37eae3a1cd1c1476f488b5dcd000c444b0d075ba5687db14a9ee9a
+- id: q4
+  type: token
+  prompt: How many items are in the list `"ada,,grace".split(",")`? Answer with a number.
+  see: lesson.md#splitting-and-joining
+  salt: 10c196cf
+  answers:
+  - a86f2b9ed02ee073c53de3de990f989dce2263caaad9434d41795ff656b30086
+  - b426fdccb8ddd365ee04ccd0b3cd90fa75bd07a69702ac9369bc56e6c9b86694
+- id: q5
+  type: multi
+  prompt: Which of these give `True`?
+  options:
+    a: '"2024".isdigit()'
+    b: '"+44".isdigit()'
+    c: '"Ada".isalpha()'
+    d: '"Ada Lovelace".isalpha()'
+  see: lesson.md#checking-characters
+  salt: 4750dba1
+  answers:
+  - bf819144f74eba7e1b833c68feff2621703047cd32bb3343f87d536d9eb5cc3e
+- id: q6
+  type: choice
+  prompt: '`name` is `"Ada"`. What does `f"[{name:>6}]"` give?'
+  options:
+    a: '''[{name:>6}]'''
+    b: '''[Ada   ]'''
+    c: '''[ Ada  ]'''
+    d: '''[   Ada]'''
+  see: lesson.md#lining-things-up-with-f-strings
+  salt: 9986c682
+  answers:
+  - c5785d8c016a0257760365b07b398ebfe3e5baaa345415e01f6124305d36a3c9

@@ -1,0 +1,66 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: '`ages = {"ada": 36}`. What happens when you run `ages["bob"]`?'
+  options:
+    a: It gives None
+    b: It gives 0
+    c: Python stops with a KeyError
+    d: It adds "bob" to the dictionary
+  see: lesson.md#keyerror-and-get
+  salt: b4610a91
+  answers:
+  - 3b832bb0fa8c78dd5c6523cf2670aae0fedaef0078eed596c718986efbd73d6e
+- id: q2
+  type: token
+  prompt: '`ages = {"ada": 36}`. What does `ages.get("bob", 0)` give?'
+  see: lesson.md#keyerror-and-get
+  salt: 02819dcc
+  answers:
+  - ba1d1664a5bd3c35af7b4d052a0fe924980149d7687c1c2cee2c7f8bb43ba56e
+- id: q3
+  type: token
+  prompt: '`counts = {"cat": 5}`. What does `5 in counts` give: True or False?'
+  see: lesson.md#dictionaries
+  salt: dfbe61d2
+  answers:
+  - 6fcdcb39226eab18e65e6436010d3d2e4ac1e2caec0431db4e5cd733a9543fe7
+- id: q4
+  type: choice
+  prompt: '`counts = {}`, then `for w in ["a", "b", "a"]:` runs `counts[w] = counts.get(w, 0) + 1` for
+    each item. What is `counts` afterwards?'
+  options:
+    a: '{''a'': 1, ''b'': 1}'
+    b: '{''a'': 2, ''b'': 1}'
+    c: '[''a'', ''b'', ''a'']'
+    d: A KeyError, because 'a' isn't in counts at the start
+  see: lesson.md#counting-with-a-dictionary
+  salt: e666fb0d
+  answers:
+  - beb972446edcd9dd6c7c1b1439d1f028d794ae37b83fef2742d483f475b548f3
+- id: q5
+  type: choice
+  prompt: '`counts = {"b": 1, "a": 3, "c": 2}` and `def get_count(pair): return pair[1]`. What is the
+    first item of `sorted(counts.items(), key=get_count, reverse=True)`?'
+  options:
+    a: ('a', 3)
+    b: ('b', 1)
+    c: ('c', 2)
+    d: '3'
+  see: lesson.md#sorting-by-value
+  salt: c00df3b7
+  answers:
+  - 1267defd50f1eb2dc3d95bfa3acb2dcb97ccc8233ae47fefe249d6781bf29135
+- id: q6
+  type: multi
+  prompt: Which of these jobs is a set the right tool for? (Choose every one that fits.)
+  options:
+    a: Removing the duplicates from a list of email addresses
+    b: Looking up a phone number by a person's name
+    c: Finding the words that two texts have in common
+    d: Keeping your to-do items in the order you'll do them
+  see: lesson.md#list-dictionary-or-set
+  salt: 2482d15a
+  answers:
+  - 7cc0ef8f2813e7dfa534409f971a79b53d7b8fec09b2e7a901b8f44287d361fe
