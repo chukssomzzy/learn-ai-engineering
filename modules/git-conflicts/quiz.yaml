@@ -1,0 +1,71 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: When does a merge stop with a conflict?
+  options:
+    a: Whenever both branches have new commits
+    b: When the two branches were made by different people
+    c: When both branches changed the same lines in different ways since they split
+    d: When a file was changed on only one of the branches
+  see: lesson.md#why-conflicts-happen
+  salt: f4717d1e
+  answers:
+  - 0ab04271a6b0d653e9387d841b4838be0e35d3d6bef42a81e7c444cd150cc4ad
+- id: q2
+  type: choice
+  prompt: You're on main and ran `git merge spicy`. In the conflict, which lines come from the spicy branch?
+  options:
+    a: The lines between <<<<<<< HEAD and =======
+    b: The lines between ======= and >>>>>>> spicy
+    c: The lines above <<<<<<< HEAD
+    d: The marker lines themselves
+  see: lesson.md#reading-conflict-markers
+  salt: d904519b
+  answers:
+  - ee57d93d30c3ee2668b032c83387c816533ac63f09fc8ae2ba9d5f30730ec7f0
+- id: q3
+  type: multi
+  prompt: You've edited a conflicted file so it says what you want. Which steps finish the merge? (pick
+    all that apply)
+  options:
+    a: Make sure the <<<<<<<, ======= and >>>>>>> lines are deleted
+    b: git add the file
+    c: git commit (or git merge --continue)
+    d: git merge --abort
+  see: lesson.md#finishing-the-merge
+  salt: d1ef7ef3
+  answers:
+  - 6f2add4195e6deea5051dc77fb215d3da6816d889a9fe08c98b48ebb50cb9224
+- id: q4
+  type: token
+  prompt: A merge stopped with conflicts and you want to back out, putting everything back as it was before
+    the merge. Which command? (type the full command)
+  see: lesson.md#backing-out-git-merge---abort
+  salt: 1708773c
+  answers:
+  - db6c96ac4031b31834a6afae07b880061dde98884a8dba723cd01f25c5900b71
+- id: q5
+  type: choice
+  prompt: You're on main, merging spicy. In VS Code, what does "Accept Incoming Change" keep?
+  options:
+    a: spicy's version (the branch you're merging in)
+    b: main's version (the branch you're on)
+    c: Both versions, one after the other
+    d: 'Neither: it deletes both'
+  see: lesson.md#resolving-in-vs-code
+  salt: 13779f3c
+  answers:
+  - 1265c5b4c36a1695353df4a9c011ae9583fbc0376be0670c2660a05768e9743b
+- id: q6
+  type: multi
+  prompt: Which habits make conflicts rarer and smaller? (pick all that apply)
+  options:
+    a: Small, focused commits that you merge soon
+    b: Bringing main's latest work into your branch often
+    c: Keeping a branch to yourself for months before merging it
+    d: Re-indenting a whole file in the same commit as a small fix
+  see: lesson.md#avoiding-conflicts
+  salt: 357969a8
+  answers:
+  - 4144bb8b217da05fab12c914c13c68ccbef403c559193e2fb72e204a8995c662

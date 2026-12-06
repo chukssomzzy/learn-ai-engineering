@@ -1,0 +1,81 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: multi
+  prompt: Which statements about `git push --force` to main are true? (pick all that apply)
+  options:
+    a: It makes main on the server point at your commit, whatever was there before
+    b: It can throw away commits your teammates pushed
+    c: It's the right fix when your push is rejected with `(fetch first)`
+    d: It merges your teammates' commits into yours first, so nothing is lost
+  see: lesson.md#never-force-push-main
+  salt: f027d18b
+  answers:
+  - 5010b4e2e729c7ca6e982aeb564dad114391f050b2ea1897d3ed709e7aab5cd6
+- id: q2
+  type: choice
+  prompt: You merged your branch into main with `git merge --no-ff --no-edit add-pancakes`, and `git push` is rejected
+    because Sam pushed meanwhile. Following the team rules, what do you run next?
+  options:
+    a: '`git pull --rebase`, then `git push`'
+    b: '`git pull --no-rebase --no-edit`, then `git push`'
+    c: '`git push --force`'
+    d: '`git merge --abort`, then `git push`'
+  see: lesson.md#merge-or-rebase
+  salt: 8c176cda
+  answers:
+  - ec6d2eb25a8a5f160ead911c5dd76072110cf754cf6d411e886dbf47c9dd4115
+- id: q3
+  type: choice
+  prompt: You ran `git switch main`, `git pull`, then `git merge --no-ff --no-edit list-pancakes`, and Git stopped
+    with a conflict in index.md. Where in the file is the change from your `list-pancakes` branch?
+  options:
+    a: Between `<<<<<<< HEAD` and `=======`
+    b: Between `=======` and `>>>>>>> list-pancakes`
+    c: 'Outside the markers: only your teammate''s change is between them'
+    d: 'Nowhere: during a conflict Git keeps main''s version only'
+  see: lesson.md#recap-conflicts-and-which-side-is-yours
+  salt: f4c3d0a7
+  answers:
+  - b8ab6da5f5328a43c6ba6a6c1df1c4b653b1966df66e2073b5a61a2ecb011394
+- id: q4
+  type: token
+  prompt: Sam pushed a branch called `add-smoothie`, and you've run `git fetch`. Which command makes your own `add-smoothie`
+    branch from `origin/add-smoothie` and switches to it? (type the full command)
+  see: lesson.md#reviewing-a-teammates-branch
+  salt: 709fa959
+  answers:
+  - 13699b700bb39b1f791a241c27e9495a3f3338d6bd3cd95413c988f2ddd7379c
+  - 3908b80f1d155b54fa725dae60a40fd8561673e000c16b0415f9199221e909b9
+  - 4f0dd752ce9c43c62600937508990a67aa12ca521f68a7bb9415fa8fd70e81ac
+  - 548fd165ae34838f46d13736a9c428b4131e249501ccdba52abe8b47816fb0f0
+  - 7898f7a285b87c7ee612a86ee8bd395cb2bf73de22d40798eccd5605c361927f
+  - 907bf99ee81ef8b4da948d1bd92a943db6e54ab74ac2b43181a9b147440ed473
+  - 99232f435a9e638800e118c709feaba2775f2018f64206427c0ed98e77139723
+  - bf792508e6cd973921f1f8cf8153a59aa2943583d908b6c2fad8cf290ed0790c
+  - fe85fb7d8484903eb3c43944cedd9054918840fff355a360502a3f65cb55ee37
+- id: q5
+  type: choice
+  prompt: You pushed a merge, then noticed that index.md on main still has conflict marker lines in it. What's the
+    right fix in this team?
+  options:
+    a: '`git merge --abort`'
+    b: Reset main to before the merge, then `git push --force`
+    c: A new commit that removes the markers (on a branch, merged with `--no-ff`), then `git push`
+    d: 'Nothing: marker lines don''t matter in a Markdown file'
+  see: lesson.md#fixing-mistakes-with-new-commits
+  salt: 7cb53e3d
+  answers:
+  - 21c0d739f112a5cbaf251b79a405306b498b00f27de06183ac92804c44704c5f
+- id: q6
+  type: token
+  prompt: You've tagged main with `git tag v1.0`. Which command sends that tag to `origin`? (type the full command)
+  see: lesson.md#tagging-a-release
+  salt: 82dcb636
+  answers:
+  - 27a54c9940f65ebb5e23ff6b109a413cb7fae64a5e54b093906ccaf3e774c5ca
+  - 85e8f157709a3bf528333855e58ab6c20831eb82a001893c271ecc81c258a55c
+  - c1423fdc84e029ff3165c2887b6679c43f7f0da0e671b75921e0ac60d3097744
+  - c2af168940976dea9c019716382e85e7cfb39ff0cd18d2fdb42697de27c85eb4
+  - c75c9ebbcb3532114c7fff84fbf2144e7caa2b03b356d4d98eaed1aae6282b69
+  - f30204b32f8d2c65fd529e740ed50a51118721b6f66fbc0e2e4bc9af61a7ebf4

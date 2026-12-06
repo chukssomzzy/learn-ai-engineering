@@ -14,6 +14,36 @@ track = "Git essentials"
 requires = ["workspace"]
 
 [[module]]
+slug = "git-branches"
+title = "Branches"
+track = "Git essentials"
+requires = ["git-commits"]
+
+[[module]]
+slug = "git-pull-requests"
+title = "Pull requests on GitHub"
+track = "Git essentials"
+requires = ["git-branches"]
+
+[[module]]
+slug = "git-conflicts"
+title = "Merge conflicts"
+track = "Git essentials"
+requires = ["git-branches"]
+
+[[module]]
+slug = "git-remotes"
+title = "Remotes and syncing"
+track = "Git essentials"
+requires = ["git-conflicts"]
+
+[[module]]
+slug = "git-capstone"
+title = "Capstone: team workflow"
+track = "Git essentials"
+requires = ["git-remotes"]
+
+[[module]]
 slug = "python-functions"
 title = "Your first Python functions"
 track = "Python"

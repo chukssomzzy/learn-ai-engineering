@@ -22,3 +22,8 @@ packages = ["src/course"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest-xdist>=3.8.0",
+]

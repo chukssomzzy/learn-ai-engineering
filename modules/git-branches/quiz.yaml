@@ -1,0 +1,75 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What is a branch in Git?
+  options:
+    a: A full copy of your project folder
+    b: A name that points at one commit, and moves forward when you commit on that branch
+    c: A backup of your repo on GitHub
+    d: A file that lists all your commits
+  see: lesson.md#what-a-branch-is
+  salt: ccfc90ca
+  answers:
+  - 1fbffc4b044b4716e3774985c1b0834cb884a0bee69b6a36a2f0ff696c024bb8
+- id: q2
+  type: token
+  prompt: You're on main. Which command creates a new branch called `fix-typo` and switches to it? (type the full
+    command)
+  see: lesson.md#making-and-switching-branches-git-switch
+  salt: 560e66ca
+  answers:
+  - aecf232e7fb9eb16eb8a02b1aa97be038b21e3f8e7325c50659b29d526ac46cf
+  - 3bc2a68ffcb96daad02b16c6956169c359cefa0881d4f4358297acd0afc977fd
+  - 801a55222e34e026c2fcc0532b6a5cb866f7a7f443a7335fa41d6eeb81482cfc
+- id: q3
+  type: choice
+  prompt: You made `add-about` from main and committed on it. main hasn't moved since. On main, you run `git merge
+    add-about` (no options). What happens?
+  options:
+    a: Git makes a merge commit with two parents
+    b: 'Git refuses: you have to add --no-ff'
+    c: Git slides main forward to add-about's last commit (a fast-forward), with no new commit
+    d: Git deletes the add-about branch
+  see: lesson.md#fast-forward
+  salt: c7f27396
+  answers:
+  - 1a8837f35ecfed7b0301a4f58430945b8f3c4c6a90b954be126c187ace9175d6
+- id: q4
+  type: multi
+  prompt: Which of these are true about a merge commit?
+  options:
+    a: It has two parents
+    b: Its first parent is the commit of the branch you were on when you ran `git merge`
+    c: Making one deletes the branch you merged
+    d: '`--no-ff` makes Git create one even when a fast-forward was possible'
+  see: lesson.md#a-merge-commit
+  salt: db0ef4c9
+  answers:
+  - 546585b18e239d831fddc0e6b65c95bff004ae9b020a2661dfba324e34bf24b6
+- id: q5
+  type: choice
+  prompt: On main, you run `git branch -d add-links` and Git says the branch is not fully merged. What does that
+    mean?
+  options:
+    a: 'Its commits aren''t merged yet, so deleting it would lose them: merge it first'
+    b: The branch is broken and has to be deleted with -D
+    c: You have to push the branch to GitHub first
+    d: You have to switch to add-links before you can delete it
+  see: lesson.md#deleting-merged-branches
+  salt: dd957e5e
+  answers:
+  - cf6e934d259590ac078c7b4ac319ef7965f5eb147e2b308acdb80c9a684c6b46
+- id: q6
+  type: token
+  prompt: Which command shows every branch's history as a graph, one line per commit? (type the full command, with
+    its three options)
+  see: lesson.md#seeing-the-branch-graph
+  salt: 08cc038f
+  answers:
+  - 239906aa31deab2efe6c147f06e49f4156d12af4a5e042e86d3b554188876921
+  - cea36de2a08a84d62c1efa819a64cbfe5409a9573e0f9fcd70a5c0fa87814d38
+  - c93826635165a5a3de4ac0f7de8b2572b452229d092ffe93ced329d02260bfcf
+  - 69a3434274699b9a46e895c44f8b7a8ede20fe468f1b61e1dcc5bc2afd1fdc26
+  - 894773bd3c0301ea474cf42e9f518b92202959bca2926a437b64025446905d8d
+  - 0400ed354536639c3547fe49ef5e85a1a864bae577443507989992e7abd3ce56

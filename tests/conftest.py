@@ -35,7 +35,7 @@ def learner(tmp_path: Path, upstream: Path) -> Path:
     git(me, "init", "-q", "-b", "main")
     commit_all(me, "Initial commit")
     origin = tmp_path / "origin.git"
-    git(tmp_path, "init", "-q", "--bare", str(origin))
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     git(me, "remote", "add", "origin", str(origin))
     git(me, "push", "-q", "origin", "main")
     return me
