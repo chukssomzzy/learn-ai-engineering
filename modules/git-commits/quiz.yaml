@@ -28,7 +28,7 @@ questions:
   type: multi
   prompt: Which of these does a commit record?
   options:
-    a: A snapshot of the staged files
+    a: A snapshot of every tracked file, with your staged changes
     b: A message describing the change
     c: A link to its parent commit
     d: Every file on your computer
