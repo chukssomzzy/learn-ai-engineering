@@ -96,7 +96,7 @@ def test_progress_is_published_to_its_own_branch(learner, tmp_path):
     origin = tmp_path / "origin.git"
     files = git(origin, "ls-tree", "--name-only", "progress").split()
     assert "progress.svg" in files and "PROGRESS.md" in files
-    assert "1 / 16 modules complete" in git(origin, "show", "progress:PROGRESS.md")
+    assert "1 / 19 modules complete" in git(origin, "show", "progress:PROGRESS.md")
     assert git(learner, "rev-parse", "main").strip() == main_before  # main untouched
     assert "unchanged" in course(learner, "publish-progress", str(out)).stdout
 
@@ -121,8 +121,8 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
     """Each module's reference solution completes it, and CI agrees once committed."""
     from solutions import (
         git_branches, git_capstone, git_commits, git_conflicts, git_pull_requests, git_remotes, git_undo,
-        git_rebase, python_dicts, python_errors, python_files, python_lists, python_testing, python_text,
-        workspace,
+        git_bisect, git_rebase, python_classes, python_dicts, python_errors, python_files, python_lists,
+        python_packages, python_sql, python_testing, python_text, workspace,
     )
 
     for slug, sol in [("workspace", workspace), ("git-commits", git_commits),
@@ -132,10 +132,40 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
                       ("python-functions", python_functions), ("python-lists", python_lists),
                       ("git-undo", git_undo), ("python-dicts", python_dicts), ("python-text", python_text),
                       ("python-files", python_files), ("python-errors", python_errors),
-                      ("python-testing", python_testing), ("git-rebase", git_rebase)]:
+                      ("python-testing", python_testing), ("git-rebase", git_rebase),
+                      ("python-packages", python_packages), ("python-classes", python_classes),
+                      ("python-sql", python_sql), ("git-bisect", git_bisect)]:
         start(learner, slug)
         sol.solve(learner)
         commit_all(learner, f"{slug}: done") if git(learner, "status", "--porcelain").strip() else None
         r = course(learner, "check", slug)
         assert r.returncode == 0, f"{slug}:\n{r.stdout}"
     assert course(learner, "ci").returncode == 0
+
+
+def test_optional_module_is_labelled_and_skipped_by_next(learner):
+    """An optional module shows '(optional)' and 'Next' passes over it."""
+    cur = learner / "curriculum.toml"
+    text = cur.read_text()
+    first = text.index('slug = "workspace"')
+    cur.write_text(text[:first] + 'optional = true\n' + text[first:])
+    r = course(learner, "status")
+    assert "Your workspace (optional)" in r.stdout, r.stdout
+    assert "Next:  uv run course start git-commits" in r.stdout, r.stdout
+
+
+def test_progress_counts_only_required_modules_and_stars_optional_ones():
+    from course.progress import render_markdown, render_svg
+
+    def mod(slug, passed, optional=False):
+        return {"slug": slug, "title": slug.title(), "status": "passed" if passed else "not started",
+                "passed": passed, "optional_module": optional, "quiz": None,
+                "tests": {"passed": 0, "total": 0}, "optional": {"done": 0, "total": 0}}
+
+    report = {"course_version": "test", "modules": [
+        mod("a", True), mod("sql", True, optional=True), mod("docker", False, optional=True), mod("b", False)]}
+    md = render_markdown(report)
+    assert "**1 / 2 modules complete.**" in md  # optional modules don't count
+    assert "Next up: **B**" in md               # the skipped optional one isn't 'next'
+    assert "Sql *(optional)*" in md and "⭐" in md.split("Sql *(optional)*")[1].split("\n")[0]
+    assert "1 / 2 modules" in render_svg(report)

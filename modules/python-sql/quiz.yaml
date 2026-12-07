@@ -1,0 +1,73 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What does `DELETE FROM loans` do, with no `WHERE`?
+  options:
+    a: It deletes the loan that was added last.
+    b: 'Nothing: SQLite refuses a DELETE without a WHERE.'
+    c: It deletes every row in the loans table.
+    d: It deletes the loans table itself, columns and all.
+  see: lesson.md#changing-and-deleting-rows-update-and-delete
+  salt: abbd92af
+  answers:
+  - cb2b04c009daa74f2a669cbeeb05d0e7ce5af34646883b4cf5708c4d219c7edc
+- id: q2
+  type: choice
+  prompt: 'In *Parameters: never build SQL from strings*, `find_books(conn, "nobody'' OR ''1''=''1")`
+    gave back every book. Which change fixes `find_books`?'
+  options:
+    a: Put double quotes instead of single quotes around {author} in the f-string.
+    b: Write WHERE author = ? in the SQL, and pass (author,) to execute() as a second argument.
+    c: Call conn.commit() before the SELECT.
+    d: Use fetchone() instead of fetchall().
+  see: lesson.md#parameters-never-build-sql-from-strings
+  salt: 0a3b702c
+  answers:
+  - a433216a511e52a3c0a999f0d004cadb2ab23db9b7e41aae3531ea62392390eb
+- id: q3
+  type: multi
+  prompt: Which of these are true in Python's `sqlite3`? (Pick every one that's true.)
+  options:
+    a: 'When a with conn: block ends normally, it commits.'
+    b: 'If an error happens inside a with conn: block, every change made in the block is rolled back.'
+    c: 'with conn: closes the connection at the end of the block, like with open(...) closes a file.'
+    d: Until they're committed, your INSERTs can't be seen by other connections to the same database.
+  see: lesson.md#saving-for-good-commit
+  salt: 5ba45a85
+  answers:
+  - 5f857dfe9e01f57d0a245eea9cf4cf5bb1cf9234669acc47a7306333d990df86
+- id: q4
+  type: token
+  prompt: Grace is a member with no loans. A report uses `FROM members LEFT JOIN loans ON loans.member_id
+    = members.id GROUP BY members.id`. What number does `COUNT(*)` give for Grace? (Type a number.)
+  see: lesson.md#counting-with-group-by
+  salt: 278bbd84
+  answers:
+  - 9e2f05fb7dff6ab8d7aa46c7d4a7e6471160ecebad34f47dd79b65f1f2a26326
+  - 8f5f325905505c07d651c428475e426d1c4693deec0a16c641837488764706e9
+- id: q5
+  type: choice
+  prompt: A report must list every member, including members with no loans. Which one does that?
+  options:
+    a: FROM members JOIN loans ON loans.member_id = members.id
+    b: FROM members LEFT JOIN loans ON loans.member_id = members.id
+    c: FROM loans JOIN members ON members.id = loans.member_id
+    d: FROM members JOIN loans (with no ON)
+  see: lesson.md#joining-tables-join
+  salt: 8574f0c4
+  answers:
+  - effe7b6ff8cee2726ac09bb6151e98155346b3630187b8e71684337a7cba0fc4
+- id: q6
+  type: choice
+  prompt: What does `CREATE INDEX loans_by_member ON loans (member_id)` change?
+  options:
+    a: Questions like WHERE member_id = ? can find their rows without reading the whole table. The answers
+      stay exactly the same.
+    b: Two loans can no longer have the same member_id.
+    c: Every SELECT on loans now gives back its rows sorted by member_id.
+    d: Adding a loan gets faster.
+  see: lesson.md#indexes
+  salt: f9d3bcde
+  answers:
+  - 89dc0c9c99dadda75940e72e40c59bbc2721326ef07a9d558626e3478a4cfe2e

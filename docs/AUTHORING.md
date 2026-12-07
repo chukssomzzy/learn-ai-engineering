@@ -2,6 +2,10 @@
 
 1. Add an entry to `curriculum.toml`. Its position sets the order; `requires`
    lists modules it builds on (used for warnings, never blocking).
+   Add `optional = true` for a module learners may skip if they already know the
+   topic (e.g. Databases and SQL): it is labelled "(optional)", doesn't count toward
+   "modules complete", earns a ⭐ when done, and "Next" passes over it. Say at the
+   top of its lesson what later modules assume you know.
 2. Create `modules/<slug>/` with:
 
    | File | Purpose |

@@ -14,18 +14,23 @@ from pathlib import Path
 ICON = {"passed": "✅", "quiz to finish": "📝", "project to finish": "🔧", "not started": "⬜", "checker error": "⚠️"}
 
 
+def required(modules: list[dict]) -> list[dict]:
+    """Modules that count toward progress: optional ones can be skipped."""
+    return [m for m in modules if not m.get("optional_module")]
+
+
 def next_module(modules: list[dict]) -> dict | None:
-    return next((m for m in modules if not m["passed"]), None)
+    return next((m for m in required(modules) if not m["passed"]), None)
 
 
 def render_markdown(report: dict) -> str:
     modules = report["modules"]
-    done = sum(m["passed"] for m in modules)
+    done = sum(m["passed"] for m in required(modules))
     nxt = next_module(modules)
     lines = [
         "# Course progress",
         "",
-        f"**{done} / {len(modules)} modules complete.**"
+        f"**{done} / {len(required(modules))} modules complete.**"
         + (f" Next up: **{nxt['title']}** (`uv run course {'start' if nxt['status'] == 'not started' else 'check'} {nxt['slug']}`)" if nxt else " All done! 🎓"),
         "",
         "| # | Module | Status | Quiz | Project |",
@@ -38,14 +43,17 @@ def render_markdown(report: dict) -> str:
         tests = f"{t['passed']}/{t['total']}" if t["total"] else "–"
         opt = m.get("optional") or {"done": 0, "total": 0}
         stars = " " + "⭐" * opt["done"] if opt["done"] else ""
-        lines.append(f"| {i} | {m['title']} | {ICON.get(m['status'], '')} {m['status']}{stars} | {quiz} | {tests} |")
-    lines += ["", "⭐ = an optional extension task completed."]
+        if m.get("optional_module") and m["passed"]:
+            stars += " ⭐"
+        title = m["title"] + (" *(optional)*" if m.get("optional_module") else "")
+        lines.append(f"| {i} | {title} | {ICON.get(m['status'], '')} {m['status']}{stars} | {quiz} | {tests} |")
+    lines += ["", "⭐ = an optional task or optional module completed. Optional modules don't count toward the total."]
     lines += ["", f"_Graded against course version `{report.get('course_version', '?')}`._", ""]
     return "\n".join(lines)
 
 
 def render_svg(report: dict) -> str:
-    modules = report["modules"]
+    modules = required(report["modules"])
     done = sum(m["passed"] for m in modules)
     total = max(len(modules), 1)
     nxt = next_module(modules)

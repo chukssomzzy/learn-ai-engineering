@@ -96,3 +96,28 @@ slug = "git-rebase"
 title = "Rewriting history: rebase"
 track = "Git, going deeper"
 requires = ["git-undo"]
+
+[[module]]
+slug = "python-packages"
+title = "Modules, packages and uv"
+track = "Python"
+requires = ["python-testing"]
+
+[[module]]
+slug = "python-classes"
+title = "Classes and dataclasses"
+track = "Python"
+requires = ["python-packages"]
+
+[[module]]
+slug = "python-sql"
+title = "Databases and SQL"
+track = "Python"
+requires = ["python-classes"]
+optional = true
+
+[[module]]
+slug = "git-bisect"
+title = "Finding bugs with git bisect"
+track = "Git, going deeper"
+requires = ["git-rebase"]
