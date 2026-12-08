@@ -1,0 +1,13 @@
+[project]
+name = "reportcard"
+version = "0.1.0"
+description = "Report-card tools"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+report = "reportcard.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
