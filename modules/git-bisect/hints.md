@@ -6,9 +6,9 @@
 <details><summary>Hint 2</summary>Start with three commands: <code>git bisect start</code>, <code>git bisect bad</code> (you're on main, where a test fails), <code>git bisect good v1.0</code>. Then, at every step: <code>uv run pytest -q test_report.py</code>, and <code>git bisect bad</code> if it says <code>1 failed</code>, <code>git bisect good</code> if it says <code>8 passed</code> (or fewer tests, all passing: older commits have fewer tests).</details>
 <details><summary>Hint 3</summary>Stop when Git prints a line ending in <code>is the first bad commit</code>. Copy the first 7 characters of that line into <code>work/git-bisect/bad_commit.txt</code>, save it, then run <code>git bisect reset</code>.</details>
 
-### "is the commit just before the first bad one" or "one commit after"
+### "is the commit just before the first bad one" or "is a commit bisect tested on the way, not its answer"
 
-<details><summary>Hint 1</summary>Don't count commits yourself: copy the hash from the line <code>&lt;hash&gt; is the first bad commit</code>. That line is bisect's answer. The <code>[hash] message</code> lines before it are only the commits it tested.</details>
+<details><summary>Hint 1</summary>Don't count commits yourself: copy the hash from the line <code>&lt;hash&gt; is the first bad commit</code>. That line is bisect's answer. The <code>[hash] message</code> lines before it, like the one bisect printed when you started, are only the commits it tested.</details>
 
 ### "good and bad got swapped"
 

@@ -157,7 +157,8 @@ def write(learner, name: str, text: str) -> None:
 
 WRONG_HASHES = [
     (facts.FIRST_BAD - 1, "just before the first bad one"),
-    (facts.FIRST_BAD + 1, "(the one just before it)"),
+    (facts.FIRST_BAD + 1, "a commit bisect tested on the way, not its answer"),
+    (facts.FIRST_BAD - 2, "a commit bisect tested on the way, not its answer"),
     (facts.FIRST_BAD + 3, "a test failed but the step was marked good"),
     (facts.FIRST_BAD - 3, "the step was marked bad"),
     (facts.HEAD, "the bad end you started from"),
@@ -173,6 +174,20 @@ def test_wrong_hash_in_bad_commit_txt_is_explained(learner):
         write(learner, "bad_commit.txt", sha(index)[:7] + "\n")
         r = course(learner, "check", "git-bisect")
         assert r.returncode == 1 and expected in r.stdout, (index, r.stdout)
+
+
+def test_a_commit_bisect_only_tested_is_not_called_a_swap(learner):
+    """f035e57 (the first commit bisect checks out, shown in the lesson) and 9e5064f are copied from the
+    `[hash] message` lines. Say that first; "swapped" is only a second possibility."""
+    start(learner, "git-bisect")
+    for index in (facts.FIRST_BAD + 1, facts.FIRST_BAD - 2):
+        write(learner, "bad_commit.txt", sha(index)[:7] + "\n")
+        out = " ".join(course(learner, "check", "git-bisect").stdout.split())
+        first = out.index("tested on the way, not its answer")
+        assert "is the first bad commit" in out[first:]
+        assert "swapped" not in out[:first], out
+        assert "Only if bisect itself printed this commit" in out, out
+    assert sha(facts.FIRST_BAD + 1).startswith("f035e57")
 
 
 def test_odd_bad_commit_txt_contents_are_explained(learner):

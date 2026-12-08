@@ -56,7 +56,10 @@ git bisect bad            # the commit I'm on now is bad
 git bisect good v1.0      # v1.0 was good (a tag, branch name or hash all work)
 ```
 
-Git checks out the commit in the middle and tells you how much is left:
+Git checks out the commit in the middle and tells you how much is left. (The
+samples in this lesson come from a made-up restaurant-bill project, with files
+`tips.py` and `test_tips.py`. Your practice project is a different one, so your
+hashes and file names will differ. The Task 1 sample is the real one.)
 
 ```
 Bisecting: 4 revisions left to test after this (roughly 2 steps)
@@ -72,11 +75,33 @@ You are currently bisecting, started from branch 'main'.
   (use "git bisect reset" to get back to the original branch)
 ```
 
-"Detached HEAD" (you met it in the undo module) means you're on a commit, not
-on a branch. That's normal during a bisect: bisect moves you around history.
+`HEAD` is Git's "you are here" marker. Usually it points at a branch such as
+`main`, and moves along when you commit. Here it points straight at one old
+commit instead: that's a **detached HEAD** ("detached" from any branch). It's
+normal during a bisect, because bisect moves you around history. Don't commit
+while you're here. `git bisect reset` (see below) or `git switch main` takes
+you back to the branch.
 
 Shortcut: `git bisect start <bad> <good>` does all three lines in one, bad
 first: `git bisect start main v1.0`.
+
+### Choosing the good commit
+
+A release tag such as `v1.0` is easy: it was tested before it went out. With
+no tag, pick one yourself:
+
+1. Scan `git log --oneline` for a commit from before the trouble started, from
+   a time you remember it working. Pick one you're sure about. If in doubt,
+   go further back: twice the commits cost only one more step.
+2. **Test it before you trust it.** Check it out with
+   `git switch --detach <hash>` (`--detach` means "this commit, not a branch"),
+   and run the tests. If one fails, that commit was already broken: pick an
+   older one.
+3. Go back with `git switch main`, then start: `git bisect start main <hash>`.
+
+A "good" commit that was never good sends bisect to the wrong answer. A flaky
+test (one that fails now and then for no reason) does the same: if a result
+looks odd, run the test a second time before you answer.
 
 ## Testing each step
 
@@ -94,19 +119,23 @@ In a Python project, "test it" usually means running the tests:
 uv run pytest -q test_report.py
 ```
 
-When a test fails, pytest shows where and why. Read the `E` lines and the
-summary at the end:
+(That's your practice project's test file. The restaurant project's is
+`test_tips.py`.) When a test fails, pytest shows where and why. Read the `E`
+lines and the summary at the end. In the restaurant project, a failing test
+looks like this:
 
 ```
->       assert grade(90) == "A"
-E       AssertionError: assert 'B' == 'A'
+>       assert tip(33.50, 10) == 3.35
+E       assert 3 == 3.35
 ...
-FAILED test_report.py::test_grade - AssertionError: assert 'B' == 'A'
-1 failed, 7 passed in 0.10s
+FAILED test_tips.py::test_tip - assert 3 == 3.35
+1 failed, 5 passed in 0.10s
 ```
 
-`grade(90)` returned `'B'`, but the test expected `'A'`. A failing test: this
-commit is bad. All green (`8 passed`): good.
+`tip(33.50, 10)` returned `3`, but the test expected `3.35`. A failing test:
+this commit is bad. All green (no `failed`, for example `6 passed`): good.
+Older commits often have fewer tests, so the number of tests changes from
+step to step.
 
 After each answer Git checks out the next commit to test. When there's
 nothing left to halve, it prints the answer:
@@ -124,7 +153,8 @@ Two rules keep a bisect honest:
   and judge only the bug you're hunting.
 - **Don't change files during a bisect.** You're looking at old commits, not
   writing new ones. If a check left a file changed, `git restore .` puts it
-  back before the next step.
+  back before the next step. (It throws away every uncommitted change to
+  tracked files.)
 
 One wrong answer sends bisect down the wrong half, and it ends up blaming the
 wrong commit. If that happens, end the bisect and start again.
@@ -161,11 +191,11 @@ syntax error and fixed it in the next commit, say. pytest can't even load the
 code there:
 
 ```
-E       def top_students(scores, n)
-E                                  ^
+E       def tip(bill, percent)
+E                             ^
 E   SyntaxError: expected ':'
 =========================== short test summary info ============================
-ERROR test_report.py
+ERROR test_tips.py
 !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
 1 error in 0.31s
 ```
@@ -191,8 +221,9 @@ and what you answered at each commit.
 ```
 git bisect start
 # status: waiting for both good and bad commits
-# bad: [5e7d9c1...] Thank the testers in the README
+# bad: [5e7d9c1...] Add the opening hours
 git bisect bad 5e7d9c1...
+# status: waiting for good commit(s), bad commit known
 # good: [0a6c3e8...] Release version 1.0
 git bisect good 0a6c3e8...
 # skip: [2b4f8a0...] Add a service charge
@@ -201,7 +232,10 @@ git bisect skip 2b4f8a0...
 # first bad commit: [3c1f0a9...] Simplify the tip maths
 ```
 
-Lines starting with `#` say which commit was marked what. Use it when you're
+Lines starting with `#` say which commit was marked what. (If you start with
+the one-line form, `git bisect start main v1.0`, the log begins with the
+`# bad:` and `# good:` lines instead, and the exact layout can differ a little
+between Git versions.) Use it when you're
 unsure what you typed, or to show someone how you found a bug. To keep it,
 save it to a file **before** `git bisect reset` (after the reset it only says
 "We are not bisecting"):
@@ -241,9 +275,10 @@ echo $?        # 0 if every test passed, 1 if a test failed
 (One exception: if the command itself can't be found, the shell's exit code
 is 127, and Git stops the bisect rather than trust it.)
 
-Then it runs on its own and prints each step, and at the end the same
-`<hash> is the first bad commit` as by hand, followed by
-`bisect found first bad commit`. You still end it with `git bisect reset`.
+Then it runs on its own and prints each step. Near the end you get the same
+`<hash> is the first bad commit` line as by hand, then the commit's details,
+and last `bisect found first bad commit`. You still end it with
+`git bisect reset`.
 
 A few things to know:
 
@@ -283,10 +318,12 @@ sys.exit(125)      # pytest couldn't run the tests at all: skip this commit
 running the script, so pytest runs with the same Python. `sys.exit(n)` ends
 the script with exit code n.
 
-Run it with `uv run python <path to the script>`:
+Run it with `uv run python <path to the script>`. Try it by hand first, as
+above (`echo $?` should print 1 on a bad commit and 0 on a good one), then let
+bisect use it:
 
 ```bash
-git bisect run uv run python ../check.py
+git bisect run uv run python <path to the script>
 ```
 
 ## Reading the first bad commit
@@ -423,6 +460,9 @@ redo what you need and make the bundle again.
    [f035e574ab4e9263b884304ecccbad13b24501a5] Add report_card()
    ```
 
+   The line in brackets is only the commit to test first. It is not the
+   answer.
+
 3. Test it, and answer:
 
    ```bash
@@ -431,7 +471,8 @@ redo what you need and make the bundle again.
 
    A test fails: type `git bisect bad`. Every test passes: type
    `git bisect good`. Git checks out the next commit. Repeat until Git prints
-   `<hash> is the first bad commit`. It takes 4 steps.
+   `<hash> is the first bad commit`. You test 4 commits in all (Git's
+   "roughly 2 steps" is only an estimate).
 
 4. Copy the first 7 characters of that hash into
    `work/git-bisect/bad_commit.txt` (it's in the editor's file list, under
@@ -470,9 +511,9 @@ Now let Git do the stepping.
    git bisect run uv run pytest -q test_report.py
    ```
 
-   Git runs the tests at every step on its own and finishes with
-   `<hash> is the first bad commit`. It should be the same commit as in
-   Task 1.
+   Git runs the tests at every step on its own. Near the end it prints
+   `<hash> is the first bad commit` (scroll up if more text follows it). It
+   should be the same commit as in Task 1.
 
 3. Create `work/git-bisect/bisect_run.txt`. On the first line, put the command
    you ran; under it, paste the line that ends `is the first bad commit`:
@@ -499,6 +540,9 @@ Now let Git do the stepping.
    cd .scenarios/git-bisect
    git show <hash>
    ```
+
+   (Type the real hash in place of `<hash>`, without the `< >`. If the output
+   fills the screen, use the arrow keys to scroll and press `q` to leave.)
 
    The message says it tidies `grade()` up. Read each `-` and `+` line, and
    find the change that makes `grade(90)` return `'B'`. The "Grade bands"
@@ -567,10 +611,12 @@ can't even load the code.
    that commit. Wrong! End it with `git bisect reset`.
 
 2. Create `work/git-bisect/check.py` with the script from
-   [A check script that skips](#a-check-script-that-skips). Try it on `main`
-   (from the practice repo):
+   [A check script that skips](#a-check-script-that-skips). Try it on `main`.
+   If you did Task 3, you're on the `fix-grade` branch (which has the fix, so
+   the script would print 0), so switch first. From the practice repo:
 
    ```bash
+   git switch main
    uv run python ../../work/git-bisect/check.py
    echo $?
    ```
@@ -598,4 +644,11 @@ can't even load the code.
    ```
 
    The log shows `# skip:` for "Add top_students()" and the first bad commit
-   at the end. Commit and push `skip_log.txt` and `check.py`.
+   at the end. `git bisect reset` takes you back to the branch you started
+   from. Commit and push `skip_log.txt` and `check.py`:
+
+   ```bash
+   git add -A
+   git commit -m "git-bisect: skip the untestable commit"
+   git push
+   ```

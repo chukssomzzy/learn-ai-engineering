@@ -66,6 +66,9 @@ MAIN = [
     ("3f69ba504b7050ea84af443333ad32c26ccb289c", "Thank the testers in the README"),
 ]
 V01, UNTESTABLE, V10, FIRST_BAD, HEAD = 0, 14, 18, 22, 28
+# The two commits (besides the answer and the last good one) that a correct bisect from v1.0 checks out:
+# f035e57 "Add report_card()", the first one, which the lesson's sample shows, and 9e5064f.
+TESTED_ON_THE_WAY = (FIRST_BAD + 1, FIRST_BAD - 2)
 BAD_SHA = MAIN[FIRST_BAD][0]
 HEAD_SHA = MAIN[HEAD][0]
 
@@ -164,6 +167,12 @@ def wrong_commit(prefix: str) -> str:
             f"{named(i)} is the commit just before the first bad one: the last good commit. Off by one! "
             "When bisect finishes it prints `<hash> is the first bad commit`: that's the hash to copy."
         )
+    if i in TESTED_ON_THE_WAY:
+        return (
+            f"{named(i)} is a commit bisect tested on the way, not its answer. Copy the hash from the line "
+            "that ends `is the first bad commit`.\nOnly if bisect itself printed this commit there did good and "
+            "bad get swapped at some step. `git bisect log` shows what you answered. " + RESTART
+        )
     if i < FIRST_BAD:
         return (
             f"{named(i)} still passes the tests: check out that commit and run them to see. Bisect pointed "
@@ -172,8 +181,8 @@ def wrong_commit(prefix: str) -> str:
         )
     return (
         f"{named(i)} comes after the first bad commit. The tests fail there, but they already failed in an "
-        f"earlier commit{' (the one just before it)' if i == FIRST_BAD + 1 else ''}. At one step a test failed "
-        "but the step was marked good: good and bad got swapped. " + RESTART
+        "earlier commit. At one step a test failed but the step was marked good: good and bad got swapped. "
+        + RESTART
     )
 
 
