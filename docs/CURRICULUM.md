@@ -118,8 +118,8 @@ built in tasks like any module.
 
 ## Build order and totals
 
-Modules 0–18 (19 of 43) and the Git capstone are built: 0–14 and the capstone are released
-(v0.5.0); 15–18 are built and waiting to be released. Modules are built in course order, each one
+Modules 0–18 (19 of 43) and the Git capstone are built and released (v0.6.0). Modules 19–24
+are being built. Modules are built in course order, each one
 finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
 released before the next.
 
@@ -131,8 +131,8 @@ released before the next.
 
 - [x] HTTP modules (19, 26 onwards): **decided:** tests start a tiny local HTTP server (standard library) serving fixed JSON; learners use real `httpx` against localhost, and grading stays offline.
 - [ ] GitHub Models free tier: are its rate limits enough for the optional live-eval job across many learners?
-- [x] Module 19 onwards: **decided:** per-track uv dependency groups (e.g. `python-extras`, `llm`), installed by the Codespace setup, so Git-only checks stay light.
-- [x] Docker modules (23, 24, 31, 42): **decided:** enable Docker-in-Docker in the devcontainer when module 23 is built, not before. Still open: keeping image builds fast enough for quick feedback.
+- [x] Module 19 onwards: **decided:** per-track uv dependency groups (e.g. `python-extras`, `llm`). **Changed when building 19:** uv installs every group by default (`default-groups = "all"`), because a plain `uv sync` removes groups it wasn't asked for and would silently take packages away from a learner. The groups still record which track needs what.
+- [x] Docker modules (23, 24, 31, 42): **decided:** enable Docker-in-Docker in the devcontainer when module 23 is built, not before (done). A module can set `check_timeout` in `curriculum.toml` when its checks build images. Still open: keeping image builds fast enough for quick feedback.
 - [x] Optional modules (17, 23, 24): **decided:** they don't count toward the "N of M modules complete" total, so skipping costs nothing; completing one earns a ⭐.
 - [ ] Vector databases (31): Qdrant or Postgres with pgvector as the default store, both run through Compose?
 - [ ] RAG with a framework (33): LangChain or LlamaIndex?
