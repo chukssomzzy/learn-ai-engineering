@@ -28,12 +28,13 @@ Change it when a decision changes.
 | Path | Owner | On `course upgrade` |
 |---|---|---|
 | `modules/<slug>/` (lesson, hints, quiz questions, tests, starter, setup) | course | replaced |
-| `src/course/`, `curriculum.toml`, `pyproject.toml`, `uv.lock`, `.github/`, `.devcontainer/`, `docs/` | course | replaced |
+| `src/course/`, `curriculum.toml`, `pyproject.toml`, `uv.lock`, the course's own workflows (`.github/workflows/check.yml`, `platform.yml`, `release-please.yml`), `.devcontainer/`, `docs/` | course | replaced |
+| Learners' own workflow files in `.github/workflows/` (module Tags, releases and CI) | learner | never touched |
 | `work/<slug>/` (starter copy, `quiz.yaml` answers, solutions) | learner | never touched |
 | `course.toml` | learner (`version` is bumped by upgrade) | `version` updated |
 | `.scenarios/` (generated practice repos; gitignored) | learner, local only | untouched |
 
-Rule for learners: **you only ever edit inside `work/`.**
+Rule for learners: **you only ever edit inside `work/`.** The one exception is module Tags, releases and CI, where learners add workflow files of their own to `.github/workflows/` (GitHub only runs workflows from there); they never edit the course's three.
 
 ## The checker has two roots
 

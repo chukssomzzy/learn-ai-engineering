@@ -1,0 +1,81 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: token
+  prompt: reportcard is at version 2.7.4. You fix a bug, and nothing else changes. Following semantic versioning,
+    what is the next version? (just the numbers, like 9.9.9)
+  see: lesson.md#versions-semantic-versioning
+  salt: 9aae7202
+  answers:
+  - dd99db34bc313104428f210dcb2c63783875242b1e74b2aa2e2ff619db1f1ac0
+- id: q2
+  type: multi
+  prompt: Which of these are true about annotated tags? (pick all that apply)
+  options:
+    a: They store who made the tag, when, and a message.
+    b: git describe uses them, and skips lightweight tags unless you tell it otherwise.
+    c: git push sends them to GitHub along with your commits.
+    d: git tag -a makes one.
+  see: lesson.md#lightweight-and-annotated-tags
+  salt: 4bdd713e
+  answers:
+  - eeac912528eed4285076d965e4990b5dc800cbbaa1f16889235386a55600fe63
+- id: q3
+  type: token
+  prompt: You made the tag reportcard-v0.2.0. Which command sends that one tag, and no other, to GitHub (origin)?
+  see: lesson.md#pushing-tags
+  salt: c6d8fe92
+  answers:
+  - 7c38d33f75c139dc9ace85e00c561cba5d5752f30eb0c4e74f3468e9f9f40b07
+  - ff815353cda8790dbb4e2364811638e290c585ee13ff1297561ea0be636a1cb4
+  - 018099ac4aa63df794d4841f16c74c2b6076d564f2ab94cd629be48120ce8296
+- id: q4
+  type: choice
+  prompt: Why is your package's tag called reportcard-v0.2.0, and not just v0.2.0?
+  options:
+    a: Git doesn't allow a tag name that starts with a v and a number.
+    b: GitHub only makes releases from tags that contain a hyphen.
+    c: The repository holds many projects, and the course's own releases are tagged v0.6.0 and so on, so each
+      package's tags start with its name.
+    d: The name of a tag must match the name of a branch.
+  see: lesson.md#tags-in-a-monorepo
+  salt: 429366b1
+  answers:
+  - a8857321deffe27b1d3add0db7f56462f2138f45f1df19426a475cf738a977b9
+- id: q5
+  type: choice
+  prompt: 'Your workflow has `on:` / `push:` / `paths:` with one pattern, "work/python-packages/**". You push one
+    commit that only changes work/python-text/solution.py. What happens to this workflow?'
+  options:
+    a: It doesn't run, because no changed file matches its paths.
+    b: It runs, because every push runs every workflow.
+    c: It runs, but only for the files in work/python-text.
+    d: GitHub shows "Invalid workflow file".
+  see: lesson.md#only-when-the-package-changes-paths
+  salt: ca237649
+  answers:
+  - 11000f6ef0ad5a749addfea3fa2cfa2e5c6bdbaaa497367c0c3963ddc0109dd2
+- id: q6
+  type: multi
+  prompt: Which of these are true about the steps of a GitHub Actions job? (pick all that apply)
+  options:
+    a: A `uses:` step runs an action someone else wrote, like actions/checkout.
+    b: '`working-directory` changes where `uses:` steps run, too.'
+    c: A `run:` step runs commands in a shell on the runner.
+    d: The runner starts empty, so without actions/checkout your files aren't there.
+  see: lesson.md#uses-and-run
+  salt: 57e8d9b9
+  answers:
+  - f2ff2d8219139b9670fbc57ca6064bc3a23e5a2c27cfaf2409da6ed175f4ecd1
+- id: q7
+  type: choice
+  prompt: '`git describe --match "reportcard-v*"` prints reportcard-v0.2.0-3-g1a2b3c4. What does it tell you?'
+  options:
+    a: You're on version 0.2.3 of reportcard.
+    b: The tag reportcard-v0.2.0 was made 3 days ago.
+    c: There are 3 tags that match reportcard-v*.
+    d: You're 3 commits after the tag reportcard-v0.2.0, at the commit whose hash starts 1a2b3c4.
+  see: lesson.md#git-describe
+  salt: 158357f1
+  answers:
+  - ab7dbd571587df4a470d793b451b4acb86ce6e8007eb0b4a6cc8960c1b72c8a3
