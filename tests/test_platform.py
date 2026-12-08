@@ -58,6 +58,10 @@ def test_upgrade_replaces_course_files_only(learner, upstream):
     python_functions.solve(learner)
     commit_all(learner, "My work")
     solution = (learner / "work/python-functions/solution.py").read_text()
+    own_workflow = learner / ".github/workflows/package-ci.yml"
+    own_workflow.parent.mkdir(parents=True, exist_ok=True)
+    own_workflow.write_text("name: My package\n")
+    commit_all(learner, "My workflow")
 
     lesson = upstream / "modules/python-functions/lesson.md"
     lesson.write_text(lesson.read_text() + "\nNew section in v0.2.0.\n")
@@ -69,6 +73,7 @@ def test_upgrade_replaces_course_files_only(learner, upstream):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "New section in v0.2.0." in (learner / "modules/python-functions/lesson.md").read_text()
     assert (learner / "work/python-functions/solution.py").read_text() == solution
+    assert own_workflow.read_text() == "name: My package\n"  # a learner's own workflow survives
     settings = (learner / "course.toml").read_text()
     assert 'version = "v0.2.0"' in settings and 'repo = "ada/my-course"' in settings
     assert 'upstream = "' + str(upstream) in settings  # learner's own settings kept
