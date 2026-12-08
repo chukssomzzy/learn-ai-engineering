@@ -24,4 +24,4 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen
-      - run: uv run pytest -n auto --timeout=600 --timeout-method=thread
+      - run: uv run pytest -n auto -v --timeout=300 --timeout-method=thread
