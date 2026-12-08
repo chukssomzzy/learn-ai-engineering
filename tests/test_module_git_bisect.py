@@ -421,3 +421,12 @@ def test_check_script_exit_codes_match_the_lesson(tmp_path):
         git(repo, "checkout", "-q", sha(i))
         assert subprocess.run([sys.executable, str(script)], cwd=repo, capture_output=True).returncode == want
     assert git_bisect.CHECK_PY.split('"""', 2)[2] in (MODULE / "lesson.md").read_text()
+
+
+@pytest.mark.parametrize("term", ["bad", "'bad'"])
+def test_both_git_wordings_of_the_answer_are_read(term):
+    """Git 2.56 writes "is the first 'bad' commit" (and "# first 'bad' commit:" in the log); older Git has no quotes."""
+    full = sha(facts.FIRST_BAD)
+    assert facts.first_bad_in(f"{full} is the first {term} commit\n") == [full]
+    assert facts.first_bad_in(f"# first {term} commit: [{full}] Round grades\n") == [full]
+    assert git_bisect.first_bad(f"{full} is the first {term} commit\n") == full

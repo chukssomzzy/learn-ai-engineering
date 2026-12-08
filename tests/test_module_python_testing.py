@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 import pytest
-from helpers import ROOT, course, start
+from helpers import ROOT, course, load_checks, start
 from solutions import python_testing as ref
 from solutions.python_testing import REQUIRED, TESTS
 
@@ -26,12 +26,7 @@ def check(learner):
 
 def checks_module():
     """Import the module's _checks.py, for the fast checks that don't need the CLI."""
-    sys.path.insert(0, str(MODULE / "tests"))
-    try:
-        import _checks
-    finally:
-        sys.path.pop(0)
-    return _checks
+    return load_checks(MODULE)
 
 
 # ---------------------------------------------------------------- static checks (fast)

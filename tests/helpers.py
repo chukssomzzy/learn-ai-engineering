@@ -18,6 +18,31 @@ IGNORE = shutil.ignore_patterns(
 )
 
 
+def load_checks(module_dir: Path):
+    """Import one module's tests/_checks.py under its own name.
+
+    Every module has a `_checks.py`, so a plain `import _checks` returns whichever one
+    this test process imported first. Loading by path, as `_checks_<slug>`, keeps them apart.
+    """
+    import importlib.util
+
+    name = f"_checks_{module_dir.name.replace('-', '_')}"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, module_dir / "tests" / "_checks.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    sys.path.insert(0, str(module_dir / "tests"))  # for anything _checks imports from its own folder
+    try:
+        spec.loader.exec_module(mod)
+    except BaseException:
+        del sys.modules[name]
+        raise
+    finally:
+        sys.path.remove(str(module_dir / "tests"))
+    return mod
+
+
 def git(repo: Path, *args: str, check: bool = True) -> str:
     r = subprocess.run(
         ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],

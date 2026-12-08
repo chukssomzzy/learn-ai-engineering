@@ -111,8 +111,9 @@ def index_of(prefix: str) -> int | None:
 
 def first_bad_in(text: str) -> list[str]:
     """Hashes that `git bisect` named as the first bad commit, in its output or its log."""
-    out = re.findall(r"\b([0-9a-f]{7,40}) is the first bad commit", text.lower())
-    out += re.findall(r"# first bad commit: \[([0-9a-f]{7,40})\]", text.lower())
+    # Git 2.56 quotes the term ("is the first 'bad' commit", "# first 'bad' commit: [...]"); older Git doesn't.
+    out = re.findall(r"\b([0-9a-f]{7,40}) is the first '?bad'? commit", text.lower())
+    out += re.findall(r"# first '?bad'? commit: \[([0-9a-f]{7,40})\]", text.lower())
     return list(dict.fromkeys(out))
 
 
@@ -202,7 +203,8 @@ def bisect_state() -> str | None:
     log = repo / ".git" / "BISECT_LOG" if repo else None
     if log is None or not log.is_file():
         return None
-    return "finished" if "# first bad commit" in log.read_text(errors="replace") else "running"
+    finished = re.search(r"# first '?bad'? commit", log.read_text(errors="replace"))
+    return "finished" if finished else "running"
 
 
 def bisect_note() -> str:

@@ -147,6 +147,10 @@ Author: Sam <sam@example.com>
 ...
 ```
 
+Newer versions of Git put quotes around the word: `is the first 'bad' commit`.
+It means the same thing. Wherever this lesson says `is the first bad commit`,
+look for either one.
+
 Two rules keep a bisect honest:
 
 - **Test the same thing at every step.** Run the same test command each time,

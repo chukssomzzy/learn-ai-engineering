@@ -40,8 +40,12 @@ def tests_exit_code(repo: Path) -> int:
     return subprocess.run(PYTEST, cwd=repo, capture_output=True).returncode
 
 
+# Git 2.56 put quotes round the term: "is the first 'bad' commit". Older Git: "is the first bad commit".
+FIRST_BAD_LINE = re.compile(r"\b([0-9a-f]{40}) is the first '?bad'? commit")
+
+
 def first_bad(output: str) -> str:
-    return re.search(r"\b([0-9a-f]{40}) is the first bad commit", output).group(1)
+    return FIRST_BAD_LINE.search(output).group(1)
 
 
 def bisect_by_hand(repo: Path, good: str = "v1.0") -> tuple[str, str]:
@@ -49,10 +53,14 @@ def bisect_by_hand(repo: Path, good: str = "v1.0") -> tuple[str, str]:
     git(repo, "bisect", "start")
     git(repo, "bisect", "bad")
     out = git(repo, "bisect", "good", good)
-    while "is the first bad commit" not in out:
+    for _ in range(50):  # far more steps than this repo needs: fail, don't spin, if Git's wording changes
+        if FIRST_BAD_LINE.search(out):
+            break
         code = tests_exit_code(repo)
         answer = "good" if code == 0 else "bad" if code == 1 else "skip"
         out = git(repo, "bisect", answer)
+    else:
+        raise AssertionError(f"bisect never named a first bad commit:\n{out}")
     log = git(repo, "bisect", "log")
     git(repo, "bisect", "reset")
     return first_bad(out), log
