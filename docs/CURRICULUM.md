@@ -61,14 +61,14 @@ later modules assume it. The track ends in the Python capstone.
 | 8 | Undo anything: reflog and cherry-pick | HEAD, `reset`, reflog, cherry-pick, conflicts, everyday undos, bundles | **Rescue the recipe repo:** find the lost commit → cherry-pick it back → *rescue a garnish through a real conflict* | Built |
 | 9 | Dictionaries and sets | Key-value lookups, `.get()`, counting, grouping, sorting by value with `key=`, tuples, set operations | **Word-frequency counter:** count words → ignore case and punctuation → top words with ties in order → group words by first letter → *words two texts share* → *leave out stop words* | Built |
 | 10 | Text processing | String methods, `split`/`join`, f-string widths and alignment, character checks, returning two values, `enumerate(start=1)` | **Contact-list cleaner:** tidy a name → split a line into fields → line contacts up in a table → clean a whole list and report skipped lines → *flag duplicate emails* → *keep only the phone digits* | Built |
-| 11 | Files and paths | `pathlib`, encodings, `with open`, reading line by line, `glob`, CSV, JSON, relative vs absolute paths | **Journal analyser:** read the journal → split it into entries → summarise it as JSON → save the entries as CSV → *summarise a whole folder* | Built, unreleased |
-| 12 | Errors and exceptions | Tracebacks, exception types, `try`/`except`, catching only what you expect, `raise`, your own exception class, `raise ... from err`, `else`/`finally` | **Safe settings loader:** turn text into a port → explain a missing file → explain broken JSON → reject bad values → fill in defaults → *report every problem at once* | Built, unreleased |
-| 13 | Testing with pytest | Writing tests, `assert`, reading pytest output, edge cases, `pytest.raises`, `parametrize`, test-first fixes, using AI coding assistants well and checking their output with tests | **Bug hunt:** you write the tests for a small shop module → they must catch planted bugs → edge cases → bad discounts raise → find and fix the real bug → *a parametrised test* | Built, unreleased |
-| 14 | Rewriting history: rebase | `rebase`, interactive rebase (fixup, reword, reorder, drop), conflicts mid-rebase, the golden rule, recovering with `ORIG_HEAD` and the reflog | **Tidy a messy branch:** put your branch on top of main → squash fix-ups → reword messages → rebase through a conflict → *move a stray commit to its own branch* | Built, unreleased |
-| 15 | Modules, packages and uv | Imports, project layout, `pyproject.toml`, `uv add`, command-line entry points | **Package your toolkit:** split into modules → a proper package → a `report` command → *a third-party dependency* | Planned |
-| 16 | Classes and dataclasses | Objects, methods, `@dataclass`, when to use a class | **Library system:** a `Book` dataclass → a `Library` that lends and returns → overdue fines → *save and load to JSON* | Planned |
-| 17 | Databases and SQL *(optional: skip if you know SQL)* | Tables, `SELECT`, `WHERE`, `JOIN`, `GROUP BY`, indexes, transactions, SQLite from Python, avoiding SQL injection | **Library database:** create the tables → load books and loans → query overdue loans with a join → *a report with GROUP BY and an index* | Planned |
-| 18 | Finding bugs with git bisect | Bisect by hand and with `bisect run`, reading a test failure | **Find the breaking commit:** run bisect by hand → automate it with a test → *fix the bug on a branch* | Planned |
+| 11 | Files and paths | `pathlib`, encodings, `with open`, reading line by line, `glob`, CSV, JSON, relative vs absolute paths | **Journal analyser:** read the journal → split it into entries → summarise it as JSON → save the entries as CSV → *summarise a whole folder* | Built |
+| 12 | Errors and exceptions | Tracebacks, exception types, `try`/`except`, catching only what you expect, `raise`, your own exception class, `raise ... from err`, `else`/`finally` | **Safe settings loader:** turn text into a port → explain a missing file → explain broken JSON → reject bad values → fill in defaults → *report every problem at once* | Built |
+| 13 | Testing with pytest | Writing tests, `assert`, reading pytest output, edge cases, `pytest.raises`, `parametrize`, test-first fixes, using AI coding assistants well and checking their output with tests | **Bug hunt:** you write the tests for a small shop module → they must catch planted bugs → edge cases → bad discounts raise → find and fix the real bug → *a parametrised test* | Built |
+| 14 | Rewriting history: rebase | `rebase`, interactive rebase (fixup, reword, reorder, drop), conflicts mid-rebase, the golden rule, recovering with `ORIG_HEAD` and the reflog | **Tidy a messy branch:** put your branch on top of main → squash fix-ups → reword messages → rebase through a conflict → *move a stray commit to its own branch* | Built |
+| 15 | Modules, packages and uv | Modules and imports, `if __name__ == "__main__"`, packages, relative imports, `python -m`, `pyproject.toml` and entry points, what uv does | **Package your toolkit:** split out a module → make a package → print the report with `python -m` → handle a missing file → describe it in `pyproject.toml` → *test your package* | Built, unreleased |
+| 16 | Classes and dataclasses | Classes, `self`, methods, `@dataclass`, `field(default_factory=...)`, custom exceptions from methods, dates and `timedelta` | **Library system:** describe a book → members and a library → find a book or member → lend and return → overdue fines → *save and load as JSON* | Built, unreleased |
+| 17 | Databases and SQL *(optional: skip if you know SQL)* | Tables, `SELECT`/`WHERE`, foreign keys, `JOIN` and `LEFT JOIN`, `GROUP BY`, indexes, transactions, SQLite from Python, `?` parameters against SQL injection | **Library database:** create the tables → add and find books → lend and return → overdue loans with a JOIN → loans per member with GROUP BY and an index → *lend several books all-or-nothing* | Built, unreleased |
+| 18 | Finding bugs with git bisect | Binary search through history, `bisect start/good/bad/reset/skip/log`, `bisect run` and exit codes | **Find the breaking commit:** bisect by hand → automate with `git bisect run` → fix the bug on a branch → *skip a commit you can't test* | Built, unreleased |
 | 19 | HTTP and JSON APIs | Requests and responses, status codes, `httpx`, query parameters, mocking | **Weather client:** fetch one city from a local fake API → handle errors and timeouts → several cities → *cache responses* | Planned |
 | 20 | Type hints and Pydantic | Type hints, Pydantic models, validating untrusted data | **Validate messy records:** a model for one record → reject bad fields with reasons → parse a whole file → *custom validators* | Planned |
 | 21 | Async Python | `async`/`await`, `asyncio.gather`, concurrency limits | **Fast fetcher:** one async request → many at once → a concurrency limit → *retry with backoff* | Planned |
@@ -118,20 +118,20 @@ built in tasks like any module.
 
 ## Build order and totals
 
-All of modules 0–14 (15 of 43) and the Git capstone are built: 0–10 and the capstone are released
-in v0.4.0, and 11–14 are built and waiting to be released. Modules are built in course order, each
-one finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
+Modules 0–18 (19 of 43) and the Git capstone are built: 0–14 and the capstone are released
+(v0.5.0); 15–18 are built and waiting to be released. Modules are built in course order, each one
+finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
 released before the next.
 
-1. **Python for real projects:** modules 15 to 24, including the optional Databases and SQL,
-   Docker and Docker Compose modules, then the Python capstone.
+1. **Python for real projects:** modules 19 to 24, including the optional Docker and Docker
+   Compose modules, then the Python capstone.
 2. **LLM track:** modules 25 to 42, then the LLM capstone.
 
 ### Open questions
 
-- [ ] HTTP modules (19, 26 onwards): which library fakes web servers in tests, so grading stays offline?
+- [x] HTTP modules (19, 26 onwards): **decided:** tests start a tiny local HTTP server (standard library) serving fixed JSON; learners use real `httpx` against localhost, and grading stays offline.
 - [ ] GitHub Models free tier: are its rate limits enough for the optional live-eval job across many learners?
-- [ ] Module 19 onwards: install heavier dependencies per track, so Git-only checks stay fast?
+- [x] Module 19 onwards: **decided:** per-track uv dependency groups (e.g. `python-extras`, `llm`), installed by the Codespace setup, so Git-only checks stay light.
 - [x] Docker modules (23, 24, 31, 42): **decided:** enable Docker-in-Docker in the devcontainer when module 23 is built, not before. Still open: keeping image builds fast enough for quick feedback.
 - [x] Optional modules (17, 23, 24): **decided:** they don't count toward the "N of M modules complete" total, so skipping costs nothing; completing one earns a ⭐.
 - [ ] Vector databases (31): Qdrant or Postgres with pgvector as the default store, both run through Compose?

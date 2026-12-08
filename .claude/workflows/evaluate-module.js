@@ -126,6 +126,10 @@ const learnerPrompt = (box) => `You are role-playing an ABSOLUTE BEGINNER doing 
 Your computer: the folder ${box.learner}. It is your copy of the course. "GitHub" is a local stand-in, so \`git push\` works.
 IMPORTANT: your shell forgets \`cd\` between commands and starts in a different, forbidden folder. Start EVERY shell command with \`cd ${box.learner} &&\` (or \`cd ${box.learner}/<subfolder> &&\` when the lesson says to change folder). A command run without it is a rule violation.
 
+FIRST, before anything else, run exactly this once (it gives you a clean copy; don't open the file):
+  sh ${box.learner}/../reset.sh
+It must print "clean copy ready". If it doesn't, stop and report its output in every field.
+
 STRICT RULES
 1. Stay inside ${box.learner}. Never read, list or cd outside it. Never open src/ (the course tool's code). course.toml mentions a hidden folder: never look at it. List every file you open in files_read.
 2. Your knowledge is ONLY what the course has taught you: ${box.learner}/README.md, the lessons of the modules before "${slug}" in curriculum.toml (treat those as done), modules/${slug}/lesson.md, your files in work/${slug}/, and command output. You are a capable model, so you will be tempted to fill gaps with outside knowledge. Each time you need something the lessons did not teach (a command, a flag, syntax, a concept, how to read an error), log it as a GAP first, with the smallest specific lesson change that would have taught it, then continue. Only log a GAP if you re-checked the lessons and it really isn't there.

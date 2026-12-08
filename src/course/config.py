@@ -14,6 +14,9 @@ class Module:
     title: str
     track: str
     requires: tuple[str, ...] = field(default_factory=tuple)
+    # An optional module ("skip it if you already know this") doesn't count toward
+    # "modules complete", and finishing one earns a star instead.
+    optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,7 @@ def load_curriculum(course_root: Path) -> list[Module]:
             title=m["title"],
             track=m.get("track", ""),
             requires=tuple(m.get("requires", [])),
+            optional=bool(m.get("optional", False)),
         )
         for m in data.get("module", [])
     ]

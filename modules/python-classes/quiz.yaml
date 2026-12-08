@@ -1,0 +1,76 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: After this code runs, what is in `films`?  `films = ["Alien", "Heat", "Up"]`, then `for film
+    in films:` with `films.remove(film)` inside the loop.
+  options:
+    a: '[] (every film was removed)'
+    b: '[''Up'']'
+    c: '[''Heat'']'
+    d: Python stops with an error
+  see: lesson.md#changing-a-list-while-looping-over-it
+  salt: d9944efa
+  answers:
+  - d87e2bef61110fc7544ddf03b1808d7ce29e355048097accd331b1c6e9cff323
+- id: q2
+  type: choice
+  prompt: A plain class `Viewer` has `def __init__(self, name, films=[]):` with `self.films = films` inside. You
+    run `ada = Viewer("Ada")`, `grace = Viewer("Grace")`, then `ada.films.append("Alien")`. What is `grace.films`?
+  options:
+    a: '[''Alien'']'
+    b: '[]'
+    c: None
+    d: Python stops with an AttributeError
+  see: lesson.md#lists-as-defaults
+  salt: a00118cd
+  answers:
+  - 3e131ce8b9c1e4ef8178cc5cd173ae99f002f4ab63840c88d6985826d171d0b8
+- id: q3
+  type: token
+  prompt: 'Which word goes in the gap, so every new member gets their own new, empty list?  `loans: list
+    = field(____=list)`'
+  see: lesson.md#lists-as-defaults
+  salt: d0e51f7c
+  answers:
+  - b3d41ac791bfb844c180bbb05fc922524be1f17aba72618976ec347e959e8501
+  - 536efcaf25385809003374e42ef6657061fba8896a0a7535e4e66eb42f2cd61f
+- id: q4
+  type: multi
+  prompt: '`Film` is a dataclass with the fields `title: str`, `director: str` and `year: int`. Which
+    of these are true? (Pick every one that is, e.g. `a,b`.)'
+  options:
+    a: '@dataclass writes the __init__ method for you'
+    b: Two Film objects with the same title, director and year are equal when you compare them with ==
+    c: Python refuses Film("Alien", "Ridley Scott", "nineteen seventy-nine"), because year must be an
+      int
+    d: A field with a default value must come after the fields without one
+  see: lesson.md#dataclasses
+  salt: a9c7af1e
+  answers:
+  - 0d83becafc7e6b44b2e41676d900ec75daa693e5b5e4f0b1ac588ebddd753b8b
+- id: q5
+  type: choice
+  prompt: 'Calling `film.label()` crashes with `TypeError: Film.label() takes 0 positional arguments but
+    1 was given`. What''s the fix?'
+  options:
+    a: 'Call it with a value: film.label(film)'
+    b: Add a return line to label
+    c: Put @dataclass above the class
+    d: 'Write the def line as def label(self):'
+  see: lesson.md#methods
+  salt: 4a11f4bd
+  answers:
+  - dda063cc77a6ca9daf2ab7d9fa243bc89399078f7afcd3c773a1e6aef5cb5c1a
+- id: q6
+  type: choice
+  prompt: Why does `fines(today)` take the date as a parameter, instead of calling `date.today()` inside?
+  options:
+    a: date.today() only works inside a class
+    b: Then the same call always gives the same answer, so it can be tried and tested for any day
+    c: Dates can't be compared with > unless they're passed in
+    d: date.today() gives text, not a date
+  see: lesson.md#dates
+  salt: 8d4dbe5a
+  answers:
+  - 4213e6a3cfb1dac2e8bde857f29c5c53f4381e03a197a1d31bbfd14cea64d978

@@ -78,6 +78,7 @@ class ModuleResult:
         return {
             "slug": self.module.slug,
             "title": self.module.title,
+            "optional_module": self.module.optional,
             "status": self.status,
             "passed": self.passed,
             "quiz": None

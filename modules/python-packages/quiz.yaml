@@ -1,0 +1,72 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: A file starts with `import report_tools`. How does it call the `grade` function from `report_tools.py`?
+  options:
+    a: grade(85)
+    b: report_tools.grade(85)
+    c: report_tools.py.grade(85)
+    d: import.grade(85)
+  see: lesson.md#two-ways-to-import
+  salt: f779d5f9
+  answers:
+  - 10fa877eeb653e9f4255ea95544b5124d96c355e7b6cdc7de54198e71ea34357
+- id: q2
+  type: choice
+  prompt: '`report_tools.py` ends with an `if __name__ == "__main__":` block that prints two lines. Another
+    file runs `import report_tools`. What happens?'
+  options:
+    a: The two lines are printed when it's imported
+    b: 'Nothing is printed: `__name__` is "report_tools", not "__main__"'
+    c: Python stops with an ImportError
+    d: The lines are printed when the other file ends
+  see: lesson.md#running-a-file-or-importing-it
+  salt: 4ddc9f12
+  answers:
+  - 2e5c0f990f845325e5759a1245f6610ce00d5b54d94970f2c73470913a814906
+- id: q3
+  type: token
+  prompt: What is the exact name of the file that makes a folder a (regular) package?
+  see: lesson.md#packages-a-folder-of-modules
+  salt: d20ad4af
+  answers:
+  - c19fb0fd3322a52aa7b176a54e295a309ebf333033005357270bfae680004f13
+- id: q4
+  type: choice
+  prompt: '`python work/python-packages/reportcard/report.py` stops with `ImportError: attempted relative
+    import with no known parent package`. What''s the best fix?'
+  options:
+    a: Delete the dots from every import in the package
+    b: 'Run it by name, from the folder that holds `reportcard`: `python -m reportcard.report`'
+    c: Rename `report.py` to `__init__.py`
+    d: Add `import reportcard` at the top of `report.py`
+  see: lesson.md#no-known-parent-package
+  salt: c60a8941
+  answers:
+  - 97b8296659aa4be4854f1051fa44d996eb605b6ebfdcfb8a5bc5ed77480a742d
+- id: q5
+  type: multi
+  prompt: Which of these are true? (Pick every one that is, e.g. `a,b`.)
+  options:
+    a: '`uv add rich` adds rich to `dependencies` in pyproject.toml and installs it into the project''s
+      `.venv`'
+    b: '`uv.lock` records the exact version of every package installed, so everyone gets the same ones'
+    c: You should edit `uv.lock` by hand when you want a newer version
+    d: '`.venv` should be committed, so others get the same packages'
+  see: lesson.md#what-uv-does
+  salt: accd9e27
+  answers:
+  - f4984189708c0f76e2c0e70ae5a5f20422c86a8ba88a21715e4ac15e2264768c
+- id: q6
+  type: choice
+  prompt: Which `[project.scripts]` line makes a `report` command that runs the function `main` in `reportcard/__main__.py`?
+  options:
+    a: report = "reportcard/__main__.py:main"
+    b: report = "reportcard.__main__:main"
+    c: report = "reportcard.__main__.main()"
+    d: report = reportcard.__main__:main
+  see: lesson.md#commands-entry-points
+  salt: 5f5f6838
+  answers:
+  - 09152b9991c3892249fe79a2e1390e745ac1eaedae87f81eda36bdc661c866e3

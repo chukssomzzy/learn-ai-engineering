@@ -81,6 +81,11 @@ def blind(dest: Path) -> dict:
     set_toml(learner, "version", "unreleased")
     set_toml(learner, "course_root", str(grader))
     init_repo_with_origin(learner, origin)
+    # A resumed workflow can re-run the learner while reusing this setup step, so the
+    # learner starts by running this: it throws away whatever an earlier learner did.
+    (dest / "reset.sh").write_text(
+        f'cd "{REPO}" && uv run python scripts/eval_sandbox.py --fresh blind "{dest}" > /dev/null && echo "clean copy ready"\n'
+    )
     return {"mode": "blind", "learner": str(learner), "grader": str(grader), "origin": str(origin)}
 
 
@@ -94,7 +99,13 @@ def full(dest: Path) -> dict:
 
 
 def main() -> None:
-    mode, dest = sys.argv[1], Path(sys.argv[2]).resolve()
+    args = sys.argv[1:]
+    fresh = "--fresh" in args
+    if fresh:
+        args.remove("--fresh")
+    mode, dest = args[0], Path(args[1]).resolve()
+    if fresh and dest.exists():
+        shutil.rmtree(dest)
     if dest.exists() and any(dest.iterdir()):
         raise SystemExit(f"{dest} already exists and isn't empty")
     dest.mkdir(parents=True, exist_ok=True)

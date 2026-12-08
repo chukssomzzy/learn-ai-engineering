@@ -11,6 +11,9 @@ jobs:
   test:
     if: github.event.repository.is_template == true
     runs-on: ubuntu-latest
+    # A hung test should fail fast and be named, not hold the runner for 6 hours.
+    # The thread method dumps every stack and stops the worker, so xdist names the test.
+    timeout-minutes: 60
     strategy:
       matrix:
         python: ["3.12", "3.13"]
@@ -21,4 +24,4 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen
-      - run: uv run pytest -n auto
+      - run: uv run pytest -n auto -v --timeout=300 --timeout-method=thread

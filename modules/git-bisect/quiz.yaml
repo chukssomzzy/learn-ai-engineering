@@ -1,0 +1,74 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: About 1,000 commits sit between a good commit and a bad one. Roughly how many commits does git bisect
+    have you test?
+  options:
+    a: About 10
+    b: About 100
+    c: About 500
+    d: All 1,000
+  see: lesson.md#the-idea-binary-search-through-history
+  salt: 7109633e
+  answers:
+  - 8f934a76506cf32f1c04a71c0cc0b353098b7e8a1f5c6a37487655963d03c76b
+- id: q2
+  type: token
+  prompt: Bisect has found the first bad commit. Which command ends the bisect and puts you back on the branch you
+    started from?
+  see: lesson.md#ending-a-bisect-git-bisect-reset
+  salt: fc09b53a
+  answers:
+  - 373817f28d50b55b4872caf7ab39a6d98fa05515096739078d69686d27b1d89d
+- id: q3
+  type: choice
+  prompt: Bisect checks out a commit where pytest prints `ERROR test_report.py` and `SyntaxError`, and no test runs
+    at all. What do you type?
+  options:
+    a: git bisect good
+    b: git bisect bad
+    c: git bisect skip
+    d: git bisect reset
+  see: lesson.md#commits-you-cant-test-git-bisect-skip
+  salt: 325e16c4
+  answers:
+  - f62e068b296936124c0de448d34ce2348117f700272b3e452cd9a38c12e63fe7
+- id: q4
+  type: multi
+  prompt: With `git bisect run <command>`, which exit codes from the command make bisect mark the commit as bad?
+    (pick all that apply)
+  options:
+    a: '0'
+    b: '1'
+    c: '2'
+    d: '125'
+  see: lesson.md#automating-it-git-bisect-run
+  salt: c903d11d
+  answers:
+  - 549f97aaa6f6dc7cb92bc3c1e6af91b3d705a913ba8f335d729bb96534ed96ec
+- id: q5
+  type: choice
+  prompt: Bisect has found the bug, but you forget `git bisect reset` and run `git switch -c fix-grade`. Where does
+    the new branch start?
+  options:
+    a: At main's newest commit
+    b: At the old commit bisect checked out last
+    c: At the first bad commit, always
+    d: 'Nowhere: Git refuses to make a branch during a bisect'
+  see: lesson.md#ending-a-bisect-git-bisect-reset
+  salt: e29d10f8
+  answers:
+  - 1eebcda57863d39fafa074aa92968f81043182d69ed533a36659f92c96294916
+- id: q6
+  type: choice
+  prompt: Bisect prints `3c1f0a9 is the first bad commit`. What does that tell you?
+  options:
+    a: The bug is somewhere in 3c1f0a9 or in a newer commit
+    b: 3c1f0a9 is the last commit where the tests pass
+    c: The tests fail in 3c1f0a9 but passed in the commit just before it, so 3c1f0a9 brought the bug in
+    d: 3c1f0a9 is the newest commit on the branch
+  see: lesson.md#the-idea-binary-search-through-history
+  salt: 6923ec2d
+  answers:
+  - fa40adb02562557cc3c6e56b24126ebe6a49b89cfc779e191f1918e5c552f6b2

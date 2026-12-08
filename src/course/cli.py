@@ -64,7 +64,8 @@ def _grade_all(roots: Roots) -> list[grading.ModuleResult]:
 
 
 def _next(results: list[grading.ModuleResult]) -> grading.ModuleResult | None:
-    return next((r for r in results if not r.passed), None)
+    """The first unfinished module, skipping optional ones (learners may skip them)."""
+    return next((r for r in results if not r.passed and not r.module.optional), None)
 
 
 # --------------------------------------------------------------------------- init
@@ -140,7 +141,8 @@ def cmd_status(args) -> int:
         if r.module.track != track:
             track = r.module.track
             print(ui.dim(f"  {track}"))
-        print(f"  {ui.ICONS[r.status]} {i}. {r.module.title:<42} {ui.dim(r.status)}")
+        title = r.module.title + (" (optional)" if r.module.optional else "")
+        print(f"  {ui.ICONS[r.status]} {i}. {title:<42} {ui.dim(r.status)}")
     nxt = _next(results)
     if nxt is None:
         print(ui.green("\n🎓 Every module is complete."))
