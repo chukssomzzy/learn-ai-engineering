@@ -69,12 +69,12 @@ later modules assume it. The track ends in the Python capstone.
 | 16 | Classes and dataclasses | Classes, `self`, methods, `@dataclass`, `field(default_factory=...)`, custom exceptions from methods, dates and `timedelta` | **Library system:** describe a book → members and a library → find a book or member → lend and return → overdue fines → *save and load as JSON* | Built, unreleased |
 | 17 | Databases and SQL *(optional: skip if you know SQL)* | Tables, `SELECT`/`WHERE`, foreign keys, `JOIN` and `LEFT JOIN`, `GROUP BY`, indexes, transactions, SQLite from Python, `?` parameters against SQL injection | **Library database:** create the tables → add and find books → lend and return → overdue loans with a JOIN → loans per member with GROUP BY and an index → *lend several books all-or-nothing* | Built, unreleased |
 | 18 | Finding bugs with git bisect | Binary search through history, `bisect start/good/bad/reset/skip/log`, `bisect run` and exit codes | **Find the breaking commit:** bisect by hand → automate with `git bisect run` → fix the bug on a branch → *skip a commit you can't test* | Built, unreleased |
-| 19 | HTTP and JSON APIs | Requests and responses, status codes, `httpx`, query parameters, mocking | **Weather client:** fetch one city from a local fake API → handle errors and timeouts → several cities → *cache responses* | Planned |
-| 20 | Type hints and Pydantic | Type hints, Pydantic models, validating untrusted data | **Validate messy records:** a model for one record → reject bad fields with reasons → parse a whole file → *custom validators* | Planned |
-| 21 | Async Python | `async`/`await`, `asyncio.gather`, concurrency limits | **Fast fetcher:** one async request → many at once → a concurrency limit → *retry with backoff* | Planned |
-| 22 | Tags, releases and CI | Semantic versions, tags, GitHub Actions for your own code | **Ship your package:** a CI workflow that runs your tests → a version tag → a changelog → *a release built from the tag* | Planned |
-| 23 | Containers with Docker *(optional: skip if you know Docker)* | Images vs containers, `docker run`, ports, volumes, writing a `Dockerfile`, small images, `.dockerignore` | **Containerise your package:** run a ready-made image → a `Dockerfile` for your `report` command → pass config and mount data → *a smaller multi-stage image* | Planned |
-| 24 | Multi-service apps with Docker Compose *(optional: skip if you know Compose)* | `compose.yaml`, services, networks, environment variables and secrets, health checks, volumes for data | **Library app with Postgres:** run Postgres with Compose → point the library app at it → health checks and start order → *a persistent volume plus a seed script* | Planned |
+| 19 | HTTP and JSON APIs | Requests and responses, status codes, `httpx`, query parameters, mocking | **Weather client:** fetch one city from a local fake API → unknown cities and server errors → timeouts and connection errors → many cities with one client → *cache responses* | Built |
+| 20 | Type hints and Pydantic | Type hints, Pydantic models, validating untrusted data | **Validate a messy order export:** a model for one order → reject bad orders with readable reasons → check the whole file with line numbers → save the clean orders → *custom validators* | Built |
+| 21 | Async Python | `async`/`await`, `asyncio.gather`, concurrency limits | **Fast fetcher:** one async request → many at once with `gather` → one shared client → a concurrency limit → keep going when some fail → *retry with backoff* | Built |
+| 22 | Tags, releases and CI | Semantic versions, tags, GitHub Actions for your own code | **Ship your package:** a CI workflow that runs your tests → bump the version and write a changelog → an annotated, prefixed tag (`reportcard-v0.2.0`) → *a release built from the tag* | Built |
+| 23 | Containers with Docker *(optional: skip if you know Docker)* | Images vs containers, `docker run`, ports, volumes, writing a `Dockerfile`, small images, `.dockerignore` | **Containerise your package:** run a ready-made image → a `Dockerfile` for the `report` command → install it with uv (layer cache) → pass config and mount data → *a smaller multi-stage image* | Built |
+| 24 | Multi-service apps with Docker Compose *(optional: skip if you know Compose)* | `compose.yaml`, services, networks, environment variables and secrets, health checks, volumes for data | **Library app with Postgres:** run Postgres with Compose → add the app service → health checks and start order → *a persistent named volume* → *a seed script* | Built |
 
 ## Track 3: LLM application engineering
 
@@ -118,13 +118,12 @@ built in tasks like any module.
 
 ## Build order and totals
 
-Modules 0–18 (19 of 43) and the Git capstone are built and released (v0.6.0). Modules 19–24
-are being built. Modules are built in course order, each one
+Modules 0–24 (25 of 43) and the Git capstone are built: 0–18 and the capstone are released
+(v0.6.0); 19–24 are built and waiting to be released. Modules are built in course order, each one
 finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
 released before the next.
 
-1. **Python for real projects:** modules 19 to 24, including the optional Docker and Docker
-   Compose modules, then the Python capstone.
+1. **Python capstone:** the study tracker, built on modules 6 to 24.
 2. **LLM track:** modules 25 to 42, then the LLM capstone.
 
 ### Open questions
