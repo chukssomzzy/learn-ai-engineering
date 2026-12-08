@@ -121,3 +121,43 @@ slug = "git-bisect"
 title = "Finding bugs with git bisect"
 track = "Git, going deeper"
 requires = ["git-rebase"]
+
+[[module]]
+slug = "python-http"
+title = "HTTP and JSON APIs"
+track = "Python"
+requires = ["python-classes"]
+
+[[module]]
+slug = "python-pydantic"
+title = "Type hints and Pydantic"
+track = "Python"
+requires = ["python-http"]
+
+[[module]]
+slug = "python-async"
+title = "Async Python"
+track = "Python"
+requires = ["python-http"]
+
+[[module]]
+slug = "git-releases"
+title = "Tags, releases and CI"
+track = "Git, going deeper"
+requires = ["git-bisect", "python-packages"]
+
+[[module]]
+slug = "docker"
+title = "Containers with Docker"
+track = "Python"
+requires = ["python-packages"]
+optional = true
+check_timeout = 600
+
+[[module]]
+slug = "docker-compose"
+title = "Multi-service apps with Docker Compose"
+track = "Python"
+requires = ["docker", "python-sql"]
+optional = true
+check_timeout = 900

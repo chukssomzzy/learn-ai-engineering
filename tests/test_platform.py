@@ -169,3 +169,14 @@ def test_progress_counts_only_required_modules_and_stars_optional_ones():
     assert "Next up: **B**" in md               # the skipped optional one isn't 'next'
     assert "Sql *(optional)*" in md and "⭐" in md.split("Sql *(optional)*")[1].split("\n")[0]
     assert "1 / 2 modules" in render_svg(report)
+
+
+def test_check_timeout_defaults_and_can_be_raised(tmp_path):
+    """Modules that build Docker images need longer than the default 120 seconds."""
+    from course.config import load_curriculum
+
+    (tmp_path / "curriculum.toml").write_text(
+        '[[module]]\nslug = "a"\ntitle = "A"\n\n[[module]]\nslug = "b"\ntitle = "B"\ncheck_timeout = 600\n'
+    )
+    a, b = load_curriculum(tmp_path)
+    assert (a.check_timeout, b.check_timeout) == (120, 600)
