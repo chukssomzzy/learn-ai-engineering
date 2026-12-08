@@ -43,6 +43,19 @@ TASK6 = "lesson.md#task-6-save-and-load-the-library"
 
 # Names that live on an object, so inside a method they need `self.` in front.
 ATTRIBUTES = {"books", "members", "title", "author", "year", "available", "loans", "name", "due"}
+# What a Library method can't reach through self: the data belongs to another object.
+OWNED_ELSEWHERE = {
+    "loans": ("a Member", "member.loans", "member", "for member in self.members:"),
+    "name": ("a Member", "member.name", "member", "for member in self.members: (or, if you mean a "
+             "value passed in, use the parameter's name from the def line, like member_name)"),
+    "due": ("a Loan", "loan.due", "loan", "for loan in member.loans:"),
+    "title": ("a Book or a Loan", "book.title or loan.title", "book or loan",
+              "for book in self.books: or for loan in member.loans: (or, if you mean a value passed "
+              "in, use the parameter's name from the def line)"),
+    "author": ("a Book", "book.author", "book", "for book in self.books:"),
+    "year": ("a Book", "book.year", "book", "for book in self.books:"),
+    "available": ("a Book", "book.available", "book", "for book in self.books:"),
+}
 LIBRARY_METHODS = {"add_book", "add_member", "find_by_author", "find_book", "find_member", "lend",
                    "return_book", "fines", "settle", "to_dict"}
 CLASSES = {"Book": "Task 1", "Member": "Task 2", "Library": "Task 2", "LibraryError": "Task 3",
@@ -122,7 +135,7 @@ def not_written(what, exc):
     where = raised_in(exc) or ""
     method = where.split(".")[-1]
     if method == "__init__":
-        fail(f"{what} uses Library() and its __init__ method isn't written yet. Replace its "
+        fail("Library()'s __init__ method isn't written yet. Replace its "
              "`raise NotImplementedError` with self.books = [] and self.members = [] (Task 2).",
              see=TASK2)
     if where and f"{method}(" not in what:
@@ -217,6 +230,17 @@ def explain_crash(what, exc, crashes=()):
             fail(head + "self only exists inside a method that has it as its first parameter: "
                  "def method(self, ...). Check the def line, and that the code is indented inside "
                  "the method.", see=SELF)
+        in_library = (raised_in(exc) or "").startswith("Library.")
+        if in_library and name in OWNED_ELSEWHERE:
+            owner, example, variable, loop = OWNED_ELSEWHERE[name]
+            fail(head + f"{name} isn't the library's own data: it belongs to {owner}, so "
+                 f"self.{name} wouldn't work either. Reach it through that object: {example}. "
+                 f"Get {variable} first, for example: {loop}", see=HOLDING)
+        where = raised_in(exc) or ""
+        if where and "." not in where and name in ATTRIBUTES:
+            fail(head + f"{name} is a field of an object, and there's no variable called {name} "
+                 f"here. Reach it through the object it belongs to (like member.{name} or "
+                 f"loan.{name}), or check the spelling of the variable you meant.", see=HOLDING)
         if name in ATTRIBUTES:
             fail(head + f"Inside a method, the object's own data is reached through self: "
                  f"self.{name}, not {name}. A bare {name} would be a variable of the method "
@@ -248,6 +272,11 @@ def explain_crash(what, exc, crashes=()):
             fail(head + f"The library has no {attr} list. In __init__, write self.{attr} = [] "
                  f"(with self. in front: a bare {attr} = [] makes a variable that's thrown away "
                  "when __init__ ends).", see=SELF)
+        if owner == "Library" and attr in OWNED_ELSEWHERE:
+            who, example, variable, loop = OWNED_ELSEWHERE[attr]
+            fail(head + f"The library doesn't have {attr} of its own: {attr} belongs to {who}. "
+                 f"Reach it through that object: {example}. Get {variable} first, for example: "
+                 f"{loop}", see=HOLDING)
         if owner == "Library" and attr in LIBRARY_METHODS:
             fail(head + f"Library has no {attr}() method. Is `def {attr}(self, ...)` indented "
                  "by 4 spaces, inside class Library:? At the left edge, it's a plain function, "

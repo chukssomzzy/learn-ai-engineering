@@ -237,6 +237,9 @@ if book.available:
 book.available = True''')), "Ada still has the Dune loan"),
     "return_not_available": (dict(return_book=RETURN.replace("                    book.available = True\n", "")),
                              "Dune is still not available"),
+    "return_does_not_stop": (dict(return_book=RETURN.replace("                    book.available = True\n                    return\n",
+                                                             "                    book.available = True\n")),
+                             "But Dune WAS on loan: return_book took the loan off Ada"),
     "return_no_raise": (dict(return_book=RETURN.replace("        raise LibraryError(f\"'{title}' isn't on loan\")\n", "")),
                         "library.return_book('Dune') gave back None instead of raising"),
     # Task 5
@@ -245,6 +248,30 @@ book.available = True''')), "Ada still has the Dune loan"),
     "fines_days_not_cents": (dict(fines=FINES.replace(" * FINE_PER_DAY", "")), "that's the number of days late"),
     "fines_timedelta": (dict(fines=FINES.replace("(today - loan.due).days", "today - loan.due")), "Its .days is the number of days"),
     "fines_due_day_counts": (dict(fines=FINES.replace("days_late > 0", "days_late >= 0")), "Leave out members who owe nothing"),
+    # A Library method has no loans or due of its own: they belong to a Member and a Loan, so
+    # the advice must not be "use self.loans" (which then crashes with an AttributeError).
+    "fines_bare_loans": (dict(fines=FINES.replace("for loan in member.loans:", "for loan in loans:")),
+                         "loans isn't the library's own data: it belongs to a Member, "
+                         "so self.loans wouldn't work either",
+                         "Inside a method, the object's own data is reached through self"),
+    "fines_bare_due": (dict(fines=FINES.replace("loan.due", "due")),
+                       "due isn't the library's own data: it belongs to a Loan, so "
+                       "self.due wouldn't work either. Reach it through that object: loan.due",
+                       "Inside a method, the object's own data is reached through self"),
+    "fines_self_loans": (dict(fines=FINES.replace("for loan in member.loans:", "for loan in self.loans:")),
+                         "The library doesn't have loans of its own: loans belongs to a Member. "
+                         "Reach it through that object: member.loans",
+                         "Library has no loans() method"),
+    "fines_self_due": (dict(fines=FINES.replace("loan.due", "self.due")),
+                       "The library doesn't have due of its own: due belongs to a Loan. Reach it "
+                       "through that object: loan.due"),
+    "lend_bare_name": (dict(lend=LEND.replace("self.find_member(member_name)", "self.find_member(name)")),
+                       "name isn't the library's own data: it belongs to a Member"),
+    "settle_bare_title": (dict(settle=SETTLE.replace("loan.title", "title")),
+                          "title isn't the library's own data: it belongs to a Book or a Loan",
+                          "Inside a method, the object's own data is reached through self"),
+    "library_init_not_written": (dict(__init__=method("__init__(self)", "raise NotImplementedError")),
+                                 "Library()'s __init__ method isn't written yet", "uses Library() and its"),
     "settle_loops_over_loans": (dict(settle=SETTLE.replace("list(member.loans)", "member.loans")), "one book was skipped"),
     "settle_fine_after": (dict(settle=method("settle(self, member_name, today)", '''
 member = self.find_member(member_name)

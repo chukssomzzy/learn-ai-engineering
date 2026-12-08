@@ -41,7 +41,7 @@ questions:
     of these are true? (Pick every one that is, e.g. `a,b`.)'
   options:
     a: '@dataclass writes the __init__ method for you'
-    b: Film("Alien", "Ridley Scott", 1979) == Film("Alien", "Ridley Scott", 1979) is True
+    b: Two Film objects with the same title, director and year are equal when you compare them with ==
     c: Python refuses Film("Alien", "Ridley Scott", "nineteen seventy-nine"), because year must be an
       int
     d: A field with a default value must come after the fields without one

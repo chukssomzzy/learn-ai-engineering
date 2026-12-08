@@ -5,11 +5,11 @@ from datetime import date, timedelta
 from _checks import (
     method_of,
     CHANGING, COMPARING, DATACLASSES, DATES, HOLDING, RAISING, TASK3, TASK4, expect_library_error,
-    explain_none, get_class, library_error, make, new_library, raises, run, run_quietly, shown,
-    solution,
+    explain_crash, explain_none, get_class, library_error, make, new_library, not_written, raises, run,
+    run_quietly, shown, solution,
 )
 
-from course.testing import expect, fail
+from course.testing import FriendlyFailure, expect, fail
 
 TODAY = date(2024, 3, 1)
 DUE = date(2024, 3, 15)
@@ -162,7 +162,19 @@ def test_return_book_takes_the_loan_back():
     lend(library, "Emma", "Ada", TODAY)
     lend(library, "Hamlet", "Grace", TODAY)
     what = "library.return_book('Dune')"
-    run(what, method_of(library, "return_book"), "Dune")
+    try:
+        method_of(library, "return_book")("Dune")
+    except NotImplementedError as exc:
+        not_written(what, exc)
+    except FriendlyFailure:
+        raise
+    except Exception as exc:  # noqa: BLE001 - explained below
+        if isinstance(exc, library_error(module)) and "Dune" not in titles(member(library, "Ada")):
+            fail(f"{what} crashed with {type(exc).__name__}: {exc}\nBut Dune WAS on loan: "
+                 "return_book took the loan off Ada, and then carried on down to the raise at the "
+                 "bottom. After book.available = True, add a `return` on its own line, lined up "
+                 "with it, so the method stops there.", see=RAISING)
+        explain_crash(what, exc)
     ada = member(library, "Ada")
     expect("Dune" not in titles(ada),
            f"After {what}, Ada still has the Dune loan: {ada.loans!r}. Find the member who has "

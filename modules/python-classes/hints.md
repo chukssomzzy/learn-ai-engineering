@@ -35,6 +35,7 @@
 <details><summary>Hint 4: due 14 days from the real today?</summary>Use the <code>today</code> you were given, not <code>date.today()</code>.</details>
 <details><summary>Hint 5: "changed anything" after an error?</summary>Do every check (find the book, find the member, check it's available) before you append the loan or set <code>available</code>.</details>
 <details><summary>Hint 6: return_book</summary><code>book = self.find_book(title)</code>. Then <code>for member in self.members:</code> and, inside, <code>for loan in member.loans:</code>. When <code>loan.title == title</code>: <code>member.loans.remove(loan)</code>, <code>book.available = True</code>, <code>return</code>. After both loops: <code>raise LibraryError(f"'{title}' isn't on loan")</code>.</details>
+<details><summary>Hint 7: "isn't on loan" error, even though the book was on loan?</summary>Your method found the loan and took it off, but didn't stop. It carried on down to the <code>raise</code> at the bottom. Add a <code>return</code> on its own line right after <code>book.available = True</code>.</details>
 
 ## Task 5: Charge overdue fines
 

@@ -446,6 +446,9 @@ class Viewer:
     name: str
     films: list = field(default_factory=list)
 
+    def watch(self, film):
+        self.films.append(film)
+
     def find(self, title):
         for film in self.films:
             if film.title == title:
@@ -453,9 +456,12 @@ class Viewer:
         raise WatchlistError(f"{self.name} hasn't watched '{title}'")
 ```
 
-With Ada's films from above:
+Make Ada again, with two films:
 
 ```
+>>> ada = Viewer("Ada")
+>>> ada.watch(Film("Alien", "Ridley Scott", 1979))
+>>> ada.watch(Film("Heat", "Michael Mann", 1995))
 >>> ada.find("Heat")
 Film(title='Heat', director='Michael Mann', year=1995)
 >>> ada.find("Jaws")
@@ -566,6 +572,7 @@ the ones you'll meet with classes:
 | Last line | What it usually means |
 |---|---|
 | `AttributeError: 'Library' object has no attribute 'books'` | `__init__` didn't store it: write `self.books = []`, with `self.`. Or a typo in the name. |
+| `AttributeError: 'Library' object has no attribute 'loans'` | `loans` belongs to a member, not to the library: `member.loans`. The same goes for `due`: it belongs to a loan, `loan.due`. |
 | `TypeError: Book.label() takes 0 positional arguments but 1 was given` | The method has no `self`: `def label(self):` |
 | `TypeError: Library.find_book() missing 1 required positional argument: 'title'` | Called on the class, `Library.find_book(title)`. Call it on an object: `self.find_book(title)`. |
 | `NameError: name 'books' is not defined` | Inside a method, use `self.books`. |
@@ -575,15 +582,19 @@ the ones you'll meet with classes:
 ## Functions
 
 In this module, most of your functions are **methods**, inside a class. The
-rules from *Your first Python functions* still hold, plus two:
+rules from *Your first Python functions* still hold: the `def` line ends with
+a colon `:`, and the body is indented. Two things are new for methods:
 
-- The `def` line ends with a colon `:`, and the body is indented by 4 spaces.
-  A method is indented 4 spaces **more**, inside its class: its `def` sits 4
+- A method is indented 4 spaces **more**, inside its class: its `def` sits 4
   spaces in from `class`, and its body 8.
 - Every method's first parameter is `self`.
+
+And as always:
+
 - `return` gives the value back to the caller. `print()` only shows it on the
   screen, and a method that reaches its end without a `return` gives back
-  `None`.
+  `None`. A `return` on its own, with nothing after it, stops the method
+  straight away and gives back `None`.
 - When a method can't do its job, it **raises** (see *Raising errors from
   methods*).
 
@@ -596,6 +607,9 @@ the same place you run `uv run course check`):
 ```bash
 python -i work/python-classes/solution.py
 ```
+
+(If your terminal says `python` isn't found, put `uv run` in front:
+`uv run python -i work/python-classes/solution.py`.)
 
 `-i` means "run the file, then stay at the `>>>` prompt", so your classes are
 ready to use. Make some objects and call their methods:
@@ -616,7 +630,8 @@ good: check the bottom line says what you meant it to say.
 
 The prompt loads your file **once**, when it starts. After you edit and save
 `solution.py`, type `exit()` and run the same `python -i` command again (the
-Up arrow key brings it back), and make your objects again.
+Up arrow key brings it back), and make your objects again. In the project, the
+lines to paste after each restart are in *Task 2*.
 
 Don't leave test lines like `print(Book("Dune", "Frank Herbert", 1965))` at
 the bottom of `solution.py`. The checks load your whole file, so a stray line
@@ -725,8 +740,33 @@ members.
    with `found = []`, loop over `self.books`, append each book whose `author`
    is `== author`, and return `found` after the loop. Append the Book objects
    themselves, not their titles.
-5. Try the examples, and check that `Library()` and a second `Library()` don't
-   share their books. Then check.
+5. Try the examples. Then check that two libraries don't share their books:
+
+   ```python
+   >>> a = Library()
+   >>> b = Library()
+   >>> a.add_book(Book("Dune", "Frank Herbert", 1965))
+   >>> b.books
+   []
+   ```
+
+   `b` should have no books. Then check.
+6. **Set-up lines for the rest of the project.** Every time you restart
+   `python -i`, your objects are gone. Later examples need a library with books
+   and members in it, so copy these lines and paste them at the `>>>` prompt
+   after each restart (`date` and `json` are already imported by your file):
+
+   ```python
+   library = Library()
+   library.add_book(Book("Emma", "Jane Austen", 1815))
+   library.add_book(Book("Dune", "Frank Herbert", 1965))
+   library.add_book(Book("Persuasion", "Jane Austen", 1817))
+   library.add_member(Member("Ada"))
+   library.add_member(Member("Grace"))
+   ```
+
+   They need Tasks 1 and 2 to work. Python runs each pasted line as if you had
+   typed it. The examples in Tasks 3 to 6 start from this library.
 
 ### Task 3: Find a book or a member
 
@@ -766,10 +806,10 @@ LibraryError: no member called 'Zed'
 
 Now the library can lend. A **loan** records which book a member has, and the
 day it's due back: `LOAN_DAYS` (14) days after the day it was lent. The day
-comes in as a parameter, `today`, a date (see *Dates*):
+comes in as a parameter, `today`, a date (see *Dates*). The examples start
+from the set-up lines at the end of Task 2:
 
 ```python
->>> library.add_member(Member("Grace"))
 >>> library.lend("Dune", "Ada", date(2024, 3, 1))
 Loan(title='Dune', due=datetime.date(2024, 3, 15))
 >>> library.find_member("Ada")
@@ -797,8 +837,9 @@ False
 4. `return_book(self, title)`: find the book with `self.find_book(title)`.
    Then loop over `self.members` and, inside that, over each `member.loans`.
    When `loan.title == title`, take it off with `member.loans.remove(loan)`,
-   set `book.available = True`, and `return` straight away (removing and then
-   stopping is safe: see *Changing a list while looping over it*).
+   set `book.available = True`, and `return` straight away (a `return` on its
+   own stops the method: see *Functions*. Removing and then stopping is safe:
+   see *Changing a list while looping over it*).
 5. If the loops finish without finding it, nobody has the book: after them,
    raise `LibraryError(f"'{title}' isn't on loan")`.
 6. Try lending a book twice, lending to a stranger, and returning a book
@@ -809,7 +850,7 @@ False
 A book that comes back late costs `FINE_PER_DAY` (25) cents for each day after
 its due date. `fines(today)` shows who owes what, in cents, and
 `settle(member_name, today)` is a member returning everything they have and
-being told their fine:
+being told their fine (again from the set-up lines in Task 2):
 
 ```python
 >>> library.lend("Dune", "Ada", date(2024, 3, 1))
@@ -860,7 +901,7 @@ earns a ⭐ on your progress page.
 A library that forgets everything when the program stops isn't much use.
 `to_dict()` turns the whole library into plain dictionaries and lists, ready
 for `json.dumps()`, and `library_from_dict(data)` builds a new `Library` from
-them, exactly as it was:
+them, exactly as it was (again from the set-up lines in Task 2):
 
 ```python
 >>> library.lend("Dune", "Ada", date(2024, 3, 1))
