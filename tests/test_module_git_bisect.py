@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 
+import pytest
 from helpers import ROOT, commit_all, course, git, start
 from solutions import git_bisect
 
@@ -339,6 +340,31 @@ def test_changing_the_test_instead_of_the_code_is_explained(learner):
     r = course(learner, "check", "git-bisect")
     assert r.returncode == 1 and "still fails on fix-grade" in r.stdout, r.stdout
     assert "assert 'B' == 'A'" in r.stdout and "You changed test_report.py" in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize(
+    "bands, first_wrong",
+    [
+        # "subtract one" on every band: main's tests still pass, but 89.5 is a B and 79.5 a C.
+        ('[(89, "A"), (79, "B"), (69, "C"), (59, "D")]', 'grade(89.5) should be "B", but yours gave "A"'),
+        # the evaluation's version: 70 is left as it was, so grade(70) is a D.
+        ('[(89, "A"), (79, "B"), (70, "C"), (59, "D")]', 'grade(89.5) should be "B", but yours gave "A"'),
+    ],
+)
+def test_a_fix_that_is_wrong_at_a_band_edge_is_explained(learner, bands, first_wrong):
+    found = tasks_1_and_2(learner)
+    repo = git_bisect.scenario(learner)
+    git(repo, "switch", "-q", "-c", "fix-grade", "main")
+    report = repo / "report.py"
+    text = report.read_text()
+    assert 'BANDS = [(90, "A"), (80, "B"), (70, "C"), (60, "D")]' in text
+    report.write_text(text.replace('[(90, "A"), (80, "B"), (70, "C"), (60, "D")]', bands))
+    assert git_bisect.tests_exit_code(repo) == 0  # main's tests are happy with it
+    git(repo, "commit", "-q", "-am", f"Fix grade(), broken in {found[:7]}")
+    git_bisect.bundle(learner)
+    r = course(learner, "check", "git-bisect")
+    assert r.returncode == 1 and "still wrong at the edge of a band" in r.stdout, r.stdout
+    assert first_wrong in r.stdout, r.stdout
 
 
 def test_fix_message_without_the_hash_is_explained(learner):

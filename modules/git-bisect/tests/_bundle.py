@@ -10,6 +10,7 @@ still running, a bundle older than the repo.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -301,6 +302,56 @@ def run_tests(repo: Path, branch: str) -> tuple[bool | None, str, bool]:
     return proc.returncode == 0, "\n".join(f"  {ln}" for ln in useful), theirs != original
 
 
+# (score, letter) pairs from the README's grade bands: every edge, one side and the other.
+# Half points sit just under an edge, so a "subtract one" fix (`> 89` for `>= 90`) is caught too.
+BAND_EDGES = [
+    (100, "A"), (90, "A"), (89.5, "B"), (89, "B"), (80, "B"), (79.5, "C"), (79, "C"),
+    (70, "C"), (69.5, "D"), (69, "D"), (60, "D"), (59.5, "F"), (59, "F"), (0, "F"),
+]
+
+_EDGE_SCRIPT = """\
+import json, sys
+sys.path.insert(0, ".")
+cases = json.loads(sys.argv[1])
+out = []
+try:
+    from report import grade
+except Exception as error:
+    print(json.dumps({"error": type(error).__name__ + ": " + str(error)}))
+    raise SystemExit
+for score, want in cases:
+    try:
+        got = grade(score)
+    except Exception as error:
+        got = "an error (" + type(error).__name__ + ")"
+    if got != want:
+        out.append([score, want, got])
+print(json.dumps({"wrong": out}))
+"""
+
+
+def band_edge_mistakes(repo: Path, branch: str) -> list[tuple[float, str, str]] | str | None:
+    """Run grade() from `branch`'s report.py on every score in BAND_EDGES.
+
+    Returns the (score, expected, got) triples that are wrong, an error text if report.py
+    can't be imported, or None if it ran out of time."""
+    with tempfile.TemporaryDirectory() as tmp:
+        dest = Path(tmp) / "fix"
+        git("clone", "--quiet", "--branch", branch, str(repo), str(dest), cwd=Path(tmp))
+        cmd = [sys.executable, "-c", _EDGE_SCRIPT, json.dumps(BAND_EDGES)]
+        try:
+            proc = subprocess.run(cmd, cwd=dest, env=_env(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  stdin=subprocess.DEVNULL, text=True, timeout=RUN_TIMEOUT)
+            data = json.loads(proc.stdout.strip().splitlines()[-1])
+        except subprocess.TimeoutExpired:
+            return None
+        except (ValueError, IndexError):
+            return "report.py could not be run"
+    if "error" in data:
+        return data["error"]
+    return [(score, want, got) for score, want, got in data["wrong"]]
+
+
 def task3_done(repo: Path | None) -> bool:
     if repo is None:
         return False
@@ -312,6 +363,7 @@ def task3_done(repo: Path | None) -> bool:
         and bool(own_messages(repo, branch))
         and names_bad_commit(repo, branch)
         and run_tests(repo, branch)[0] is True
+        and band_edge_mistakes(repo, branch) == []
     )
 
 

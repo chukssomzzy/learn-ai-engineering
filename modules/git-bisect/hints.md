@@ -43,6 +43,11 @@ git commit -am "Fix grade() at the band edges, broken in &lt;hash&gt;"
 git bundle create ../../work/git-bisect/answer.bundle --all
 </pre></details>
 
+### "still wrong at the edge of a band"
+
+<details><summary>Hint 1</summary>The tests pass, but they don't try every edge. Open README.md and read the "Grade bands" table. A score exactly on the lowest score of a band belongs to that band: 90 is an A, 80 a B, 70 a C, 60 a D.</details>
+<details><summary>Hint 2</summary>Don't change the numbers in <code>BANDS</code>: they are right. The bug is the comparison. It should be <code>score &gt;= lowest</code>, not <code>score &gt; lowest</code>. Fix it, run <code>uv run pytest -q test_report.py</code>, commit, and make the bundle again.</details>
+
 ### "starts from ... an older commit"
 
 <details><summary>Hint 1</summary>You made the branch while bisect still had an old commit checked out. <code>git bisect reset</code>, then <code>git switch fix-grade</code> and <code>git rebase main</code>: your fix commit is replayed on top of main.</details>

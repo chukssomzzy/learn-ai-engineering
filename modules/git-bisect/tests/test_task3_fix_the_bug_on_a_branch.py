@@ -10,6 +10,7 @@ from _bundle import (
     RESET_CMD,
     SEE_RESET,
     answer,  # noqa: F401 - pytest fixture
+    band_edge_mistakes,
     branches,
     contains,
     fix_branch,
@@ -127,6 +128,36 @@ def test_tests_pass_on_the_fix_branch(answer):
         f"main's test_report.py still fails on {branch}:\n{output}\nRead what the first bad commit changed "
         "with `git show <its hash>`, fix report.py, and run `uv run pytest -q test_report.py` until every "
         f"test passes. Then commit and make the bundle again:\n  {BUNDLE_CMD}" + changed + notes(answer),
+        see=SEE_READ,
+    )
+
+
+def test_grade_is_right_at_every_band_edge(answer):
+    """grade() gives the right letter at every edge of the README's grade bands"""
+    branch = the_branch(answer)
+    wrong = band_edge_mistakes(answer, branch)
+    if wrong is None:
+        fail(
+            f"Checking grade() on {branch} took more than 30 seconds and was stopped. Is there a loop in "
+            "report.py that never ends?" + notes(answer),
+            see=SEE,
+        )
+    if isinstance(wrong, str):
+        fail(
+            f"I couldn't use grade() from report.py on {branch}: {wrong}. Run `uv run pytest -q test_report.py` "
+            f"and fix what it says. Then commit and make the bundle again:\n  {BUNDLE_CMD}" + notes(answer),
+            see=SEE,
+        )
+    if not wrong:
+        return
+    lines = "\n".join(f'  grade({score}) should be "{want}", but yours gave "{got}"' for score, want, got in wrong[:4])
+    more = f"\n  ...and {len(wrong) - 4} more." if len(wrong) > 4 else ""
+    fail(
+        f"The tests pass on {branch}, but grade() is still wrong at the edge of a band:\n{lines}{more}\n"
+        "The tests don't try every edge. The README's \"Grade bands\" table does: 90 and above is an A, "
+        "80 to 89 a B, 70 to 79 a C, 60 to 69 a D. Each band starts at its lowest score, so the check should "
+        "be `>=` with that score, not `>` and not one less. Fix report.py, commit, and make the bundle "
+        f"again:\n  {BUNDLE_CMD}" + notes(answer),
         see=SEE_READ,
     )
 

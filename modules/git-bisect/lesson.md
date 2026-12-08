@@ -79,8 +79,8 @@ You are currently bisecting, started from branch 'main'.
 `main`, and moves along when you commit. Here it points straight at one old
 commit instead: that's a **detached HEAD** ("detached" from any branch). It's
 normal during a bisect, because bisect moves you around history. Don't commit
-while you're here. `git bisect reset` (see below) or `git switch main` takes
-you back to the branch.
+while you're here. `git bisect reset` (see below) takes you back to the branch
+and ends the bisect. It is the only command that does both.
 
 Shortcut: `git bisect start <bad> <good>` does all three lines in one, bad
 first: `git bisect start main v1.0`.
@@ -183,6 +183,11 @@ away bisect's bookmarks. Until you run it you're still on an old commit
 
 Messed up an answer halfway? `git bisect reset` is also how you give up and
 start again.
+
+Only `git bisect reset` ends a bisect. `git switch main` moves you onto the
+branch, but the bisect keeps running: Git warns "you are switching branch
+while bisecting", and `git status` and `git bisect log` still show it. If you
+see that warning, run `git bisect reset` now.
 
 ## Commits you can't test: git bisect skip
 
