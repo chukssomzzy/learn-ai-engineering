@@ -34,6 +34,10 @@ As in earlier modules, there are three kinds of code block:
   type them in the **terminal**. If you see `>>>`, type `exit()` first.
 - Other code blocks: Python code for a file.
 
+A few examples need files you haven't built yet (the `reportcard` package, and
+`pyproject.toml`). They're marked **Read, don't type yet**, with the task
+where you'll run them. Skip those until then: they'd stop with an error now.
+
 Many examples in this module must run **inside the project folder**,
 `work/python-packages`. They're written like this:
 
@@ -95,6 +99,11 @@ Mixing them up is the classic mistake. After `import names`, calling
 `initials`. Write `names.initials(...)`, or import it with
 `from names import initials`.
 
+You'll also see `import module as short_name`, which gives the module a
+shorter name: `import report_tools as rt`, then `rt.grade(85)`. Code you read
+online does it a lot (`import numpy as np`). It's the same module under a new
+name.
+
 Write the module's **name** after `import`, never its file name:
 `import report_tools.py` stops with
 `ModuleNotFoundError: No module named 'report_tools.py'; 'report_tools' is not a package`.
@@ -129,7 +138,13 @@ Two things follow from that list:
   project folder first.
 - **Don't name a file after a module you use.** Your own folder comes first,
   so a file called `csv.py` or `json.py` next to your program hides the real
-  one, and `import csv` loads your file instead.
+  one, and `import csv` loads your file instead. The same goes for installed
+  packages like `rich`. The error that follows can look odd: for a file
+  named `csv.py` you get `AttributeError: partially initialized module 'csv'
+  has no attribute 'reader' (most likely due to a circular import)`. It
+  mentions a circular import, but the real cause is the file name. To see which file Python really loaded, look at
+  the module's `__file__`: `import csv`, then `csv.__file__`. If it points at
+  your own folder, rename your file.
 
 ## Running a file or importing it
 
@@ -191,7 +206,12 @@ work/python-packages/
 ```
 
 A module inside a package is named with a dot: `reportcard/grades.py` is the
-module `reportcard.grades`. You import it the same two ways:
+module `reportcard.grades`. You import it the same two ways.
+
+**Read, don't type yet:** the `reportcard` folder doesn't exist until Task 2.
+Typing these now gives `ModuleNotFoundError: No module named 'reportcard'`. In
+Task 2, step 7, you'll run lines like these with
+`(cd work/python-packages && python)`.
 
 ```python
 >>> import reportcard.grades
@@ -275,6 +295,9 @@ each other, which is a circular import (see *When an import fails*).
 (cd work/python-packages && python -m reportcard scores.csv)
 ```
 
+**Read, don't type yet:** this needs the finished package, so it stops with
+`No module named reportcard` now. You'll run it in Task 3, step 4.
+
 `-m reportcard` makes Python find `reportcard` the way `import` does,
 through `sys.path`, and run it. For a package, it runs the file called
 **`__main__.py`** inside it: `reportcard/__main__.py`, which you'll write in
@@ -309,7 +332,8 @@ strings: for `python -m reportcard scores.csv`, `sys.argv[1:]` is
 need.) These words are the program's **arguments**.
 
 The usual shape of a command's file is a `main` function that takes those
-arguments as a list, called `argv`:
+arguments as a list, called `argv`. This example is for **reading**: there's
+no file to make. (The words after `python -m hello` are what a user types.)
 
 ```python
 """Say hello: python -m hello Ada"""
@@ -399,14 +423,37 @@ dependencies = []
   you: see *What uv does*.)
 
 Python can read TOML with its `tomllib` module, which turns it into
-dictionaries. Start Python in the course folder (plain `python`, **not**
-inside the brackets this time: the path below starts with `work/`):
+dictionaries. Try it now, on a small piece of TOML written right in the
+example. Start Python in the terminal:
 
 ```bash
 python
 ```
 
 Then type:
+
+```python
+>>> import tomllib
+>>> text = """
+... [project]
+... name = "reportcard"
+... version = "0.1.0"
+... """
+>>> data = tomllib.loads(text)
+>>> data["project"]["name"]
+'reportcard'
+>>> data
+{'project': {'name': 'reportcard', 'version': '0.1.0'}}
+```
+
+(Python shows the `...` for you while the text is unfinished. Type the lines
+without them, and press Enter after the closing `"""`.) `data` is a
+dictionary, with one key for each table.
+
+Later, you'll read your own file the same way. **Read, don't type yet:** it
+doesn't exist until Task 5, step 1, so this stops with `FileNotFoundError`
+now. In Task 5, step 3, you'll start plain `python` in the course folder (**not**
+inside the brackets: the path starts with `work/`) and type:
 
 ```python
 >>> import tomllib
@@ -450,7 +497,24 @@ sys.exit(main())
 
 Look at the last line: it calls `main()` with **nothing** in the brackets.
 So `main` needs a default for `argv`, and has to read `sys.argv` itself when
-it's given nothing:
+it's given nothing.
+
+A **default** is a value a parameter gets when the caller leaves it out:
+
+```python
+>>> def hi(name="world"):
+...     return "Hello, " + name
+...
+>>> hi()
+'Hello, world'
+>>> hi("Ada")
+'Hello, Ada'
+```
+
+(Python shows the `...` for you while you type the function. Press Enter on the
+empty line to finish it.) `None` is Python's "nothing was given", so
+`argv=None` means "no list was passed". Then `if argv is None:` reads
+`sys.argv` instead:
 
 ```python
 def main(argv=None):
@@ -510,6 +574,29 @@ from it. uv finds the project by looking for a `pyproject.toml` in the folder
 you're in, then in the folders above it. That's why you run course commands
 from the course folder.
 
+Some packages are only for **you**, the developer, not for the people who use
+your project. Test tools like pytest are the usual case. They go in a
+separate list, called a **dependency group**:
+
+```bash
+uv add --dev pytest
+```
+
+Instead of `dependencies`, uv writes pytest into a table called
+`[dependency-groups]` in `pyproject.toml`:
+
+```toml
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+```
+
+`dependencies` is what a user of your package needs to run it. The `dev` group
+is what you need to work on it. `uv run` and `uv sync` install both. (You
+won't run this command in this module: pytest is already in the course's
+environment. Task 6 says more.)
+
 You may see `pip install rich` in tutorials. pip installs into whichever
 Python runs it, and doesn't write anything in `pyproject.toml`, so the next
 person to get your project doesn't know they need `rich`. `uv add` records it
@@ -536,6 +623,10 @@ cd hello-uv
 uv add rich
 uv run python -c "import rich; rich.print('[bold green]Hello from rich![/bold green]')"
 ```
+
+Use `uv run python`, not plain `python`, in `hello-uv`. Plain `python` is
+still the course's Python, which doesn't have `rich`. `uv run` always uses
+the environment of the project you're in.
 
 Open `~/hello-uv/pyproject.toml` (File, Open File...): `rich` is in its
 `dependencies` now, and `uv.lock` is next to it. Close that terminal when
@@ -616,7 +707,8 @@ ImportError: attempted relative import with no known parent package
 program, not as part of the `reportcard` package. So `.grades`, "`grades` in
 this file's package", means nothing: there's no package. The code is fine;
 the way it was run isn't. Run it **by name** with `-m`, from the folder that
-holds the package, so Python loads the package first:
+holds the package, so Python loads the package first. (**Read, don't type
+yet:** it needs the package from Task 2.)
 
 ```bash
 (cd work/python-packages && python -m reportcard.report)
@@ -781,7 +873,8 @@ The project is only graded once the quiz passes, so do this first. Wrong
 answers come with a link to the section to re-read.
 
 **How every task works.** Make the files the task asks for (in the Explorer,
-right-click a folder and choose **New File...** or **New Folder...**), save
+right-click a folder and choose **New File...** or **New Folder...**; or in
+the terminal, `touch work/python-packages/names.py` makes an empty file), save
 them, **try** your work (see *Try your function*), then **check**, from the
 course folder:
 
@@ -821,8 +914,21 @@ No dot in this import: `report_tools.py` isn't in a package, so
 
 Now all three functions move into a package, one module each.
 
-1. In `work/python-packages`, make a new **folder** called `reportcard`.
-2. Drag `names.py` into it (or make `reportcard/names.py` and move the code).
+1. In `work/python-packages`, make a new **folder** called `reportcard`. In
+   the terminal, from the course folder:
+
+   ```bash
+   mkdir work/python-packages/reportcard
+   ```
+
+2. Move `names.py` into it. In the Explorer, drag it. In the terminal,
+   `mv` moves a file:
+
+   ```bash
+   mv work/python-packages/names.py work/python-packages/reportcard/names.py
+   ```
+
+   (Or make `reportcard/names.py` and move the code.)
 3. Make `reportcard/grades.py`, and move `def grade` from `report_tools.py`
    into it.
 4. Make `reportcard/report.py`, and move `def report_line` into it.
@@ -847,9 +953,18 @@ Now all three functions move into a package, one module each.
    ```
 
 6. Delete `report_tools.py`: its functions have all moved, and Task 3 replaces
-   the demo lines at its bottom. Make sure there's no `names.py` left next to
-   the `reportcard` folder either. Leftover copies hide mistakes: an import
-   you forgot to change would quietly keep using them.
+   the demo lines at its bottom. In the Explorer, right-click it and choose
+   **Delete**. In the terminal, `rm` removes a file for good (there's no
+   undo):
+
+   ```bash
+   rm work/python-packages/report_tools.py
+   ```
+
+   Make sure there's no `names.py` left next to the `reportcard` folder
+   either. Leftover copies hide mistakes: an import you forgot to change
+   would quietly keep using them. `ls work/python-packages` lists what's in
+   the folder.
 7. Try it (see *Try your function*):
 
    ```bash
@@ -895,7 +1010,9 @@ the CSV file it's given.
 
    You get the five lines from the top of this lesson. Try `main` at the
    prompt too: `(cd work/python-packages && python)`, then
-   `from reportcard.__main__ import main` and `main(["scores.csv"])`.
+   `from reportcard.__main__ import main` and `main(["scores.csv"])`. After
+   the five lines, Python shows a lone `0`: that's what `main` returned, the
+   exit code for "it worked".
 
 5. Check. The checks run your command on CSV files of their own, so read the
    file named in `argv`, never `"scores.csv"`.
@@ -961,9 +1078,9 @@ Make the package a project, with a `report` command (see *pyproject.toml* and
 
    Then change the bottom line to `sys.exit(main())`.
 
-3. Read your file back with `tomllib`, as in *pyproject.toml*. Start Python
-   in the course folder (plain `python`, **not** inside the brackets this
-   time: the path below starts with `work/`):
+3. Read your file back with `tomllib`, as in *pyproject.toml*. Now the file
+   exists. Start Python in the course folder (plain `python`, **not** inside
+   the brackets this time: the path below starts with `work/`):
 
    ```bash
    python
@@ -1024,13 +1141,17 @@ Write pytest tests for your package, as in *Testing with pytest*, in a
 2. Write tests, one behaviour each. At least one for `grade`, at the
    boundaries (90 is an `"A"`, 89 a `"B"`), and one for `report_line`, like
    `report_line("Grace Hopper", 85) == "Grace Hopper (G.H.): 85, grade B"`.
-   Work out every expected value from the rules in the starter's docstrings,
-   not by running the code.
+   Work out every expected value from the rules in the docstrings of
+   `reportcard/grades.py` and `reportcard/report.py`, not by running the code.
 3. Run them, from the course folder:
 
    ```bash
    uv run pytest work/python-packages/tests
    ```
+
+   (pytest is already in the course's environment, so this works with no
+   setup. A project on its own would declare it first, with
+   `uv add --dev pytest`: see *uv init, uv add, uv run*.)
 
    They fail with `ModuleNotFoundError: No module named 'reportcard'`. pytest
    puts the **test file's** folder, `tests`, on `sys.path`, not the project
