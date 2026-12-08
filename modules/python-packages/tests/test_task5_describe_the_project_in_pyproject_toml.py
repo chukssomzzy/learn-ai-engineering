@@ -168,3 +168,43 @@ value = func()""")])["entry"]
     expect(step.value in (0, None) or step.type == "SystemExit",
            f"{doing} printed the report, but returned {step.value!r}. Return 0 when it worked.",
            see=MAIN)
+
+
+BUILD_SYSTEM = '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"'
+
+
+def build_system_table(data):
+    table = data.get("build-system")
+    if isinstance(table, dict):
+        return table
+    for key in data:
+        if key != "build-system" and key.lower().replace("_", "").replace("-", "") == "buildsystem":
+            fail(f"pyproject.toml has a table called [{key}], but it must be exactly "
+                 f"[build-system], with a dash and all lower case. Tools ignore any other "
+                 f"name:\n\n{BUILD_SYSTEM}", see=ENTRY)
+    fail("pyproject.toml has no [build-system] table. Without it, uv can't install your "
+         f"project, so the report command won't exist. Add this at the end:\n\n{BUILD_SYSTEM}",
+         see=ENTRY)
+
+
+def test_build_system_names_the_build_backend():
+    """[build-system] says which tool builds the package (hatchling)"""
+    table = build_system_table(load())
+    requires = table.get("requires")
+    expect(requires is not None,
+           f"[build-system] has no requires. Add requires = [\"hatchling\"]:\n\n{BUILD_SYSTEM}",
+           see=ENTRY)
+    expect(isinstance(requires, list) and requires and all(isinstance(r, str) for r in requires),
+           f"In [build-system], requires is {requires!r}, but it should be a list of package "
+           f"names, in square brackets: requires = [\"hatchling\"].", see=ENTRY)
+    expect(any(re.match(r"\s*hatchling\b", r, re.IGNORECASE) for r in requires),
+           f"In [build-system], requires is {requires!r}, which doesn't list hatchling. The "
+           f"build backend below needs it: requires = [\"hatchling\"].", see=ENTRY)
+    backend = table.get("build-backend")
+    expect(backend is not None,
+           "[build-system] has no build-backend. Add the line build-backend = "
+           f"\"hatchling.build\" under requires:\n\n{BUILD_SYSTEM}", see=ENTRY)
+    expect(backend == "hatchling.build",
+           f"In [build-system], build-backend is {backend!r}. For this project it is exactly "
+           f"\"hatchling.build\" (with the .build): build-backend = \"hatchling.build\".",
+           see=ENTRY)

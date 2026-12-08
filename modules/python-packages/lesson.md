@@ -399,7 +399,14 @@ dependencies = []
   you: see *What uv does*.)
 
 Python can read TOML with its `tomllib` module, which turns it into
-dictionaries:
+dictionaries. Start Python in the course folder (plain `python`, **not**
+inside the brackets this time: the path below starts with `work/`):
+
+```bash
+python
+```
+
+Then type:
 
 ```python
 >>> import tomllib
@@ -533,6 +540,12 @@ uv run python -c "import rich; rich.print('[bold green]Hello from rich![/bold gr
 Open `~/hello-uv/pyproject.toml` (File, Open File...): `rich` is in its
 `dependencies` now, and `uv.lock` is next to it. Close that terminal when
 you're done.
+
+You may see a warning like ``warning: `VIRTUAL_ENV=...` does not match the
+project environment path `.venv` and will be ignored``. It is harmless. Your
+Codespace has the course's `.venv` switched on, and uv is telling you it will
+use the project's own `.venv` instead, which is what you want. Nothing is
+broken.
 
 ## When an import fails
 
@@ -860,7 +873,7 @@ the CSV file it's given.
    it needs: `import csv`, `import sys`, and `from .report import report_line`.
 2. Write `def main(argv):`. `argv` is the list of arguments, like
    `["scores.csv"]` (see *A main function*). Inside it:
-   - Open the file `argv[0]` for reading, with `newline=""` and the encoding,
+   - Open the file `argv[0]` for reading, with `newline=""` and `encoding="utf-8"`,
      in a `with` block, and loop over `csv.DictReader(f)`, as in *Files and
      paths*. Each `row` is a dictionary like `{"name": "Ada Lovelace", "score": "91"}`.
    - For each row, `print(report_line(row["name"], int(row["score"])))`. The
@@ -948,8 +961,15 @@ Make the package a project, with a `report` command (see *pyproject.toml* and
 
    Then change the bottom line to `sys.exit(main())`.
 
-3. Read your file back with `tomllib`, as in *pyproject.toml*, from the course
-   folder:
+3. Read your file back with `tomllib`, as in *pyproject.toml*. Start Python
+   in the course folder (plain `python`, **not** inside the brackets this
+   time: the path below starts with `work/`):
+
+   ```bash
+   python
+   ```
+
+   Then type:
 
    ```python
    >>> import tomllib
@@ -975,6 +995,9 @@ Make the package a project, with a `report` command (see *pyproject.toml* and
    hatchling. Then it prints your report. Run it from inside the brackets, as
    shown: in the project folder, `uv run` means **your** project, not the
    course.
+
+   You may see the same harmless `VIRTUAL_ENV ... will be ignored` warning
+   as in *uv.lock*. The report still prints.
 
 That's every required task. Commit and push your work:
 
