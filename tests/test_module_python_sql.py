@@ -7,6 +7,7 @@ for the mistaken task is the one that fails and explains itself.
 import ast
 import re
 import sqlite3
+import sys
 
 import pytest
 from helpers import ROOT, course, start
@@ -135,6 +136,18 @@ MISTAKES = {
     "create_no_if_not_exists": (
         dict(create_tables=CREATE.replace("IF NOT EXISTS ", "")),
         ("run a second time, crashed", "Write CREATE TABLE IF NOT EXISTS"),
+    ),
+    "create_two_statements_in_one_execute": (
+        dict(create_tables='''
+def create_tables(conn):
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS books (id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+                                          author TEXT NOT NULL, year INTEGER);
+        CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+    """)
+'''),
+        ("Give each statement its own conn.execute", "one for CREATE TABLE books"),
+        ("SQL injection", "f-string"),
     ),
     "create_drops_tables": (
         dict(create_tables=swap(CREATE, "def create_tables(conn):\n",
@@ -593,3 +606,46 @@ def test_optional_task_mistakes_are_explained_without_failing_the_module(learner
     assert r.returncode == 0, r.stdout
     assert message in r.stdout, r.stdout
     assert "✗ Task 6 (optional)" in r.stdout, r.stdout
+
+
+def checks_module():
+    """Import the module's _checks.py, for the fast checks that don't need the CLI."""
+    sys.path.insert(0, str(MODULE / "tests"))
+    try:
+        import _checks
+    finally:
+        sys.path.pop(0)
+    return _checks
+
+
+def crash_message(c, args):
+    """What explain_crash tells the learner for a 'one statement at a time' error."""
+    exc = sqlite3.ProgrammingError("You can only execute one statement at a time.")
+    with pytest.raises(AssertionError) as caught:
+        c.explain_crash("add_book(conn, ...)", exc, args)
+    return caught.value.friendly, caught.value.see
+
+
+def test_two_statements_with_no_semicolon_in_a_value_are_not_called_injection():
+    c = checks_module()
+    for args in [("conn",), ("conn", "Dune", "Frank Herbert", 1965)]:
+        message, see = crash_message(c, args)
+        assert "Give each statement its own conn.execute" in message
+        assert "injection" not in message
+        assert see == "lesson.md#reading-an-error"
+
+
+def test_two_statements_with_a_semicolon_in_a_value_are_still_called_injection():
+    c = checks_module()
+    message, see = crash_message(c, ("conn", "Robert'); DROP TABLE books; --", "Bobby Tables", 2007))
+    assert "SQL injection" in message
+    assert see == "lesson.md#parameters-never-build-sql-from-strings"
+
+
+def test_crash_links_point_at_real_lesson_headings():
+    c = checks_module()
+    lesson = (MODULE / "lesson.md").read_text()
+    slugs = {re.sub(r"[^a-z0-9 -]", "", h.lower()).strip().replace(" ", "-")
+             for h in re.findall(r"^#{2,3} (.+)$", lesson, re.MULTILINE)}
+    for kind, needle, why, see in c.CRASHES:
+        assert see.removeprefix("lesson.md#") in slugs, (needle, see)

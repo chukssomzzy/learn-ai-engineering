@@ -10,6 +10,7 @@
 <details><summary>Hint 3: "got no id: it's NULL"?</summary>Only a column written exactly <code>INTEGER PRIMARY KEY</code> numbers itself in SQLite. <code>INT PRIMARY KEY</code> looks the same, but isn't.</details>
 <details><summary>Hint 4: "deleted the rows that were there"?</summary>Take out any <code>DROP TABLE</code>. <code>IF NOT EXISTS</code> already leaves a table that's there alone, with its rows.</details>
 <details><summary>Hint 5: "no title was accepted" or "a year may be left empty"?</summary><code>title</code>, <code>author</code> and <code>name</code> are <code>TEXT NOT NULL</code>. <code>year</code> is just <code>INTEGER</code>, with no <code>NOT NULL</code>.</details>
+<details><summary>Hint 6: "You can only execute one statement at a time"?</summary>Each <code>conn.execute()</code> runs <strong>one</strong> statement. Don't put both <code>CREATE TABLE</code>s in the same triple-quoted string. Write one <code>conn.execute("""CREATE TABLE IF NOT EXISTS books (...)""")</code>, then a second <code>conn.execute("""CREATE TABLE IF NOT EXISTS members (...)""")</code> under it.</details>
 
 ## Task 2: Add and find books
 

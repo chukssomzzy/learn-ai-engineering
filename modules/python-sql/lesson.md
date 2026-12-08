@@ -37,7 +37,9 @@ As in earlier modules, there are three kinds of code block:
 - Other code blocks: Python code for a file.
 
 The examples build on each other, so type them at **one** `>>>` prompt, in
-order, from *Opening a database from Python* onwards.
+order, from *Opening a database from Python* onwards. If you `exit()` by
+mistake, or a typo leaves you out of step, don't retype everything: see *Lost
+your session? Paste this*.
 
 ## Skip this module?
 
@@ -53,6 +55,66 @@ assume you can already:
 - run SQL from Python with `?` parameters (never f-strings), and `commit()`.
 
 If all of that is familiar, skip to the next module. If any of it isn't, stay.
+
+## Lost your session? Paste this
+
+The practice database lives in memory, so `exit()` wipes it. To get back to
+where you were, save this as `practice.py` in the course folder:
+
+```python
+import sqlite3
+
+conn = sqlite3.connect(":memory:")
+conn.execute("""
+    CREATE TABLE IF NOT EXISTS books (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        author TEXT NOT NULL,
+        year INTEGER
+    )
+""")
+conn.executemany(
+    "INSERT INTO books (title, author, year) VALUES (?, ?, ?)",
+    [("Dune", "Frank Herbert", 1965),
+     ("Emma", "Jane Austen", 1815),
+     ("Persuasion", "Jane Austen", 1817),
+     ("The Hobbit", "J.R.R. Tolkien", 1937),
+     ("Pride and Prejudice", "Jane Austen", 1813)],
+)
+conn.commit()
+```
+
+Then run `python -i practice.py`. You get a `>>>` prompt with `conn` ready and
+five books in it: the state you have at the start of *Reading rows: SELECT*
+(and *Changing and deleting rows*).
+
+If you were further on, also add these lines to the end of `practice.py`. They
+repeat *Changing and deleting rows* and *Linking tables*, so use them from
+*Joining tables* onwards:
+
+```python
+with conn:
+    conn.execute("UPDATE books SET year = ? WHERE title = ?", (1966, "Dune"))
+    conn.execute("DELETE FROM books WHERE id = ?", (5,))
+conn.execute("PRAGMA foreign_keys = ON")
+conn.execute("CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+conn.execute("""
+    CREATE TABLE IF NOT EXISTS loans (
+        id INTEGER PRIMARY KEY,
+        book_id INTEGER NOT NULL REFERENCES books (id),
+        member_id INTEGER NOT NULL REFERENCES members (id),
+        due TEXT NOT NULL
+    )
+""")
+with conn:
+    conn.executemany("INSERT INTO members (name) VALUES (?)", [("Ada",), ("Grace",), ("Linus",)])
+    conn.execute("INSERT INTO loans (book_id, member_id, due) VALUES (?, ?, ?)", (1, 1, "2026-03-01"))
+    conn.execute("INSERT INTO loans (book_id, member_id, due) VALUES (?, ?, ?)", (2, 2, "2026-03-20"))
+    conn.execute("INSERT INTO loans (book_id, member_id, due) VALUES (?, ?, ?)", (4, 1, "2026-03-10"))
+```
+
+(Lost after *Counting with GROUP BY*? Type its `fines` lines again too.)
+Press Ctrl+D or type `exit()` to leave, as always.
 
 ## What a database is
 
@@ -436,7 +498,15 @@ The rest of the examples are easier to read as tuples, so switch back:
 1
 ```
 
-`DELETE` removes rows. Again, `WHERE` says which:
+`DELETE` removes rows. Again, `WHERE` says which. First, see what's in the
+table, so you know which book has id 5:
+
+```python
+>>> conn.execute("SELECT id, title FROM books").fetchall()
+[(1, 'Dune'), (2, 'Emma'), (3, 'Persuasion'), (4, 'The Hobbit'), (5, 'Pride and Prejudice')]
+```
+
+Now delete book 5, *Pride and Prejudice*:
 
 ```python
 >>> with conn:
@@ -901,7 +971,9 @@ unfinished task and explains what's wrong.
 
 1. Find `def create_tables(conn):` and replace `raise NotImplementedError`.
 2. The `books` table is the one in *Creating a table*: copy that
-   `conn.execute("""...""")` into your function, indented by 4 spaces.
+   `conn.execute("""...""")` into your function, indented by 4 spaces. Leave
+   off the `>>> ` and `... ` at the start of each line, and the
+   `<sqlite3.Cursor ...>` line.
 3. Add a second `conn.execute()` for `members`, the same way.
 4. Write `CREATE TABLE IF NOT EXISTS` for both. The checks call
    `create_tables()` twice, on a database that already has books in it: the
@@ -950,9 +1022,16 @@ as dictionaries, oldest first:
 Now the `loans` table, and the two functions that change it.
 `lend(conn, book_id, member_id, due)` records a loan and gives back its `id`.
 `give_back(conn, book_id)` deletes that book's loan when it comes back. The
-database itself refuses impossible loans:
+database itself refuses impossible loans. Book 1 and member 1 must exist
+first, so the examples start by adding them:
 
 ```
+>>> conn = connect()
+>>> create_tables(conn)
+>>> add_book(conn, "Dune", "Frank Herbert", 1965)
+1
+>>> add_member(conn, "Ada")
+1
 >>> lend(conn, 1, 1, "2026-03-20")
 1
 >>> lend(conn, 99, 1, "2026-03-20")       # sqlite3.IntegrityError: FOREIGN KEY constraint failed
@@ -987,9 +1066,24 @@ doesn't exist, and book 1 is already on loan.
 
 `overdue(conn, today)` lists the loans due **before** `today`: the member's
 name, the book's title and the due date, oldest due date first. `today` is text
-such as `"2026-03-15"`:
+such as `"2026-03-15"`. Here it is with two books lent out (it needs your
+`add_book`, `add_member` and `lend` from Tasks 2 and 3):
 
 ```
+>>> conn = connect()
+>>> create_tables(conn)
+>>> add_book(conn, "Dune", "Frank Herbert", 1965)
+1
+>>> add_book(conn, "Emma", "Jane Austen", 1815)
+2
+>>> add_member(conn, "Ada")
+1
+>>> add_member(conn, "Grace")
+2
+>>> lend(conn, 1, 1, "2026-03-01")
+1
+>>> lend(conn, 2, 2, "2026-03-14")
+2
 >>> overdue(conn, "2026-03-15")
 [{'name': 'Ada', 'title': 'Dune', 'due': '2026-03-01'}, {'name': 'Grace', 'title': 'Emma', 'due': '2026-03-14'}]
 ```
@@ -1055,6 +1149,19 @@ can't be lent (it's already on loan, or doesn't exist), none of them are, and
 the `IntegrityError` goes up to the caller:
 
 ```
+>>> conn = connect()
+>>> create_tables(conn)
+>>> for title in ["Dune", "Emma", "Persuasion"]:
+...     add_book(conn, title, "Various", 1900)
+...
+1
+2
+3
+>>> for name in ["Ada", "Grace"]:
+...     add_member(conn, name)
+...
+1
+2
 >>> lend(conn, 2, 1, "2026-03-20")
 1
 >>> lend_many(conn, [1, 2, 3], 2, "2026-03-20")   # sqlite3.IntegrityError: UNIQUE constraint failed: loans.book_id

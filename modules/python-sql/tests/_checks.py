@@ -55,6 +55,10 @@ FSTRING = ("Put a ? where each value goes, with no quotes around it, and pass th
            "separately in a tuple: conn.execute(\"SELECT * FROM books WHERE author = ?\", (author,)). "
            "Then a value is never read as SQL.")
 
+ONE_STATEMENT = ("conn.execute() runs one SQL statement, and your SQL had two in it. Give each statement "
+                 "its own conn.execute(\"\"\"...\"\"\"): for example, one for CREATE TABLE books and a "
+                 "second one for CREATE TABLE members.")
+
 # Crashes a beginner is likely to cause in this module: (error type, text in the error, why, link).
 # Matched on the text, not only the type: sqlite3 has changed which type some of these are.
 CRASHES = [
@@ -130,6 +134,9 @@ def explain_crash(what, exc, args=(), crashes=()):
     """Fail with the best explanation of an unexpected error."""
     message = str(exc)
     head = f"{what} crashed with {error_name(exc)}: {message}\n"
+    # Two statements with no ; in any value you were given: not injection, just two statements.
+    if "one statement at a time" in message and not any(isinstance(a, str) and ";" in a for a in args):
+        fail(head + ONE_STATEMENT, see=READING)
     for kind, needle, why, see in [*crashes, *CRASHES]:
         if isinstance(exc, kind) and needle in message:
             fail(head + why, see=see)
