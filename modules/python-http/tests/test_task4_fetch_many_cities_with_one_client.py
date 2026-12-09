@@ -1,8 +1,9 @@
 """Fetch many cities with one client"""
 
 from _checks import (
-    CLIENT, FUNCTIONS, TASK4, EXPECTED, attempt, error_classes, everything_caught,
-    explain_crash, get_function, running_api, show_none, solution,
+    CLIENT, FUNCTIONS, TASK4, EXPECTED, attempt, catch_all_not_allowed,
+    error_classes, everything_caught, explain_crash, get_function, running_api, show_none,
+    solution,
 )
 
 from course.testing import fail
@@ -110,8 +111,10 @@ def test_bugs_are_not_hidden():
     module = solution()
     error_classes(module)
     real = get_function(module, "get_weather")
+    calls = []
 
     def buggy(client, city, *args, **kwargs):
+        calls.append(city)
         if city == "Oslo":
             raise TypeError("a bug in get_weather")
         return real(client, city, *args, **kwargs)
@@ -120,10 +123,16 @@ def test_bugs_are_not_hidden():
     with running_api() as server:
         what = "get_many(api, ['Paris', 'Oslo']), with a bug planted in get_weather for Oslo,"
         value, error, printed = attempt(what, module.get_many, server.url, ["Paris", "Oslo"])
-    if isinstance(error, TypeError):
-        return
-    if error is not None:
+    if error is not None and not (calls and isinstance(error, TypeError)):
         explain_crash(what, error, server)
-    everything_caught(module, "get_many", what,
-                      "the TypeError a bug raised for Oslo was filed as a failed city, as if the "
-                      "API had refused it. Catch only WeatherError: except WeatherError as err:")
+    if not calls:
+        fail("get_many doesn't call get_weather, so this check couldn't test it. Reuse "
+             "get_weather instead of writing the request again: inside the loop, "
+             "found.append(get_weather(client, city)). It already checks the status and raises "
+             "your errors, so get_many only collects them (Task 4 step 3).", see=TASK4)
+    if error is None:
+        everything_caught(module, "get_many", what,
+                          "the TypeError a bug raised for Oslo was filed as a failed city, as if "
+                          "the API had refused it. Catch only WeatherError: "
+                          "except WeatherError as err:")
+    catch_all_not_allowed(module, "get_many", "WeatherError (except WeatherError as err:)")

@@ -481,6 +481,16 @@ def everything_caught(module, function, what, bug):
          "httpx.TimeoutException and httpx.ConnectError.", see=CATCH_ONLY)
 
 
+def catch_all_not_allowed(module, function, expected):
+    """Fail if `function` has a catch-all handler, even when nothing went wrong this time."""
+    lines = catch_all_handlers(module, function)
+    if lines:
+        fail(f"Your {function} catches everything on line {', '.join(map(str, lines))} (a bare "
+             "except: or except Exception:). It didn't hide a bug in this check, but it can: a "
+             "typo or a None in your code would be filed as the API's fault, which makes the bug "
+             f"much harder to find. Catch only the errors you expect: {expected}.", see=CATCH_ONLY)
+
+
 def expect_raised(what, value, error, printed, should, see, server=None):
     """The call should have raised: explain a value, a print or a returned error instead."""
     if error is not None:
@@ -507,3 +517,5 @@ def no_hidden_bug(module):
                           "there's no client (None), so None.get(...) raised an AttributeError, "
                           "and your code turned it into a WeatherError, or caught it and carried "
                           "on.")
+    catch_all_not_allowed(module, "get_weather",
+                          "httpx.HTTPStatusError, httpx.TimeoutException and httpx.ConnectError")

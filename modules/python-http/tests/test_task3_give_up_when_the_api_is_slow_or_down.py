@@ -37,6 +37,22 @@ def test_slow_api():
                  "as its cause. " + FROM_ERR, see=TIMEOUTS)
 
 
+def test_timeout_is_the_one_given():
+    """the timeout it's given is the one it uses, not a number of its own"""
+    module = solution()
+    WeatherError, _ = error_classes(module)
+    long_timeout = SLOW_SECONDS + 2
+    with running_api() as server, client_for(server.url) as client:
+        what, value, error, printed, _ = fetch(module, server, "Slowtown", client, long_timeout)
+        if error is not None and not isinstance(error, WeatherError):
+            explain_crash(what, error, server)
+        if error is not None:
+            fail(f"{what} gave up on Slowtown, but it was told to wait {long_timeout} seconds and "
+                 f"Slowtown answers after {SLOW_SECONDS}. Your code gave up sooner, so it uses a "
+                 "timeout of its own. Pass on the one it's given: "
+                 "client.get(..., timeout=timeout), not a number and not TIMEOUT.", see=TIMEOUTS)
+
+
 def test_api_not_running():
     """an API that isn't running raises WeatherError"""
     module = solution()

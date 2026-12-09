@@ -21,7 +21,7 @@
 ## Task 2: Handle unknown cities and server errors
 
 <details><summary>Hint 1: the two classes</summary>At the left edge, under the <code># Task 2</code> comment: <code>class WeatherError(Exception):</code> with a docstring under it, then <code>class CityNotFoundError(WeatherError):</code> with a docstring. The second has <code>WeatherError</code> in its brackets.</details>
-<details><summary>Hint 2: "The API answered 404, not 200"?</summary>Check the status before you read the body. Straight after the request: <code>response.raise_for_status()</code>. It raises <code>httpx.HTTPStatusError</code> for a 4xx or 5xx status.</details>
+<details><summary>Hint 2: "The API answered 404, not 200"?</summary>Check the status before you read the body. Straight after the request: <code>response.raise_for_status()</code>. It raises <code>httpx.HTTPStatusError</code> for any status that isn't 2xx.</details>
 <details><summary>Hint 3: the try</summary><code>try:</code>, then, indented, the <code>client.get(...)</code> line and <code>response.raise_for_status()</code>. Then <code>except httpx.HTTPStatusError as err:</code>, lined up with <code>try</code>. <code>data = response.json()</code> and the rest stay after it, lined up with <code>try</code>.</details>
 <details><summary>Hint 4: inside the except</summary><code>status = err.response.status_code</code>. <code>if status == 404:</code> <code>raise CityNotFoundError(f"unknown city '{city}'") from err</code>. After the <code>if</code>, lined up with it: <code>raise WeatherError(f"the weather API failed with status {status} for '{city}'") from err</code>.</details>
 <details><summary>Hint 5: "hid a bug"?</summary>You have <code>except Exception:</code> or a bare <code>except:</code>. It catches bugs in your code too, and blames the API for them. Catch only <code>httpx.HTTPStatusError</code> here.</details>
@@ -31,14 +31,18 @@
 <details><summary>Hint 1: "waited the full 3 seconds"?</summary>Pass the timeout on: <code>client.get("/weather", params={"city": city}, timeout=timeout)</code>. <code>timeout</code> is the parameter from the <code>def</code> line, so use it, not a number.</details>
 <details><summary>Hint 2: "crashed with ReadTimeout"?</summary>That's httpx giving up, which is right. Now catch it: add <code>except httpx.TimeoutException as err:</code>, lined up with your other <code>except</code>, and inside it <code>raise WeatherError(f"the weather API took too long to answer for '{city}'") from err</code>.</details>
 <details><summary>Hint 3: the API isn't running</summary>Add <code>except httpx.ConnectError as err:</code> and inside it <code>raise WeatherError(f"couldn't connect to the weather API at {client.base_url}") from err</code>.</details>
-<details><summary>Hint 4: "without httpx's ... error as its cause"?</summary>End the <code>raise</code> line with <code>from err</code>, and make sure the <code>except</code> line says <code>as err</code>.</details>
+<details><summary>Hint 4: "catches everything" or "hid a bug"?</summary>You have <code>except Exception:</code> or a bare <code>except:</code> in <code>get_weather</code>, even if it only holds your ConnectError message. It also catches bugs in your code, and blames the API for them. Catch only <code>httpx.HTTPStatusError</code>, <code>httpx.TimeoutException</code> and <code>httpx.ConnectError</code>, each in its own <code>except</code>.</details>
+<details><summary>Hint 5: "uses a timeout of its own"?</summary>You wrote a number (or <code>TIMEOUT</code>) in <code>client.get(...)</code>. Use the parameter: <code>timeout=timeout</code>. Callers choose how long to wait.</details>
+<details><summary>Hint 6: "without httpx's ... error as its cause"?</summary>End the <code>raise</code> line with <code>from err</code>, and make sure the <code>except</code> line says <code>as err</code>.</details>
 
 ## Task 4: Fetch many cities with one client
 
 <details><summary>Hint 1</summary>It's a loop over <code>cities</code> that calls your own <code>get_weather</code> for each one, inside one <code>with httpx.Client(base_url=base_url) as client:</code> block. Start with <code>found = []</code> and <code>failed = {}</code> before it.</details>
 <details><summary>Hint 2: "stopped at the first city that failed"?</summary>Inside the loop: <code>try:</code> <code>found.append(get_weather(client, city))</code>, then <code>except WeatherError as err:</code> <code>failed[city] = str(err)</code>. The <code>try</code> goes inside the <code>for</code>, not around it.</details>
 <details><summary>Hint 3: "opened 4 connections"?</summary>Make the client once, before the loop, and pass that same <code>client</code> to <code>get_weather</code> every time. A <code>with httpx.Client(...)</code> (or <code>httpx.Client(...)</code>) inside the loop makes a new client, and a new connection, for every city.</details>
-<details><summary>Hint 4: the end</summary>After the <code>with</code> block, lined up with <code>with</code>: <code>return found, failed</code>.</details>
+<details><summary>Hint 4: "doesn't call get_weather"?</summary>Don't write the request again in <code>get_many</code>. Inside the loop, <code>try:</code> <code>found.append(get_weather(client, city))</code>. <code>get_weather</code> already checks the status and raises your errors, so <code>get_many</code> only collects them.</details>
+<details><summary>Hint 5: "catches everything" or "hid a bug"?</summary>You have <code>except Exception:</code> (or a bare <code>except:</code>) in <code>get_many</code>. Catch only <code>WeatherError</code>: <code>except WeatherError as err:</code>. A bug should still crash.</details>
+<details><summary>Hint 6: the end</summary>After the <code>with</code> block, lined up with <code>with</code>: <code>return found, failed</code>.</details>
 
 ## Task 5 (optional): Remember cities you've already fetched
 

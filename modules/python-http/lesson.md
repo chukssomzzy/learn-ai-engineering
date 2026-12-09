@@ -320,7 +320,8 @@ for the `500`, the body isn't JSON at all, so `response.json()` itself crashes
 with a `JSONDecodeError`. Check the status **before** you read the body.
 
 The easiest way is `response.raise_for_status()`. It does nothing for a `2xx`
-status, and raises `httpx.HTTPStatusError` for a `4xx` or `5xx` one:
+status, and raises `httpx.HTTPStatusError` for any other one (a `4xx`, a `5xx`, or a
+`3xx` redirect):
 
 ```python
 >>> response.raise_for_status()
@@ -414,6 +415,16 @@ same error. (`requests` waits forever.) 5 seconds may be too long for your
 program, or too short for a slow API, so choose: **every request gets a
 timeout you picked.** In the project, it's `TIMEOUT`, 2 seconds.
 
+The number is how long httpx waits at each step: to connect, and then each
+time it waits for data. It isn't a limit on the whole request.
+
+When a timeout happens in your own code, the traceback shows **two** errors,
+joined by "The above exception was the direct cause of the following
+exception". The first one is `httpcore.ReadTimeout`. `httpcore` is the
+package httpx uses underneath. httpx turns its error into its own
+`httpx.ReadTimeout`, which is the one you catch. You never catch a `httpcore`
+error.
+
 Turn a timeout into your own error too, and keep httpx's error as its cause:
 
 ```python
@@ -433,7 +444,9 @@ Traceback (most recent call last):
 httpx.ConnectError: [Errno 111] Connection refused
 ```
 
-(The number after `Errno` may be different on your computer.) You'll see the
+(The number after `Errno` may be different on your computer. In a full
+traceback, an `httpcore.ConnectError` comes first: httpx turns it into its
+own, as with timeouts.) You'll see the
 same error from your own code if you forget to start the fake API. In the
 project, turn it into a `WeatherError` as well:
 
@@ -448,15 +461,25 @@ httpx's errors are a family. Each one is a kind of the one above it:
 
 ```
 httpx.HTTPError
-├── httpx.HTTPStatusError        raise_for_status() for a 4xx or 5xx
-└── httpx.RequestError           the request itself failed
-    ├── httpx.TimeoutException   no answer in time (ReadTimeout, ConnectTimeout, ...)
-    └── httpx.ConnectError       nothing to connect to
+├── httpx.HTTPStatusError            raise_for_status() for a status that isn't 2xx
+└── httpx.RequestError               the request failed
+    └── httpx.TransportError         sending the request or getting the answer went wrong
+        ├── httpx.TimeoutException   no answer in time (ReadTimeout, ConnectTimeout, ...)
+        ├── httpx.NetworkError       the connection failed (ConnectError, ReadError, ...)
+        └── ...                      a few more
 ```
 
-So a timeout is a `TimeoutException`, a `RequestError` and an `HTTPError`,
-all at once, and `except httpx.HTTPError:` would catch every error httpx
-raises.
+This tree is shortened: httpx has a few more errors. So a timeout is a
+`TimeoutException`, a `TransportError`, a `RequestError` and an `HTTPError`,
+all at once. `except httpx.HTTPError:` would catch almost anything that goes
+wrong when you send a request or call `raise_for_status()`. It would not
+catch everything httpx can raise: a URL httpx can't even read, like
+`http://[::1`, raises `httpx.InvalidURL`, which isn't in the family.
+
+In the project you catch three errors by name, because each one needs a
+message of its own. If you only wanted to say "the request failed", one
+`except httpx.RequestError:` would catch every failed request: timeouts,
+refused connections and dropped connections too.
 
 It's tempting to catch **everything** around a request, with `except
 Exception:`, "in case the network does something odd". Don't (see *Catch only
@@ -509,7 +532,9 @@ with no server at all (see *Testing without a server: MockTransport*).
 If your program asks for Paris's weather twice in a minute, the second
 request is wasted: the answer is the same. A **cache** remembers answers, so
 the second time you can give back the saved one instead of asking again. A
-dictionary is all you need:
+dictionary is all you need. (To try this, save the first block as
+`cache_demo.py` and run `uv run python -i cache_demo.py`. Then type the lines
+after `>>>`.)
 
 ```python
 saved = {}
@@ -674,7 +699,7 @@ the ones you'll meet with HTTP:
 | `KeyError: 'temp_c'` | It's inside `"current"`: `data["current"]["temp_c"]`. |
 | `KeyError: 'current'` | Probably an error body, like `{"error": ...}`: check the status first. |
 | `json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)` | The body isn't JSON, often a `500` error page: check the status first. |
-| `httpx.HTTPStatusError: Client error '404 Not Found' ...` | `raise_for_status()` found an error status. Catch it and raise your own error. |
+| `httpx.HTTPStatusError: Client error '404 Not Found' ...` | `raise_for_status()` found a status that isn't `2xx`. Catch it and raise your own error. |
 | `httpx.ReadTimeout: timed out` | No answer within the timeout. Catch `httpx.TimeoutException`. |
 | `httpx.UnsupportedProtocol: Request URL is missing an 'http://' or 'https://' protocol.` | The client has no base URL: `httpx.Client(base_url=base_url)`. |
 
@@ -811,7 +836,8 @@ after 1 second".
 
 1. Pass it on with the request:
    `client.get("/weather", params={"city": city}, timeout=timeout)`. Use the
-   parameter `timeout`, not a number of your own: the checks pass a short one.
+   parameter `timeout`, not a number of your own: the checks pass a short one
+   and a long one.
 2. Add `except httpx.TimeoutException as err:`, lined up with the other
    `except`, raising
    `WeatherError(f"the weather API took too long to answer for '{city}'") from err`
@@ -821,7 +847,9 @@ after 1 second".
    (see *When the API isn't running*). Keep `from err` on both: the checks
    look for httpx's error underneath yours.
 4. Try Slowtown with a timeout of `1`, and with no timeout (it should give up
-   after 2 seconds). To see the `ConnectError` case, stop the fake API with
+   after 2 seconds). Your traceback may show three errors: `httpcore`'s, then
+   httpx's, then yours. Read the bottom one first. You catch only httpx's
+   (see *Timeouts*). To see the `ConnectError` case, stop the fake API with
    Ctrl+C in its terminal, try Paris, and start the API again. Or try a
    client for a port where nothing runs:
    `get_weather(httpx.Client(base_url="http://127.0.0.1:8001"), "Paris")`.

@@ -273,6 +273,14 @@ def get_weather(client, city, timeout=TIMEOUT):
     "connect_without_from": (dict(get_weather=swap(GET, "at {client.base_url}\") from err",
                                                    "at {client.base_url}\")")),
                              ("without httpx's ConnectError as its cause",)),
+    "hard_coded_timeout": (dict(get_weather=swap(GET, ", timeout=timeout)", ", timeout=TIMEOUT)")),
+                           ("gave up on Slowtown, but it was told to wait 5 seconds",
+                            "client.get(..., timeout=timeout)")),
+    "hard_coded_short_timeout": (dict(get_weather=swap(GET, ", timeout=timeout)", ", timeout=1)")),
+                                 ("it uses a timeout of its own",)),
+    "connect_catch_all_uses_client": (dict(get_weather=swap(
+        GET, "except httpx.ConnectError as err:", "except Exception as err:")),
+        ("Your get_weather catches everything on line", "It didn't hide a bug in this check")),
     "def_line_changed": (dict(get_weather=swap(GET, "def get_weather(client, city, timeout=TIMEOUT):",
                                                "def get_weather(client, city):").replace(
                                                    "timeout=timeout", "timeout=TIMEOUT")),
@@ -316,6 +324,32 @@ def get_many(base_url, cities):
                          ("Make the client with the base URL: httpx.Client(base_url=base_url)",)),
     "many_catches_everything": (dict(get_many=swap(MANY, "except WeatherError as err:", "except Exception as err:")),
                                 ("hid a bug", "Your get_many catches everything on line")),
+    "many_does_not_reuse_get_weather": (dict(get_many='''
+
+def get_many(base_url, cities):
+    found = []
+    failed = {}
+    with httpx.Client(base_url=base_url) as client:
+        for city in cities:
+            try:
+                response = client.get("/weather", params={"city": city})
+                response.raise_for_status()
+            except httpx.HTTPStatusError as err:
+                failed[city] = f"the weather API failed with status {err.response.status_code} for '{city}'"
+                continue
+            except httpx.TimeoutException:
+                failed[city] = f"the weather API took too long to answer for '{city}'"
+                continue
+            data = response.json()
+            found.append(Weather(data["city"], data["current"]["temp_c"], data["current"]["conditions"]))
+    return found, failed
+'''), ("get_many doesn't call get_weather", "Reuse get_weather", "found.append(get_weather(client, city))"),
+                                         "hid a bug"),
+    "many_catch_all_that_reraises": (dict(get_many=swap(MANY, "                failed[city] = str(err)",
+                                                        "                failed[city] = str(err)\n"
+                                                        "            except Exception:\n"
+                                                        "                raise")),
+                                     ("Your get_many catches everything on line",)),
     "many_stores_error": (dict(get_many=swap(MANY, "failed[city] = str(err)", "failed[city] = err")),
                           ("Store the error's message, as text: failed[city] = str(err)",)),
     "many_returns_found_only": (dict(get_many=swap(MANY, "return found, failed", "return found")),
