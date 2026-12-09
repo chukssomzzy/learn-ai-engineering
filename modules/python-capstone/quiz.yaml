@@ -1,2 +1,86 @@
 # Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
-questions: []
+questions:
+- id: q1
+  type: choice
+  prompt: Why does main take a `today` parameter, instead of calling date.today() wherever it needs the date?
+  options:
+    a: date.today() doesn't work inside a package.
+    b: So a test (or the checks) can choose the day, and get the same answer whatever day it runs.
+    c: Pydantic can't validate a date that came from date.today().
+    d: Calling date.today() more than once makes the program slow.
+  see: lesson.md#recap-dates-and-today
+  salt: 3f1c9a07
+  answers:
+  - 4df78192f6c38579fcc4c7169221e9435390f62ad5e31822fb218b63cd77fedb
+- id: q2
+  type: choice
+  prompt: 'A Session model has `day: date = date.today()`. What goes wrong?'
+  options:
+    a: Nothing. It does the same as Field(default_factory=date.today).
+    b: Python refuses the class, because a default can't call a function.
+    c: date.today() runs once, when Python reads the class, so a program still running after midnight keeps using
+      the old day.
+    d: Every session is saved with the day 1970-01-01.
+  see: lesson.md#a-default-worked-out-each-time-default_factory
+  salt: 8b2e4d16
+  answers:
+  - 81929c782fca2ef2c6060b7a80b4989dc26e3f2328ce12ced110ed184a4b2f6e
+- id: q3
+  type: multi
+  prompt: Which of these does `study log` do before it opens the database? (pick all that apply)
+  options:
+    a: Make a Session from the input, so bad input is refused.
+    b: When the input is bad, print one error line per problem and return 1.
+    c: Run CREATE TABLE IF NOT EXISTS sessions.
+    d: Take the --day and --note options out of the words.
+  see: lesson.md#task-2-log-a-session-validated
+  salt: c47a5e92
+  answers:
+  - 9adadcdd8f72fe0bef889a06864b3549ccb3de93ff13c21a24a83fb9d37329da
+- id: q4
+  type: token
+  prompt: Today is 2026-03-10. `study report --week` counts the last 7 days, today included. What is the first
+    day it counts? (write it like 2026-01-31)
+  see: lesson.md#recap-dates-and-today
+  salt: 51d0b3e8
+  answers:
+  - 4aeed63d0fecf307ccd9fe7af688b4e6028315116989557f0935b8fcfc6c7dc2
+- id: q5
+  type: choice
+  prompt: There are sessions on 7, 8 and 9 March, and none yet on 10 March, which is today. What does `study streak`
+    print?
+  options:
+    a: 'Streak: 0 days'
+    b: 'Streak: 2 days'
+    c: 'Streak: 3 days'
+    d: 'Streak: 4 days'
+  see: lesson.md#the-brief
+  salt: e6a8f214
+  answers:
+  - 2df92f7efb275acd6dbb3f659b1080008d27198bd78a3bb529e85f59a98c23ba
+- id: q6
+  type: choice
+  prompt: Your test file imports `words_of`, a helper function in your own __main__.py, and tests it. All your tests
+    pass on your code. What happens when the checks run your tests on their own, correct studytrack?
+  options:
+    a: That test fails there, because their copy only has what How it fits together promises.
+    b: It passes, because the checks copy your helper functions into their studytrack.
+    c: The checks skip any test that imports from __main__.py.
+    d: It passes, because a test that passes once always passes.
+  see: lesson.md#test-only-what-the-brief-promises
+  salt: 2d9c7b50
+  answers:
+  - af784db39349ffba3a1c4639bbff70e4daf3929af10f924705602cfd23f8cb00
+- id: q7
+  type: choice
+  prompt: Why does studytrack's release workflow run only on tags that match "studytrack-v*"?
+  options:
+    a: GitHub only starts a workflow from a tag that has a hyphen in it.
+    b: So pushing reportcard-v0.3.0 doesn't release studytrack, and pushing studytrack-v1.0.0 doesn't release
+      reportcard.
+    c: So it also runs on every push to main.
+    d: A tag filter must contain the repository's name.
+  see: lesson.md#two-packages-in-one-repository
+  salt: 9f43a1cd
+  answers:
+  - 92f0a68c554d01a554a31e12fbf7d8c5edce6aa93dcaf38c122b080773294bb9
