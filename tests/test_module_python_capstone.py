@@ -1,18 +1,60 @@
-"""python-capstone: the module's checks, driven through the CLI (scratch, being built)."""
+"""python-capstone: the module's checks, driven through the CLI, on a learner's real repo.
+
+The reference studytrack lives in the checks themselves (modules/python-capstone/tests/_reference),
+and tests/solutions/python_capstone.py writes it into work/python-capstone task by task. Each
+mistake keeps every earlier task correct (via ref.stage), so the first failing task is the
+mistaken one, and its message is the one the CLI explains.
+
+Everything runs under ~/.cache, not the system temp folder: Task 6 mounts folders into Docker
+containers, and Docker on a Mac (Colima, Docker Desktop) can't see /tmp or /var/folders.
+"""
 
 from __future__ import annotations
 
+import ast
+import contextlib
+import doctest
+import hashlib
+import importlib.util
+import io
 import json
 import os
+import re
+import shlex
+import shutil
 import subprocess
 import sys
+import traceback
+import uuid
+from datetime import date
 from pathlib import Path
 
-from helpers import ROOT, start
+import pytest
+from helpers import ROOT, commit_all, git, load_checks, start
+from solutions import git_releases as gr
 from solutions import python_capstone as ref
 
 SLUG = "python-capstone"
 MODULE = ROOT / "modules" / SLUG
+LESSON = MODULE / "lesson.md"
+TITLES = {
+    1: "Set up the package",
+    2: "Log a session, validated",
+    3: "Reports",
+    4: "Test it",
+    5: "Ship it with CI and a tag",
+    6: "Containerise it",
+}
+REQUIRED = {1: True, 2: True, 3: True, 4: True, 5: True}
+NO_DOCKER_HOST = "unix:///nonexistent/course-capstone-test.sock"
+
+
+@pytest.fixture
+def tmp_path():
+    path = Path.home() / ".cache" / "course-capstone-tests" / uuid.uuid4().hex[:12]
+    path.mkdir(parents=True)
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
 
 
 def run_course(repo: Path, *args: str, **env: str) -> subprocess.CompletedProcess:
@@ -22,48 +64,809 @@ def run_course(repo: Path, *args: str, **env: str) -> subprocess.CompletedProces
                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=600)
 
 
+def check(repo: Path, **env: str) -> subprocess.CompletedProcess:
+    return run_course(repo, "check", SLUG, **env)
+
+
 def tasks(repo: Path, tmp_path: Path, **env: str) -> dict[int, bool]:
-    report = tmp_path / "report.json"
+    report = tmp_path / f"report-{uuid.uuid4().hex[:6]}.json"
     run_course(repo, "check", SLUG, "--json", str(report), **env)
     module = json.loads(report.read_text())["modules"][0]
     return {t["number"]: t["passed"] for t in module["tasks"]}
 
 
-def test_stage_four(learner, tmp_path):
+def ci_clone(learner: Path, tmp_path: Path, ref_name: str = "main", name: str = "ci") -> Path:
+    dest = tmp_path / name
+    origin = git(learner, "remote", "get-url", "origin").strip()
+    git(tmp_path, "clone", "-q", "-b", ref_name, origin, str(dest))
+    return dest
+
+
+def load_helper(name: str):
+    """One of the module's own helper files (_studytrack_release, _studytrack_docker), by path."""
+    key = f"_capstone_{name}"
+    if key in sys.modules:
+        return sys.modules[key]
+    spec = importlib.util.spec_from_file_location(key, MODULE / "tests" / f"{name}.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[key] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def edit(learner: Path, rel: str, old: str, new: str) -> None:
+    p = ref.work(learner) / rel
+    text = p.read_text()
+    assert old in text, (rel, old)
+    p.write_text(text.replace(old, new))
+
+
+def at(learner: Path, done: int, changes=()) -> None:
+    """Start the module, finish Tasks 1..done like the reference, then make the changes:
+    ("edit", rel, old, new), ("write", rel, text) or ("remove", rel)."""
     start(learner, SLUG)
-    ref.stage(learner, 4)
-    r = run_course(learner, "check", SLUG, "--verbose")
-    print(r.stdout[-6000:])
-    got = tasks(learner, tmp_path)
-    assert got[1] and got[2] and got[3] and got[4], r.stdout
+    ref.stage(learner, done)
+    for change in changes:
+        if change[0] == "edit":
+            edit(learner, *change[1:])
+        elif change[0] == "write":
+            ref.write(learner, {change[1]: change[2]})
+        else:
+            ref.remove(learner, change[1])
 
 
-def test_solve(learner, tmp_path):
+def failed_tasks(stdout: str) -> list[int]:
+    return [int(n) for n in re.findall(r"✗ Task (\d+)", stdout)]
+
+
+# --------------------------------------------------------------------------- shape of the module
+
+
+def test_task_titles_match_the_lesson():
+    headings = set(re.findall(r"^### Task (\d+): (.+)$", LESSON.read_text(), re.MULTILINE))
+    files = sorted((MODULE / "tests").glob("test_task*.py"))
+    assert len(files) == len(TITLES)
+    for f in files:
+        number = int(re.match(r"test_task(\d+)_", f.name).group(1))
+        tree = ast.parse(f.read_text())
+        assert ast.get_docstring(tree).strip() == TITLES[number]
+        assert (str(number), TITLES[number]) in headings, f.name
+        optional = [n for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "OPTIONAL"]
+        assert optional and optional[0].value.value == (number == 6)
+
+
+def test_module_tests_never_skip():
+    """A skipped check counts as passed, so the checks never skip. (_checks.py mentions
+    pytest.skip in a message about the learner's tests: only code counts here.)"""
+    for f in (MODULE / "tests").rglob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text())):
+            if isinstance(node, ast.Attribute):
+                assert node.attr not in ("skip", "skipif", "xfail"), f"{f.name}:{node.lineno}"
+
+
+def test_no_helper_is_collected_as_a_check():
+    """pytest collects any test* function a task file imports, as a check of its own."""
+    for f in (MODULE / "tests").glob("test_task*.py"):
+        for node in ast.parse(f.read_text()).body:
+            if isinstance(node, ast.ImportFrom):
+                assert not any(a.name.startswith("test") for a in node.names), (f.name, node.names)
+
+
+def github_anchor(heading: str) -> str:
+    text = heading.strip().lower()
+    text = re.sub(r"[^\w\- ]", "", text)
+    return text.replace(" ", "-")
+
+
+def anchors(lesson: Path) -> set[str]:
+    return {github_anchor(m.group(1))
+            for m in re.finditer(r"^#{1,6}\s+(.+)$", lesson.read_text(), re.MULTILINE)}
+
+
+def test_links_to_other_modules_point_at_real_headings():
+    """The recaps link back to earlier lessons (tests/test_quizzes.py checks only own anchors)."""
+    found = 0
+    for src in (LESSON, MODULE / "hints.md"):
+        for slug, anchor in re.findall(r"\.\./([\w-]+)/lesson\.md#([\w\-]+)", src.read_text()):
+            found += 1
+            target = ROOT / "modules" / slug / "lesson.md"
+            assert target.is_file(), f"{src.name} links to {slug}, which has no lesson"
+            assert anchor in anchors(target), f"{src.name} links to {slug}/lesson.md#{anchor}"
+    assert found >= 20
+
+
+def test_checks_link_only_to_their_own_lesson():
+    for f in (MODULE / "tests").glob("*.py"):
+        assert "../" not in "".join(re.findall(r"see=[^)]*", f.read_text())), f.name
+
+
+# --------------------------------------------------------------------------- the lesson
+
+
+def recap_blocks(lesson: str):
+    """(language, code, the text block right after it or None, line) for each block before
+    "## Your project"."""
+    text = lesson.split("\n## Your project")[0]
+    blocks = list(re.finditer(r"^```(\w*)\n(.*?)^```\n", text, re.MULTILINE | re.DOTALL))
+    for i, m in enumerate(blocks):
+        after = None
+        if i + 1 < len(blocks) and blocks[i + 1].group(1) == "text":
+            if text[m.end():blocks[i + 1].start()].strip() in ("", "It prints:"):
+                after = blocks[i + 1].group(2)
+        yield m.group(1), m.group(2), after, text[:m.start()].count("\n") + 1
+
+
+def prompt_output(source: str, namespace: dict) -> str:
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            exec(compile(source, "<stdin>", "single"), namespace)  # noqa: S102 - our own lesson
+    except Exception as exc:  # noqa: BLE001 - shown as the prompt would
+        return (out.getvalue() + "Traceback (most recent call last):\n  ...\n"
+                + "".join(traceback.format_exception_only(type(exc), exc)))
+    return out.getvalue()
+
+
+def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path):
+    """Every Python example in the recaps runs, at one shared prompt, with the output shown.
+    The Task 4 test example needs studytrack: it runs on the reference."""
+    monkeypatch.syspath_prepend(str(MODULE / "tests" / "_reference"))
+    monkeypatch.delenv("COURSE_CAPSTONE_EXAMPLE", raising=False)
+    namespace = {"__name__": "__main__"}
+    checker = doctest.OutputChecker()
+    ran = 0
+    for lang, code, after, line in recap_blocks(LESSON.read_text()):
+        if lang != "python":
+            continue
+        ran += 1
+        if not code.lstrip().startswith(">>>"):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                exec(compile(code, f"lesson.md:{line}", "exec"), namespace)  # noqa: S102
+            if after is not None:
+                assert out.getvalue() == after, f"lesson.md line {line}:\n{out.getvalue()}"
+            if "def test_totals_add_up_the_minutes" in code:
+                namespace["test_totals_add_up_the_minutes"](tmp_path)
+            continue
+        for example in doctest.DocTestParser().get_examples(code):
+            got = prompt_output(example.source, namespace)
+            assert checker.check_output(example.want, got, 0), (
+                f"lesson.md line {line + example.lineno + 1}:\n{example.source}"
+                f"--- the lesson shows:\n{example.want}--- Python shows:\n{got}")
+    assert ran >= 10
+
+
+def blocks_of(text: str) -> list[str]:
+    """Every fenced block's text, dedented (blocks inside a numbered step are indented)."""
+    out = []
+    for m in re.finditer(r"^( *)```\w*\n(.*?)^\1```", text, re.MULTILINE | re.DOTALL):
+        pad = len(m.group(1))
+        out.append("".join(ln[pad:] if ln.strip() else "\n" for ln in m.group(2).splitlines(True)))
+    return out
+
+
+def test_lesson_project_files_are_the_reference():
+    blocks = blocks_of(LESSON.read_text())
+    checks = load_checks(MODULE)
+    for text in (ref.PYPROJECT, ref.PYTEST_SETTINGS.lstrip("\n"), ref.CI_WORKFLOW,
+                 ref.RELEASE_WORKFLOW, ref.DOCKERFILE, ref.DOCKERIGNORE, checks.CREATE + "\n",
+                 ref.CHANGELOG.replace(ref.TODAY, "2026-03-10"), checks.USAGE_HINT + "\n"):
+        assert text in blocks, text
+
+
+def run_reference(argvs: list[list[str]], today: date, db: Path) -> str:
+    code = (
+        "import json, sys\nfrom datetime import date\nfrom studytrack.__main__ import main\n"
+        "for argv in json.loads(sys.argv[1]):\n    main(argv, today=date.fromisoformat(sys.argv[2]))\n"
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("STUDY_")}
+    env.update(PYTHONPATH=str(MODULE / "tests" / "_reference"), STUDY_DB=str(db))
+    r = subprocess.run([sys.executable, "-c", code, json.dumps(argvs), today.isoformat()],
+                       capture_output=True, text=True, env=env, cwd=db.parent, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def test_lesson_brief_output_is_what_the_reference_prints(tmp_path):
+    """The brief's terminal sessions print exactly what the reference prints, today = 10 March."""
+    brief = LESSON.read_text().split("## The brief")[1].split("\n## ")[0]
+    pairs = re.findall(r"```bash\n(.*?)```\n\n(?:It prints:\n\n)?```text\n(.*?)```", brief, re.DOTALL)
+    assert len(pairs) == 2
+    db = tmp_path / "brief.db"
+    for commands, shown in pairs:
+        argvs = [shlex.split(line)[1:] for line in commands.splitlines()]
+        assert run_reference(argvs, date(2026, 3, 10), db) == shown
+
+
+def test_lesson_trying_it_out_prompt(tmp_path):
+    assert run_reference([["streak"]], date(2026, 3, 10), tmp_path / "try.db") == "Streak: 0 days\n"
+    assert 'main(["streak"], today=date(2026, 3, 10))\nStreak: 0 days\n0\n' in LESSON.read_text()
+
+
+def test_starter_is_only_a_readme_and_a_gitignore():
+    assert sorted(p.name for p in (MODULE / "starter").iterdir()) == [".gitignore", "README.md"]
+    assert "*.db" in (MODULE / "starter" / ".gitignore").read_text()
+
+
+# --------------------------------------------------------------------------- the whole module
+
+
+def test_reference_solution_passes_locally_and_in_ci(learner, tmp_path):
     start(learner, SLUG)
     ref.solve(learner)
-    r = run_course(learner, "check", SLUG, "--verbose")
-    print(r.stdout[-8000:])
+    if git(learner, "status", "--porcelain").strip():
+        commit_all(learner, "python-capstone: quiz")
+        git(learner, "push", "-q", "origin", "HEAD:main")
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert tasks(learner, tmp_path) == {**REQUIRED, 6: False}
+
+    ci = ci_clone(learner, tmp_path)
+    assert tasks(ci, tmp_path, GITHUB_ACTIONS="true") == {**REQUIRED, 6: False}
+    r = run_course(ci, "ci", GITHUB_ACTIONS="true")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_ci_run_started_by_the_tag_push(learner, tmp_path):
+    """actions/checkout re-fetches the pushed tag as a plain commit: still annotated for the checks."""
+    start(learner, SLUG)
+    ref.solve(learner)
+    ci = ci_clone(learner, tmp_path, ref_name=ref.TAG)
+    commit = git(ci, "rev-parse", f"{ref.TAG}^{{commit}}").strip()
+    git(ci, "update-ref", f"refs/tags/{ref.TAG}", commit)
+    assert git(ci, "cat-file", "-t", f"refs/tags/{ref.TAG}").strip() == "commit"
+    env = dict(GITHUB_ACTIONS="true", GITHUB_REF=f"refs/tags/{ref.TAG}")
+    assert tasks(ci, tmp_path, **env) == {**REQUIRED, 6: False}
+
+
+def test_fresh_start_fails_in_plain_english(learner):
+    start(learner, SLUG)
+    r = check(learner)
+    assert r.returncode == 1
+    assert "work/python-capstone/pyproject.toml" in r.stdout, r.stdout
+    assert "Traceback" not in r.stdout
+
+
+def test_wrong_solution_blocks_completion(learner, tmp_path):
+    start(learner, SLUG)
+    ref.break_it(learner)
     got = tasks(learner, tmp_path)
-    assert all(got[n] for n in range(1, 6)), r.stdout
+    assert got[1] and got[2] and not got[3], got
 
 
+def test_a_later_release_still_passes(learner, tmp_path):
+    """After 1.0.0, a learner may release 1.1.0: the 1.0.0 tag stays on its own commit."""
+    start(learner, SLUG)
+    ref.solve(learner)
+    lock = ref.LOCK.replace('name = "studytrack"\nversion = "1.0.0"', 'name = "studytrack"\nversion = "1.1.0"')
+    assert lock != ref.LOCK
+    changelog = ref.CHANGELOG.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.1.0] - 2026-04-01\n\n"
+                                      "### Added\n\n- `study report` shows a note count.\n")
+    ref.write(learner, {"pyproject.toml": ref.FINAL_PYPROJECT.replace('version = "1.0.0"', 'version = "1.1.0"'),
+                        "uv.lock": lock, "CHANGELOG.md": changelog})
+    ref.commit_push(learner, "studytrack: release 1.1.0")
+    assert tasks(learner, tmp_path) == {**REQUIRED, 6: False}
 
-import shutil as _sh, uuid as _uu
-import pytest as _pt
+
+# --------------------------------------------------------------------------- Tasks 1 to 4: mistakes
+
+M1 = "studytrack/__main__.py"
+STAGE1 = [("write", k, v) for k, v in ref.STAGES[1].items()]
+
+MISTAKES = {
+    # Task 1
+    "no_pyproject": (0, [("write", "studytrack/__init__.py", ref.INIT), ("write", M1, ref.TASK1_MAIN)],
+                     "work/python-capstone/pyproject.toml"),
+    "wrong_entry_point": (0, [*STAGE1, ("edit", "pyproject.toml", "studytrack.__main__:main", "studytrack.main:main")],
+                          "studytrack.__main__:main"),
+    "no_pydantic_dependency": (0, [*STAGE1, ("edit", "pyproject.toml", '["pydantic>=2"]', "[]")], "pydantic"),
+    "no_init": (0, [*STAGE1, ("remove", "studytrack/__init__.py")], "__init__.py"),
+    "argv_without_default": (0, [*STAGE1, ("edit", M1, "def main(argv=None):", "def main(argv):")], "def main(argv=None):"),
+    "exits_instead_of_returning": (0, [*STAGE1, ("edit", M1, "        print(USAGE)\n        return 1\n    print(f\"error",
+                                        "        print(USAGE)\n        sys.exit(1)\n    print(f\"error")],
+                                   "sys.exit"),
+    "no_usage_line": (0, [*STAGE1, ("edit", M1, "        print(USAGE)\n        return 1\n    print(f\"error",
+                           "        print(\"Try: study log\")\n        return 1\n    print(f\"error")],
+                      "usage: study"),
+    "no_main_guard": (0, [*STAGE1, ("edit", M1, 'if __name__ == "__main__":\n    sys.exit(main())\n', "")],
+                      "python -m studytrack"),
+    # Task 2
+    "frozen_default_day": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                               ("edit", "studytrack/models.py", "Field(default_factory=date.today)", "date.today()")],
+                           "default_factory"),
+    "minutes_any_size": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                             ("edit", "studytrack/models.py", "Field(ge=1, le=600)", "Field(ge=1)")], "600"),
+    "no_validation_error_caught": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                       ("edit", M1, "    except ValidationError as err:\n        for problem",
+                                        "    except KeyError as err:\n        for problem")], "ValidationError"),
+    "ignores_study_db": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                             ("edit", M1, 'os.environ.get("STUDY_DB", "study.db")', '"study.db"')], "STUDY_DB"),
+    "no_commit": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                      ("edit", "studytrack/db.py", "    )\n    conn.commit()\n", "    )\n")], "commit"),
+    "wrong_column": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                         ("edit", "studytrack/db.py", "day TEXT NOT NULL", "date TEXT NOT NULL"),
+                         ("edit", "studytrack/db.py", "(subject, minutes, day, note)", "(subject, minutes, date, note)")],
+                     "CREATE TABLE IF NOT EXISTS sessions"),
+    "sql_from_an_f_string": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                 ("edit", "studytrack/db.py",
+                                  '"INSERT INTO sessions (subject, minutes, day, note) VALUES (?, ?, ?, ?)",\n'
+                                  "        (session.subject, session.minutes, session.day.isoformat(), session.note),",
+                                  'f"INSERT INTO sessions (subject, minutes, day, note) VALUES '
+                                  "('{session.subject}', {session.minutes}, '{session.day}', NULL)\",")],
+                             "?"),
+    "bad_input_returns_0": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\")\n        return 1",
+                                 "            print(f\"error: {where}: {problem['msg']}\")\n        return 0")],
+                            "returns 1"),
+    # Task 3
+    "counts_sessions": (2, [("edit", "studytrack/db.py", "SUM(minutes)", "COUNT(*)")], "it counts sessions, not minutes"),
+    "week_of_eight_days": (2, [("edit", "studytrack/reports.py", "timedelta(days=6)", "timedelta(days=7)")], "8 days"),
+    "streak_needs_today": (2, [("edit", "studytrack/reports.py",
+                                "    elif today - timedelta(days=1) in days:\n        day = today - timedelta(days=1)\n", "")],
+                           "the streak ends yesterday"),
+    "today_ignored": (2, [("edit", M1, '"day": options.get("day", today)', '"day": options.get("day", date.today())')],
+                      "if today is None"),
+    "not_aligned": (2, [("edit", "studytrack/reports.py", 'f"{subject:<{width}}  {minutes:>{digits}} min"',
+                         'f"{subject}  {minutes} min"')], "Python  145 min"),
+    "no_empty_message": (2, [("edit", M1, '        print("No sessions yet.")\n        return 0\n', "        return 0\n")],
+                         "No sessions yet."),
+    "always_plural": (2, [("edit", M1, '    if count == 1:\n        print("Streak: 1 day")\n    else:\n'
+                           '        print(f"Streak: {count} days")', '    print(f"Streak: {count} days")')],
+                      "Streak: 1 day"),
+    "report_takes_anything": (2, [("edit", M1, '    if args == ["--week"]:', '    if "--week" in args:'),
+                                  ("edit", M1, "    elif args == []:", "    elif True:")], "--month"),
+    # Task 4
+    "no_tests_folder": (3, [("write", "pyproject.toml", ref.PYPROJECT + ref.PYTEST_SETTINGS)],
+                        "There's no work/python-capstone/tests folder yet"),
+    "tests_in_test_folder": (3, [("write", "test/test_studytrack.py", ref.TESTS)], "rename it"),
+    "test_file_misnamed": (3, [("write", "tests/studytrack_tests.py", ref.TESTS)], "test_studytrack.py"),
+    "test_fails_on_own_code": (3, [("write", "tests/test_studytrack.py",
+                                    ref.TESTS.replace("== date(2026, 3, 4)\n", "== date(2026, 3, 3)\n"))],
+                               "test_week_starts_six_days_before_today"),
+    "test_relies_on_a_helper": (3, [("edit", M1, "\n\ndef main(", "\n\ndef words_of(args):\n    return list(args)\n\n\ndef main("),
+                                    ("write", "tests/test_studytrack.py", ref.TESTS.replace(
+                                        "TODAY = date(2026, 3, 10)\n", "TODAY = date(2026, 3, 10)\n\n\ndef test_words():\n"
+                                        "    from studytrack.__main__ import words_of\n    assert words_of([\"x\"]) == [\"x\"]\n"))],
+                                "the brief doesn't promise words_of"),
+}
 
 
-@_pt.fixture
-def tmp_path():
-    p = Path.home() / ".cache" / "course-capstone-tests" / _uu.uuid4().hex[:12]
-    p.mkdir(parents=True)
-    yield p
-    _sh.rmtree(p, ignore_errors=True)
+@pytest.mark.parametrize("name", MISTAKES)
+def test_likely_mistake_gets_its_own_message(learner, name):
+    done, changes, message = MISTAKES[name]
+    at(learner, done, changes)
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert message in r.stdout, r.stdout
+    assert "Traceback (most recent call last)" not in r.stdout, r.stdout
+    failed = failed_tasks(r.stdout)
+    assert failed and failed[0] == done + 1, r.stdout
 
 
-def test_docker_scratch(learner, tmp_path):
+def without_tests(*names: str) -> str:
+    blocks = ref.TESTS.split("\n\n\n")
+    kept = [b for b in blocks if not any(f"def {n}(" in b for n in names)]
+    assert len(kept) == len(blocks) - len(names)
+    return "\n\n\n".join(kept)
+
+
+WEAK = {
+    "validation": (["test_subject_is_stripped", "test_subject_of_only_spaces_is_refused",
+                    "test_subject_over_40_characters_is_refused", "test_minutes_out_of_range_are_refused"],
+                   ["Session keeps the spaces around a subject", "Session accepts a subject of only spaces",
+                    "longer than 40 characters", "Session accepts 0 minutes", "more than 600 minutes"]),
+    "totals": (["test_totals_add_up_minutes_biggest_first_ties_by_name"],
+               # (test_the_first_day_of_the_week_counts still catches COUNT(*): 1 isn't 30)
+               ["smallest total first", "reverse name order"]),
+    "week": (["test_week_starts_six_days_before_today", "test_the_first_day_of_the_week_counts"],
+             ['a "week" is 8 days long', "leaves out the sessions on the `since` day itself"]),
+    "streak": (["test_streak_ending_today_stops_at_a_gap", "test_streak_ending_yesterday_when_nothing_today_yet"],
+               ["no session today yet", "even across a gap"]),
+}
+
+
+@pytest.mark.parametrize("group", WEAK)
+def test_tests_that_miss_a_bug_are_told_which(learner, group):
+    names, messages = WEAK[group]
+    at(learner, 4, [("write", "tests/test_studytrack.py", without_tests(*names))])
+    r = run_course(learner, "check", SLUG, "--verbose")
+    assert r.returncode == 1, r.stdout
+    for m in messages:
+        assert m in r.stdout, (m, r.stdout)
+    for other, (_, others) in WEAK.items():
+        if other != group:
+            assert not any(m in r.stdout for m in others), (other, r.stdout)
+
+
+def test_every_planted_bug_has_a_message_and_a_group():
+    checks = load_checks(MODULE)
+    grouped = [n for names in checks.GROUPS.values() for n in names]
+    assert sorted(grouped) == sorted(checks.MUTANTS) == sorted(checks.SLIPPED)
+    reference = {p.name: p.read_text() for p in (MODULE / "tests/_reference/studytrack").glob("*.py")}
+    for name, (file, old, _new) in checks.MUTANTS.items():
+        assert reference[file].count(old) == 1, name
+
+
+# --------------------------------------------------------------------------- other correct solutions
+
+ALT_OPTIONS = '''def split_options(args):
+    words = []
+    options = {}
+    rest = list(args)
+    while rest:
+        word = rest.pop(0)
+        if word.startswith("--"):
+            if word not in ("--day", "--note") or not rest:
+                raise ValueError(f"bad option {word}")
+            options[word.removeprefix("--")] = rest.pop(0)
+        else:
+            words.append(word)
+    return words, options
+'''
+
+ALT_REPORT_LINES = '''def report_lines(rows):
+    total = sum(minutes for _, minutes in rows)
+    width = max([len("Total")] + [len(subject) for subject, _ in rows])
+    digits = len(str(total))
+    return [name.ljust(width) + "  " + str(minutes).rjust(digits) + " min"
+            for name, minutes in [*rows, ("Total", total)]]
+'''
+
+ALT_STREAK = '''def streak(days, today):
+    one = timedelta(days=1)
+    day = today if today in days else today - one
+    count = 0
+    while day in days:
+        count += 1
+        day -= one
+    return count
+'''
+
+ALT_TOTALS = '''def totals(conn, since=None):
+    rows = conn.execute("SELECT subject, minutes, day FROM sessions").fetchall()
+    sums = {}
+    for subject, minutes, day in rows:
+        if since is None or date.fromisoformat(day) >= since:
+            sums[subject] = sums.get(subject, 0) + minutes
+    return sorted(sums.items(), key=lambda item: (-item[1], item[0]))
+'''
+
+ALT_MODEL = '''"""One study session."""
+
+import datetime
+from typing import Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Session(BaseModel):
+    subject: str
+    minutes: int = Field(gt=0, lt=601)
+    day: datetime.date = Field(default_factory=lambda: datetime.date.today())
+    note: Optional[str] = None
+
+    @field_validator("subject")
+    @classmethod
+    def tidy(cls, value):
+        value = value.strip()
+        if not 1 <= len(value) <= 40:
+            raise ValueError("subject must be 1 to 40 characters")
+        return value
+'''
+
+
+def replace_function(text: str, name: str, new: str) -> str:
+    begin = text.index(f"def {name}(")
+    end = text.find("\n\n\ndef ", begin)
+    return text[:begin] + new + (text[end:] if end != -1 else "")
+
+
+@pytest.mark.parametrize("variant", ["options", "report_lines", "streak", "totals", "model", "tests_package"])
+def test_other_correct_solutions_pass(learner, tmp_path, variant):
+    at(learner, 4)
+    w = ref.work(learner)
+    swaps = {"options": (M1, "split_options", ALT_OPTIONS),
+             "report_lines": ("studytrack/reports.py", "report_lines", ALT_REPORT_LINES),
+             "streak": ("studytrack/reports.py", "streak", ALT_STREAK),
+             "totals": ("studytrack/db.py", "totals", ALT_TOTALS)}
+    if variant in swaps:
+        rel, name, new = swaps[variant]
+        p = w / rel
+        p.write_text(replace_function(p.read_text(), name, new))
+    elif variant == "model":
+        (w / "studytrack/models.py").write_text(ALT_MODEL)
+    else:  # tests as a package, with a helper of their own
+        (w / "tests/test_studytrack.py").write_text(ref.TESTS.replace("make_db(", "_db("))
+        (w / "tests/__init__.py").write_text("")
+    got = tasks(learner, tmp_path)
+    assert all(got[n] for n in range(1, 5)), (variant, run_course(learner, "check", SLUG, "--verbose").stdout)
+
+
+# --------------------------------------------------------------------------- Task 5
+
+Release = load_helper("_studytrack_release")
+CI, RW = ref.CI_WORKFLOW, ref.RELEASE_WORKFLOW
+
+WORKFLOW_MISTAKES = {
+    "ci_no_paths": ("tests", CI.replace(
+        '    paths:\n      - "work/python-capstone/**"\n      - ".github/workflows/studytrack-tests.yml"\n', ""),
+        "runs on every push, whatever it changes"),
+    "ci_reportcards_paths": ("tests", CI.replace("work/python-capstone/**", "work/python-packages/**"),
+                             "matches reportcard's folder"),
+    "ci_no_working_directory": ("tests", CI.replace(
+        "    defaults:\n      run:\n        working-directory: work/python-capstone\n", ""),
+        "runs in the top of the repository"),
+    "ci_reportcards_folder": ("tests", CI.replace("working-directory: work/python-capstone",
+                                                  "working-directory: work/python-packages"),
+                              "that's reportcard's folder"),
+    "ci_no_uv": ("tests", CI.replace("      - uses: astral-sh/setup-uv@v6\n", ""), "doesn't set up uv"),
+    "ci_no_checkout": ("tests", CI.replace("      - uses: actions/checkout@v4\n", ""), "no checkout step"),
+    "ci_plain_pytest": ("tests", CI.replace("run: uv run pytest", "run: pytest"), "runs pytest without uv"),
+    "ci_tab": ("tests", CI.replace("  test:", "\ttest:"), "starts with a tab"),
+    "release_reportcards_tags": ("release", RW.replace("studytrack-v*", "reportcard-v*"), "is reportcard's"),
+    "release_plain_tags": ("release", RW.replace("studytrack-v*", "v*"), "doesn't match studytrack-v1.0.0"),
+    "release_on_branch": ("release", RW.replace('    tags:\n      - "studytrack-v*"', "    branches: [main]"),
+                          "doesn't run when a tag is pushed"),
+    "release_read_only": ("release", RW.replace("contents: write", "contents: read"), "permission to make a release"),
+    "release_no_build": ("release", RW.replace("      - name: Build the package\n        run: uv build\n", ""),
+                         "builds the package"),
+    "release_no_token": ("release", RW.replace("        env:\n          GH_TOKEN: ${{ github.token }}\n", ""),
+                         "without a token"),
+    "release_pasted_token": ("release", RW.replace("${{ github.token }}", "ghp_abcdefghijklmnop0123"),
+                             "looks like a real token"),
+    "release_dist_twice": ("release", RW.replace(" dist/* ", " work/python-capstone/dist/* "),
+                           "doesn't attach the files uv build made"),
+}
+
+
+@pytest.mark.parametrize("name", WORKFLOW_MISTAKES)
+def test_workflow_mistake_is_explained(name):
+    kind, text, message = WORKFLOW_MISTAKES[name]
+    problem = (Release.tests_problem if kind == "tests" else Release.release_problem)(text)
+    assert problem and message in problem, problem
+
+
+@pytest.mark.parametrize("kind,text", [
+    ("tests", CI),
+    ("release", RW),
+    ("tests", CI.replace("run: uv run pytest", "run: uv run --with pytest pytest")),
+    ("tests", CI.replace("@v6", "@v5").replace("@v4", "@v5")),
+    ("tests", CI.replace('"work/python-capstone/**"', "work/python-capstone/**")),
+    ("release", RW.replace(" dist/* ", " ./dist/* ")),
+    ("release", RW.replace("${{ github.token }}", "${{ secrets.GITHUB_TOKEN }}")),
+    ("release", RW.split("      - name: Create the GitHub release")[0]
+     + "      - uses: softprops/action-gh-release@v2\n        with:\n          files: work/python-capstone/dist/*\n"),
+])
+def test_other_correct_workflows_pass(kind, text):
+    assert (Release.tests_problem if kind == "tests" else Release.release_problem)(text) is None
+
+
+CHANGELOG_MISTAKES = {
+    "no_section": (ref.CHANGELOG.replace("## [1.0.0]", "## [0.9.0]"), "has no section for 1.0.0"),
+    "no_date": (ref.CHANGELOG.replace(f" - {ref.TODAY}", ""), "has no date"),
+    "odd_heading": (ref.CHANGELOG.replace("### Added", "### Stuff"), "Keep a Changelog uses only"),
+    "nothing_said": (ref.CHANGELOG.split("### Added")[0] + "### Added\n", "doesn't say what changed"),
+}
+
+
+@pytest.mark.parametrize("name", CHANGELOG_MISTAKES)
+def test_changelog_mistake_is_explained(name):
+    text, message = CHANGELOG_MISTAKES[name]
+    problem = Release.changelog_problem(text)
+    assert problem and message in problem, problem
+
+
+def test_lock_mistakes_are_explained():
+    pyproject = ref.FINAL_PYPROJECT
+    assert Release.lock_problem(ref.LOCK, pyproject) is None
+    assert "records studytrack 1.0.0, but pyproject.toml says 1.0.1" in Release.lock_problem(
+        ref.LOCK, pyproject.replace('version = "1.0.0"', 'version = "1.0.1"'))
+    assert "lists other dependencies" in Release.lock_problem(
+        ref.LOCK, pyproject.replace('["pydantic>=2"]', '["pydantic>=2", "rich"]'))
+    assert "There's no work/python-capstone/uv.lock" in Release.lock_problem(None, pyproject)
+    assert "isn't a lock file uv can read" in Release.lock_problem("not toml [[[", pyproject)
+
+
+def ready_to_release(learner: Path) -> None:
+    """Tasks 1 to 4 done and pushed; Task 5's files written but not committed."""
+    at(learner, 4)
+    ref.commit_push(learner, "studytrack: tasks 1 to 4")
+    ref.stage(learner, 5)
+
+
+def test_lightweight_tag_is_explained(learner):
+    ready_to_release(learner)
+    ref.commit_push(learner, "studytrack: release 1.0.0")
+    ref.tag(learner, annotated=False)
+    r = check(learner)
+    assert "annotated" in r.stdout and "git tag -a studytrack-v1.0.0" in r.stdout, r.stdout
+
+
+def test_unpushed_tag_is_explained_and_missing_in_ci(learner, tmp_path):
+    ready_to_release(learner)
+    ref.commit_push(learner, "studytrack: release 1.0.0")
+    ref.tag(learner, push=False)
+    r = check(learner)
+    assert "git push origin studytrack-v1.0.0" in r.stdout, r.stdout
+    ci = ci_clone(learner, tmp_path)
+    r = check(ci, GITHUB_ACTIONS="true")
+    assert r.returncode == 1 and "Made it already? Push it." in r.stdout, r.stdout
+
+
+def test_tag_without_the_workflows_in_its_commit_is_explained(learner):
+    """The workflows came after the tagged commit, but GitHub runs the tagged commit's files."""
+    at(learner, 4)
+    ref.write(learner, ref.STAGES[5])
+    ref.commit_push(learner, "studytrack: release 1.0.0")
+    ref.tag(learner)
+    ref.workflows(learner)
+    ref.commit_push(learner, "studytrack: workflows")
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert failed_tasks(r.stdout)[0] == 5, r.stdout
+    assert "studytrack-" in r.stdout.split("✗ Task 5")[1], r.stdout
+
+
+def test_uncommitted_release_is_explained(learner):
+    ready_to_release(learner)
+    r = check(learner)
+    assert r.returncode == 1 and "haven't committed it yet" in r.stdout, r.stdout
+
+
+def test_changelog_in_reportcards_folder_is_explained(learner):
+    ready_to_release(learner)
+    ref.remove(learner, "CHANGELOG.md")
+    ref.write(learner, {"work/python-packages/CHANGELOG.md": ref.CHANGELOG}, base=".")
+    ref.commit_push(learner, "studytrack: release 1.0.0")
+    r = check(learner)
+    assert "Each package has its own changelog" in r.stdout, r.stdout
+
+
+def test_old_lock_in_the_release_is_explained(learner):
+    ready_to_release(learner)
+    ref.write(learner, {"uv.lock": ref.LOCK.replace('name = "studytrack"\nversion = "1.0.0"',
+                                                    'name = "studytrack"\nversion = "0.1.0"')})
+    ref.commit_push(learner, "studytrack: release 1.0.0")
+    r = check(learner)
+    assert "uv lock" in r.stdout and "records studytrack 0.1.0" in r.stdout, r.stdout
+
+
+# --------------------------------------------------------------------------- next to git-releases
+
+
+def test_reportcards_release_neither_counts_nor_gets_blamed(learner, tmp_path):
+    """A learner who finished git-releases (reportcard's workflows, tags and changelog) and
+    hasn't released studytrack yet: only studytrack's own things are asked for. Then both
+    modules pass, locally and in CI. (tests/test_module_git_releases.py has the other side.)"""
+    gr.solve_all(learner)
+    at(learner, 4)
+    ref.commit_push(learner, "studytrack: tasks 1 to 4")
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert failed_tasks(r.stdout)[0] == 5, r.stdout
+    assert "reportcard-v0" not in r.stdout and "reportcard-tests.yml" not in r.stdout, r.stdout
+    ref.task5(learner)
+    assert tasks(learner, tmp_path) == {**REQUIRED, 6: False}
+    ci = ci_clone(learner, tmp_path)
+    assert tasks(ci, tmp_path, GITHUB_ACTIONS="true") == {**REQUIRED, 6: False}
+    r = run_course(learner, "check", "git-releases")
+    assert r.returncode == 0, r.stdout
+
+
+# --------------------------------------------------------------------------- Task 6: Docker
+
+Docker = load_helper("_studytrack_docker")
+DF = ref.DOCKERFILE
+
+DOCKERFILE_MISTAKES = {
+    "other_base": (DF.replace("python:3.12-slim", "python:3.12"), "FROM python:3.12-slim"),
+    "copies_everything": (DF.replace("COPY studytrack ./studytrack", "COPY . ."), "copies the whole folder"),
+    "copies_a_database": (DF.replace("COPY studytrack ./studytrack",
+                                     "COPY studytrack ./studytrack\nCOPY study.db /data/study.db"),
+                          "copies a database into the image"),
+    "no_uv": (DF.replace("RUN pip install --no-cache-dir uv==0.9.27\n", ""), "doesn't install uv"),
+    "no_sync": (DF.replace("RUN uv sync --frozen --no-editable --no-dev\n", ""), "doesn't install studytrack"),
+    "lock_after_sync": (DF.replace("COPY pyproject.toml uv.lock ./\n", "COPY pyproject.toml ./\n").replace(
+        "ENV PATH", "COPY uv.lock ./\nENV PATH"), "doesn't copy uv.lock in before"),
+    "no_path": (DF.replace('ENV PATH="/app/.venv/bin:$PATH"\n', ""), "isn't on the PATH"),
+    "no_study_db": (DF.replace("ENV STUDY_DB=/data/study.db\n", ""), "doesn't set STUDY_DB"),
+    "study_db_is_the_folder": (DF.replace("/data/study.db", "/data"), "STUDY_DB is /data."),
+    "study_db_in_app": (DF.replace("/data/study.db", "/app/study.db"), "STUDY_DB is /app/study.db"),
+    "cmd_not_entrypoint": (DF.replace('ENTRYPOINT ["study"]', 'CMD ["study"]'), "Use ENTRYPOINT, which stays"),
+    "shell_form": (DF.replace('ENTRYPOINT ["study"]', "ENTRYPOINT study"), "is in shell form"),
+    "single_quotes": (DF.replace('ENTRYPOINT ["study"]', "ENTRYPOINT ['study']"), "needs double quotes"),
+    "entrypoint_with_a_command": (DF.replace('ENTRYPOINT ["study"]', 'ENTRYPOINT ["study", "report"]'),
+                                  "must be just the command"),
+}
+
+
+@pytest.mark.parametrize("name", DOCKERFILE_MISTAKES)
+def test_dockerfile_mistake_is_explained(name):
+    text, message = DOCKERFILE_MISTAKES[name]
+    problem = Docker.dockerfile_problem(text)
+    assert problem and message in problem, problem
+
+
+@pytest.mark.parametrize("text", [
+    DF,
+    DF.replace("ENV STUDY_DB=/data/study.db", "ENV STUDY_DB /data/study.db"),
+    DF.replace("RUN pip install --no-cache-dir uv==0.9.27", "RUN pip install \\\n    --no-cache-dir uv==0.9.27"),
+    DF.replace("COPY pyproject.toml uv.lock ./\n", "COPY pyproject.toml ./\nCOPY uv.lock ./\n").replace(
+        "COPY studytrack ./studytrack", "COPY studytrack/ /app/studytrack/"),
+    DF.replace('ENV PATH="/app/.venv/bin:$PATH"\nENV STUDY_DB=/data/study.db',
+               'ENV PATH="/app/.venv/bin:$PATH" STUDY_DB=/data/sessions.db'),
+])
+def test_other_correct_dockerfiles_pass(text):
+    assert Docker.dockerfile_problem(text) is None
+
+
+def test_no_dockerfile_fails_at_once_without_asking_docker(learner):
+    """A learner who skips the optional task: Task 6 fails with one message, and never reaches
+    Docker (DOCKER_HOST points nowhere, so asking it would say "I can't reach Docker")."""
+    start(learner, SLUG)
+    ref.solve(learner)
+    r = run_course(learner, "check", SLUG, "--verbose", DOCKER_HOST=NO_DOCKER_HOST)
+    assert r.returncode == 0, r.stdout
+    assert "There's no work/python-capstone/Dockerfile yet" in r.stdout, r.stdout
+    assert "I can't reach Docker" not in r.stdout, r.stdout
+
+
+def test_no_docker_is_explained(learner, tmp_path):
     start(learner, SLUG)
     ref.solve_all(learner)
+    r = run_course(learner, "check", SLUG, "--verbose", DOCKER_HOST=NO_DOCKER_HOST)
+    assert r.returncode == 0, r.stdout  # optional: the module is still complete
+    assert "I can't reach Docker" in r.stdout and "Codespaces: Rebuild Container" in r.stdout, r.stdout
+    assert tasks(learner, tmp_path, DOCKER_HOST=NO_DOCKER_HOST)[6] is False
+
+
+def docker_works() -> bool:
+    try:
+        return subprocess.run(["docker", "info"], stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+needs_docker = pytest.mark.skipif(not docker_works(), reason="Docker isn't running on this machine")
+
+
+def leftovers(learner: Path) -> str:
+    owner = hashlib.sha1(str((learner / ref.WORK).resolve()).encode()).hexdigest()[:12]
+    found = ""
+    for what in (["ps", "-a"], ["images"]):
+        r = subprocess.run(["docker", *what, "-q", "--filter", f"label=course-studytrack-check={owner}"],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        found += r.stdout.strip()
+    return found
+
+
+@needs_docker
+def test_reference_image_passes_and_is_cleaned_up(learner, tmp_path):
+    start(learner, SLUG)
+    ref.solve_all(learner)
+    assert tasks(learner, tmp_path) == {**REQUIRED, 6: True}
+    assert not leftovers(learner), "the checks must remove every image and container they make"
+    assert not list((learner / ".scenarios").glob("studytrack-check-*"))
+
+
+@needs_docker
+def test_sessions_saved_inside_the_container_are_explained(learner):
+    """STUDY_DB is set twice: the checks read the first, Docker uses the last, outside /data."""
+    start(learner, SLUG)
+    ref.solve_all(learner)
+    ref.write(learner, {"Dockerfile": DF.replace("ENV STUDY_DB=/data/study.db\n",
+                                                 "ENV STUDY_DB=/data/study.db\nENV STUDY_DB=/tmp/study.db\n")})
     r = run_course(learner, "check", SLUG, "--verbose")
-    print(r.stdout[-8000:])
-    got = tasks(learner, tmp_path)
-    assert all(got[n] for n in range(1, 7)), r.stdout
+    assert "the mounted folder is still empty" in r.stdout, r.stdout
+    assert not leftovers(learner)
+
+
+@needs_docker
+def test_build_failure_shows_dockers_error(learner):
+    start(learner, SLUG)
+    ref.solve_all(learner)
+    ref.write(learner, {"Dockerfile": DF.replace("ENV PATH", "RUN python -c \"import studytrak\"\nENV PATH")})
+    r = run_course(learner, "check", SLUG, "--verbose")
+    assert "docker build failed" in r.stdout and "No module named 'studytrak'" in r.stdout, r.stdout
+    assert not leftovers(learner)

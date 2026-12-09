@@ -1,0 +1,988 @@
+# Capstone: study tracker
+
+This module has no new topic. You build one small, real program from scratch,
+using what you learned in the earlier modules: a package with a command,
+Pydantic, SQLite, tests, CI, a release and (optionally) Docker.
+
+The program is `studytrack`. It gives you a command, `study`, that logs your
+study sessions and shows your progress:
+
+```bash
+study log Python 45
+study report
+study streak
+```
+
+Each earlier module taught one thing at a time, with most of the code given.
+Here you get a **brief**: what the program must do, and the names the checks
+look for. How you write it is up to you. The recaps below remind you of each
+piece, with links back to the full lesson.
+
+Start the module now, so your files are ready while you read:
+
+```bash
+uv run course start python-capstone
+```
+
+## Before you start
+
+You need these modules done (their required tasks):
+
+- *Modules, packages and uv* (`python-packages`): a package with a command.
+- *Testing with pytest* (`python-testing`).
+- *Type hints and Pydantic* (`python-pydantic`).
+- *Tags, releases and CI* (`git-releases`).
+
+*Databases and SQL* (`python-sql`) is optional. If you skipped it, read
+*Recap: SQLite from Python* below carefully: it has everything this project
+needs. Task 6 is optional too, and needs *Containers with Docker* (`docker`).
+
+All the commands in this lesson run from the **course folder**, the one you
+run `uv run course check` in, unless the line starts with
+`(cd work/python-capstone && ...)`.
+
+## The brief
+
+`studytrack` keeps a list of study sessions. A session is a subject, a
+number of minutes, the day it happened, and an optional note. The sessions
+are saved in a SQLite database file, so they're still there next time.
+
+There are three commands.
+
+**`study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT]`** saves
+one session. Without `--day`, the day is today. The input is checked first:
+
+- the subject has the spaces around it removed, and must then be 1 to 40
+  characters long;
+- the minutes are a whole number from 1 to 600;
+- the day is a real date, written like `2026-03-10`.
+
+If anything is wrong, nothing is saved. `study` prints one line per problem,
+starting with `error:` and naming the field, and the command returns 1.
+
+**`study report`** shows the total minutes per subject: the biggest total
+first, and subjects with the same total in name order. A `Total` line comes
+last. **`study report --week`** does the same, for the last 7 days only,
+today included.
+
+**`study streak`** counts the days in a row with at least one session,
+ending today. If there's nothing today yet, the streak ends yesterday
+instead: the day isn't over. If there's nothing yesterday either, the
+streak is 0.
+
+The sessions are saved in the file the environment variable `STUDY_DB` names.
+If it isn't set, they go in `study.db`, in the folder you run `study` from.
+
+Say today is 10 March 2026. Here's a short session at the terminal:
+
+```bash
+study log SQL 20 --day 2026-03-01
+study log Python 60 --day 2026-03-09
+study log "  Git " 45 --note "rebase and bisect"
+study log Python 30
+study report
+study report --week
+study streak
+```
+
+It prints:
+
+```text
+Logged 20 min of SQL on 2026-03-01.
+Logged 60 min of Python on 2026-03-09.
+Logged 45 min of Git on 2026-03-10.
+Logged 30 min of Python on 2026-03-10.
+Python   90 min
+Git      45 min
+SQL      20 min
+Total   155 min
+Python   90 min
+Git      45 min
+Total   135 min
+Streak: 2 days
+```
+
+`study report --week` leaves out SQL: 1 March is more than 6 days ago.
+
+And some bad input:
+
+```bash
+study log Python 0
+study log "" lots
+study
+```
+
+```text
+error: minutes: Input should be greater than or equal to 1
+error: subject: String should have at least 1 character
+error: minutes: Input should be a valid integer, unable to parse string as an integer
+usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | study report [--week] | study streak
+```
+
+Each of those returns 1. The exact wording of an error doesn't matter, as
+long as it names the field. The rest of the output, above, is exactly what
+the checks look for.
+
+## How it fits together
+
+The checks call your functions directly, and they run your tests against
+their own copy of `studytrack`. So the file names, the function names, their
+parameters and their results must be exactly these:
+
+| File in `work/python-capstone/studytrack/` | What's in it |
+| --- | --- |
+| `__init__.py` | Nothing needed (a docstring is nice). It makes the folder a package. |
+| `__main__.py` | `main(argv=None, today=None)`: runs one command and **returns** its exit code, 0 or 1. `argv` is the words after `study`, like `["log", "Python", "45"]`; with `None`, it reads `sys.argv[1:]`. `today` is a `date`; with `None`, it's `date.today()`. Ends with `if __name__ == "__main__": sys.exit(main())`. |
+| `models.py` | `Session`, a Pydantic model: `subject: str`, `minutes: int`, `day: date` (today if it's left out), `note: str \| None = None`, with the brief's rules. |
+| `db.py` | `connect(path)` opens the database, makes the table if it isn't there, and returns the connection. `add_session(conn, session)` saves a `Session` for good. `totals(conn, since=None)` returns a list of `(subject, minutes)` tuples, in the report's order; with a `since` date, only sessions on that day or later count. `study_days(conn)` returns a set of the `date`s that have a session. |
+| `reports.py` | `week_start(today)` returns the first day of the last 7 days: 6 days before `today`. `streak(days, today)` takes a set of dates and returns the streak as an `int`. `report_lines(rows)` takes `totals()`'s list and returns the report's lines, as a list of strings, `Total` line included. |
+
+The table in the database is exactly this:
+
+```sql
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY,
+    subject TEXT NOT NULL,
+    minutes INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    note TEXT
+)
+```
+
+The report's lines:
+
+- each subject's line is the subject, padded with spaces on the right to the
+  width of the longest name (the word `Total` counts as a name), then two
+  spaces, then the minutes, padded on the **left** to the number of digits
+  in the total, then ` min`;
+- the last line is the same, with `Total` and the total;
+- with no sessions at all (or none in the week), `study report` prints just
+  `No sessions yet.`
+
+`study streak` prints `Streak: 1 day` for 1, and `Streak: N days` for
+anything else (`Streak: 0 days` too).
+
+Bad input and a wrong command print a line and return 1: with no words at
+all, `study` prints the usage line, which starts with `usage: study`. Every
+good command returns 0.
+
+The rest is yours: helper functions, how `main` reads the options, the
+wording of the errors.
+
+## Trying it out
+
+The course's Python already has Pydantic, so you can run your package from
+its folder with `python -m`:
+
+```bash
+(cd work/python-capstone && python -m studytrack log Python 45)
+(cd work/python-capstone && python -m studytrack report)
+```
+
+That saves to `work/python-capstone/study.db` (Git ignores `*.db` files
+there: it's your data, not code). To try things on a database you can throw
+away, set `STUDY_DB` for one command, in front of it:
+
+```bash
+(cd work/python-capstone && STUDY_DB=/tmp/try.db python -m studytrack report)
+```
+
+Or call `main` yourself at the `>>>` prompt, with any day you like as today:
+
+```bash
+(cd work/python-capstone && python)
+```
+
+```text
+>>> from datetime import date
+>>> from studytrack.__main__ import main
+>>> main(["streak"], today=date(2026, 3, 10))
+Streak: 0 days
+0
+```
+
+The `0` at the end is what `main` returned. After editing a file, leave the
+prompt (`exit()`) and start it again, so Python reads your new code.
+
+## Recap: a package with a command
+
+From *Modules, packages and uv*:
+
+- A **package** is a folder of modules with an `__init__.py`. Inside it,
+  modules import each other with a dot: `from .models import Session`
+  ([Imports inside a package](../python-packages/lesson.md#imports-inside-a-package)).
+- `python -m studytrack` runs `studytrack/__main__.py`
+  ([Running a package](../python-packages/lesson.md#running-a-package)).
+- `main` takes the arguments as a list and **returns** the exit code, and
+  the bottom of `__main__.py` passes it to `sys.exit`
+  ([A main function](../python-packages/lesson.md#a-main-function)).
+- `pyproject.toml` describes the project. `[project.scripts]` makes a
+  command: `study = "studytrack.__main__:main"` means "the `study` command
+  calls `main` in `studytrack/__main__.py`". The command calls `main()` with
+  nothing in the brackets, so `argv` needs the default `None`
+  ([Commands: entry points](../python-packages/lesson.md#commands-entry-points)).
+
+A function that returns its exit code is easy to test: call it, and look at
+what it returned.
+
+## Recap: a Pydantic model
+
+From *Type hints and Pydantic*. A model lists its fields with their
+types. `Field(...)` adds rules, and Pydantic turns text like `"412"` into
+the type you asked for, if it safely can
+([Rules with Field](../python-pydantic/lesson.md#rules-with-field)):
+
+```python
+>>> from pydantic import BaseModel, Field, ValidationError, field_validator
+>>> class Book(BaseModel):
+...     title: str = Field(min_length=1, max_length=60)
+...     pages: int = Field(ge=1, le=2000)
+...
+>>> Book(title="Dune", pages="412")
+Book(title='Dune', pages=412)
+>>> Book.model_validate({"title": "Emma", "pages": "300"})
+Book(title='Emma', pages=300)
+```
+
+`model_validate` makes a model from a dictionary: handy when you collect
+the fields one by one first.
+
+Bad input raises `ValidationError`. Its `.errors()` is a list with one
+dictionary per problem. `"loc"` says where (a tuple of field names), and
+`"msg"` says what's wrong
+([Reading a ValidationError](../python-pydantic/lesson.md#reading-a-validationerror)):
+
+```python
+>>> try:
+...     Book(title="", pages=0)
+... except ValidationError as err:
+...     for problem in err.errors():
+...         where = ".".join([str(part) for part in problem["loc"]])
+...         print(f"error: {where}: {problem['msg']}")
+...
+error: title: String should have at least 1 character
+error: pages: Input should be greater than or equal to 1
+```
+
+A rule types can't express goes in a validator. It gets the value, and
+returns it (changed, if you like), or raises `ValueError`
+([Rules of your own: validators](../python-pydantic/lesson.md#rules-of-your-own-validators)):
+
+```python
+>>> class Tag(BaseModel):
+...     name: str
+...     @field_validator("name")
+...     @classmethod
+...     def lower_case(cls, value: str) -> str:
+...         if "#" in value:
+...             raise ValueError("no # in a tag")
+...         return value.lower()
+...
+>>> Tag(name="Python").name
+'python'
+```
+
+A validator like this runs **after** the type and `Field` rules. So if you
+strip spaces in a validator, check the length again there, after
+stripping: `Field(min_length=1)` saw the spaces too.
+
+### A default worked out each time: `default_factory`
+
+`day` is today when it's left out. The obvious way has a bug:
+
+```python
+from datetime import date
+
+from pydantic import BaseModel
+
+
+class Visit(BaseModel):
+    day: date = date.today()    # worked out ONCE
+```
+
+`date.today()` runs once, when Python reads the class. A program that keeps
+running past midnight would still use yesterday. (Your tests might run on a
+different day from when the module was imported, too.)
+
+`Field(default_factory=...)` takes a **function**, without brackets, and
+calls it each time a model is made without that field:
+
+```python
+>>> from datetime import date
+>>> class Visit(BaseModel):
+...     day: date = Field(default_factory=date.today)
+...
+>>> Visit().day == date.today()
+True
+>>> Visit(day="2026-03-04").day
+datetime.date(2026, 3, 4)
+```
+
+## Recap: SQLite from Python
+
+This is all the SQL this project needs. *Databases and SQL* has the full
+story, if you want it.
+
+A SQLite database is one file. `sqlite3.connect(path)` opens it (it's
+created if it isn't there), and gives back a **connection**. `":memory:"`
+is a database that only lives while the program runs: good for trying
+things. `conn.execute(sql)` runs one SQL statement.
+
+`CREATE TABLE IF NOT EXISTS` makes a table, unless it's already there. So
+it's safe to run every time you open the database
+([Creating a table](../python-sql/lesson.md#creating-a-table)).
+
+`INSERT` adds a row. Put a `?` where each value goes, and pass the values
+separately, as a tuple or a list. **Never** paste values into the SQL text
+with an f-string: a subject like `x'); DROP TABLE sessions; --` would become
+part of your SQL
+([Parameters: never build SQL from strings](../python-sql/lesson.md#parameters-never-build-sql-from-strings)).
+Changes only stay in the file after `conn.commit()`
+([Saving for good: commit](../python-sql/lesson.md#saving-for-good-commit)).
+
+`SELECT` reads rows, and `.fetchall()` gives them as a list of tuples.
+`GROUP BY` makes one row per group, and `SUM(...)` adds up a column in each
+group. `ORDER BY total DESC` puts the biggest first, and a second column
+after a comma breaks ties
+([Counting with GROUP BY](../python-sql/lesson.md#counting-with-group-by)).
+
+Here it is in one file, with books instead of study sessions:
+
+```python
+import sqlite3
+
+conn = sqlite3.connect(":memory:")
+conn.execute("""
+    CREATE TABLE IF NOT EXISTS reads (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        pages INTEGER NOT NULL,
+        day TEXT NOT NULL
+    )
+""")
+reads = [("Emma", 30, "2026-03-01"), ("Dune", 40, "2026-03-02"), ("Emma", 25, "2026-03-03")]
+for title, pages, day in reads:
+    conn.execute("INSERT INTO reads (title, pages, day) VALUES (?, ?, ?)", (title, pages, day))
+conn.commit()
+
+sql = "SELECT title, SUM(pages) AS total FROM reads GROUP BY title ORDER BY total DESC, title"
+print(conn.execute(sql).fetchall())
+
+sql = "SELECT title, SUM(pages) AS total FROM reads WHERE day >= ? GROUP BY title ORDER BY total DESC, title"
+print(conn.execute(sql, ["2026-03-02"]).fetchall())
+
+print(conn.execute("SELECT DISTINCT title FROM reads ORDER BY title").fetchall())
+conn.close()
+```
+
+It prints:
+
+```text
+[('Emma', 55), ('Dune', 40)]
+[('Dune', 40), ('Emma', 25)]
+[('Dune',), ('Emma',)]
+```
+
+`WHERE` keeps only the rows that match, and comes before `GROUP BY`.
+`SELECT DISTINCT` gives each value once. Each row is a tuple, even with one
+column: `('Dune',)`.
+
+### Dates in the database
+
+SQLite has no date type. Save a date as text, the way `isoformat()` writes
+it: `"2026-03-04"`. Year, then month, then day, with leading zeros, so text
+order is date order, and `day >= ?` works on the text
+([Dates in SQLite](../python-sql/lesson.md#dates-in-sqlite)):
+
+```python
+>>> from datetime import date
+>>> date(2026, 3, 4).isoformat()
+'2026-03-04'
+>>> date.fromisoformat("2026-03-04")
+datetime.date(2026, 3, 4)
+>>> "2026-03-04" >= "2026-02-28"
+True
+```
+
+So: `.isoformat()` on the way in, `date.fromisoformat()` on the way out.
+
+## Recap: reading the command line
+
+From *Modules, packages and uv*: Python puts the words typed after a
+command in `sys.argv`. `sys.argv[0]` is the program itself, so the words
+you want are `sys.argv[1:]`. For `study log Python 45`, that's
+`["log", "Python", "45"]`. They're always strings: Pydantic turns `"45"`
+into `45` for you.
+
+The terminal splits on spaces, except inside quotes. `study log "Data
+science" 30` gives `["log", "Data science", "30"]`.
+
+The first word picks the command. The options, like `--day 2026-03-04`,
+can come anywhere after it, so take them out first: walk through the words
+with an index, and when a word is an option, take the next word as its
+value and skip both. You know `while` loops and lists; here's the idea with
+one option, `--note`:
+
+```python
+>>> def split_note(args):
+...     words = []
+...     note = None
+...     i = 0
+...     while i < len(args):
+...         if args[i] == "--note":
+...             note = args[i + 1]
+...             i = i + 2
+...         else:
+...             words.append(args[i])
+...             i = i + 1
+...     return words, note
+...
+>>> split_note(["Python", "--note", "chapter 3", "45"])
+(['Python', '45'], 'chapter 3')
+```
+
+Yours needs `--day` too. And think about `study log Python 45 --day`, with
+nothing after `--day`: `args[i + 1]` would raise `IndexError`. That's bad
+input, so print an error and return 1. An option you don't know, like
+`--days`, is bad input too.
+
+There's no `argparse` here: the course hasn't taught it, and the brief
+needs very little.
+
+An **environment variable** is a setting given to a program by the
+terminal it runs in. `STUDY_DB=/tmp/try.db python -m studytrack report`
+sets `STUDY_DB` for that one command. Python reads it with
+`os.environ.get`, which takes a default for when it isn't set:
+
+```python
+>>> import os
+>>> os.environ.get("COURSE_CAPSTONE_EXAMPLE", "study.db")
+'study.db'
+```
+
+Read `STUDY_DB` when a command runs (inside a function), not once at the
+top of the file: then a test can change it.
+
+## Recap: dates and today
+
+From *Classes and dataclasses*: `date` is a day, and `timedelta` is a length of
+time. A date minus a timedelta is another date
+([Dates](../python-classes/lesson.md#dates)):
+
+```python
+>>> from datetime import date, timedelta
+>>> today = date(2026, 3, 10)
+>>> today - timedelta(days=1)
+datetime.date(2026, 3, 9)
+>>> today - timedelta(days=6)
+datetime.date(2026, 3, 4)
+>>> date(2026, 3, 9) in {date(2026, 3, 9), date(2026, 3, 8)}
+True
+```
+
+"The last 7 days, today included" is 4, 5, 6, 7, 8, 9 and 10 March: it
+starts 6 days before today, not 7. Count them on your fingers once.
+
+A **set** answers "is this day in it?" quickly, which is all `streak`
+needs: start at today (or yesterday), and step back one day at a time while
+the day is in the set.
+
+Code that calls `date.today()` deep inside is hard to test: the answer
+changes every day. So, as in *Classes and dataclasses*, today is passed in.
+`main(argv=None, today=None)` uses `date.today()` only when it's given
+`None`, and passes `today` on to whatever needs it. A test can then say
+"today is 10 March 2026" with `main(["streak"], today=date(2026, 3, 10))`,
+and get the same answer every day.
+
+## Recap: lining up a table
+
+From *Text processing*: inside an f-string, `:<10` pads on the right to 10
+characters (left-aligned), and `:>4` pads on the left (right-aligned). The
+width can be a variable, in its own braces
+([Lining things up with f-strings](../python-text/lesson.md#lining-things-up-with-f-strings)):
+
+```python
+>>> rows = [("Python", 120), ("Git", 45)]
+>>> width = max(len(name) for name, minutes in rows)
+>>> for name, minutes in rows:
+...     print(f"{name:<{width}}  {minutes:>4} min")
+...
+Python   120 min
+Git       45 min
+```
+
+The brief's report works the same way. Its name width counts the word
+`Total` too, and its minutes width is the number of digits in the total:
+`len(str(total))`.
+
+## Recap: tests that catch bugs
+
+From *Testing with pytest*:
+
+- A test is a function whose name starts with `test_`, in a file whose name
+  starts with `test_`. It checks with `assert`
+  ([Your first test file](../python-testing/lesson.md#your-first-test-file)).
+- `with pytest.raises(ValidationError):` passes only if the code inside
+  raises that error
+  ([Testing that an error is raised](../python-testing/lesson.md#testing-that-an-error-is-raised)).
+- `@pytest.mark.parametrize` runs one test with many values
+  ([Many cases at once: parametrize](../python-testing/lesson.md#many-cases-at-once-parametrize)).
+- The `tmp_path` fixture gives each test its own empty folder: a fresh
+  database is `connect(tmp_path / "test.db")`
+  ([Temporary files: the tmp_path fixture](../python-testing/lesson.md#temporary-files-the-tmp_path-fixture)).
+- Good test values sit right at the edges: 1 and 600 are fine, 0 and 601
+  aren't. Bugs live at the edges
+  ([Edge cases](../python-testing/lesson.md#edge-cases)).
+
+A test of the database saves a few sessions, then checks what comes back:
+
+```python
+from datetime import date
+
+from studytrack.db import add_session, connect, totals
+from studytrack.models import Session
+
+
+def test_totals_add_up_the_minutes(tmp_path):
+    conn = connect(tmp_path / "test.db")
+    add_session(conn, Session(subject="Python", minutes=30, day=date(2026, 3, 9)))
+    add_session(conn, Session(subject="Python", minutes=15, day=date(2026, 3, 10)))
+    assert totals(conn) == [("Python", 45)]
+```
+
+(Read, don't run yet: that's a test file for Task 4.)
+
+### Test only what the brief promises
+
+How do the checks know your tests are good? They plant bugs. They make
+copies of a correct `studytrack`, each with one small bug in it, the kind
+people really write: a week of 8 days, a total that counts sessions instead
+of adding minutes, a subject that keeps its spaces. Then they run **your**
+tests on each copy. A good test fails when there's a bug. If your tests
+still pass on a copy, that bug would slip past them.
+
+So your tests run on code that isn't yours. They may only use what *How it
+fits together* promises: those file and function names, their parameters
+and their results, the `Session` rules, the report's exact lines and the
+streak rules. Not your helper functions, and not the wording of your error
+messages: the checks' copy doesn't have them.
+
+Test the pieces (`Session`, `totals`, `week_start`, `streak`,
+`report_lines`) directly. They're quicker to test than `main`, and a failing
+test says exactly which piece is wrong.
+
+## Recap: CI, versions and tags
+
+From *Tags, releases and CI*:
+
+- A **workflow** is a YAML file in `.github/workflows/`. GitHub runs it on
+  the events under `on:`, such as a push, or a pushed tag
+  ([A workflow file](../git-releases/lesson.md#a-workflow-file)). `paths:`
+  limits it to pushes that change certain files
+  ([Only when the package changes: paths](../git-releases/lesson.md#only-when-the-package-changes-paths)),
+  and `working-directory:` says where the `run:` commands run
+  ([Where the commands run: working-directory](../git-releases/lesson.md#where-the-commands-run-working-directory)).
+- `uv add --dev pytest` adds pytest as a **dev dependency**: needed to work
+  on the package, not to use it. GitHub's runner installs it from `uv.lock`.
+- A version is `MAJOR.MINOR.PATCH`. `1.0.0` says "this is ready to use":
+  from now on, a change that breaks how people use it bumps the major
+  number ([Versions: semantic versioning](../git-releases/lesson.md#versions-semantic-versioning)).
+- A changelog says what changed in each version, newest first
+  ([A changelog](../git-releases/lesson.md#a-changelog)).
+- `uv.lock` records your package's own version, so run `uv lock` after
+  changing it, and commit the lock with the release.
+- A release is one commit, marked with an **annotated** tag
+  (`git tag -a`), pushed by name
+  ([Lightweight and annotated tags](../git-releases/lesson.md#lightweight-and-annotated-tags)).
+- A release workflow runs on a pushed tag, builds the package with
+  `uv build`, and makes a GitHub release with `gh release create`. It needs
+  `permissions: contents: write`
+  ([Permissions and the token](../git-releases/lesson.md#permissions-and-the-token)).
+
+### Two packages in one repository
+
+Your repository now holds two packages that make releases: `reportcard`
+from *Tags, releases and CI*, and `studytrack`. They never mix:
+
+| | reportcard | studytrack |
+| --- | --- | --- |
+| Folder | `work/python-packages` | `work/python-capstone` |
+| Changelog and `uv.lock` | in that folder | in that folder |
+| Tests workflow | `reportcard-tests.yml` | `studytrack-tests.yml` |
+| Release workflow | `reportcard-release.yml` | `studytrack-release.yml` |
+| Tags | `reportcard-v0.2.0`, ... | `studytrack-v1.0.0`, ... |
+
+Each package's tags start with its own name
+([Tags in a monorepo](../git-releases/lesson.md#tags-in-a-monorepo)), and
+each release workflow only runs on its own tags. Each tests workflow only
+runs when its own folder changes, thanks to `paths:`. The checks work the
+same way: this module's checks only look at `studytrack` files and tags,
+and *Tags, releases and CI*'s only at `reportcard`'s. Leave the
+`reportcard` files as they are.
+
+## Recap: a container with a volume
+
+Only for the optional Task 6. From *Containers with Docker*:
+
+- A `Dockerfile` installs the package into an image with uv: copy in
+  `pyproject.toml`, `uv.lock` and the package folder, then
+  `RUN uv sync --frozen --no-editable`, then put `/app/.venv/bin` on the
+  `PATH` ([Installing your package with uv](../docker/lesson.md#installing-your-package-with-uv)).
+- `ENTRYPOINT ["study"]`, in exec form, is a command that stays: the words
+  after the image's name in `docker run` are added to it. So
+  `docker run studytrack report` runs `study report`
+  ([CMD: exec form and shell form](../docker/lesson.md#cmd-exec-form-and-shell-form)).
+- A container's files are thrown away with it. `-v folder:/data` mounts a
+  folder from your computer at `/data` inside the container: what the
+  program saves there stays on your computer
+  ([Folders: -v](../docker/lesson.md#folders--v)).
+- `ENV NAME=value` sets an environment variable in the image.
+- `.dockerignore` keeps files out of the build
+  ([The build context and .dockerignore](../docker/lesson.md#the-build-context-and-dockerignore)).
+
+## Your project
+
+You'll build `studytrack` in `work/python-capstone/`, test it, release
+version 1.0.0 with CI and a tag, and (optionally) put it in an image.
+
+You started the module at the top of this lesson. (If not, run
+`uv run course start python-capstone` now.) The starter is nearly empty:
+a `README.md` with the layout, and a `.gitignore`.
+
+**First, the quiz.** Answer the questions in
+`work/python-capstone/quiz.yaml`, then check it:
+
+```bash
+uv run course check python-capstone
+```
+
+The project is only graded once the quiz passes. Wrong answers come with a
+link to the section to re-read.
+
+Check after every task:
+
+```bash
+uv run course check python-capstone
+```
+
+If a check fails, it says what it tried and what it got. Try the same thing
+yourself (see *Trying it out*), and read any error from the bottom up.
+
+### Task 1: Set up the package
+
+1. Make `work/python-capstone/pyproject.toml`:
+
+   ```toml
+   [project]
+   name = "studytrack"
+   version = "0.1.0"
+   description = "Log study sessions and see your progress."
+   requires-python = ">=3.12"
+   dependencies = ["pydantic>=2"]
+
+   [project.scripts]
+   study = "studytrack.__main__:main"
+
+   [build-system]
+   requires = ["hatchling"]
+   build-backend = "hatchling.build"
+   ```
+
+   Pydantic is listed as a dependency: `studytrack` needs it to run.
+2. Make the `studytrack` folder in `work/python-capstone`, with an
+   `__init__.py` (a docstring is enough) and a `__main__.py`.
+3. In `__main__.py`, write `main(argv=None)`, as in *Recap: a package with
+   a command*. With no words, it prints the usage line and returns 1:
+
+   ```text
+   usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | study report [--week] | study streak
+   ```
+
+   For now, any other word prints `error: unknown command ...` and the
+   usage line, and returns 1. End the file with
+   `if __name__ == "__main__":` and `sys.exit(main())`.
+4. Try it: `(cd work/python-capstone && python -m studytrack)` prints the
+   usage line. Then check.
+
+### Task 2: Log a session, validated
+
+1. In `models.py`, write the `Session` model from *How it fits together*,
+   with the brief's rules. Strip the subject's spaces in a validator, and
+   refuse a subject that's empty after stripping. Use
+   `Field(default_factory=date.today)` for the day.
+2. In `db.py`, write `connect(path)` (with the `CREATE TABLE` from *How it
+   fits together*) and `add_session(conn, session)`. Save the day with
+   `.isoformat()`, and use `?` for every value.
+3. In `__main__.py`, give `main` a second parameter, `today=None`, as in
+   *Recap: dates and today*. Then add the `log` command:
+   - take the options out of the words (*Recap: reading the command line*);
+   - you need exactly two words left, the subject and the minutes; if not,
+     print the usage line and return 1;
+   - put the fields in a dictionary, with `today` as the day if there's no
+     `--day`, and make a `Session` with `Session.model_validate(...)`;
+   - on `ValidationError`, print one `error:` line per problem, as in
+     *Recap: a Pydantic model*, and return 1, **before** opening the
+     database;
+   - otherwise open the database at `os.environ.get("STUDY_DB", "study.db")`,
+     save the session, close the connection, print
+     `Logged 45 min of Python on 2026-03-10.` (with the session's own
+     values) and return 0.
+4. Try it with good and bad input, on a throwaway database (see *Trying it
+   out*). Then check.
+
+### Task 3: Reports
+
+1. In `db.py`, write `totals(conn, since=None)` and `study_days(conn)`.
+   For `since`, add `WHERE day >= ?` to the SQL only when `since` isn't
+   `None` (build the SQL text in steps, and the list of values with it).
+2. In `reports.py`, write `week_start(today)`, `streak(days, today)` and
+   `report_lines(rows)`.
+3. In `__main__.py`, add the commands:
+   - `report`: with no more words, every session; with `--week`,
+     `since=week_start(today)`; anything else prints the usage line and
+     returns 1. Print `report_lines(...)`, one per line, or
+     `No sessions yet.` when there are no rows.
+   - `streak`: print `Streak: 1 day` or `Streak: N days`.
+   - Everything else is still `error: unknown command ...`.
+4. Try it on a throwaway database with a few sessions on different days.
+   Try `main(["streak"], today=date(...))` with a few different todays.
+   Then check.
+
+### Task 4: Test it
+
+1. Make the folder `work/python-capstone/tests`, with a file
+   `test_studytrack.py` in it.
+2. Add this to `work/python-capstone/pyproject.toml`, at the end. It tells
+   pytest to import `studytrack` from `work/python-capstone`:
+
+   ```toml
+   [tool.pytest.ini_options]
+   pythonpath = ["."]
+   ```
+
+3. Write tests for the brief, as in *Recap: tests that catch bugs*. Import
+   from `studytrack.models`, `studytrack.db` and `studytrack.reports`. Cover
+   each rule at its edges:
+   - **validation:** a subject keeps no spaces around it; a subject of only
+     spaces, and one of 41 characters, are refused; 0 and 601 minutes are
+     refused;
+   - **totals:** minutes are added up, the biggest total comes first, and
+     equal totals are in name order;
+   - **the week:** it starts 6 days before today, and a session on that
+     first day counts;
+   - **the streak:** it may end yesterday, and it stops at a missing day.
+4. Run them:
+
+   ```bash
+   uv run pytest work/python-capstone/tests
+   ```
+
+   They must all pass on your code.
+5. Check. The checks run your tests on their own correct `studytrack`
+   (they must pass there too), then on copies with planted bugs (see *Test
+   only what the brief promises*). A message says what slipped past your
+   tests, and how to test for it.
+
+### Task 5: Ship it with CI and a tag
+
+Time for version 1.0.0: tested on every push, with a changelog, a lock file
+and an annotated tag. Read *Two packages in one repository* first.
+
+1. Add pytest as a dev dependency. This also writes
+   `work/python-capstone/uv.lock`:
+
+   ```bash
+   (cd work/python-capstone && uv add --dev pytest)
+   ```
+
+   Then run the tests the way GitHub will, in the package's own environment:
+
+   ```bash
+   (cd work/python-capstone && uv run pytest)
+   ```
+
+   You may see the harmless `VIRTUAL_ENV ... will be ignored` warning.
+2. Make the two workflows below.
+3. Make the release commit and its tag, as in *The release commit and its
+   tag*.
+4. Check. Then commit and push anything `git status` still lists.
+
+#### The tests workflow
+
+Make `.github/workflows/studytrack-tests.yml`:
+
+```yaml
+name: studytrack tests
+
+on:
+  push:
+    paths:
+      - "work/python-capstone/**"
+      - ".github/workflows/studytrack-tests.yml"
+  pull_request:
+    paths:
+      - "work/python-capstone/**"
+      - ".github/workflows/studytrack-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: work/python-capstone
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Run the tests
+        run: uv run pytest
+```
+
+It's *Tags, releases and CI*'s tests workflow, for this folder. `paths:`
+also lists the workflow file itself, so a change to the workflow is tested
+too.
+
+#### The release workflow
+
+Make `.github/workflows/studytrack-release.yml`:
+
+```yaml
+name: studytrack release
+
+on:
+  push:
+    tags:
+      - "studytrack-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: work/python-capstone
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Run the tests
+        run: uv run pytest
+      - name: Build the package
+        run: uv build
+      - name: Create the GitHub release
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes "See work/python-capstone/CHANGELOG.md for what changed."
+        env:
+          GH_TOKEN: ${{ github.token }}
+```
+
+It runs only on `studytrack-v*` tags. It tests first, so a broken version is
+never released. `dist/*` is relative to the `working-directory`.
+
+#### The release commit and its tag
+
+GitHub runs the workflows as they are in the **tagged** commit. So the
+workflows go in the release commit, with everything else.
+
+1. In `work/python-capstone/pyproject.toml`, set `version = "1.0.0"`.
+2. Make `work/python-capstone/CHANGELOG.md`, with today's date in the 1.0.0
+   heading (`date +%F` prints it), and your own lines under `### Added`:
+
+   ```markdown
+   # Changelog
+
+   All notable changes to studytrack are written down here.
+   The format is based on Keep a Changelog, and studytrack uses Semantic Versioning.
+
+   ## [Unreleased]
+
+   ## [1.0.0] - 2026-03-10
+
+   ### Added
+
+   - `study log` saves a study session, checked by Pydantic, to SQLite.
+   - `study report` and `study report --week` show the minutes per subject.
+   - `study streak` counts the days in a row you studied.
+   ```
+
+3. Update the lock file to 1.0.0:
+
+   ```bash
+   (cd work/python-capstone && uv lock)
+   ```
+
+4. Commit it all as one release commit, and push:
+
+   ```bash
+   git add .github/workflows/studytrack-tests.yml .github/workflows/studytrack-release.yml work/python-capstone
+   git commit -m "studytrack: release 1.0.0"
+   git push
+   ```
+
+   `git add work/python-capstone` adds your code, tests, changelog and
+   lock. `.gitignore` keeps `study.db`, `.venv` and `dist` out.
+5. Tag the release commit, annotated, and push the tag by name:
+
+   ```bash
+   git tag -a studytrack-v1.0.0 -m "studytrack 1.0.0"
+   git push origin studytrack-v1.0.0
+   ```
+
+6. On GitHub's **Actions** tab, watch *studytrack tests* and then
+   *studytrack release* run. When they're green, open **Releases**:
+   `studytrack-v1.0.0` is there, with the package files.
+
+The checks read the release workflow; they don't wait for GitHub's run. If
+GitHub's run is red, open it and read the failing step from the bottom up.
+
+That's every required task: the capstone is done. If `git status` lists
+changes (your quiz answers, for example), commit and push them.
+
+### Task 6: Containerise it
+
+This task is **optional**: the module is complete without it, and finishing
+it earns a ⭐ on your progress page. It needs Docker (see *Is Docker
+ready?* in *Containers with Docker*).
+
+Put `study` in an image, with the sessions saved in a folder you mount, so
+they outlive each container.
+
+1. Make `work/python-capstone/Dockerfile`:
+
+   ```dockerfile
+   FROM python:3.12-slim
+   RUN pip install --no-cache-dir uv==0.9.27
+   WORKDIR /app
+   COPY pyproject.toml uv.lock ./
+   COPY studytrack ./studytrack
+   RUN uv sync --frozen --no-editable --no-dev
+   ENV PATH="/app/.venv/bin:$PATH"
+   ENV STUDY_DB=/data/study.db
+   ENTRYPOINT ["study"]
+   ```
+
+   `--no-dev` leaves out the dev dependencies: the image runs `study`, not
+   the tests. `STUDY_DB` points into `/data`, the folder you'll mount.
+2. Make `work/python-capstone/.dockerignore`, so your `.venv`, caches and
+   your own `study.db` stay out of the build:
+
+   ```text
+   .venv
+   **/__pycache__
+   *.db
+   ```
+
+3. Build it, and log two sessions with two containers, mounting the same
+   folder:
+
+   ```bash
+   docker build -t studytrack work/python-capstone
+   mkdir -p work/python-capstone/data
+   docker run --rm -v "$PWD/work/python-capstone/data:/data" studytrack log Python 30
+   docker run --rm -v "$PWD/work/python-capstone/data:/data" studytrack log Git 15
+   docker run --rm -v "$PWD/work/python-capstone/data:/data" studytrack report
+   ```
+
+   The report shows both sessions: each container is new, but the database
+   is in your folder. (`*.db` in `.gitignore` keeps it out of Git.)
+4. Check. The checks build your image, then log sessions and print the
+   report with containers of their own.

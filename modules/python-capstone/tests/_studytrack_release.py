@@ -646,7 +646,9 @@ def can_write(wf: Workflow, job: str) -> bool:
 
 
 def dist_ok(base: str, words: list[str]) -> bool:
-    return any(in_package(norm_dir(posixpath.join(base, w))) and "dist" in w for w in words)
+    """Does one of `words`, read from the folder `base`, name studytrack's dist folder? (Not
+    work/python-capstone/dist/* again inside work/python-capstone: that's a folder inside it.)"""
+    return any(norm_dir(posixpath.join(base, w)).startswith(f"{PKG}/dist") for w in words)
 
 
 def release_job_problem(wf: Workflow) -> str | None:

@@ -265,7 +265,11 @@ def entry_point(data: dict) -> str:
     if module.split(".")[0] != PKG:
         fail(f"In [project.scripts], study = \"{value}\" points outside the {PKG} package. "
              f"Write study = \"{ENTRY}\"", see=PACKAGE)
-    return value
+    if value.replace(" ", "") != ENTRY:
+        fail(f"In [project.scripts], study = \"{value}\" runs {func.strip()} in {module.strip()}, "
+             f"but the brief's main is in {PKG}/__main__.py (see How it fits together). Write "
+             f"study = \"{ENTRY}\"", see=PACKAGE)
+    return ENTRY
 
 
 def check_pyproject() -> dict:
@@ -521,7 +525,7 @@ class Ran:
     @property
     def shown(self) -> str:
         return " ".join(["study", *[a if a and " " not in a and "'" not in a else repr(a)
-                                    for a in self.argv]])
+                                    for a in self.argv or []]])
 
     @property
     def text(self) -> str:
@@ -551,7 +555,7 @@ def main_call(argv, today=None, db="study.db", cwd=None) -> str:
 
 def explain_main_problem(r: Ran, see=TASK2) -> None:
     """Fail if main() crashed, exited itself or didn't return a whole number."""
-    shown = f"main({r.argv!r})"
+    shown = "main()" if r.argv is None else f"main({r.argv!r})"
     if r.crash:
         where = where_in_learner_code(r.crash.get("frames"))
         at = f" ({where})" if where else ""
