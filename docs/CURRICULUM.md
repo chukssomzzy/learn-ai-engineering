@@ -118,9 +118,8 @@ built in tasks like any module.
 
 ## Build order and totals
 
-Modules 0–24 (25 of 43), the Git capstone and the Python capstone are built: 0–18 and the Git
-capstone are released (v0.6.0); 19–24 and the Python capstone are built and waiting to be
-released. Modules are built in course order, each one finished, evaluated by the blind-learner
+Modules 0–24 (25 of 43), the Git capstone and the Python capstone are built: 0–24 and the Git
+capstone are released (v0.7.0); the Python capstone is built and waiting to be released. Modules are built in course order, each one finished, evaluated by the blind-learner
 workflow (`.claude/workflows/evaluate-module.js`) and released before the next.
 
 1. **LLM track:** modules 25 to 42, then the LLM capstone.
