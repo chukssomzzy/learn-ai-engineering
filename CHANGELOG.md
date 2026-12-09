@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.6.0...v0.7.0) (2026-12-09)
+
+
+### Features
+
+* HTTP, Pydantic, async, tags and releases, Docker and Compose modules ([#13](https://github.com/chukssomzzy/learn-ai-engineering/issues/13)) ([7ab61ec](https://github.com/chukssomzzy/learn-ai-engineering/commit/7ab61eccc16dcd5e33c1a323e23ca59a6f9835b1))
+
 ## [0.6.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.5.0...v0.6.0) (2026-12-08)
 
 
