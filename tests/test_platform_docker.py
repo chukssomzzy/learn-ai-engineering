@@ -3,6 +3,7 @@ test_every_module_solution_passes_and_ci_is_green does for the rest."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -45,4 +46,24 @@ def test_docker_module_solutions_pass_and_ci_is_green(learner):
         commit_all(learner, f"{slug}: done") if git(learner, "status", "--porcelain").strip() else None
         r = course(learner, "check", slug)
         assert r.returncode == 0, f"{slug}:\n{r.stdout}"
+    assert course(learner, "ci").returncode == 0
+
+
+@pytest.mark.skipif(not docker_works(), reason="Docker isn't running on this machine")
+def test_capstone_solution_with_its_image_passes_and_ci_is_green(learner, tmp_path):
+    """The Python capstone's every task, its optional Docker one too, after the modules it needs."""
+    from solutions import git_releases, python_capstone, python_pydantic
+
+    for slug, sol in [("python-pydantic", python_pydantic), ("git-releases", git_releases)]:
+        start(learner, slug)
+        sol.solve(learner)
+        commit_all(learner, f"{slug}: done") if git(learner, "status", "--porcelain").strip() else None
+    start(learner, "python-capstone")
+    python_capstone.solve_all(learner)
+    commit_all(learner, "python-capstone: done") if git(learner, "status", "--porcelain").strip() else None
+    report = tmp_path / "report.json"
+    r = course(learner, "check", "python-capstone", "--json", str(report))
+    assert r.returncode == 0, r.stdout
+    tasks = {t["number"]: t["passed"] for t in json.loads(report.read_text())["modules"][0]["tasks"]}
+    assert tasks == {1: True, 2: True, 3: True, 4: True, 5: True, 6: True}, r.stdout
     assert course(learner, "ci").returncode == 0

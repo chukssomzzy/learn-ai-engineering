@@ -101,7 +101,7 @@ def test_progress_is_published_to_its_own_branch(learner, tmp_path):
     origin = tmp_path / "origin.git"
     files = git(origin, "ls-tree", "--name-only", "progress").split()
     assert "progress.svg" in files and "PROGRESS.md" in files
-    assert "1 / 23 modules complete" in git(origin, "show", "progress:PROGRESS.md")
+    assert "1 / 24 modules complete" in git(origin, "show", "progress:PROGRESS.md")
     assert git(learner, "rev-parse", "main").strip() == main_before  # main untouched
     assert "unchanged" in course(learner, "publish-progress", str(out)).stdout
 
@@ -127,8 +127,8 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
     from solutions import (
         git_branches, git_capstone, git_commits, git_conflicts, git_pull_requests, git_remotes, git_undo,
         git_bisect, git_rebase, python_classes, python_dicts, python_errors, python_files, python_lists,
-        git_releases, python_async, python_http, python_packages, python_pydantic, python_sql,
-        python_testing, python_text, workspace,
+        git_releases, python_async, python_capstone, python_http, python_packages, python_pydantic,
+        python_sql, python_testing, python_text, workspace,
     )
 
     for slug, sol in [("workspace", workspace), ("git-commits", git_commits),
@@ -142,7 +142,8 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
                       ("python-packages", python_packages), ("python-classes", python_classes),
                       ("python-sql", python_sql), ("git-bisect", git_bisect),
                       ("python-http", python_http), ("python-pydantic", python_pydantic),
-                      ("python-async", python_async), ("git-releases", git_releases)]:
+                      ("python-async", python_async), ("git-releases", git_releases),
+                      ("python-capstone", python_capstone)]:
         # The Docker modules are in test_platform_docker.py: they need Docker and, on a Mac,
         # a folder Docker can see.
         start(learner, slug)
