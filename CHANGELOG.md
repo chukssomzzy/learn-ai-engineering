@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.7.0...v0.8.0) (2026-12-09)
+
+
+### Features
+
+* Python capstone, the study tracker ([#15](https://github.com/chukssomzzy/learn-ai-engineering/issues/15)) ([5daa1e7](https://github.com/chukssomzzy/learn-ai-engineering/commit/5daa1e7e01c760045267f5267cd2155b5ebd176e))
+
 ## [0.7.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.6.0...v0.7.0) (2026-12-09)
 
 
