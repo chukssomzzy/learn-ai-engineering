@@ -482,6 +482,11 @@ def explain_crash(step: Step, doing: str, see=TRY) -> None:
         name, module = m.groups()
         fail(said + f"{module} has no {name}. Check the spelling against How it fits together, "
              "and that the def is at the left edge of the file.", see=CONTRACT)
+    if step.type == "OperationalError" and "syntax error" in msg:
+        fail(said + "The SQL text was broken by a value in it: a ' in a subject or a note "
+             "ends the text early. Never put values into SQL with an f-string or "
+             "+: write a ? for each value, and pass the values separately: "
+             "conn.execute(\"INSERT ... VALUES (?, ?, ?, ?)\", (...))", see=SQL)
     if step.type == "SystemExit":
         fail(f"{doing} ended the program (SystemExit){at}. sys.exit() only belongs under "
              "if __name__ == \"__main__\": at the bottom of __main__.py.", see=PACKAGE)
@@ -561,7 +566,7 @@ def explain_main_problem(r: Ran, see=TASK2) -> None:
         at = f" ({where})" if where else ""
         error = f"{r.crash['type']}: {r.crash['message']}"
         if r.crash["type"] == "TypeError" and "today" in r.crash["message"]:
-            fail(f"{shown} with today=... stopped with {error}. Task 3 gives main a second "
+            fail(f"{shown} with today=... stopped with {error}. Task 2 gives main a second "
                  "parameter, so the checks (and your tests) can choose the day: "
                  "def main(argv=None, today=None):", see=TODAY)
         if r.crash["type"] == "OperationalError" and "syntax" in r.crash["message"]:

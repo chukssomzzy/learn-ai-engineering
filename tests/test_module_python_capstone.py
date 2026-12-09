@@ -359,7 +359,8 @@ MISTAKES = {
                      "work/python-capstone/pyproject.toml"),
     "wrong_entry_point": (0, [*STAGE1, ("edit", "pyproject.toml", "studytrack.__main__:main", "studytrack.main:main")],
                           "studytrack.__main__:main"),
-    "no_pydantic_dependency": (0, [*STAGE1, ("edit", "pyproject.toml", '["pydantic>=2"]', "[]")], "pydantic"),
+    "no_pydantic_dependency": (0, [*STAGE1, ("edit", "pyproject.toml", '["pydantic>=2"]', "[]")],
+                               "doesn't list pydantic in [project] dependencies"),
     "no_init": (0, [*STAGE1, ("remove", "studytrack/__init__.py")], "__init__.py"),
     "argv_without_default": (0, [*STAGE1, ("edit", M1, "def main(argv=None):", "def main(argv):")], "def main(argv=None):"),
     "exits_instead_of_returning": (0, [*STAGE1, ("edit", M1, "        print(USAGE)\n        return 1\n    print(f\"error",
@@ -382,7 +383,8 @@ MISTAKES = {
     "ignores_study_db": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
                              ("edit", M1, 'os.environ.get("STUDY_DB", "study.db")', '"study.db"')], "STUDY_DB"),
     "no_commit": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                      ("edit", "studytrack/db.py", "    )\n    conn.commit()\n", "    )\n")], "commit"),
+                      ("edit", "studytrack/db.py", "    )\n    conn.commit()\n", "    )\n")],
+                  "the sessions table is empty"),
     "wrong_column": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
                          ("edit", "studytrack/db.py", "day TEXT NOT NULL", "date TEXT NOT NULL"),
                          ("edit", "studytrack/db.py", "(subject, minutes, day, note)", "(subject, minutes, date, note)")],
@@ -393,7 +395,7 @@ MISTAKES = {
                                   "        (session.subject, session.minutes, session.day.isoformat(), session.note),",
                                   'f"INSERT INTO sessions (subject, minutes, day, note) VALUES '
                                   "('{session.subject}', {session.minutes}, '{session.day}', NULL)\",")],
-                             "?"),
+                             "The SQL text was broken by a value in it"),
     "bad_input_returns_0": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
                                 ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\")\n        return 1",
                                  "            print(f\"error: {where}: {problem['msg']}\")\n        return 0")],
@@ -458,6 +460,8 @@ WEAK = {
     "totals": (["test_totals_add_up_minutes_biggest_first_ties_by_name"],
                # (test_the_first_day_of_the_week_counts still catches COUNT(*): 1 isn't 30)
                ["smallest total first", "reverse name order"]),
+    "counting": (["test_totals_add_up_minutes_biggest_first_ties_by_name", "test_the_first_day_of_the_week_counts"],
+                 ["counts sessions instead of adding up their minutes"]),
     "week": (["test_week_starts_six_days_before_today", "test_the_first_day_of_the_week_counts"],
              ['a "week" is 8 days long', "leaves out the sessions on the `since` day itself"]),
     "streak": (["test_streak_ending_today_stops_at_a_gap", "test_streak_ending_yesterday_when_nothing_today_yet"],
@@ -474,8 +478,18 @@ def test_tests_that_miss_a_bug_are_told_which(learner, group):
     for m in messages:
         assert m in r.stdout, (m, r.stdout)
     for other, (_, others) in WEAK.items():
-        if other != group:
+        if other != group and not set(names) & set(WEAK[other][0]):  # tests no other group needs
             assert not any(m in r.stdout for m in others), (other, r.stdout)
+
+
+def test_the_lessons_test_command_runs_the_learners_tests(learner):
+    """Task 4 runs `uv run pytest work/python-capstone/tests` from the course folder: the
+    pythonpath setting in work/python-capstone/pyproject.toml makes `import studytrack` work."""
+    at(learner, 4)
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "work/python-capstone/tests"],
+                       cwd=learner, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "12 passed" in r.stdout, r.stdout
 
 
 def test_every_planted_bug_has_a_message_and_a_group():
@@ -679,7 +693,7 @@ def test_lightweight_tag_is_explained(learner):
     ref.commit_push(learner, "studytrack: release 1.0.0")
     ref.tag(learner, annotated=False)
     r = check(learner)
-    assert "annotated" in r.stdout and "git tag -a studytrack-v1.0.0" in r.stdout, r.stdout
+    assert "studytrack-v1.0.0 is a lightweight tag" in r.stdout, r.stdout
 
 
 def test_unpushed_tag_is_explained_and_missing_in_ci(learner, tmp_path):
@@ -687,7 +701,7 @@ def test_unpushed_tag_is_explained_and_missing_in_ci(learner, tmp_path):
     ref.commit_push(learner, "studytrack: release 1.0.0")
     ref.tag(learner, push=False)
     r = check(learner)
-    assert "git push origin studytrack-v1.0.0" in r.stdout, r.stdout
+    assert "studytrack-v1.0.0 is only on your computer" in r.stdout, r.stdout
     ci = ci_clone(learner, tmp_path)
     r = check(ci, GITHUB_ACTIONS="true")
     assert r.returncode == 1 and "Made it already? Push it." in r.stdout, r.stdout
@@ -704,7 +718,8 @@ def test_tag_without_the_workflows_in_its_commit_is_explained(learner):
     r = check(learner)
     assert r.returncode == 1, r.stdout
     assert failed_tasks(r.stdout)[0] == 5, r.stdout
-    assert "studytrack-" in r.stdout.split("✗ Task 5")[1], r.stdout
+    assert "GitHub runs the workflows as they are in the tagged commit" in r.stdout, r.stdout
+    assert "Move the tag there" in r.stdout, r.stdout
 
 
 def test_uncommitted_release_is_explained(learner):
