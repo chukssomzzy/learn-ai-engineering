@@ -38,6 +38,9 @@
 <details><summary>Hint 9: "catches every kind of error" or "a kind of ValueError"?</summary>Write exactly <code>except ValidationError as err:</code>. A broader <code>except</code> would hide bugs in your own code as if they were bad lines.</details>
 <details><summary>Hint 10: "The lists are shared between calls"?</summary>Make <code>orders = []</code> and <code>report = []</code> the first lines inside the function. Not as default values in the def line, and not outside the function.</details>
 
+<details><summary>Hint 11: "refused order" or "accepted order"?</summary>Your <code>load_orders</code> may be fine: the check ran it on the partner's real <code>orders.jsonl</code>, and <code>Order</code> gave a different answer than the lesson. For "refused order", look for an extra rule in <code>Order</code> that's too strict (like <code>lt=</code> or <code>le=</code>, or a <code>max_length</code>). For "accepted order", a rule is missing or too loose: check each field's type and its <code>Field(...)</code>. The lesson's <em>Your project</em> shows the report you should get.</details>
+<details><summary>Hint 12: "gave back None, which means no `return` line ran"?</summary>After the loop, lined up with <code>for</code>, write <code>return orders, report</code>. A function without a <code>return</code> gives back <code>None</code>.</details>
+
 ## Task 4: Save the clean orders
 
 <details><summary>Hint 1</summary>Type hints: <code>def clean_export(source: Path, target: Path) -&gt; list[str]:</code>. Then <code>orders, report = load_orders(source)</code>.</details>

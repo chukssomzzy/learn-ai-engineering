@@ -41,7 +41,7 @@ questions:
   - ef1bc83ef23eb40644509501eb1d11b01c25f2be99cff996d2b7442583e6d739
 - id: q4
   type: token
-  prompt: 'Which method reads a line of JSON text AND checks it, in one step? Fill the gap: `Order.____(line)`'
+  prompt: 'Which method reads a line of JSON text AND checks it, in one step? Fill the gap: `Order.____(line)` (type only the method name, with no brackets)'
   see: lesson.md#from-dictionaries-and-json-text
   salt: 7a995cc0
   answers:

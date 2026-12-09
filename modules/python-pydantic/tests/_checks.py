@@ -173,6 +173,13 @@ def order_model(module):
         fail("Order has no fields yet. Task 1 asks you to list them under class Order(BaseModel):, "
              "indented by 4 spaces, one per line, each with its type:\n\n    " + FIELD_LINES,
              see=TASK1)
+    for field in ("ordered_on", "shipped_on"):
+        info = cls.model_fields.get(field)
+        kinds = [info.annotation, *typing.get_args(info.annotation)] if info else []
+        if any(isinstance(k, type) and issubclass(k, datetime) for k in kinds):
+            fail(f"Order's {field} is a datetime: a date AND a time. The export only has days, so "
+                 f"use date, not datetime: {field}: " + ("date | None = None" if field == "shipped_on"
+                                                         else "date"), see=CONVERTS)
     return cls
 
 
@@ -224,7 +231,10 @@ def same_hint(got, wanted):
 
 
 def expect_hints(func, wanted, returns, def_line, see):
-    """func's type hints must be exactly `wanted` (parameter -> type) and `returns`."""
+    """func's type hints must be exactly `wanted` (parameter -> type) and `returns`.
+
+    Hints are matched to parameters by position, not name: a learner may rename `error` to `err`.
+    """
     name = func.__name__
     try:
         hints = typing.get_type_hints(func)
@@ -233,7 +243,15 @@ def expect_hints(func, wanted, returns, def_line, see):
     if not hints:
         fail(f"{name}() has no type hints yet. Add them to its def line, so a reader (and your "
              f"editor) knows what goes in and what comes out:\n\n{def_line}", see=see)
-    for param, hint in wanted.items():
+    # Match by position, so a renamed parameter (err for error) still counts.
+    try:
+        names = list(inspect.signature(func).parameters)
+    except (TypeError, ValueError):
+        names = []
+    if len(names) < len(wanted):
+        fail(f"{name}() takes {len(names)} parameter{'' if len(names) == 1 else 's'}, but it should "
+             f"take {len(wanted)}. Write the def line like this:\n\n{def_line}", see=see)
+    for param, (_, hint) in zip(names, wanted.items()):
         got = hints.get(param)
         if got is None:
             fail(f"{name}()'s parameter {param} has no type hint. Write the def line like this:\n\n"
@@ -298,7 +316,9 @@ def explain_crash(what, exc):
                 "'builtin_function_or_method' object is not iterable" in message:
             fail(head + "errors is a method: call it, with brackets: error.errors()",
                  see=READING_VE)
-        if "can't compare datetime.datetime to datetime.date" in message:
+        if "can't compare datetime.datetime to datetime.date" in message or \
+                ("not supported between instances of" in message and "datetime.date" in message
+                 and "datetime.datetime" in message):
             fail(head + "One of the dates is a datetime (a date AND a time), so it can't be "
                  "compared with the other. The export only has days: use date, not datetime, "
                  "for both ordered_on and shipped_on.", see=CONVERTS)

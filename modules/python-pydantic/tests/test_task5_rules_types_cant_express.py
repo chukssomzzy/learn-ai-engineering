@@ -47,7 +47,8 @@ def test_email_is_tidied_up():
 def test_bad_emails_are_refused():
     """an email with no @, two @s or no dot after the @ is refused"""
     module, Order = model()
-    for email in ["alan@example", "alan.example.com", "alan@@example.com", "@example.com"]:
+    for email in ["alan@example", "alan.example.com", "alan@@example.com", "@example.com",
+                  "alan.smith@example"]:
         data = {**GOOD, "email": email}
         what = f"Order.model_validate({shown(data)})"
         order, err = validate(Order, data)

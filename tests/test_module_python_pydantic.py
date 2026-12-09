@@ -334,6 +334,14 @@ MISTAKES = {
                      "item='' is wrong", "item: str = Field(min_length=1)"),
     "reasons_no_hints": (reasons("def reasons(error: ValidationError) -> list[str]:", "def reasons(error):"),
                          "reasons() has no type hints yet"),
+    "reasons_renamed_param_wrong_hint": (
+        dict(reasons=swap(swap(REASONS, "def reasons(error: ValidationError)", "def reasons(err: str)"),
+                          "in error.errors():", "in err.errors():")),
+        "The hint on reasons()'s parameter err is str, but it should be ValidationError"),
+    "reasons_renamed_param_no_hint": (
+        dict(reasons=swap(swap(REASONS, "def reasons(error: ValidationError)", "def reasons(err)"),
+                          "in error.errors():", "in err.errors():")),
+        "reasons()'s parameter err has no type hint"),
     "reasons_plain_list_hint": (reasons("-> list[str]:", "-> list:"),
                                 "reasons() says it gives back list, but it gives back list[str]"),
     "reasons_prints": (dict(reasons=swap(swap(REASONS, "found.append(f\"{where}: {problem['msg']}\")",
@@ -366,6 +374,20 @@ def reasons(error: ValidationError) -> list[str]:
     # Task 3
     "load_no_hints": (load("def load_orders(path: Path) -> tuple[list[Order], list[str]]:", "def load_orders(path):"),
                       "load_orders() has no type hints yet"),
+    # The partner's real export must give the lesson's answer, whatever the extra rules are.
+    "export_extra_rule_refuses_a_good_order": (
+        fields("quantity: int = Field(gt=0)", "quantity: int = Field(gt=0, lt=4)"),
+        "refused order 1011 (line 12 of the file), but it's a good order",
+        "an extra rule that's too strict"),
+    "export_fractional_quantity_accepted": (
+        dict(validators='''
+    @field_validator("quantity", mode="before")
+    @classmethod
+    def whole_number(cls, value):
+        return int(float(value))
+'''),
+        "accepted order 1009 (line 10 of the file), but it's a bad order",
+        "a rule is missing from Order"),
     "load_try_around_loop": (dict(load_orders='''
 
 def load_orders(path: Path) -> tuple[list[Order], list[str]]:
@@ -527,6 +549,15 @@ def load_orders(path: Path) -> tuple[list[Order], list[str]]:
                 orders.append(order)
     return orders, report
 '''),
+    # Renamed parameters keep their type hints, so they count as hinted.
+    dict(reasons=swap(swap(REASONS, "def reasons(error:", "def reasons(err:"),
+                      "in error.errors():", "in err.errors():")),
+    dict(load_orders=swap(swap(LOAD, "def load_orders(path:", "def load_orders(file:"),
+                          "path.read_text(", "file.read_text(")),
+    dict(clean_export=swap(swap(swap(EXPORT, "def clean_export(source: Path, target: Path)",
+                                     "def clean_export(src: Path, dst: Path)"),
+                                "load_orders(source)", "load_orders(src)"),
+                           'open(target, "w"', 'open(dst, "w"')),
     dict(clean_export='''
 
 def clean_export(source: Path, target: Path) -> list[str]:
@@ -557,6 +588,14 @@ def test_other_correct_solutions_pass(learner, code):
     python_pydantic.write(learner, **code)
     r = check(learner)
     assert r.returncode == 0 and "✗" not in r.stdout, r.stdout
+
+
+def test_task_5_half_done_does_not_fail_the_required_tasks(learner):
+    """Only the email rule written: the partner's export gives 1006 refused, and Task 3 still passes."""
+    start(learner, "python-pydantic")
+    python_pydantic.write(learner, validators=VALIDATORS.split("\n    @model_validator")[0] + "\n")
+    r = check(learner)
+    assert r.returncode == 0 and "✗ Task 3" not in r.stdout, r.stdout
 
 
 # ---------------------------------------------------------------- _checks.py on its own

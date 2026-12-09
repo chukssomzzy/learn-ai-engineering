@@ -563,7 +563,9 @@ name: just use its message.
 
 Any keys the model doesn't have are left out quietly:
 `Ticket.model_validate({"film": "Alien", "seats": 2, "day": "2026-03-01", "price": 9})`
-gives a ticket with no `price`. You only get the fields you described.
+gives a ticket with no `price`. You only get the fields you described. So a
+model with **no fields at all** accepts any dictionary and quietly gives back
+an empty model, like `Order()`. That looks like success, but nothing was checked.
 
 ## Back to plain data: model_dump
 
@@ -800,6 +802,7 @@ class Booking(BaseModel):
 
 - `mode="after"` means it runs **after** every field has been checked, so
   `self` is a finished `Booking` and `self.seats` is a whole number.
+- It only takes `self`, so its `def` line needs no type hints here.
 - Raise `ValueError` to refuse, as before.
 - To accept, **`return self`**. Forget it, and `model_validate` gives back
   `None` instead of a booking.
@@ -849,8 +852,10 @@ functions, written the way you learned in *Your first Python functions*:
 - `return` gives the value back to the caller. `print()` only shows it on the
   screen, and a function that reaches its end without a `return` gives back
   `None`.
-- **New in this module: type hints on every `def` line.** The starter's
-  functions have none yet; each task asks you to add them.
+- **New in this module: type hints on the `def` line of each function you
+  write** (Tasks 2 to 4). The starter's functions have none yet; each task
+  asks you to add them. (The model validator in Task 5 only takes `self`,
+  and needs none.)
 - Later functions call earlier ones, so you write each piece once.
 
 ## Try your function
@@ -922,6 +927,9 @@ line 8: quantity: Input should be a valid integer, unable to parse string as an 
 line 10: quantity: Input should be a valid integer, got a number with a fractional part
 line 11: Invalid JSON: EOF while parsing an object at line 1 column 104
 ```
+
+Line 2 isn't in the report: its numbers are written as text (`"1002"`), but
+Pydantic converts them, so it's a good order.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start python-pydantic` now.)
@@ -999,7 +1007,26 @@ list of short `"field: why"` texts:
    `item: str = Field(min_length=1)` and `quantity: int = Field(gt=0)`. The
    rules go **in the model**, not in `if` statements in your functions (see
    *Validate at the boundary*).
-2. Try it: the example above should raise a `ValidationError` now.
+2. Try it. This call has no `try`, and doesn't use `reasons` yet, so you
+   see the real `ValidationError`:
+
+   ```
+   >>> Order.model_validate({"order_id": 1003, "email": "linus@example.com", "item": "", "quantity": -1, "ordered_on": "2026-03-02"})
+   Traceback (most recent call last):
+     ...
+   pydantic_core._pydantic_core.ValidationError: 2 validation errors for Order
+   item
+     String should have at least 1 character [type=string_too_short, input_value='', input_type=str]
+       For further information visit https://errors.pydantic.dev/2.14/v/string_too_short
+   quantity
+     Input should be greater than 0 [type=greater_than, input_value=-1, input_type=int]
+       For further information visit https://errors.pydantic.dev/2.14/v/greater_than
+   ```
+
+   The last lines say `2 validation errors for Order`, one for `item` and one
+   for `quantity`. If you see that, the rules work. (Your version number in the
+   link may differ.) Don't call `reasons(err)` yet: it isn't written until
+   step 6, and a `NotImplementedError` just means "not written yet".
 3. Find `def reasons(error):`. Add its type hints: it takes a
    `ValidationError` and gives back a list of texts,
    `def reasons(error: ValidationError) -> list[str]:`.
@@ -1007,7 +1034,10 @@ list of short `"field: why"` texts:
    `where` from its `loc`, as in *Reading a ValidationError*, and append
    `f"{where}: {problem['msg']}"`.
 5. When `where` is empty (`loc` was `()`, like for broken JSON), there's no
-   field to name: append just `problem["msg"]`. Try it:
+   field to name: append just `problem["msg"]`.
+6. After the loop, `return found`.
+7. Now try `reasons`. Restart the prompt, and run the example from the top of
+   this task. Then the broken JSON one:
 
    ```
    >>> try:
@@ -1018,7 +1048,7 @@ list of short `"field: why"` texts:
    ['Invalid JSON: EOF while parsing an object at line 1 column 45']
    ```
 
-6. After the loop, `return found`. Check.
+   Then check.
 
 ### Task 3: Check the whole export
 
@@ -1052,7 +1082,8 @@ That's 5 good orders, and the seven report lines you saw at the start of
 6. After the loop, `return orders, report`.
 7. Try it on `HERE / "orders.jsonl"`, and print the report a line at a time.
    Open `orders.jsonl` next to it and check each number points at the right
-   line. Then check.
+   line. (If you read the file another way, the column number in the
+   `Invalid JSON` line may differ a little. That's fine.) Then check.
 
 ### Task 4: Save the clean orders
 
@@ -1087,6 +1118,9 @@ and `shipped_on` is always there.
 5. After the `with` block, `return report`.
 6. Try it, then open `work/python-pydantic/clean.jsonl` and look. Check.
 
+`clean.jsonl` is your program's output. You can run `clean_export` again at any
+time to make it, so it doesn't matter that `git add -A` below adds it.
+
 Look closely at the clean file, though. `alan@example` isn't an email, and
 order 1008 shipped the day **before** it was ordered. Types and `Field` rules
 can't see that. Task 5 can.
@@ -1100,7 +1134,9 @@ git push
 ```
 
 For this module the checks read your saved files, so you can check before
-committing. Your work only counts on GitHub once it's pushed.
+committing. Your work only counts on GitHub once it's pushed. The check ends
+with "Commit and push to make it official" every time all the required tasks
+pass, even if you already pushed. It's a reminder, not an error.
 
 ### Task 5: Rules types can't express
 
@@ -1108,20 +1144,24 @@ This task is **optional**: the module is complete without it, and finishing it
 earns a ⭐ on your progress page.
 
 Add two validators to `Order` (see *Rules of your own: validators*), under the
-fields, still indented by 4 spaces:
+fields, still indented by 4 spaces. `field_validator` and `model_validator`
+are already imported at the top of your file:
 
 1. A **field validator** for `email`, `check_email`. It tidies the value with
    `value = value.strip().lower()`, then refuses it unless it has exactly one
    `@`, something before it, and a dot after it. `parts = value.split("@")`
    helps: a good email gives exactly two parts, the first isn't empty, and
-   there's a `"."` in the second. To refuse, raise
+   there's a `"."` in the second. Write the three bad cases as one `if`,
+   joined with `or`: refuse when the number of parts is wrong, **or** the first
+   part is empty, **or** there's no dot in the second part. To refuse, raise
    `ValueError("email must look like name@example.com")`. At the end,
    `return value`.
 2. A **model validator**, `check_dates`, with `mode="after"`: if
    `self.shipped_on` is not `None` and is earlier than `self.ordered_on`,
    raise `ValueError("shipped_on can't be before ordered_on")`. Check for
    `None` first: `None < date(...)` crashes. Shipping on the same day is fine.
-   At the end, `return self`.
+   At the end, `return self`. Like the `Booking` example, it only takes
+   `self`, so its `def` line needs no type hints.
 3. Restart the prompt and try:
 
    ```
