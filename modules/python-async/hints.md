@@ -46,6 +46,8 @@
 <details><summary>Hint 4: "requests in flight at once, but the limit is 3"?</summary>Every job must share <strong>the same</strong> semaphore. Make it once in <code>fetch_limited</code>, before the loop, and pass that one to every <code>fetch_one_limited</code> call. Not a new one per url, and not a new one inside <code>fetch_one_limited</code>.</details>
 <details><summary>Hint 5: "Semaphore is used with `async with`"?</summary>Write <code>async with semaphore:</code>, not <code>with semaphore:</code>.</details>
 <details><summary>Hint 6: "sent the requests one at a time, though 3 may run at once"?</summary>Use the limit you were given, <code>asyncio.Semaphore(limit)</code>, and gather the jobs: no <code>await</code> inside the loop.</details>
+<details><summary>Hint 7: "makes its Semaphore with a fixed number"?</summary>Write <code>asyncio.Semaphore(limit)</code>, with the <code>limit</code> from the def line, not <code>asyncio.Semaphore(3)</code>. The checks try different limits.</details>
+<details><summary>Hint 8: "came back with only 1 result"?</summary>A <code>return</code> indented under <code>for</code> ends the function on the first pass. Move <code>return await asyncio.gather(*jobs)</code> out of the loop, lined up with <code>for</code>.</details>
 
 ## Task 5: Keep going when some fail
 
@@ -55,6 +57,7 @@
 <details><summary>Hint 4: "counted every url as failed"?</summary>A <code>try</code>/<code>except</code> around the whole <code>gather</code> throws every result away as soon as one job fails. Remove it, and use <code>return_exceptions=True</code> instead.</details>
 <details><summary>Hint 5: "put error objects in the items list"?</summary>The results list holds both data and errors. Check each one with <code>isinstance(result, Exception)</code> and put it in the right list.</details>
 <details><summary>Hint 6: the failed list holds errors, not urls?</summary>Append the <code>url</code> to <code>failed</code>, not the <code>result</code>. <code>zip(urls, results)</code> gives you both at once.</details>
+<details><summary>Hint 7: "came back with only 1 result"?</summary>A <code>return</code> indented under <code>for</code> ends the function on the first pass. Move <code>return items, failed</code> out of the loop, lined up with <code>for</code>.</details>
 
 ## Task 6 (optional): Retry flaky requests
 
@@ -65,9 +68,10 @@
 <details><summary>Hint 5: "The wait should double each time"?</summary>After the sleep: <code>delay = delay * 2</code>.</details>
 <details><summary>Hint 6: "attempts=3 means 3 tries in total"?</summary><code>range(1, attempts + 1)</code> gives 1, 2, 3 for <code>attempts=3</code>. <code>range(attempts + 1)</code> gives four numbers.</details>
 <details><summary>Hint 7: "after its last try failed"?</summary>When <code>attempt == attempts</code>, <code>raise</code> inside the <code>except</code>. Otherwise the loop ends and the function gives back <code>None</code>.</details>
+<details><summary>Hint 8: "The first wait should be `delay`" or "The second wait should be twice `delay`"?</summary>Wait exactly <code>delay</code> seconds first: <code>await asyncio.sleep(delay)</code>. Only after that, <code>delay = delay * 2</code>, so the next wait is twice as long. Don't multiply by anything bigger.</details>
 
 ## "crashed with ..." or every check fails
 
 <details><summary>Hint 1</summary>Try the same call yourself at the asyncio prompt (see <em>Try your function</em>), and read the traceback from the bottom up. Look for the <code>File</code> lines that name <code>solution.py</code>. The lesson's <em>Reading an error</em> has the usual ones.</details>
-<details><summary>Hint 2</summary>If the file "crashed while loading", look at the bottom of <code>solution.py</code> for test lines like <code>asyncio.run(fetch_one(...))</code> and delete them. If Python "couldn't read" it, look for a missing <code>:</code> after <code>async def</code>, <code>for</code>, <code>if</code> or <code>async with</code>, and check the indentation.</details>
+<details><summary>Hint 2</summary>If the file "crashed while loading", look at the bottom of <code>solution.py</code> for test lines like <code>asyncio.run(fetch_one(...))</code> and delete them. If Python "couldn't read" it, look for a missing <code>:</code> after <code>async def</code>, <code>for</code>, <code>if</code> or <code>async with</code>, and check the indentation. If it says <code>await</code> (or <code>async with</code>, <code>async for</code>) "can only be used inside an <code>async def</code> function", you wrote <code>def</code> where you meant <code>async def</code>: put <code>async</code> in front of the <code>def</code> on the line it names or the function above it.</details>
 <details><summary>Hint 3: "was still running after 8 seconds"?</summary>Something waits forever: a <code>time.sleep</code>, an <code>httpx.get</code>, a semaphore that's taken and never given back (use <code>async with semaphore:</code>), or a <code>while</code> loop that never ends.</details>

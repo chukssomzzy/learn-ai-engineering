@@ -35,6 +35,12 @@ def fetch_safely(func, paths, limit, delay=0.1):
     expect(isinstance(items, list) and isinstance(failed, list),
            f"{what} should give back two lists, `return items, failed`, but gave back {got!r}.",
            see=TASK5)
+    came_back = len(items) + len(failed)
+    if 0 < came_back < len(urls):
+        fail(f"{what} came back with only {came_back} result{'' if came_back == 1 else 's'}, but there "
+             f"are {len(urls)} urls. Is a `return` indented inside the `for` loop? It ends the "
+             "function on the first pass. Put `return items, failed` after the loop, lined up with "
+             "`for`.", see=TASK5)
     return what, items, failed, server, urls
 
 

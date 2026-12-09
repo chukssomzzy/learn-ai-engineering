@@ -12,6 +12,7 @@ import gc
 import importlib.util
 import inspect
 import os
+import re
 import sys
 import textwrap
 import threading
@@ -141,12 +142,44 @@ def calls_in(func):
     return found
 
 
+def names_in_scope(module, func):
+    """The names a call in `func` can use: the module's own, plus any `import` inside func itself."""
+    import time
+
+    names = dict(vars(module))
+    try:
+        tree = ast.parse(source_of(func))
+    except SyntaxError:
+        return names
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "time":
+                    names[alias.asname or "time"] = time
+        elif isinstance(node, ast.ImportFrom) and node.module == "time":
+            for alias in node.names:
+                if alias.name == "sleep":
+                    names[alias.asname or "sleep"] = time.sleep
+    return names
+
+
+def runs_time_sleep(call, names):
+    """True if a call such as 'time.sleep', 'sleep', 'pause' or 't.sleep' is time.sleep under any name."""
+    import time
+
+    first, *rest = call.split(".")
+    value = names.get(first)
+    for part in rest:
+        value = getattr(value, part, None)
+    return value is time.sleep
+
+
 def no_blocking_calls(module, name):
     """Code that stops the whole event loop, found in the source of one learner function."""
     func = getattr(module, name)
     calls = calls_in(func)
-    sleep_imported = getattr(module, "sleep", None) is getattr(__import__("time"), "sleep")
-    if "time.sleep" in calls or (sleep_imported and "sleep" in calls):
+    names = names_in_scope(module, func)
+    if any(runs_time_sleep(call, names) for call in calls):
         fail(f"{name} calls time.sleep(). time.sleep stops the WHOLE program, so every other "
              "request waits too. In async code, wait with `await asyncio.sleep(seconds)`.", see=SLEEP)
     for blocking in ("httpx.get", "httpx.post", "httpx.request", "httpx.Client", "requests.get"):
@@ -201,12 +234,16 @@ def explain(what, exc, calling):
     if isinstance(exc, AttributeError) and "'_GatheringFuture' object" in text:
         fail(f"{what} crashed: AttributeError: {text}.\nPut `await` in front of asyncio.gather(...): "
              "without it you get the unfinished job, not the list of results.", see=GATHER)
-    if isinstance(exc, TypeError) and "can't be used in 'await' expression" in text:
-        thing = text.split("object ", 1)[-1].split(" can't", 1)[0]
+    # Python 3.12 says "object dict can't be used in 'await' expression"; newer versions
+    # say "'dict' object can't be awaited". Both mean the same.
+    if isinstance(exc, TypeError) and ("can't be used in 'await' expression" in text
+                                       or "can't be awaited" in text):
+        found = re.search(r"object (\w+) can't be used|'(\w+)' object can't be awaited", text)
+        thing = (found.group(1) or found.group(2)) if found else "value"
         fail(f"{what} crashed: TypeError: {text}.\nThere's an `await` in front of something that "
              f"isn't async (a {thing}). Only await async things, such as client.get(url) and your "
              "own async functions. response.json() and response.raise_for_status() are normal "
-             "methods: no await in front of them.", see=COROUTINES)
+             "methods: no await in front of them.", see=CLIENT)
     if isinstance(exc, TypeError) and "unhashable type: 'list'" in text:
         fail(f"{what} crashed: TypeError: {text}.\nasyncio.gather() was given a list. It wants the "
              "jobs as separate values: put a star in front of the list, "
@@ -218,7 +255,7 @@ def explain(what, exc, calling):
              "coroutine; `fetch_one` on its own, or the result of `await fetch_one(...)`, isn't.",
              see=GATHER)
     if isinstance(exc, TypeError) and "does not support the context manager protocol" in text:
-        thing = text.split("'")[1]
+        thing = text.split("'")[1].rsplit(".", 1)[-1]   # newer Pythons say asyncio.locks.Semaphore
         fail(f"{what} crashed: TypeError: {text}.\n{thing} is used with `async with`, not "
              f"plain `with`: `async with ...:`.", see=SEMAPHORE if thing == "Semaphore" else CLIENT)
     if isinstance(exc, TypeError) and "missing" in text and "required positional argument" in text:
@@ -238,14 +275,14 @@ def explain(what, exc, calling):
              "base_url you were given: f\"{base_url}/items/{item_id}\".", see=TASK3)
     if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout)):
         fail(f"{what} crashed: {type(exc).__name__}: couldn't connect. Use the address you were "
-             "given (url, or base_url), not one you typed in yourself such as API.", see=HTTP)
+             "given (url, or base_url), not one you typed in yourself such as API.", see=TASK3)
     if isinstance(exc, httpx.TimeoutException):
         fail(f"{what} crashed: {type(exc).__name__}: the fake API took too long to answer.",
              see=TIMEOUTS)
     if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
         fail(f"{what} was still running after {TIME_LIMIT} seconds, when it should take well under "
              "one. Is something waiting forever: a semaphore that's never given back, a "
-             "`while` loop that never ends?", see=SEMAPHORE)
+             "`while` loop that never ends?", see=MISTAKES)
     fail(f"{what} crashed with {type(exc).__name__}: {text}\n"
          "Try the same call yourself (see Try your function) to see the full error, and read it "
          "from the bottom up.", see=READING)
@@ -421,6 +458,12 @@ def semaphore_hints(module):
             if "Semaphore(" in ast.unparse(node):
                 return ("fetch_limited makes a new Semaphore for each url (inside the loop), so "
                         "each request has its own. Make it once, before the loop.")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and ast.unparse(node.func).endswith("Semaphore") and node.args:
+            if not any(isinstance(n, ast.Name) and n.id == "limit" for n in ast.walk(node.args[0])):
+                return (f"fetch_limited makes its Semaphore with a fixed number, "
+                        f"{ast.unparse(node)}. Use the `limit` you were given: `asyncio.Semaphore(limit)`, "
+                        "not a fixed number, so the limit can change from call to call.")
     return ("Make ONE semaphore with asyncio.Semaphore(limit), pass that same semaphore to every "
             "fetch_one_limited call, and inside fetch_one_limited put the request under "
             "`async with semaphore:`.")

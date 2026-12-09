@@ -57,6 +57,14 @@ def test_retry_waits_longer_each_time():
            f"{what} waited {gaps[0]:.2f} seconds before the 2nd try and {gaps[1]:.2f} before the "
            "3rd. The wait should double each time (0.2, then 0.4): after the sleep, "
            "`delay = delay * 2`.", see=RETRIES)
+    # Generous ceilings (3 times the right wait), so a busy computer doesn't fail a correct loop.
+    expect(gaps[0] < 0.6,
+           f"{what} waited {gaps[0]:.2f} seconds before the 2nd try. The first wait should be "
+           "`delay` (0.2 seconds): `await asyncio.sleep(delay)`, and only then double it.", see=RETRIES)
+    expect(gaps[1] < 1.2,
+           f"{what} waited {gaps[1]:.2f} seconds before the 3rd try. The second wait should be "
+           "twice `delay` (0.4 seconds): after the sleep, `delay = delay * 2`, not a bigger "
+           "number.", see=RETRIES)
 
 
 def test_retry_gives_up_after_the_last_attempt():
