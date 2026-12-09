@@ -58,35 +58,8 @@ uv run python -c "import pydantic; print(pydantic.VERSION)"
 ```
 
 The examples build on each other, so type them at **one** prompt, in order.
-If you `exit()` by mistake, see *Lost your session? Paste this*.
-
-## Lost your session? Paste this
-
-Save this as `practice.py` in the course folder:
-
-```python
-# practice.py: the lesson's examples, ready to use
-from datetime import date
-
-from pydantic import BaseModel, Field, ValidationError
-
-
-class Ticket(BaseModel):
-    film: str = Field(min_length=1)
-    seats: int = Field(gt=0)
-    day: date
-    note: str | None = None
-
-
-ticket = Ticket(film="Alien", seats=2, day=date(2026, 3, 1))
-export = '{"film": "Alien", "seats": 2, "day": "2026-03-01"}\n\n{"film": "Up", "seats": 0, "day": "2026-03-02"}\n'
-lines = export.splitlines()
-```
-
-Then run `uv run python -i practice.py`. You get a `>>>` prompt with `Ticket`,
-a `ticket`, and the `lines` from *JSON Lines*, ready for any section from
-*Rules with Field* onwards. (Earlier sections build `Ticket` up a field at a
-time, so the outputs there can differ a little.)
+If you `exit()` by mistake, see *Lost your session? Paste this*, which comes
+right after *Rules with Field*.
 
 ## Messy data from outside
 
@@ -378,6 +351,9 @@ class Basket(BaseModel):
 []
 ```
 
+(*Nested models, lists and fixed choices* shows `Field(default_factory=list)`,
+another way to write the same thing.)
+
 ## Rules with Field
 
 A type says what **kind** of value a field holds. Often you need more: seats
@@ -419,6 +395,38 @@ seats
 
 The rule lives **in the model**, so every ticket ever made is checked, by any
 code, anywhere. That's the point: you write a rule once.
+
+## Lost your session? Paste this
+
+You now have the `Ticket` that most later examples use. If you ever `exit()`
+by mistake, you don't have to type everything again. Make a file called
+`practice.py` in the course folder (in your editor: new file, paste, save).
+Think of it as a bookmark: it holds the code from the lesson so far, not the
+explaining.
+
+```python
+# practice.py: the lesson's examples, ready to use
+from datetime import date
+
+from pydantic import BaseModel, Field, ValidationError
+
+
+class Ticket(BaseModel):
+    film: str = Field(min_length=1)
+    seats: int = Field(gt=0)
+    day: date
+    note: str | None = None
+
+
+ticket = Ticket(film="Alien", seats=2, day=date(2026, 3, 1))
+export = '{"film": "Alien", "seats": 2, "day": "2026-03-01"}\n\n{"film": "Up", "seats": 0, "day": "2026-03-02"}\n'
+lines = export.splitlines()
+```
+
+Then run `uv run python -i practice.py`. You get a `>>>` prompt with `Ticket`,
+a `ticket`, and the `lines` from *JSON Lines*, ready for any section from
+*ValidationError* onwards. (Sections before this one build `Ticket` up a
+field at a time, so type those again from the top.)
 
 ## ValidationError
 
@@ -505,7 +513,8 @@ Each problem has these keys:
 
 Why is `loc` a tuple, `('seats',)`, and not just `'seats'`? A model can hold
 another model (an order with an address in it), and then the place of a
-problem is a path: `('address', 'city')`. To turn any `loc` into one text,
+problem is a path: `('address', 'city')`. You'll build one in *Nested models,
+lists and fixed choices*. To turn any `loc` into one text,
 join its parts with dots. The square brackets are a list comprehension (from
 *Lists and loops in depth*) that turns each part into text first, because a
 part can be a number (the position in a list):
@@ -520,6 +529,12 @@ seats: Input should be greater than 0
 ```
 
 Short, readable, one line per problem: that's what you'll want in a report.
+
+Two more ways to get at the same problems. `str(err)` is the long text Python
+prints, as you've seen. `err.json()` is the list from `err.errors()` written
+as JSON text, with each `loc` as a list: use it when you must send the
+problems to another program. Later in the course, you'll send them back to a
+language model, so it can fix its answer.
 
 ## From dictionaries and JSON text
 
@@ -604,6 +619,137 @@ can read back:
 >>> Ticket.model_validate_json(ticket.model_dump_json()) == ticket
 True
 ```
+
+## Nested models, lists and fixed choices
+
+Real data has shape: an order has an address and a list of items, and a status
+that can only be one of a few words. Three more tools describe that. Your
+project's `Order` is flat, so you won't need them there. But the answers a
+language model sends later have exactly this shape.
+
+**A model can be the type of a field.** A customer has an address, and the
+address has rules of its own:
+
+```python
+class Address(BaseModel):
+    street: str
+    city: str = Field(min_length=1)
+
+
+class Customer(BaseModel):
+    name: str
+    address: Address
+```
+
+`address: Address` is a type hint like any other, and `Address` is a model.
+Write the address as a dictionary inside the dictionary, and Pydantic checks
+it against `Address`:
+
+```python
+>>> Customer.model_validate({"name": "Ada", "address": {"street": "1 High St", "city": "Leeds"}})
+Customer(name='Ada', address=Address(street='1 High St', city='Leeds'))
+```
+
+When the inner part is wrong, the `loc` is a path: the outer field, then the
+inner one:
+
+```python
+>>> try:
+...     Customer.model_validate({"name": "Ada", "address": {"street": "1 High St", "city": ""}})
+... except ValidationError as caught:
+...     err = caught
+...
+>>> err.errors(include_url=False)[0]["loc"]
+('address', 'city')
+>>> for problem in err.errors():
+...     where = ".".join([str(part) for part in problem["loc"]])
+...     print(f"{where}: {problem['msg']}")
+...
+address.city: String should have at least 1 character
+```
+
+That's the join from *Reading a ValidationError*: it already gives
+`address.city`.
+
+**A list of models.** Write the model inside `list[...]`, as you would
+`list[str]`. Each item is checked:
+
+```python
+class Line(BaseModel):
+    title: str
+    price: float = Field(gt=0)
+
+
+class Parcel(BaseModel):
+    items: list[Line]
+```
+
+```python
+>>> try:
+...     Parcel.model_validate({"items": [{"title": "Dune", "price": 0}, {"title": "Emma", "price": 5}]})
+... except ValidationError as caught:
+...     err = caught
+...
+>>> err.errors(include_url=False)[0]["loc"]
+('items', 0, 'price')
+```
+
+Now the path has three parts: the field `items`, the **position** in the list
+(`0` is the first item), and the field `price`. Joined with dots, it's
+`items.0.price`: the price of the first item. That's why the join turns each
+part into text first.
+
+**A fixed set of choices.** `Literal` lists the only values a field may have.
+Import it from `typing`:
+
+```python
+from typing import Literal
+
+
+class Parcel(BaseModel):
+    items: list[Line]
+    status: Literal["new", "shipped"] = "new"
+```
+
+```python
+>>> Parcel(items=[], status="shipped").status
+'shipped'
+>>> try:
+...     Parcel(items=[], status="lost")
+... except ValidationError as caught:
+...     print(caught.errors(include_url=False)[0]["msg"])
+...
+Input should be 'new' or 'shipped'
+```
+
+The value must match exactly: `"Shipped"` with a capital is refused too.
+`Literal` is how you say "one of these words" so that a typo can't get in.
+
+**A list that starts empty.** Give a parcel `tags`, which most parcels don't
+have. You met `= []` in *Defaults and optional fields*. The other way is
+`Field(default_factory=...)`, which takes a **function**, without brackets.
+Pydantic calls it to make a fresh default for each parcel. It's the same idea
+as `field(default_factory=list)` in *Lists as defaults*, in *Classes and
+dataclasses*.
+
+```python
+class Parcel(BaseModel):
+    items: list[Line]
+    status: Literal["new", "shipped"] = "new"
+    tags: list[str] = Field(default_factory=list)
+```
+
+```python
+>>> parcel = Parcel.model_validate({"items": [{"title": "Dune", "price": "9.5"}]})
+>>> parcel
+Parcel(items=[Line(title='Dune', price=9.5)], status='new', tags=[])
+>>> parcel.model_dump_json()
+'{"items":[{"title":"Dune","price":9.5}],"status":"new","tags":[]}'
+```
+
+The text `"9.5"` became the number `9.5`, inside the list, inside the model.
+The same tools work on every level, and the model turns back into JSON the
+way it came in.
 
 ## Validate at the boundary
 
@@ -755,8 +901,11 @@ class Ticket(BaseModel):
 ```
 
 - `@field_validator("film")` says which field this method checks.
-- `@classmethod`, on the next line, is part of the recipe: Pydantic calls the
-  method on the class, `cls`, before any ticket exists. You won't use `cls`.
+- `@classmethod`, on the next line, is part of the recipe. It makes the method
+  belong to the **class**, `Ticket`, not to one ticket, like
+  `Ticket.model_validate`: Pydantic calls it while a ticket is still being
+  made. The first parameter, `cls`, is that class (the way `self` is one
+  ticket). You won't use `cls`, but the method needs it there.
 - `value` is the field's value **after** its type and rules were checked, so
   here it's already a `str` of at least 1 character.
 - To refuse it, **raise `ValueError`** with a message. Pydantic turns it into
@@ -1112,6 +1261,9 @@ and `shipped_on` is always there.
 2. `orders, report = load_orders(source)`.
 3. Open `target` for writing (never `source`: `"w"` empties the file it
    opens), as in *Files and paths*: `with open(target, "w", encoding="utf-8") as f:`.
+   If you open `source` by mistake and `orders.jsonl` ends up empty, copy the
+   original back from the course folder:
+   `cp modules/python-pydantic/starter/orders.jsonl work/python-pydantic/orders.jsonl`
 4. For each order, write `order.model_dump_json()` and a newline:
    `f.write(order.model_dump_json() + "\n")`. See *Back to plain data:
    model_dump*.

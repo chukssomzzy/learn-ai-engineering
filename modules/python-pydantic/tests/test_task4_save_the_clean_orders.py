@@ -121,7 +121,10 @@ def test_the_source_file_is_not_changed(tmp_path):
     what, got, printed = export(func, source, target)
     expect(source.read_text(encoding="utf-8") == before,
            f"{what} changed orders.jsonl, the partner's export. Read from source, and open only "
-           "target for writing: \"w\" empties a file the moment it opens it.", see=TASK4)
+           "target for writing: \"w\" empties a file the moment it opens it. (If your own "
+           "work/python-pydantic/orders.jsonl got emptied, copy the original back: cp "
+           "modules/python-pydantic/starter/orders.jsonl work/python-pydantic/orders.jsonl)",
+           see=TASK4)
 
 
 def test_an_export_with_no_good_orders(tmp_path):

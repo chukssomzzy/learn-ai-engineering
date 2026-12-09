@@ -82,7 +82,7 @@ questions:
     b: order.to_dict()
     c: order.model_dump()
     d: order.parse_obj()
-  see: lesson.md#back-to-plain-data-model_dump
+  see: lesson.md#old-pydantic-code
   salt: 233b8c4f
   answers:
   - 7525ce4962625d4b1bd15b4a6fbcab9d8f97df615376fae925d39d20d764be2a

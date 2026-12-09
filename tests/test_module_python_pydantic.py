@@ -168,6 +168,7 @@ def run_examples(code_blocks, namespace):
 
 @pytest.mark.parametrize("section", ["Rules with Field", "ValidationError", "Reading a ValidationError",
                                      "From dictionaries and JSON text", "Back to plain data: model_dump",
+                                     "Nested models, lists and fixed choices",
                                      "Validate at the boundary", "JSON Lines",
                                      "One bad line shouldn't stop the rest", "Rules of your own: validators"])
 def test_each_later_section_runs_after_a_restart_with_practice_py(section):
@@ -437,6 +438,45 @@ def load_orders(path: Path) -> tuple[list[Order], list[str]]:
     "load_json_loads": (load("orders.append(Order.model_validate_json(line))",
                              "import json\n            orders.append(Order.model_validate(json.loads(line)))"),
                         "json.loads() crashed on a line that isn't valid JSON"),
+    # json.loads with the learner's own except: the report's messages differ from the lesson's.
+    "load_json_loads_own_except": (dict(load_orders='''
+
+def load_orders(path: Path) -> tuple[list[Order], list[str]]:
+    import json
+
+    orders = []
+    report = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for number, line in enumerate(lines, start=1):
+        if line.strip() == "":
+            continue
+        try:
+            orders.append(Order.model_validate(json.loads(line)))
+        except json.JSONDecodeError as err:
+            report.append(f"line {number}: Invalid JSON: {err.msg}")
+        except ValidationError as err:
+            for reason in reasons(err):
+                report.append(f"line {number}: {reason}")
+    return orders, report
+'''), "Let Pydantic read each line instead of json.loads"),
+    "load_json_error_passed_to_reasons": (dict(load_orders='''
+
+def load_orders(path: Path) -> tuple[list[Order], list[str]]:
+    import json
+
+    orders = []
+    report = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for number, line in enumerate(lines, start=1):
+        if line.strip() == "":
+            continue
+        try:
+            orders.append(Order.model_validate(json.loads(line)))
+        except (ValidationError, json.JSONDecodeError) as err:
+            for reason in reasons(err):
+                report.append(f"line {number}: {reason}")
+    return orders, report
+'''), "That's the error from json.loads()"),
     "load_except_exception": (load("except ValidationError as err:", "except Exception as err:"),
                               "catches every kind of error"),
     "load_except_value_error": (load("except ValidationError as err:", "except ValueError as err:"),
@@ -521,6 +561,10 @@ def test_optional_task_mistakes_are_explained_without_failing_the_module(learner
     dict(fields=swap(FIELDS, "shipped_on: date | None = None", "shipped_on: Optional[date] = None"),
          header=python_pydantic.HEADER + "from typing import Optional\n"),
     dict(fields=swap(FIELDS, "quantity: int = Field(gt=0)", "quantity: int = Field(ge=1)")),
+    # Field(...) for the default too, and a default built by a function: both are the same field.
+    dict(fields=swap(FIELDS, "shipped_on: date | None = None", "shipped_on: date | None = Field(default=None)")),
+    dict(fields=swap(FIELDS, "shipped_on: date | None = None",
+                     "shipped_on: date | None = Field(default_factory=lambda: None)")),
     dict(reasons='''
 
 def reasons(error: ValidationError) -> list[str]:
