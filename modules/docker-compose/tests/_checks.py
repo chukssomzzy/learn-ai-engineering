@@ -414,9 +414,9 @@ def git_here(work: Path, *args: str) -> subprocess.CompletedProcess:
 def check_secrets(work: Path) -> None:
     example = work / ".env.example"
     if not example.is_file():
-        fail("work/docker-compose/.env.example is missing. It shows others which variables to set, "
-             "so it's committed. Get it back: cp modules/docker-compose/starter/.env.example "
-             "work/docker-compose/", see=SECRETS)
+        fail(".env.example is missing from work/docker-compose. It shows others which variables to "
+             "set, so it's committed. Get it back (run this in work/docker-compose): "
+             "cp ../../modules/docker-compose/starter/.env.example .", see=SECRETS)
     shown = env_file_lines(example).get("POSTGRES_PASSWORD")
     expect(shown == PLACEHOLDER,
            f".env.example says POSTGRES_PASSWORD={shown or ''}, but it should still say "
@@ -425,24 +425,38 @@ def check_secrets(work: Path) -> None:
     tracked = git_here(work, "ls-files", "--error-unmatch", "--", ".env")
     if tracked.returncode == 0:
         fail(".env is committed to git, so your password is in your repository's history. Stop "
-             "tracking it (the file stays on your computer): git rm --cached work/docker-compose/.env, "
-             "make sure .gitignore lists .env, commit, then choose a new password.", see=SECRETS)
+             "tracking it (the file stays on your computer): in work/docker-compose, run "
+             "`git rm --cached .env`. Then make sure .gitignore lists .env, commit, and choose a "
+             "new password.", see=SECRETS)
     ignored = git_here(work, "check-ignore", "-q", "--", ".env")
     if ignored.returncode == 128:
         fail(f"I couldn't ask git whether .env is ignored: {ignored.stderr.strip()}", see=SECRETS)
     expect(ignored.returncode == 0,
-           "git doesn't ignore .env yet, so `git add .` would commit your password. Create "
+           "git doesn't ignore .env yet, so `git add -A` would commit your password. Create "
            "work/docker-compose/.gitignore with one line in it: .env", see=SECRETS)
     expect(git_here(work, "check-ignore", "-q", "--no-index", "--", ".env.example").returncode != 0,
            "Your .gitignore ignores .env.example too (a pattern like .env* matches both). "
            ".env.example must be committed: write the line as just .env", see=SECRETS)
     real = env_file_lines(work / ".env").get("POSTGRES_PASSWORD", "")
-    if len(real) >= 4 and real != PLACEHOLDER:
-        for name in ("compose.yaml", ".env.example"):
-            path = work / name
-            if path.is_file() and real in path.read_text(encoding="utf-8", errors="replace"):
-                fail(f"Your real password (the one in .env) is also written in {name}, which is "
-                     "committed to git. Take it out of there: only .env holds it.", see=SECRETS)
+    path = work / "compose.yaml"
+    if real and real != PLACEHOLDER and path.is_file():
+        line = password_written_in(path.read_text(encoding="utf-8", errors="replace"), real)
+        if line:
+            fail(f"Your real password (the one in .env) is written in compose.yaml, on the line "
+                 f"{line.strip()!r}. compose.yaml is committed to git. Take it out of there: only "
+                 ".env holds it. In compose.yaml, write ${POSTGRES_PASSWORD} where the password "
+                 "goes.", see=SECRETS)
+
+
+def password_written_in(text: str, password: str) -> str | None:
+    """The first line of `text` that gives a password setting (POSTGRES_PASSWORD or DB_PASSWORD,
+    as `NAME: value` or `- NAME=value`, with or without quotes, even in a comment) the value
+    `password`. A password that merely appears as a word somewhere else (postgres:16-alpine, a
+    comment) is not a leak, so only the value of such a setting counts."""
+    pattern = re.compile(
+        r"""(?:POSTGRES|DB)_PASSWORD["']?\s*[:=]\s*["']?(?:\$\{\w+:?-)?""" + re.escape(password)
+        + r"""(?=["'}\s]|$)""")
+    return next((line for line in text.splitlines() if pattern.search(line)), None)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -476,8 +490,9 @@ def check_app_build(work: Path) -> None:
         fail(f"The app service builds from {context}, but the app's Dockerfile is in the app "
              "folder. Write build: ./app.", see=IMAGES)
     expect((work / "app" / "Dockerfile").is_file(),
-           "work/docker-compose/app/Dockerfile is missing. Get the app back from the starter: "
-           "cp -r modules/docker-compose/starter/app work/docker-compose/", see=IMAGES)
+           "app/Dockerfile is missing from work/docker-compose. Get the app back from the starter "
+           "(run this in work/docker-compose): cp -r ../../modules/docker-compose/starter/app .",
+           see=IMAGES)
 
 
 def check_app_host(work: Path) -> None:
@@ -574,6 +589,13 @@ def check_healthcheck(work: Path) -> None:
     if command is None:
         fail("db's healthcheck: has no test: (or it's turned off). Write test: [\"CMD\", "
              "\"pg_isready\", \"-h\", \"localhost\", \"-U\", \"postgres\"].", see=ORDER)
+    test = hc.get("test")
+    if isinstance(test, list) and len(test) > 1 and test[0] == "CMD" and len(str(test[1]).split()) > 1:
+        fail(f"db's health check has the whole command, {str(test[1])!r}, as ONE item after \"CMD\". "
+             "Docker then looks for a program with that long name and can't find it, so the check "
+             "never passes. In a CMD list, write one word per item, each in double quotes: "
+             "[\"CMD\", \"pg_isready\", \"-h\", \"localhost\", \"-U\", \"postgres\"]. "
+             "(Or use CMD-SHELL with the whole command as one string.)", see=ORDER)
     words = command.replace("=", " ").split()
     if "pg_isready" in command and not {"-h", "--host"} & set(words):
         fail("db's health check runs pg_isready without -h. Without it, pg_isready asks Postgres "
@@ -703,8 +725,8 @@ def check_seed(work: Path) -> None:
     creates = [p for p in sql if re.search(r"create\s+table\s+(if\s+not\s+exists\s+)?books", p.read_text(errors="replace"), re.I)]
     if not creates:
         fail("Nothing in seed/ creates the books table any more (seed/01-tables.sql did). Get it "
-             "back: cp modules/docker-compose/starter/seed/01-tables.sql work/docker-compose/seed/",
-             see=SEEDING)
+             "back (run this in work/docker-compose): "
+             "cp ../../modules/docker-compose/starter/seed/01-tables.sql seed/", see=SEEDING)
     first_insert, first_create = inserts[0], creates[0]
     if first_insert.name < first_create.name and first_insert not in creates:
         fail(f"Postgres runs seed files in name order, so {first_insert.name} runs before "
@@ -869,6 +891,7 @@ class Compose:
             return ""
 
     def health(self, name: str) -> str:
+        """What the health check said lately: each different answer once, one per line, the last 2."""
         try:
             rc, ids = self("ps", "-aq", name, timeout=30)
         except (OSError, OutOfTime):
@@ -876,12 +899,24 @@ class Compose:
         if rc or not ids.strip():
             return ""
         try:
-            p = subprocess.run(["docker", "inspect", "--format",
-                                "{{range .State.Health.Log}}{{.Output}}{{end}}", ids.split()[0]],
+            p = subprocess.run(["docker", "inspect", "--format", "{{json .State.Health.Log}}",
+                                ids.split()[0]],
                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30)
-        except (OSError, subprocess.TimeoutExpired):
+            entries = json.loads(p.stdout.strip() or "null") or []
+        except (OSError, subprocess.TimeoutExpired, ValueError):
             return ""
-        return p.stdout.strip()
+        return distinct_answers(e.get("Output", "") for e in entries if isinstance(e, dict))
+
+
+def distinct_answers(outputs, keep: int = 2) -> str:
+    """Each different non-empty answer once (in order), whitespace tidied, the last `keep` of them,
+    one per line, none cut off in the middle (very long ones lose their middle instead)."""
+    seen: list[str] = []
+    for output in outputs:
+        text = " ".join(str(output).split())
+        if text and text not in seen:
+            seen.append(text)
+    return "\n".join(t if len(t) <= 600 else t[:300] + " ... " + t[-290:] for t in seen[-keep:])
 
 
 def override_file(work: Path, folder: Path, skip_seed: bool = False) -> Path:
@@ -944,14 +979,23 @@ def explain(output: str, compose: Compose | None = None, stage: str = "",
             command = health_command(service(compose.work, "db") or {}) if compose else None
         except FriendlyFailure:
             command = None
-        return ("The db service never became healthy, so the app was never started. Its health "
-                "check keeps failing" + (f": it says {_short(said)!r}" if said else "")
-                + f". Run the same command yourself to see why: docker compose exec db "
-                f"{command or 'pg_isready -h localhost -U postgres'}")
+        message = "The db service never became healthy, so the app was never started."
+        if "executable file not found" in said or "not found in $PATH" in said:
+            return (message + " Docker can't find the program its health check tries to run. "
+                    "Usually the whole command is ONE item in the test: list. In a CMD list, write "
+                    "one word per item, each in double quotes: [\"CMD\", \"pg_isready\", \"-h\", "
+                    "\"localhost\", \"-U\", \"postgres\"]. The health check said:\n" + said)
+        message += " Its health check keeps failing"
+        if said:
+            message += ". It said:\n" + said + "\n"
+        else:
+            message += ". "
+        return (message + "Run the same command yourself to see why: docker compose exec db "
+                + (command or "pg_isready -h localhost -U postgres"))
     if "failed to solve" in everything or "failed to read dockerfile" in everything.lower():
         return ("Docker couldn't build the app's image: " + _short(output)
-                + "\nIf you changed anything in app/, get the original back: "
-                "cp -r modules/docker-compose/starter/app work/docker-compose/")
+                + "\nIf you changed anything in app/, get the original back (run this in "
+                "work/docker-compose): cp -r ../../modules/docker-compose/starter/app .")
     if "pull access denied" in everything or "manifest unknown" in everything or "not found: manifest" in everything:
         return f"Docker couldn't download an image: {_short(output)}. Check the image: names in compose.yaml."
     if "toomanyrequests" in everything or "dial tcp" in everything or "TLS handshake" in everything:

@@ -36,8 +36,7 @@ do later, in the task it names.
 
 ## Skip this module?
 
-Later modules (the vector database and deployment modules) run their services
-with Compose. They assume you can already:
+Later modules that run several services together assume you can already:
 
 - write a `compose.yaml` with several services, using `image:` or `build:`,
   `environment:` and `ports:`;
@@ -238,6 +237,18 @@ Open `work/docker-compose/.env` (files starting with a dot are hidden in some
 file lists, but the editor's Explorer shows them) and change `change-me` to a
 password of your own. Leave no spaces around the `=`.
 
+Pick a long, random password, not a word. Short, common passwords such as
+`password` are the first ones anyone tries. This command makes a good one
+(it prints 32 letters and numbers, like `9f2c1b7e4a8d03c65b1e7f29a4d8c013`):
+
+```bash
+openssl rand -hex 16
+```
+
+Copy what it prints into `.env`, so the line looks like
+`POSTGRES_PASSWORD=9f2c1b7e4a8d03c65b1e7f29a4d8c013`. You never have to type
+it: Compose reads it from `.env` every time.
+
 Now tell git never to commit `.env`. A file called **`.gitignore`** lists
 files git should ignore. Create `work/docker-compose/.gitignore` with this one
 line in it:
@@ -267,8 +278,9 @@ So the rule is:
 | `.gitignore` | `.env`, so git skips it | yes |
 
 Whoever copies your project copies `.env.example` to `.env` and picks their
-own password. On GitHub, where there's no `.env`, the checks supply a password
-of their own the same way: as an environment variable.
+own password. When you push your work, GitHub runs the course's checks for
+you. GitHub has no `.env` (it isn't committed), so the checks supply a
+password of their own the same way: as an environment variable.
 
 If `${POSTGRES_PASSWORD}` has no value (no `.env`, or a typo in the name),
 Compose prints a warning that ends like this, and uses an empty text instead:
@@ -466,7 +478,8 @@ talk to each other directly.
 `docker compose up -d` starts every service at about the same time. A new
 Postgres needs a few seconds to set itself up, but the app is ready in less
 than one, and it connects straight away. So the app often tries too early,
-and stops. **Read, don't type yet: you'll see this in Task 2.**
+and stops. **Read, don't type yet: you may see this in Task 2.** (You will if
+the database was only just started. In Task 3 you'll make it happen.)
 
 ```bash
 docker compose ps -a
@@ -761,9 +774,13 @@ Run Postgres as the `db` service, with its password kept out of git.
    docker compose exec db psql -U postgres -c "SELECT 1 + 1 AS answer;"
    ```
 
-4. Check, then commit. Before you commit, run `git add .` and then
+4. Check, then commit. Before you commit, run `git add -A` and then
    `git status`: the new files it lists include `compose.yaml` and
-   `.gitignore`, but **not** `.env`.
+   `.gitignore`, but **not** `.env`. Then commit:
+
+   ```bash
+   git commit -m "docker-compose: run Postgres with Compose"
+   ```
 
 ### Task 2: Add the app service
 
@@ -783,7 +800,9 @@ Add the library app as a second service, `app`, that talks to `db`.
    docker compose ps -a
    ```
 
-   If the app shows `Exited (1)`, read `docker compose logs app`. If it says
+   If the app shows `Exited (1)`, read `docker compose logs app`. (The db
+   from Task 1 may still be running. Then the app starts fine and you won't
+   see this. That's OK.) If it says
    Postgres `isn't accepting connections yet`, the app started too early (as
    in *Start order: depends_on and health checks*): run `docker compose up -d`
    once more. Task 3 fixes that for good. Any other `Library app error:`
@@ -820,7 +839,16 @@ Add the library app as a second service, `app`, that talks to `db`.
    ]
    ```
 
-5. Check, and commit.
+   If you see a different answer, another program on your computer may be
+   using port 8000 (a server from an earlier module, say). Stop it, or change
+   the port line to `"8001:8000"`, run `docker compose up -d` again, and open
+   `http://localhost:8001/books` instead.
+5. Check, then commit:
+
+   ```bash
+   git add -A
+   git commit -m "docker-compose: add the app service"
+   ```
 
 ### Task 3: Wait for a healthy database
 
@@ -840,7 +868,18 @@ Make `docker compose up -d` start the app only once Postgres is ready.
 
    `up` now shows db `Healthy` before the app `Started`, and `ps` shows both
    `Up`, with `(healthy)` for db.
-4. Check, and commit. This is the last required task.
+4. Check. This is the last required task.
+
+That's every required task. Commit and push your work:
+
+```bash
+git add -A
+git commit -m "docker-compose: wait for a healthy database"
+git push
+```
+
+GitHub checks your work again when you push, with Docker on its own
+computers.
 
 ### Task 4: Keep the data in a named volume
 
@@ -853,7 +892,12 @@ Make `docker compose up -d` start the app only once Postgres is ready.
    `compose.yaml`.
 3. Try again: `docker compose up -d`, add a book, `docker compose down`,
    `docker compose up -d`, and list the books. This time it's still there.
-4. Check, and commit.
+4. Check, then commit:
+
+   ```bash
+   git add -A
+   git commit -m "docker-compose: keep the data in a named volume"
+   ```
 
 ### Task 5: Seed the database with sample books
 
@@ -873,7 +917,8 @@ Make `docker compose up -d` start the app only once Postgres is ready.
    (Postgres writes text in single quotes, like SQLite.) Use your own books
    if you like.
 2. Under db's `volumes:`, add the seed folder, as in *Seeding a database*.
-   Your whole `compose.yaml` now looks like this:
+   Your whole `compose.yaml` now looks like this. (If you skipped Task 4,
+   it also has Task 4's two `volumes:` parts: add them too.)
 
    ```yaml
    services:
@@ -905,8 +950,9 @@ Make `docker compose up -d` start the app only once Postgres is ready.
      pgdata:
    ```
 
-3. Your `pgdata` volume already has data (from Task 4), so Postgres would skip
-   the seed files. Start over with an empty database, then list the books:
+3. Your database already has data (from the earlier tasks), so Postgres would
+   skip the seed files. Start over with an empty database, then list the
+   books:
 
    ```bash
    docker compose down -v
@@ -920,4 +966,10 @@ Make `docker compose up -d` start the app only once Postgres is ready.
    3. The Hobbit by J.R.R. Tolkien (1937)
    ```
 
-4. Check, and commit. Then `docker compose down`, and you're done.
+4. Check. Then `docker compose down`, and commit and push your work:
+
+   ```bash
+   git add -A
+   git commit -m "docker-compose: seed the database with sample books"
+   git push
+   ```

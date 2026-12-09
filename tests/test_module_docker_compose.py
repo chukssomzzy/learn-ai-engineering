@@ -15,6 +15,7 @@ import tempfile
 import textwrap
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from helpers import ROOT, course, git, load_checks, start
@@ -185,6 +186,14 @@ COMPOSE_MISTAKES = {
     "port_clash": (swap("db", "    environment:", '    ports:\n      - "8000:5432"\n    environment:'),
                    "Both db and app publish port 8000"),
     # Task 3: health check and start order
+    "healthcheck_one_string_after_cmd": (
+        swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+             '["CMD", "pg_isready -h localhost -U postgres"]'),
+        "write one word per item"),
+    "healthcheck_command_and_args_in_one_item": (
+        swap("db_health", '"pg_isready", "-h", "localhost", "-U", "postgres"]',
+             '"pg_isready -h localhost", "-U", "postgres"]'),
+        "write one word per item"),
     "no_healthcheck": (dict(db_health=""), "The db service has no healthcheck:"),
     "healthcheck_on_app": (dict(db_health="", app=PARTS["app"] + PARTS["db_health"]), "The healthcheck: is on app"),
     "pg_isready_without_host": (swap("db_health", '"pg_isready", "-h", "localhost",', '"pg_isready",'),
@@ -234,8 +243,8 @@ def file_mistake(name):
             f"POSTGRES_PASSWORD={docker_compose.PASSWORD}\n"), "should still say POSTGRES_PASSWORD=change-me"),
         "example_deleted": (lambda repo: (w(repo) / ".env.example").unlink(), ".env.example is missing"),
         "real_password_in_a_comment": (lambda repo: (w(repo) / "compose.yaml").write_text(
-            f"# password: {docker_compose.PASSWORD}\n" + compose()),
-            "Your real password (the one in .env) is also written in compose.yaml"),
+            f"# POSTGRES_PASSWORD: {docker_compose.PASSWORD}\n" + compose()),
+            "Your real password (the one in .env) is written in compose.yaml, on the line"),
         "docker_compose_yml": (lambda repo: (w(repo) / "compose.yaml").rename(w(repo) / "docker-compose.yml"),
                                "this module's file is called compose.yaml"),
         "both_files": (lambda repo: shutil.copy(w(repo) / "compose.yaml", w(repo) / "docker-compose.yml"),
@@ -274,6 +283,80 @@ def test_file_mistake_is_explained(tmp_path, name):
     setup(repo)
     message = first_problem(repo)
     assert expected in message, message
+
+
+# ---------------------------------------------------------------------------------------------
+# The .env password must only be flagged where it is the VALUE of a password setting
+# ---------------------------------------------------------------------------------------------
+
+# Words that appear in compose.yaml and .env.example themselves.
+COMMON_PASSWORDS = ["postgres", "password", "alpine", "library", "healthy", "build", "localhost", "seed",
+                    "pgdata", "services", "change", "real", "your", "db", "app"]
+
+
+@pytest.mark.parametrize("password", COMMON_PASSWORDS)
+def test_a_password_that_is_also_a_word_in_the_files_is_fine(tmp_path, password):
+    repo = make_repo(tmp_path)
+    work = repo / "work" / SLUG
+    (work / ".env").write_text(f"POSTGRES_PASSWORD={password}\n")
+    (work / "compose.yaml").write_text("# the db password comes from .env\n" + compose())
+    assert checks.static_problem(work, 5) is None
+
+
+@pytest.mark.parametrize("line", [
+    "      POSTGRES_PASSWORD: {pw}",
+    '      POSTGRES_PASSWORD: "{pw}"',
+    "      POSTGRES_PASSWORD: '{pw}'",
+    "      - POSTGRES_PASSWORD={pw}",
+    '      - "POSTGRES_PASSWORD={pw}"',
+    "      DB_PASSWORD: {pw}",
+    "      POSTGRES_PASSWORD: ${{POSTGRES_PASSWORD:-{pw}}}",
+    "      # POSTGRES_PASSWORD={pw}",
+])
+def test_a_real_password_written_as_a_setting_is_found(tmp_path, line):
+    repo = make_repo(tmp_path)
+    work = repo / "work" / SLUG
+    pw = "postgres"
+    (work / ".env").write_text(f"POSTGRES_PASSWORD={pw}\n")
+    (work / "compose.yaml").write_text(compose() + line.format(pw=pw) + "\n")
+    with pytest.raises(checks.FriendlyFailure) as caught:
+        checks.check_secrets(work)
+    assert "Your real password (the one in .env) is written in compose.yaml" in caught.value.friendly
+
+
+def test_a_longer_value_that_starts_with_the_password_is_not_a_leak(tmp_path):
+    repo = make_repo(tmp_path)
+    work = repo / "work" / SLUG
+    (work / ".env").write_text("POSTGRES_PASSWORD=post\n")
+    (work / "compose.yaml").write_text(compose() + "      DB_PASSWORD: postgres\n")
+    checks.check_secrets(work)
+
+
+# ---------------------------------------------------------------------------------------------
+# The recovery commands in the messages work where the learner is: in work/docker-compose
+# ---------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name, command", [
+    ("dockerfile_deleted", "cp -r ../../modules/docker-compose/starter/app ."),
+    ("example_deleted", "cp ../../modules/docker-compose/starter/.env.example ."),
+    ("seed_tables_deleted", "cp ../../modules/docker-compose/starter/seed/01-tables.sql seed/"),
+    ("env_committed", "git rm --cached .env"),
+])
+def test_recovery_commands_work_from_the_work_folder(tmp_path, name, command):
+    setup, expected = file_mistake(name)
+    repo = make_repo(tmp_path)
+    (repo / "modules").mkdir()
+    (repo / "modules" / SLUG).symlink_to(MODULE)
+    setup(repo)
+    message = first_problem(repo)
+    assert command in message and "work/docker-compose" in message, message
+    subprocess.run(command, shell=True, cwd=repo / "work" / SLUG, check=True, capture_output=True)
+    assert checks.static_problem(repo / "work" / SLUG, 5) is None
+
+
+def test_build_failure_recovery_command_is_for_the_work_folder():
+    message = checks.explain(**{"app_logs": "", "db_logs": "", **EXPLAINED["build"][0]})
+    assert "cp -r ../../modules/docker-compose/starter/app ." in message and "work/docker-compose" in message
 
 
 ALSO_RIGHT = {
@@ -342,6 +425,26 @@ def test_docker_output_is_explained(name):
     given, expected = EXPLAINED[name]
     given = {"app_logs": "", "db_logs": "", **given}
     assert expected in checks.explain(**given)
+
+
+def test_unhealthy_db_with_an_unrunnable_health_check_is_explained(tmp_path):
+    """The health log is shown once, tidily, and points at the real mistake (not at a command that works)."""
+    repo = make_repo(tmp_path)
+    oci = ('OCI runtime exec failed: exec failed: unable to start container process: exec: '
+           '"pg_isready -h localhost -U postgres": executable file not found in $PATH')
+    said = checks.distinct_answers([oci + "\n", oci + "\n", oci + "\n"])
+    assert said == oci
+    fake = SimpleNamespace(work=repo / "work" / SLUG, health=lambda name: said)
+    message = checks.explain("dependency failed to start: container x-db-1 is unhealthy", fake,
+                             app_logs="", db_logs="")
+    assert message.count("OCI runtime exec failed") == 1 and "$PATH" in message
+    assert "one word per item" in message
+    assert "docker compose exec db" not in message
+
+
+def test_the_health_log_is_tidy():
+    assert checks.distinct_answers(["", "a  b\n", "a b", "c\nd", "e"]) == "c d\ne"
+    assert checks.distinct_answers(["x" * 2000]).count("x") < 700
 
 
 def test_checks_unpublish_ports(tmp_path):
