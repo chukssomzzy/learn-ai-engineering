@@ -65,5 +65,5 @@ def test_capstone_solution_with_its_image_passes_and_ci_is_green(learner, tmp_pa
     r = course(learner, "check", "python-capstone", "--json", str(report))
     assert r.returncode == 0, r.stdout
     tasks = {t["number"]: t["passed"] for t in json.loads(report.read_text())["modules"][0]["tasks"]}
-    assert tasks == {1: True, 2: True, 3: True, 4: True, 5: True, 6: True}, r.stdout
+    assert tasks == {n: True for n in range(1, 10)}, r.stdout
     assert course(learner, "ci").returncode == 0

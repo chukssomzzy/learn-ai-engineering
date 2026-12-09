@@ -3,9 +3,11 @@
 The reference studytrack lives in the checks themselves (modules/python-capstone/tests/_reference),
 and tests/solutions/python_capstone.py writes it into work/python-capstone task by task. Each
 mistake keeps every earlier task correct (via ref.stage), so the first failing task is the
-mistaken one, and its message is the one the CLI explains.
+mistaken one, and its message is the one the CLI explains. (The CLI only explains the first
+failing task: a bug in reports.py is explained by Task 4's check on the function, not by
+Task 5's check on the command.)
 
-Everything runs under ~/.cache, not the system temp folder: Task 6 mounts folders into Docker
+Everything runs under ~/.cache, not the system temp folder: Task 9 mounts folders into Docker
 containers, and Docker on a Mac (Colima, Docker Desktop) can't see /tmp or /var/folders.
 """
 
@@ -39,13 +41,17 @@ MODULE = ROOT / "modules" / SLUG
 LESSON = MODULE / "lesson.md"
 TITLES = {
     1: "Set up the package",
-    2: "Log a session, validated",
-    3: "Reports",
-    4: "Test it",
-    5: "Ship it with CI and a tag",
-    6: "Containerise it",
+    2: "The Session model",
+    3: "Save and log",
+    4: "Totals, the week and the streak",
+    5: "The report and streak commands",
+    6: "Test it",
+    7: "CI on every push",
+    8: "Release 1.0.0",
+    9: "Containerise it",
 }
-REQUIRED = {1: True, 2: True, 3: True, 4: True, 5: True}
+OPTIONAL_TASK = 9
+REQUIRED = {n: True for n in range(1, 9)}
 NO_DOCKER_HOST = "unix:///nonexistent/course-capstone-test.sock"
 
 
@@ -131,8 +137,9 @@ def test_task_titles_match_the_lesson():
         tree = ast.parse(f.read_text())
         assert ast.get_docstring(tree).strip() == TITLES[number]
         assert (str(number), TITLES[number]) in headings, f.name
+        assert f.name == f"test_task{number}_" + re.sub(r"\W+", "_", TITLES[number]).strip("_").lower() + ".py"
         optional = [n for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "OPTIONAL"]
-        assert optional and optional[0].value.value == (number == 6)
+        assert optional and optional[0].value.value == (number == OPTIONAL_TASK)
 
 
 def test_module_tests_never_skip():
@@ -209,7 +216,7 @@ def prompt_output(source: str, namespace: dict) -> str:
 
 def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path):
     """Every Python example in the recaps runs, at one shared prompt, with the output shown.
-    The Task 4 test example needs studytrack: it runs on the reference."""
+    The Task 6 test example needs studytrack: it runs on the reference."""
     monkeypatch.syspath_prepend(str(MODULE / "tests" / "_reference"))
     monkeypatch.delenv("COURSE_CAPSTONE_EXAMPLE", raising=False)
     namespace = {"__name__": "__main__"}
@@ -299,10 +306,10 @@ def test_reference_solution_passes_locally_and_in_ci(learner, tmp_path):
         git(learner, "push", "-q", "origin", "HEAD:main")
     r = check(learner)
     assert r.returncode == 0, r.stdout
-    assert tasks(learner, tmp_path) == {**REQUIRED, 6: False}
+    assert tasks(learner, tmp_path) == {**REQUIRED, 9: False}
 
     ci = ci_clone(learner, tmp_path)
-    assert tasks(ci, tmp_path, GITHUB_ACTIONS="true") == {**REQUIRED, 6: False}
+    assert tasks(ci, tmp_path, GITHUB_ACTIONS="true") == {**REQUIRED, 9: False}
     r = run_course(ci, "ci", GITHUB_ACTIONS="true")
     assert r.returncode == 0, r.stdout + r.stderr
 
@@ -316,7 +323,49 @@ def test_ci_run_started_by_the_tag_push(learner, tmp_path):
     git(ci, "update-ref", f"refs/tags/{ref.TAG}", commit)
     assert git(ci, "cat-file", "-t", f"refs/tags/{ref.TAG}").strip() == "commit"
     env = dict(GITHUB_ACTIONS="true", GITHUB_REF=f"refs/tags/{ref.TAG}")
-    assert tasks(ci, tmp_path, **env) == {**REQUIRED, 6: False}
+    assert tasks(ci, tmp_path, **env) == {**REQUIRED, 9: False}
+
+
+@pytest.mark.parametrize("n", range(1, 9))
+def test_each_task_passes_on_its_own_stage_while_the_next_one_fails(learner, tmp_path, n):
+    """A learner who has done Tasks 1 to n sees Tasks 1 to n pass, and Task n+1 (and no earlier
+    one) fail: the checks of a later task never show up under an earlier one. (Task 9 needs
+    Docker: test_reference_image_passes_and_is_cleaned_up has it, and the stage-8 run here
+    shows Task 9 failing without a Dockerfile.)"""
+    start(learner, SLUG)
+    ref.through(learner, n)
+    got = tasks(learner, tmp_path)
+    assert all(got[t] for t in range(1, n + 1)), (n, got)
+    assert got[n + 1] is False, (n, got)
+
+
+def test_solution_commits_ci_first_then_the_release_with_its_tag(learner):
+    """Task 7's commit holds the tests workflow; Task 8's holds the version, changelog, lock and
+    release workflow, and carries the tag. The lesson tells the learner the same."""
+    start(learner, SLUG)
+    ref.solve(learner)
+    subjects = git(learner, "log", "--format=%s", "--reverse").splitlines()
+    assert subjects.index(ref.CI_MESSAGE) < subjects.index(ref.RELEASE_MESSAGE), subjects
+    ci = git(learner, "log", "--format=%H", "--grep", f"^{ref.CI_MESSAGE}$").strip()
+    release = git(learner, "rev-parse", f"{ref.TAG}^{{commit}}").strip()
+    assert git(learner, "log", "-1", "--format=%s", release).strip() == ref.RELEASE_MESSAGE
+    changed_in_ci = git(learner, "show", "--name-only", "--format=", ci).split()
+    changed_in_release = git(learner, "show", "--name-only", "--format=", release).split()
+    assert ref.CI_FILE in changed_in_ci and ref.RELEASE_FILE not in changed_in_ci, changed_in_ci
+    assert {f"{ref.WORK}/pyproject.toml", f"{ref.WORK}/uv.lock"} <= set(changed_in_ci), changed_in_ci
+    assert sorted(changed_in_release) == sorted([ref.RELEASE_FILE, f"{ref.WORK}/CHANGELOG.md",
+                                                 f"{ref.WORK}/pyproject.toml", f"{ref.WORK}/uv.lock"]), changed_in_release
+    lesson = LESSON.read_text()
+    for message in (ref.CI_MESSAGE, ref.RELEASE_MESSAGE):
+        assert f'git commit -m "{message}"' in lesson, message
+    assert f"git add {ref.CI_FILE} {ref.WORK}\n" in lesson
+    assert f"git add {ref.RELEASE_FILE} {ref.WORK}\n" in lesson
+
+
+def test_hints_are_grouped_under_the_lessons_task_headings():
+    lesson = re.findall(r"^### Task (\d+): (.+)$", LESSON.read_text(), re.MULTILINE)
+    hints = re.findall(r"^## Task (\d+): (.+)$", (MODULE / "hints.md").read_text(), re.MULTILINE)
+    assert hints == lesson == [(str(n), t) for n, t in TITLES.items()]
 
 
 def test_fresh_start_fails_in_plain_english(learner):
@@ -331,7 +380,7 @@ def test_wrong_solution_blocks_completion(learner, tmp_path):
     start(learner, SLUG)
     ref.break_it(learner)
     got = tasks(learner, tmp_path)
-    assert got[1] and got[2] and not got[3], got
+    assert got[1] and got[2] and got[3] and not got[4], got
 
 
 def test_a_later_release_still_passes(learner, tmp_path):
@@ -345,14 +394,27 @@ def test_a_later_release_still_passes(learner, tmp_path):
     ref.write(learner, {"pyproject.toml": ref.FINAL_PYPROJECT.replace('version = "1.0.0"', 'version = "1.1.0"'),
                         "uv.lock": lock, "CHANGELOG.md": changelog})
     ref.commit_push(learner, "studytrack: release 1.1.0")
-    assert tasks(learner, tmp_path) == {**REQUIRED, 6: False}
+    assert tasks(learner, tmp_path) == {**REQUIRED, 9: False}
 
 
-# --------------------------------------------------------------------------- Tasks 1 to 4: mistakes
+# --------------------------------------------------------------------------- Tasks 1 to 6: mistakes
 
 M1 = "studytrack/__main__.py"
-STAGE1 = [("write", k, v) for k, v in ref.STAGES[1].items()]
 
+
+def writes(task: int) -> list[tuple]:
+    """The changes that write the files Task `task` adds (for a mistake made in that task)."""
+    return [("write", k, v) for k, v in ref.STAGES[task].items()]
+
+
+STAGE1 = writes(1)
+STAGE2 = writes(2)
+STAGE3 = writes(3)
+STAGE4 = writes(4)
+STAGE5 = writes(5)
+
+# name: (tasks done correctly, then the changes, a phrase the explanation must contain).
+# The first task that fails is the one after the ones done.
 MISTAKES = {
     # Task 1
     "no_pyproject": (0, [("write", "studytrack/__init__.py", ref.INIT), ("write", M1, ref.TASK1_MAIN)],
@@ -371,101 +433,91 @@ MISTAKES = {
                       "usage: study"),
     "no_main_guard": (0, [*STAGE1, ("edit", M1, 'if __name__ == "__main__":\n    sys.exit(main())\n', "")],
                       "python -m studytrack"),
-    # Task 2
-    "frozen_default_day": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                               ("edit", "studytrack/models.py", "Field(default_factory=date.today)", "date.today()")],
+    # Task 2: the Session model
+    "frozen_default_day": (1, [*STAGE2, ("edit", "studytrack/models.py", "Field(default_factory=date.today)", "date.today()")],
                            "default_factory"),
-    "minutes_any_size": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                             ("edit", "studytrack/models.py", "Field(ge=1, le=600)", "Field(ge=1)")], "600"),
-    "no_validation_error_caught": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                       ("edit", M1, "    except ValidationError as err:\n        for problem",
-                                        "    except KeyError as err:\n        for problem")], "ValidationError"),
-    "ignores_study_db": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                             ("edit", M1, 'os.environ.get("STUDY_DB", "study.db")', '"study.db"')], "STUDY_DB"),
-    "no_commit": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                      ("edit", "studytrack/db.py", "    )\n    conn.commit()\n", "    )\n")],
+    "minutes_any_size": (1, [*STAGE2, ("edit", "studytrack/models.py", "Field(ge=1, le=600)", "Field(ge=1)")], "600"),
+    "length_rule_before_stripping": (1, [*STAGE2, ("edit", "studytrack/models.py", "    subject: str\n",
+                                                   "    subject: str = Field(min_length=1, max_length=40)\n")],
+                                     "strip first, then check 1 to 40 characters"),
+    # Task 3: save and log
+    "no_validation_error_caught": (2, [*STAGE3, ("edit", M1, "    except ValidationError as err:\n        for problem",
+                                                 "    except KeyError as err:\n        for problem")], "ValidationError"),
+    "ignores_study_db": (2, [*STAGE3, ("edit", M1, 'os.environ.get("STUDY_DB", "study.db")', '"study.db"')], "STUDY_DB"),
+    "no_commit": (2, [*STAGE3, ("edit", "studytrack/db.py", "    )\n    conn.commit()\n", "    )\n")],
                   "the sessions table is empty"),
-    "wrong_column": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                         ("edit", "studytrack/db.py", "day TEXT NOT NULL", "date TEXT NOT NULL"),
+    "wrong_column": (2, [*STAGE3, ("edit", "studytrack/db.py", "day TEXT NOT NULL", "date TEXT NOT NULL"),
                          ("edit", "studytrack/db.py", "(subject, minutes, day, note)", "(subject, minutes, date, note)")],
                      "CREATE TABLE IF NOT EXISTS sessions"),
-    "sql_from_an_f_string": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                 ("edit", "studytrack/db.py",
-                                  '"INSERT INTO sessions (subject, minutes, day, note) VALUES (?, ?, ?, ?)",\n'
-                                  "        (session.subject, session.minutes, session.day.isoformat(), session.note),",
-                                  'f"INSERT INTO sessions (subject, minutes, day, note) VALUES '
-                                  "('{session.subject}', {session.minutes}, '{session.day}', NULL)\",")],
+    "sql_from_an_f_string": (2, [*STAGE3, ("edit", "studytrack/db.py",
+                                           '"INSERT INTO sessions (subject, minutes, day, note) VALUES (?, ?, ?, ?)",\n'
+                                           "        (session.subject, session.minutes, session.day.isoformat(), session.note),",
+                                           'f"INSERT INTO sessions (subject, minutes, day, note) VALUES '
+                                           "('{session.subject}', {session.minutes}, '{session.day}', NULL)\",")],
                              "The SQL text was broken by a value in it"),
-    "length_rule_before_stripping": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                         ("edit", "studytrack/models.py", "    subject: str\n",
-                                          "    subject: str = Field(min_length=1, max_length=40)\n")],
-                                     "strip first, then check 1 to 40 characters"),
-    "study_db_read_at_import": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                    ("edit", M1, "def database():\n",
-                                     'DB = os.environ.get("STUDY_DB", "study.db")\n\n\ndef database():\n'),
+    "study_db_read_at_import": (2, [*STAGE3, ("edit", M1, "def database():\n",
+                                              'DB = os.environ.get("STUDY_DB", "study.db")\n\n\ndef database():\n'),
                                     ("edit", M1, '    return os.environ.get("STUDY_DB", "study.db")\n', "    return DB\n")],
                                 "STUDY_DB is read when the file loads"),
-    "study_db_read_in_a_default_value": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+    "study_db_read_in_a_default_value": (2, [*STAGE3,
                                              ("edit", M1, "def database():\n",
                                               'def database(path=os.environ.get("STUDY_DB", "study.db")):\n'),
                                              ("edit", M1, '    return os.environ.get("STUDY_DB", "study.db")\n',
                                               "    return path\n")],
                                          "Move os.environ.get(...) inside the function"),
-    "logged_line_is_something_else": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                          ("edit", M1, 'print(f"Logged {session.minutes} min of {session.subject} on '
-                                           '{session.day.isoformat()}.")', 'print("Saved!")')],
+    "logged_line_is_something_else": (2, [*STAGE3, ("edit", M1, 'print(f"Logged {session.minutes} min of {session.subject} on '
+                                                    '{session.day.isoformat()}.")', 'print("Saved!")')],
                                       "it should print exactly one line"),
-    "logged_line_keeps_the_spaces": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                         ("edit", M1, "min of {session.subject} on", "min of {words[0]} on")],
+    "logged_line_keeps_the_spaces": (2, [*STAGE3, ("edit", M1, "min of {session.subject} on", "min of {words[0]} on")],
                                      "it should print exactly one line"),
-    "error_lines_without_the_prefix": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                           ("edit", M1, "print(f\"error: {where}: {problem['msg']}\")",
-                                            "print(f\"{where}: {problem['msg']}\")")],
+    "error_lines_without_the_prefix": (2, [*STAGE3, ("edit", M1, "print(f\"error: {where}: {problem['msg']}\")",
+                                                     "print(f\"{where}: {problem['msg']}\")")],
                                        "every line starts with"),
-    "bad_input_returns_0": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
-                                ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\")\n        return 1",
-                                 "            print(f\"error: {where}: {problem['msg']}\")\n        return 0")],
+    "bad_input_returns_0": (2, [*STAGE3, ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\")\n        return 1",
+                                          "            print(f\"error: {where}: {problem['msg']}\")\n        return 0")],
                             "returns 1"),
-    # Task 3
-    "counts_sessions": (2, [("edit", "studytrack/db.py", "SUM(minutes)", "COUNT(*)")], "it counts sessions, not minutes"),
-    "week_of_eight_days": (2, [("edit", "studytrack/reports.py", "timedelta(days=6)", "timedelta(days=7)")], "8 days"),
-    "streak_needs_today": (2, [("edit", "studytrack/reports.py",
-                                "    elif today - timedelta(days=1) in days:\n        day = today - timedelta(days=1)\n", "")],
-                           "the streak ends yesterday"),
-    "today_ignored": (2, [("edit", M1, '"day": options.get("day", today)', '"day": options.get("day", date.today())')],
+    "today_ignored": (2, [*STAGE3, ("edit", M1, '"day": options.get("day", today)', '"day": options.get("day", date.today())')],
                       "if today is None"),
-    "empty_week_decided_by_the_whole_table": (2, [("edit", M1, "    rows = totals(conn, since)\n    conn.close()\n    if not rows:",
-                                                   "    rows = totals(conn, since)\n    anything = totals(conn)\n"
-                                                   "    conn.close()\n    if not anything:")],
-                                              "nothing was saved in the last 7 days"),
-    "ties_in_the_order_they_were_saved": (2, [("edit", "studytrack/db.py",
-                                               '    sql = sql + " GROUP BY subject ORDER BY total DESC, subject"\n'
-                                               "    rows = conn.execute(sql, params).fetchall()\n"
-                                               "    return [(row[0], row[1]) for row in rows]\n",
-                                               '    sql = "SELECT subject, minutes FROM sessions" + (" WHERE day >= ?" if since is not None else "")\n'
-                                               "    sums = {}\n"
-                                               "    for subject, minutes in conn.execute(sql, params).fetchall():\n"
-                                               "        sums[subject] = sums.get(subject, 0) + minutes\n"
-                                               "    return sorted(sums.items(), key=lambda item: -item[1])\n")],
+    # Task 4: totals, the week and the streak (explained by the checks on the functions)
+    "counts_sessions": (3, [*STAGE4, ("edit", "studytrack/db.py", "SUM(minutes)", "COUNT(*)")], "it counts sessions, not minutes"),
+    "week_of_eight_days": (3, [*STAGE4, ("edit", "studytrack/reports.py", "timedelta(days=6)", "timedelta(days=7)")],
+                           "That's 7 days before"),
+    "streak_needs_today": (3, [*STAGE4, ("edit", "studytrack/reports.py",
+                                         "    elif today - timedelta(days=1) in days:\n        day = today - timedelta(days=1)\n", "")],
+                           "from yesterday when there's nothing today yet"),
+    "ties_in_the_order_they_were_saved": (3, [*STAGE4, ("edit", "studytrack/db.py",
+                                                        '    sql = sql + " GROUP BY subject ORDER BY total DESC, subject"\n'
+                                                        "    rows = conn.execute(sql, params).fetchall()\n"
+                                                        "    return [(row[0], row[1]) for row in rows]\n",
+                                                        '    sql = "SELECT subject, minutes FROM sessions" + (" WHERE day >= ?" if since is not None else "")\n'
+                                                        "    sums = {}\n"
+                                                        "    for subject, minutes in conn.execute(sql, params).fetchall():\n"
+                                                        "        sums[subject] = sums.get(subject, 0) + minutes\n"
+                                                        "    return sorted(sums.items(), key=lambda item: -item[1])\n")],
                                           "ties go in name order"),
-    "not_aligned": (2, [("edit", "studytrack/reports.py", 'f"{subject:<{width}}  {minutes:>{digits}} min"',
-                         'f"{subject}  {minutes} min"')], "Python  145 min"),
-    "no_empty_message": (2, [("edit", M1, '        print("No sessions yet.")\n        return 0\n', "        return 0\n")],
+    "not_aligned": (3, [*STAGE4, ("edit", "studytrack/reports.py", 'f"{subject:<{width}}  {minutes:>{digits}} min"',
+                                  'f"{subject}  {minutes} min"')], "Git      45 min"),
+    # Task 5: the report and streak commands
+    "empty_week_decided_by_the_whole_table": (4, [*STAGE5, ("edit", M1, "    rows = totals(conn, since)\n    conn.close()\n    if not rows:",
+                                                            "    rows = totals(conn, since)\n    anything = totals(conn)\n"
+                                                            "    conn.close()\n    if not anything:")],
+                                              "nothing was saved in the last 7 days"),
+    "no_empty_message": (4, [*STAGE5, ("edit", M1, '        print("No sessions yet.")\n        return 0\n', "        return 0\n")],
                          "No sessions yet."),
-    "always_plural": (2, [("edit", M1, '    if count == 1:\n        print("Streak: 1 day")\n    else:\n'
-                           '        print(f"Streak: {count} days")', '    print(f"Streak: {count} days")')],
+    "always_plural": (4, [*STAGE5, ("edit", M1, '    if count == 1:\n        print("Streak: 1 day")\n    else:\n'
+                                    '        print(f"Streak: {count} days")', '    print(f"Streak: {count} days")')],
                       "Streak: 1 day"),
-    "report_takes_anything": (2, [("edit", M1, '    if args == ["--week"]:', '    if "--week" in args:'),
+    "report_takes_anything": (4, [*STAGE5, ("edit", M1, '    if args == ["--week"]:', '    if "--week" in args:'),
                                   ("edit", M1, "    elif args == []:", "    elif True:")], "--month"),
-    # Task 4
-    "no_tests_folder": (3, [("write", "pyproject.toml", ref.PYPROJECT + ref.PYTEST_SETTINGS)],
+    # Task 6: your tests
+    "no_tests_folder": (5, [("write", "pyproject.toml", ref.PYPROJECT + ref.PYTEST_SETTINGS)],
                         "There's no work/python-capstone/tests folder yet"),
-    "tests_in_test_folder": (3, [("write", "test/test_studytrack.py", ref.TESTS)], "rename it"),
-    "test_file_misnamed": (3, [("write", "tests/studytrack_tests.py", ref.TESTS)], "test_studytrack.py"),
-    "test_fails_on_own_code": (3, [("write", "tests/test_studytrack.py",
+    "tests_in_test_folder": (5, [("write", "test/test_studytrack.py", ref.TESTS)], "rename it"),
+    "test_file_misnamed": (5, [("write", "tests/studytrack_tests.py", ref.TESTS)], "test_studytrack.py"),
+    "test_fails_on_own_code": (5, [("write", "tests/test_studytrack.py",
                                     ref.TESTS.replace("== date(2026, 3, 4)\n", "== date(2026, 3, 3)\n"))],
                                "test_week_starts_six_days_before_today"),
-    "test_relies_on_a_helper": (3, [("edit", M1, "\n\ndef main(", "\n\ndef words_of(args):\n    return list(args)\n\n\ndef main("),
+    "test_relies_on_a_helper": (5, [("edit", M1, "\n\ndef main(", "\n\ndef words_of(args):\n    return list(args)\n\n\ndef main("),
                                     ("write", "tests/test_studytrack.py", ref.TESTS.replace(
                                         "TODAY = date(2026, 3, 10)\n", "TODAY = date(2026, 3, 10)\n\n\ndef test_words():\n"
                                         "    from studytrack.__main__ import words_of\n    assert words_of([\"x\"]) == [\"x\"]\n"))],
@@ -516,7 +568,7 @@ WEAK = {
 @pytest.mark.parametrize("group", WEAK)
 def test_tests_that_miss_a_bug_are_told_which(learner, group):
     names, messages = WEAK[group]
-    at(learner, 4, [("write", "tests/test_studytrack.py", without_tests(*names))])
+    at(learner, 6, [("write", "tests/test_studytrack.py", without_tests(*names))])
     r = run_course(learner, "check", SLUG, "--verbose")
     assert r.returncode == 1, r.stdout
     for m in messages:
@@ -527,9 +579,9 @@ def test_tests_that_miss_a_bug_are_told_which(learner, group):
 
 
 def test_the_lessons_test_command_runs_the_learners_tests(learner):
-    """Task 4 runs `uv run pytest work/python-capstone/tests` from the course folder: the
+    """Task 6 runs `uv run pytest work/python-capstone/tests` from the course folder: the
     pythonpath setting in work/python-capstone/pyproject.toml makes `import studytrack` work."""
-    at(learner, 4)
+    at(learner, 6)
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "work/python-capstone/tests"],
                        cwd=learner, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -637,7 +689,7 @@ def replace_function(text: str, name: str, new: str) -> str:
 
 @pytest.mark.parametrize("variant", ["options", "report_lines", "streak", "totals", "model", "model_constraints", "tests_package"])
 def test_other_correct_solutions_pass(learner, tmp_path, variant):
-    at(learner, 4)
+    at(learner, 6)
     w = ref.work(learner)
     swaps = {"options": (M1, "split_options", ALT_OPTIONS),
              "report_lines": ("studytrack/reports.py", "report_lines", ALT_REPORT_LINES),
@@ -655,10 +707,10 @@ def test_other_correct_solutions_pass(learner, tmp_path, variant):
         (w / "tests/test_studytrack.py").write_text(ref.TESTS.replace("make_db(", "_db("))
         (w / "tests/__init__.py").write_text("")
     got = tasks(learner, tmp_path)
-    assert all(got[n] for n in range(1, 5)), (variant, run_course(learner, "check", SLUG, "--verbose").stdout)
+    assert all(got[n] for n in range(1, 7)), (variant, run_course(learner, "check", SLUG, "--verbose").stdout)
 
 
-# --------------------------------------------------------------------------- Task 5
+# --------------------------------------------------------------------------- Tasks 7 and 8
 
 Release = load_helper("_studytrack_release")
 CI, RW = ref.CI_WORKFLOW, ref.RELEASE_WORKFLOW
@@ -744,10 +796,37 @@ def test_lock_mistakes_are_explained():
 
 
 def ready_to_release(learner: Path) -> None:
-    """Tasks 1 to 4 done and pushed; Task 5's files written but not committed."""
-    at(learner, 4)
-    ref.commit_push(learner, "studytrack: tasks 1 to 4")
-    ref.stage(learner, 5)
+    """Tasks 1 to 7 done and pushed (the CI commit too); Task 8's files written but not committed."""
+    at(learner, 6)
+    ref.commit_push(learner, "studytrack: tasks 1 to 6")
+    ref.task7(learner)
+    ref.stage_task(learner, 8)
+
+
+@pytest.mark.parametrize("how", ["one_commit", "release_workflow_earlier", "version_before_the_release_workflow"])
+def test_release_commit_may_be_split_in_any_sensible_way(learner, tmp_path, how):
+    """The tagged commit needs the version, changelog, lock and both workflows to be in place.
+    Whether a workflow came in the release commit or in one before it doesn't matter."""
+    start(learner, SLUG)
+    at(learner, 6)
+    if how == "one_commit":  # CI and the release all together, as the capstone first asked
+        ref.stage_task(learner, 7)
+        ref.stage_task(learner, 8)
+    elif how == "release_workflow_earlier":
+        ref.commit_push(learner, "studytrack: tasks 1 to 6")
+        ref.task7(learner)
+        ref.workflows(learner)
+        ref.commit_push(learner, "studytrack: the release workflow")
+        ref.stage_task(learner, 8)
+    else:
+        ref.commit_push(learner, "studytrack: tasks 1 to 6")
+        ref.task7(learner)
+        ref.write(learner, {"pyproject.toml": ref.FINAL_PYPROJECT, "CHANGELOG.md": ref.CHANGELOG, "uv.lock": ref.LOCK})
+        ref.commit_push(learner, "studytrack: version 1.0.0")
+        ref.stage_task(learner, 8)
+    ref.commit_push(learner, ref.RELEASE_MESSAGE)
+    ref.tag(learner)
+    assert tasks(learner, tmp_path) == {**REQUIRED, 9: False}
 
 
 def test_lightweight_tag_is_explained(learner):
@@ -770,16 +849,21 @@ def test_unpushed_tag_is_explained_and_missing_in_ci(learner, tmp_path):
 
 
 def test_tag_without_the_workflows_in_its_commit_is_explained(learner):
-    """The workflows came after the tagged commit, but GitHub runs the tagged commit's files."""
-    at(learner, 4)
-    ref.write(learner, ref.STAGES[5])
-    ref.commit_push(learner, "studytrack: release 1.0.0")
+    """The release workflow came after the tagged commit (the CI workflow is in an earlier
+    commit, which is fine), but GitHub runs the tagged commit's files."""
+    at(learner, 6)
+    ref.commit_push(learner, "studytrack: tasks 1 to 6")
+    ref.task7(learner)
+    ref.write(learner, ref.STAGES[8])
+    ref.commit_push(learner, ref.RELEASE_MESSAGE)
     ref.tag(learner)
     ref.workflows(learner)
-    ref.commit_push(learner, "studytrack: workflows")
+    ref.commit_push(learner, "studytrack: the release workflow")
     r = check(learner)
     assert r.returncode == 1, r.stdout
-    assert failed_tasks(r.stdout)[0] == 5, r.stdout
+    assert failed_tasks(r.stdout)[0] == 8, r.stdout
+    assert f"{ref.RELEASE_FILE} is missing or not working in that commit" in r.stdout, r.stdout
+    assert ref.CI_FILE not in r.stdout, r.stdout
     assert "GitHub runs the workflows as they are in the tagged commit" in r.stdout, r.stdout
     assert "Move the tag there" in r.stdout, r.stdout
 
@@ -801,8 +885,7 @@ def test_changelog_in_reportcards_folder_is_explained(learner):
 
 def test_old_lock_in_the_release_is_explained(learner):
     ready_to_release(learner)
-    ref.write(learner, {"uv.lock": ref.LOCK.replace('name = "studytrack"\nversion = "1.0.0"',
-                                                    'name = "studytrack"\nversion = "0.1.0"')})
+    ref.write(learner, {"uv.lock": ref.LOCK_0_1_0})
     ref.commit_push(learner, "studytrack: release 1.0.0")
     r = check(learner)
     assert "uv lock" in r.stdout and "records studytrack 0.1.0" in r.stdout, r.stdout
@@ -816,21 +899,25 @@ def test_reportcards_release_neither_counts_nor_gets_blamed(learner, tmp_path):
     hasn't released studytrack yet: only studytrack's own things are asked for. Then both
     modules pass, locally and in CI. (tests/test_module_git_releases.py has the other side.)"""
     gr.solve_all(learner)
-    at(learner, 4)
-    ref.commit_push(learner, "studytrack: tasks 1 to 4")
+    at(learner, 6)
+    ref.commit_push(learner, "studytrack: tasks 1 to 6")
     r = check(learner)
     assert r.returncode == 1, r.stdout
-    assert failed_tasks(r.stdout)[0] == 5, r.stdout
+    assert failed_tasks(r.stdout)[0] == 7, r.stdout
     assert "reportcard-v0" not in r.stdout and "reportcard-tests.yml" not in r.stdout, r.stdout
-    ref.task5(learner)
-    assert tasks(learner, tmp_path) == {**REQUIRED, 6: False}
+    ref.task7(learner)
+    r = check(learner)
+    assert failed_tasks(r.stdout)[0] == 8, r.stdout
+    assert "reportcard-v0" not in r.stdout and "reportcard-tests.yml" not in r.stdout, r.stdout
+    ref.task8(learner)
+    assert tasks(learner, tmp_path) == {**REQUIRED, 9: False}
     ci = ci_clone(learner, tmp_path)
-    assert tasks(ci, tmp_path, GITHUB_ACTIONS="true") == {**REQUIRED, 6: False}
+    assert tasks(ci, tmp_path, GITHUB_ACTIONS="true") == {**REQUIRED, 9: False}
     r = run_course(learner, "check", "git-releases")
     assert r.returncode == 0, r.stdout
 
 
-# --------------------------------------------------------------------------- Task 6: Docker
+# --------------------------------------------------------------------------- Task 9: Docker
 
 Docker = load_helper("_studytrack_docker")
 DF = ref.DOCKERFILE
@@ -878,7 +965,7 @@ def test_other_correct_dockerfiles_pass(text):
 
 
 def test_no_dockerfile_fails_at_once_without_asking_docker(learner):
-    """A learner who skips the optional task: Task 6 fails with one message, and never reaches
+    """A learner who skips the optional task: Task 9 fails with one message, and never reaches
     Docker (DOCKER_HOST points nowhere, so asking it would say "I can't reach Docker")."""
     start(learner, SLUG)
     ref.solve(learner)
@@ -894,7 +981,7 @@ def test_no_docker_is_explained(learner, tmp_path):
     r = run_course(learner, "check", SLUG, "--verbose", DOCKER_HOST=NO_DOCKER_HOST)
     assert r.returncode == 0, r.stdout  # optional: the module is still complete
     assert "I can't reach Docker" in r.stdout and "Codespaces: Rebuild Container" in r.stdout, r.stdout
-    assert tasks(learner, tmp_path, DOCKER_HOST=NO_DOCKER_HOST)[6] is False
+    assert tasks(learner, tmp_path, DOCKER_HOST=NO_DOCKER_HOST)[9] is False
 
 
 def docker_works() -> bool:
@@ -922,7 +1009,7 @@ def leftovers(learner: Path) -> str:
 def test_reference_image_passes_and_is_cleaned_up(learner, tmp_path):
     start(learner, SLUG)
     ref.solve_all(learner)
-    assert tasks(learner, tmp_path) == {**REQUIRED, 6: True}
+    assert tasks(learner, tmp_path) == {**REQUIRED, 9: True}
     assert not leftovers(learner), "the checks must remove every image and container they make"
     assert not list((learner / ".scenarios").glob("studytrack-check-*"))
 

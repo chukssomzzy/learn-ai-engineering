@@ -1,4 +1,4 @@
-"""Shared helpers for Tasks 1 to 4 of the capstone (not a test file itself).
+"""Shared helpers for Tasks 1 to 6 of the capstone (not a test file itself).
 
 The learner builds the `studytrack` package from scratch in work/python-capstone. The lesson's
 "How it fits together" table is the contract: file names, function names, parameters and
@@ -12,11 +12,12 @@ return types. The checks only ever use what that table promises.
   reports what each printed, gave back or raised. `run_main()` inside a snippet calls
   studytrack.__main__.main(argv, today=...) with its own STUDY_DB and folder, catching
   everything.
-- Task 4 runs the learner's tests (work/python-capstone/tests) with pytest against copies of the
+- Task 6 runs the learner's tests (work/python-capstone/tests) with pytest against copies of the
   reference package in tests/_reference, each with one planted bug ("mutants"), the way
   python-testing does. Messages describe the behaviour that slipped through, never the code.
 
-Tasks 5 and 6 have their own helpers: _studytrack_release.py and _studytrack_docker.py.
+Tasks 7 to 9 have their own helpers: _studytrack_release.py (CI and the release) and
+_studytrack_docker.py (the optional container).
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from course.testing import FriendlyFailure, expect, fail, work_dir
 PKG = "studytrack"
 REL = "work/python-capstone"
 TIMEOUT = 20      # seconds for one fresh Python; generous because CI machines can be slow
-RUN_TIMEOUT = 60  # seconds for all the runs of the learner's tests in Task 4
+RUN_TIMEOUT = 60  # seconds for all the runs of the learner's tests in Task 6
 HERE = Path(__file__).resolve().parent
 REFERENCE = HERE / "_reference" / PKG
 RUNNER = HERE / "_runner.py"
@@ -62,9 +63,11 @@ TESTING = "lesson.md#recap-tests-that-catch-bugs"
 PROMISES = "lesson.md#test-only-what-the-brief-promises"
 TRY = "lesson.md#trying-it-out"
 TASK1 = "lesson.md#task-1-set-up-the-package"
-TASK2 = "lesson.md#task-2-log-a-session-validated"
-TASK3 = "lesson.md#task-3-reports"
-TASK4 = "lesson.md#task-4-test-it"
+TASK2 = "lesson.md#task-2-the-session-model"
+TASK3 = "lesson.md#task-3-save-and-log"
+TASK4 = "lesson.md#task-4-totals-the-week-and-the-streak"
+TASK5 = "lesson.md#task-5-the-report-and-streak-commands"
+TASK6 = "lesson.md#task-6-test-it"
 
 ENTRY = "studytrack.__main__:main"
 USAGE_HINT = ("usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | "
@@ -84,7 +87,7 @@ CREATE = """CREATE TABLE IF NOT EXISTS sessions (
     note TEXT
 )"""
 
-# Task 3's data: "today" is 2026-03-10 in every check.
+# Tasks 4 and 5's data: "today" is 2026-03-10 in every check.
 CHECK_TODAY = datetime.date(2026, 3, 10)
 EMPTY_WEEK_TODAY = "2026-04-30"  # every session in SESSIONS is older than the 7 days before this
 # SQL is saved before Git on purpose: the tied rows (45 min each) are in reverse name order,
@@ -561,7 +564,7 @@ def main_call(argv, today=None, db="study.db", cwd=None) -> str:
             f"db={db if db is None else repr(db)}, cwd={cwd!r})")
 
 
-def explain_main_problem(r: Ran, see=TASK2) -> None:
+def explain_main_problem(r: Ran, see=TASK3) -> None:
     """Fail if main() crashed, exited itself or didn't return a whole number."""
     shown = "main()" if r.argv is None else f"main({r.argv!r})"
     if r.crash:
@@ -569,7 +572,7 @@ def explain_main_problem(r: Ran, see=TASK2) -> None:
         at = f" ({where})" if where else ""
         error = f"{r.crash['type']}: {r.crash['message']}"
         if r.crash["type"] == "TypeError" and "today" in r.crash["message"]:
-            fail(f"{shown} with today=... stopped with {error}. Task 2 gives main a second "
+            fail(f"{shown} with today=... stopped with {error}. Task 3 gives main a second "
                  "parameter, so the checks (and your tests) can choose the day: "
                  "def main(argv=None, today=None):", see=TODAY)
         if r.crash["type"] == "OperationalError" and "syntax" in r.crash["message"]:
@@ -699,7 +702,7 @@ def run_module(*args: str) -> subprocess.CompletedProcess:
              "waiting for input()?", see=TRY)
 
 
-# ---------------------------------------------------------------- Task 2: the model
+# ---------------------------------------------------------------- Task 2: the model (models.py)
 
 
 MODEL_CASES = [
@@ -863,7 +866,7 @@ def check_model() -> None:
              "each new Session: day: date = Field(default_factory=date.today)", see=FACTORY)
 
 
-# ---------------------------------------------------------------- Task 2: the database
+# ---------------------------------------------------------------- Task 3: the database and the log command
 
 
 def read_rows(db: Path) -> list[tuple] | None:
@@ -919,7 +922,7 @@ value = {"kind": kind, "isconn": isinstance(conn, sqlite3.Connection)}
 
 
 def check_db_functions() -> None:
-    need_module("db.py", "Task 2", TASK2)
+    need_module("db.py", "Task 3", TASK3)
     result = get_steps([("db", DB_PROBE)],
                        {"db": f"connect(path) and add_session(conn, session) from {PKG}.db"}, see=SQL)
     got = result.steps["db"].value
@@ -1014,15 +1017,15 @@ def check_log() -> None:
         explain_main_problem(r)
         if r.code != 0:
             fail(f"`{r.shown}` returned {r.code}, and printed:\n{r.shown_output()}\nIt's a good "
-                 "session: save it, print a line saying so, and return 0.", see=TASK2)
+                 "session: save it, print a line saying so, and return 0.", see=TASK3)
         if not r.text:
             fail(f"`{r.shown}` printed nothing. Say what was saved, like: "
-                 "Logged 45 min of Python on 2026-03-10.", see=TASK2)
+                 "Logged 45 min of Python on 2026-03-10.", see=TASK3)
         if r.lines != [line]:
             fail(f"`{r.shown}` printed:\n{r.shown_output()}\nbut it should print exactly one line:"
                  f"\n    {line}\n(\"Logged\", the minutes, \" min of \", the subject, \" on \", the "
                  "day and a full stop, using the session's own values: the subject without the "
-                 "spaces around it.)", see=TASK2)
+                 "spaces around it.)", see=TASK3)
     db = result.folder / "log.db"
     problem = table_problem(db, "After `study log ...` with STUDY_DB set to a file")
     if problem:
@@ -1050,7 +1053,7 @@ def check_log() -> None:
              "that connect() uses CREATE TABLE IF NOT EXISTS, never DROP TABLE.", see=SQL)
     if rows[2][2] != today and rows[2][:2] == ("Git", 30):
         fail(f"`study log Git 30` (with no --day) saved the day as {rows[2][2]!r}, not today "
-             f"({today}). With no --day, the day is today.", see=TASK2)
+             f"({today}). With no --day, the day is today.", see=TASK3)
     if rows[0][3] != "read chapter 3" and rows[0][:3] == want[0][:3]:
         fail(f"`study log Python 45 --day 2026-03-10 --note \"read chapter 3\"` saved the note as "
              f"{rows[0][3]!r}. The word after --note is the note.", see=ARGV)
@@ -1058,7 +1061,7 @@ def check_log() -> None:
         fail("After these commands:\n  study log Python 45 --day 2026-03-10 --note \"read "
              "chapter 3\"\n  study log \"Rock 'n' roll\" 20 --day 2026-03-09\n  study log Git 30\n"
              f"the sessions table holds {rows!r} (subject, minutes, day, note), but it should "
-             f"hold {want!r}.", see=TASK2)
+             f"hold {want!r}.", see=TASK3)
     r = runs["default_db"]
     explain_main_problem(r)
     here = result.folder / "here" / "study.db"
@@ -1071,7 +1074,7 @@ def check_log() -> None:
         fail("`study log '  Git ' 45 --day 2026-03-10` saved "
              f"{padded_rows!r}, but it should save [('Git', 45, '2026-03-10', None)]: the subject "
              "is saved without the spaces around it. Save the Session's subject, which the model "
-             "already stripped.", see=TASK2)
+             "already stripped.", see=TASK3)
 
 
 def date_of(text: str) -> str:
@@ -1110,16 +1113,16 @@ def check_bad_input() -> None:
             where = where_in_learner_code(r.crash.get("frames"))
             fail(f"`{r.shown}` ({why}) crashed with {r.crash['type']}: {r.crash['message']}"
                  f"{' (' + where + ')' if where else ''}. Bad input must print a reason a person "
-                 "can read, and return 1, never show a traceback.", see=TASK2)
+                 "can read, and return 1, never show a traceback.", see=TASK3)
         explain_main_problem(r)
         if r.code != 1:
             fail(f"`{r.shown}` ({why}) returned {r.code}. Bad input returns 1, so scripts (and "
-                 "the terminal) know it failed. It printed:\n" + r.shown_output(), see=TASK2)
+                 "the terminal) know it failed. It printed:\n" + r.shown_output(), see=TASK3)
         if not r.text:
-            fail(f"`{r.shown}` ({why}) printed nothing. Tell the user what's wrong.", see=TASK2)
+            fail(f"`{r.shown}` ({why}) printed nothing. Tell the user what's wrong.", see=TASK3)
         if "Traceback" in r.text:
             fail(f"`{r.shown}` ({why}) printed a traceback:\n{r.shown_output()}\nCatch the error "
-                 "and print a short reason instead.", see=TASK2)
+                 "and print a short reason instead.", see=TASK3)
         if fields:
             lines = [ln.strip() for ln in r.text.splitlines() if ln.strip()]
             if len(lines) != len(fields) or not all(ln.startswith("error:") for ln in lines):
@@ -1134,10 +1137,10 @@ def check_bad_input() -> None:
         rows = read_rows(result.folder / f"bad{i}.db")
         if rows:
             fail(f"`{r.shown}` ({why}) saved {rows!r} anyway. Check the input first, and only "
-                 "open the database once the Session is made.", see=TASK2)
+                 "open the database once the Session is made.", see=TASK3)
 
 
-# ---------------------------------------------------------------- Task 3
+# ---------------------------------------------------------------- Tasks 4 and 5: reports
 
 
 def make_db(path: Path, sessions=SESSIONS) -> None:
@@ -1187,7 +1190,7 @@ value = out
 DB_READ_PROBE = r'''
 import datetime
 from studytrack.db import connect, totals, study_days
-conn = connect("task3.db")
+conn = connect("reads.db")
 everything = totals(conn)
 week = totals(conn, datetime.date(2026, 3, 4))
 days = study_days(conn)
@@ -1200,11 +1203,11 @@ value = {"all": repr(everything), "all_kind": type(everything).__name__,
 
 
 def check_report_functions() -> None:
-    need_module("reports.py", "Task 3", TASK3)
+    need_module("reports.py", "Task 4", TASK4)
     data = {"STREAK": [list(c) for c in STREAK_CASES], "REPORT": [[r, label] for r, label in REPORT_ROWS]}
     code = f"STREAK = {data['STREAK']!r}\nREPORT = {data['REPORT']!r}\n" + FUNCTIONS_PROBE
     result = get_steps([("reports", code)], {"reports": f"Calling week_start, streak and report_lines from {PKG}.reports"},
-                       see=TASK3)
+                       see=TASK4)
     got = result.steps["reports"].value
     want_week = repr(datetime.date(2026, 3, 4))
     if got["week"] != want_week:
@@ -1229,8 +1232,12 @@ def check_report_functions() -> None:
                  + "\nThe names are padded to the longest name (or \"Total\", if that's longer), "
                    "then two spaces, then the minutes right-aligned to the width of the total, "
                    "then \" min\". It's a list of lines, without newlines.", see=TABLE)
-    folder = result.folder
-    make_db(folder / "task3.db")
+
+
+def check_database_reads() -> None:
+    need_module("db.py", "Task 3", TASK3)
+    folder = Path(tempfile.mkdtemp(dir=_tmp.name))
+    make_db(folder / "reads.db")
     # The read functions run on the checks' own database, in a fresh Python.
     read = probe_in(folder, [("read", DB_READ_PROBE)],
                     {"read": f"totals(conn) and study_days(conn) from {PKG}.db"})
@@ -1332,15 +1339,18 @@ def _command_runs() -> tuple[dict[str, Ran], Path]:
         ("streak_next", main_call(["streak"], today="2026-03-11", db="data.db")),
         ("streak_gone", main_call(["streak"], today="2026-03-12", db="data.db")),
         ("streak_one", main_call(["streak"], today="2026-02-20", db="data.db")),
-        ("log_today", main_call(["log", "Art", "10"], today="2026-01-05", db="log.db")),
     ]
     out = probe_in(folder, steps, {})
     return {label: ran(out[label].value) for label, _ in steps}, folder
 
 
 def check_today_parameter() -> None:
-    runs, folder = command_runs()
-    r = runs["log_today"]
+    check_task1_files()
+    # Its own probe, apart from command_runs(): Task 3 must never wait on the report and streak
+    # commands (Task 5), which a loop that never ends could hang.
+    result = get_steps([("log_today", main_call(["log", "Art", "10"], today="2026-01-05", db="log.db"))], {})
+    r = ran(result.steps["log_today"].value)
+    folder = result.folder
     explain_main_problem(r, see=TASK3)
     rows = read_rows(folder / "log.db") or []
     if not rows or rows[0][2] != "2026-01-05":
@@ -1360,7 +1370,7 @@ def check_report_command() -> None:
         ("empty", ["No sessions yet."], "study report, on an empty database,", "2026-03-10"),
     ]:
         r = runs[label]
-        explain_main_problem(r, see=TASK3)
+        explain_main_problem(r, see=TASK5)
         if r.lines != want or r.code != 0:
             extra = ""
             if label == "week" and r.lines == ref_report_lines(ALL_TOTALS):
@@ -1375,12 +1385,12 @@ def check_report_command() -> None:
                  f"(and returned {r.code}), but it should print, and return 0:\n"
                  + "\n".join("    " + ln for ln in want)
                  + f"{extra}\nThe checks' database holds: "
-                 + ", ".join(f"{s} {m} min on {d}" for s, m, d in SESSIONS) + ".", see=TASK3)
+                 + ", ".join(f"{s} {m} min on {d}" for s, m, d in SESSIONS) + ".", see=TASK5)
     r = runs["odd"]
-    explain_main_problem(r, see=TASK3)
+    explain_main_problem(r, see=TASK5)
     if r.code != 1 or "usage" not in r.text.lower():
         fail(f"`study report --month` printed:\n{r.shown_output()}\nand returned {r.code}. report "
-             "only knows --week: anything else prints the usage line and returns 1.", see=TASK3)
+             "only knows --week: anything else prints the usage line and returns 1.", see=TASK5)
 
 
 def check_streak_command() -> None:
@@ -1388,7 +1398,7 @@ def check_streak_command() -> None:
     for label, today, n in [("streak", "2026-03-10", 3), ("streak_next", "2026-03-11", 3),
                             ("streak_gone", "2026-03-12", 0), ("streak_one", "2026-02-20", 1)]:
         r = runs[label]
-        explain_main_problem(r, see=TASK3)
+        explain_main_problem(r, see=TASK5)
         want = streak_text(n)
         if r.lines != [want] or r.code != 0:
             why = ""
@@ -1398,10 +1408,10 @@ def check_streak_command() -> None:
             fail(f"study streak with today = {today} printed:\n{r.shown_output()}\n(and returned "
                  f"{r.code}), but it should print {want!r} and return 0.{why} The checks' "
                  "database has sessions on " + ", ".join(sorted({d for _, _, d in SESSIONS})) + ".",
-                 see=TASK3)
+                 see=TASK5)
 
 
-# ---------------------------------------------------------------- Task 4: the learner's tests
+# ---------------------------------------------------------------- Task 6: the learner's tests
 
 
 # name: (file, line in the reference, what it becomes). Each one is a planted bug.
@@ -1631,20 +1641,20 @@ def test_files() -> list[Path]:
         for other in ("test", "Tests"):
             if (work_dir() / other).is_dir() and list((work_dir() / other).glob("test_*.py")):
                 fail(f"Your tests are in {REL}/{other}, but the folder is called {TESTS}: rename it "
-                     f"to {TESTS_REL}.", see=TASK4)
+                     f"to {TESTS_REL}.", see=TASK6)
         loose = sorted(work_dir().glob("test_*.py")) + sorted(pkg_dir().glob("test_*.py"))
         if loose:
             fail(f"I found {rel(loose[0])}, but tests go in their own folder, {TESTS_REL}, next to "
-                 f"the {PKG} folder. Move it there.", see=TASK4)
+                 f"the {PKG} folder. Move it there.", see=TASK6)
         fail(f"There's no {TESTS_REL} folder yet. Make it, with a file test_studytrack.py in it, "
-             "as Task 4 shows.", see=TASK4)
+             "as Task 6 shows.", see=TASK6)
     files = sorted(folder.glob("test_*.py"))
     if not files:
         others = [p.name for p in folder.glob("*.py")]
         if others:
             fail(f"pytest only reads files whose names start with test_, and {TESTS_REL} has "
                  f"{', '.join(others)}. Rename it: test_studytrack.py.", see=TESTING)
-        fail(f"{TESTS_REL} has no test files yet. Make test_studytrack.py in it.", see=TASK4)
+        fail(f"{TESTS_REL} has no test files yet. Make test_studytrack.py in it.", see=TASK6)
     return files
 
 
@@ -1752,4 +1762,4 @@ def check_catches(group: str) -> None:
     lines = "\n".join(f"- {SLIPPED[n][0]}. {SLIPPED[n][1]}" for n in missed)
     fail(f"Your tests still pass on {'a version' if len(missed) == 1 else 'versions'} of "
          f"studytrack with a planted bug, so they wouldn't notice {'it' if len(missed) == 1 else 'them'}:\n"
-         f"{lines}", see=TASK4)
+         f"{lines}", see=TASK6)

@@ -35,7 +35,7 @@ You need these modules done (their required tasks):
 
 *Databases and SQL* (`python-sql`) is optional. If you skipped it, read
 *Recap: SQLite from Python* below carefully: it has everything this project
-needs. Task 6 is optional too, and needs *Containers with Docker* (`docker`).
+needs. Task 9 is optional too, and needs *Containers with Docker* (`docker`).
 
 All the commands in this lesson run from the **course folder**, the one you
 run `uv run course check` in, unless the line starts with
@@ -190,7 +190,7 @@ The first time, `uv run` needs the internet, and it makes two things in
   needs. Git ignores it (your `.gitignore` leaves it out), and uv can always
   make it again.
 - `uv.lock`, a file with the exact version of every package uv installed. You
-  commit this one in Task 5. Until then, `uv run course check` lists it under
+  commit this one in Task 7. Until then, `uv run course check` lists it under
   "Not committed yet": that's fine.
 
 You may also see the harmless `VIRTUAL_ENV ... will be ignored` warning
@@ -617,7 +617,7 @@ def test_totals_add_up_the_minutes(tmp_path):
     assert totals(conn) == [("Python", 45)]
 ```
 
-(Read, don't run yet: that's a test file for Task 4.)
+(Read, don't run yet: that's a test file for Task 6.)
 
 ### Test only what the brief promises
 
@@ -689,7 +689,7 @@ and *Tags, releases and CI*'s only at `reportcard`'s. Leave the
 
 ## Recap: a container with a volume
 
-Only for the optional Task 6. From *Containers with Docker*:
+Only for the optional Task 9. From *Containers with Docker*:
 
 - A `Dockerfile` installs the package into an image with uv: copy in
   `pyproject.toml`, `uv.lock` and the package folder, then
@@ -710,7 +710,22 @@ Only for the optional Task 6. From *Containers with Docker*:
 ## Your project
 
 You'll build `studytrack` in `work/python-capstone/`, test it, release
-version 1.0.0 with CI and a tag, and (optionally) put it in an image.
+version 1.0.0 with CI and a tag, and (optionally) put it in an image. It's
+nine small tasks, and each one has its own check:
+
+1. **Set up the package:** the folder, `pyproject.toml`, and a `study`
+   command that prints its usage line.
+2. **The Session model:** one study session, with the brief's rules.
+3. **Save and log:** save a session in SQLite, and the `study log` command.
+4. **Totals, the week and the streak:** the functions that add up the
+   minutes, find the start of the week, and count the streak.
+5. **The report and streak commands:** `study report`,
+   `study report --week` and `study streak`.
+6. **Test it:** your own tests, which must catch planted bugs.
+7. **CI on every push:** GitHub runs your tests each time you push.
+8. **Release 1.0.0:** a version, a changelog, a lock file, a release
+   workflow and an annotated tag.
+9. *(optional)* **Containerise it:** put `study` in a Docker image.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start python-capstone` now.) The starter is nearly empty:
@@ -772,7 +787,7 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    the usage line (see *Trying it out* for what `uv run` makes the first
    time). Then check.
 
-### Task 2: Log a session, validated
+### Task 2: The Session model
 
 1. In `models.py`, write the `Session` model from *How it fits together*,
    with the brief's rules. For the subject, use a plain `subject: str` and
@@ -780,10 +795,17 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    40 characters long. (Not `Field(min_length=..., max_length=...)`: it runs
    first, and counts the spaces.) Use `Field(ge=1, le=600)` for the minutes
    and `Field(default_factory=date.today)` for the day.
-2. In `db.py`, write `connect(path)` (with the `CREATE TABLE` from *How it
+2. Try it at the `>>>` prompt (see *Trying it out*). Start with
+   `from studytrack.models import Session`, then make a few sessions with
+   good and bad values, like `Session(subject="  Git ", minutes=45)` and
+   `Session(subject="Git", minutes=0)`. Then check.
+
+### Task 3: Save and log
+
+1. In `db.py`, write `connect(path)` (with the `CREATE TABLE` from *How it
    fits together*) and `add_session(conn, session)`. Save the day with
    `.isoformat()`, and use `?` for every value.
-3. In `__main__.py`, give `main` a second parameter, `today=None`, as in
+2. In `__main__.py`, give `main` a second parameter, `today=None`, as in
    *Recap: dates and today*. Then add the `log` command:
    - take the options out of the words (*Recap: reading the command line*);
    - you need exactly two words left, the subject and the minutes; if not,
@@ -797,28 +819,39 @@ yourself (see *Trying it out*), and read any error from the bottom up.
      save the session, close the connection, print
      `Logged 45 min of Python on 2026-03-10.` (with the session's own
      values) and return 0.
-4. Try it with good and bad input, on a throwaway database (see *Trying it
+   - Every other word is still `error: unknown command ...`: the report
+     and streak commands come in Task 5.
+3. Try it with good and bad input, on a throwaway database (see *Trying it
    out*). Then check.
 
-### Task 3: Reports
+### Task 4: Totals, the week and the streak
 
 1. In `db.py`, write `totals(conn, since=None)` and `study_days(conn)`.
    For `since`, add `WHERE day >= ?` to the SQL only when `since` isn't
    `None` (build the SQL text in steps, and the list of values with it).
 2. In `reports.py`, write `week_start(today)`, `streak(days, today)` and
    `report_lines(rows)`.
-3. In `__main__.py`, add the commands:
+3. Try each function at the `>>>` prompt (see *Trying it out*): save a few
+   sessions on different days with `add_session` and call `totals` and
+   `study_days`; call `week_start`, `streak` and `report_lines` with values
+   of your own. Then check. The checks call each function directly, so a
+   message names the one that's wrong. The commands that use them come in
+   Task 5.
+
+### Task 5: The report and streak commands
+
+1. In `__main__.py`, add the commands:
    - `report`: with no more words, every session; with `--week`,
      `since=week_start(today)`; anything else prints the usage line and
      returns 1. Print `report_lines(...)`, one per line, or
      `No sessions yet.` when there are no rows.
    - `streak`: print `Streak: 1 day` or `Streak: N days`.
    - Everything else is still `error: unknown command ...`.
-4. Try it on a throwaway database with a few sessions on different days.
+2. Try it on a throwaway database with a few sessions on different days.
    Try `main(["streak"], today=date(...))` with a few different todays.
    Then check.
 
-### Task 4: Test it
+### Task 6: Test it
 
 1. Make the folder `work/python-capstone/tests`, with a file
    `test_studytrack.py` in it.
@@ -854,10 +887,10 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    only what the brief promises*). A message says what slipped past your
    tests, and how to test for it.
 
-### Task 5: Ship it with CI and a tag
+### Task 7: CI on every push
 
-Time for version 1.0.0: tested on every push, with a changelog, a lock file
-and an annotated tag. Read *Two packages in one repository* first.
+Tests you only run by hand get forgotten. Make GitHub run them every time
+you push. Read *Two packages in one repository* first.
 
 1. Add pytest as a dev dependency. This adds it to `pyproject.toml` and
    updates `work/python-capstone/uv.lock` (`uv run` made that file already;
@@ -874,10 +907,23 @@ and an annotated tag. Read *Two packages in one repository* first.
    ```
 
    You may see the harmless `VIRTUAL_ENV ... will be ignored` warning.
-2. Make the two workflows below.
-3. Make the release commit and its tag, as in *The release commit and its
-   tag*.
-4. Check. Then commit and push anything `git status` still lists.
+2. Make the tests workflow below.
+3. Commit your package, its tests, the lock file and the workflow, and push:
+
+   ```bash
+   git add .github/workflows/studytrack-tests.yml work/python-capstone
+   git commit -m "studytrack: CI on every push"
+   git push
+   ```
+
+   `git add work/python-capstone` adds your code, tests and lock.
+   `.gitignore` keeps `study.db`, `.venv` and `dist` out.
+4. On GitHub's **Actions** tab, watch *studytrack tests* run. When it's
+   green, GitHub has run your tests on its own computer.
+
+The checks read the workflow file; they don't wait for GitHub's run. If
+GitHub's run is red, open it and read the failing step from the bottom up.
+Then check.
 
 #### The tests workflow
 
@@ -914,6 +960,16 @@ also lists the workflow file itself, so a change to the workflow is tested
 too. It runs `uv run pytest` in the package's own environment, which only
 has what `pyproject.toml` asks for: that's why step 1 added pytest as a dev
 dependency.
+
+### Task 8: Release 1.0.0
+
+Time for version 1.0.0: a changelog, a lock file, a release workflow and an
+annotated tag. The tests workflow is already in your Task 7 commit.
+
+1. Make the release workflow below.
+2. Make the release commit and its tag, as in *The release commit and its
+   tag*.
+3. Check. Then commit and push anything `git status` still lists.
 
 #### The release workflow
 
@@ -955,7 +1011,9 @@ never released. `dist/*` is relative to the `working-directory`.
 #### The release commit and its tag
 
 GitHub runs the workflows as they are in the **tagged** commit. So the
-workflows go in the release commit, with everything else.
+release workflow goes in the release commit, with the version, the changelog
+and the lock. (The tests workflow is in your Task 7 commit, which comes
+before it: that's fine.)
 
 1. In `work/python-capstone/pyproject.toml`, set `version = "1.0.0"`.
 2. Make `work/python-capstone/CHANGELOG.md`, with today's date in the 1.0.0
@@ -987,13 +1045,13 @@ workflows go in the release commit, with everything else.
 4. Commit it all as one release commit, and push:
 
    ```bash
-   git add .github/workflows/studytrack-tests.yml .github/workflows/studytrack-release.yml work/python-capstone
+   git add .github/workflows/studytrack-release.yml work/python-capstone
    git commit -m "studytrack: release 1.0.0"
    git push
    ```
 
-   `git add work/python-capstone` adds your code, tests, changelog and
-   lock. `.gitignore` keeps `study.db`, `.venv` and `dist` out.
+   This commit holds the release workflow and the three changes above: the
+   version, the changelog and the lock.
 5. Tag the release commit, annotated, and push the tag by name:
 
    ```bash
@@ -1001,9 +1059,9 @@ workflows go in the release commit, with everything else.
    git push origin studytrack-v1.0.0
    ```
 
-6. On GitHub's **Actions** tab, watch *studytrack tests* and then
-   *studytrack release* run. When they're green, open **Releases**:
-   `studytrack-v1.0.0` is there, with the package files.
+6. On GitHub's **Actions** tab, watch *studytrack release* run. When it's
+   green, open **Releases**: `studytrack-v1.0.0` is there, with the package
+   files.
 
 The checks read the release workflow; they don't wait for GitHub's run. If
 GitHub's run is red, open it and read the failing step from the bottom up.
@@ -1011,7 +1069,7 @@ GitHub's run is red, open it and read the failing step from the bottom up.
 That's every required task: the capstone is done. If `git status` lists
 changes (your quiz answers, for example), commit and push them.
 
-### Task 6: Containerise it
+### Task 9: Containerise it
 
 This task is **optional**: the module is complete without it, and finishing
 it earns a ⭐ on your progress page. It needs Docker (see *Is Docker

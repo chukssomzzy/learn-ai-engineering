@@ -1,13 +1,8 @@
-"""Log a session, validated"""
+"""Save and log"""
 
-from _checks import check_bad_input, check_db_functions, check_log, check_model
+from _checks import check_bad_input, check_db_functions, check_log, check_today_parameter
 
 OPTIONAL = False
-
-
-def test_session_model():
-    """Session strips the subject, keeps every field in range, and dates a session today by default"""
-    check_model()
 
 
 def test_database_functions():
@@ -18,6 +13,11 @@ def test_database_functions():
 def test_log_saves_sessions():
     """study log saves sessions where STUDY_DB says (or in study.db)"""
     check_log()
+
+
+def test_today_can_be_chosen():
+    """main(argv, today=...) uses that day instead of the real date"""
+    check_today_parameter()
 
 
 def test_bad_input_is_explained():

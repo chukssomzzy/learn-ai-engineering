@@ -1,4 +1,4 @@
-"""Helpers for Task 5: ship studytrack with CI and a tag (not a test file itself).
+"""Helpers for Tasks 7 and 8: CI on every push, then release 1.0.0 (not test files themselves).
 
 Adapted from git-releases' checks, which learners have passed already, for the capstone's own
 package. Two packages now live in one repository, so these checks only ever look at what is
@@ -55,7 +55,8 @@ TESTS_WF = "lesson.md#the-tests-workflow"
 RELEASE_WF = "lesson.md#the-release-workflow"
 RELEASE_COMMIT = "lesson.md#the-release-commit-and-its-tag"
 TWO = "lesson.md#two-packages-in-one-repository"
-TASK5 = "lesson.md#task-5-ship-it-with-ci-and-a-tag"
+TASK7 = "lesson.md#task-7-ci-on-every-push"
+TASK8 = "lesson.md#task-8-release-100"
 
 PUSH_HINT = "(This check also runs on GitHub, which only has what you pushed. Made it already? Push it.)"
 
@@ -150,7 +151,7 @@ def pyproject_on_disk() -> dict:
     p = work_root() / PYPROJECT
     data = read_toml(p.read_text(encoding="utf-8")) if p.is_file() else None
     if data is None:
-        fail(f"I can't read {PYPROJECT}: finish Task 1 first.", see=TASK5)
+        fail(f"I can't read {PYPROJECT}: finish Task 1 first.", see=TASK7)
     return data
 
 
@@ -271,8 +272,8 @@ def missing_workflow_message(rel: str, kind: str) -> str:
                     f"of your own, {rel}, move your steps there, and put {name} back with: "
                     f"git restore {WORKFLOWS}/{name}")
     if kind == "ci":
-        return f"There's no {rel} yet. Make it as Task 5 shows."
-    return f"There's no {rel} yet. Make it as Task 5 shows."
+        return f"There's no {rel} yet. Make it as Task 7 shows."
+    return f"There's no {rel} yet. Make it as Task 8 shows."
 
 
 def triggers(data: dict) -> dict | None:
@@ -673,7 +674,7 @@ def release_job_problem(wf: Workflow) -> str | None:
                 or s.uses.split("@")[0].lower() in RELEASE_ACTIONS]
     if not releases:
         return (f"In {wf.rel}, job `{build.job}` builds the package but never makes the release. "
-                "Add a last step that runs gh release create, as in Task 5.")
+                "Add a last step that runs gh release create, as in Task 8.")
     release = releases[0]
     if release.index < build.index:
         return f"In {wf.rel}, the release step comes before `uv build`: move it to the end."
@@ -760,6 +761,20 @@ def release_workflow() -> Graded:
     if wf is None:
         return Graded(None, missing=missing_workflow_message(RELEASE_FILE, "release"))
     return grade(wf, RELEASE_STAGES)
+
+
+FIRST = "Fix the check above first: there's no workflow file I can read yet."
+
+
+def graded(g: Graded, stage: str, see: str) -> None:
+    """Fail with the problem the graded workflow has at this stage (file, trigger or job)."""
+    if g.wf is None:
+        fail(g.missing, see=see)
+    problem = g.problem(stage)
+    if problem == "first":
+        fail(FIRST, see=see)
+    if problem:
+        fail(problem, see=see)
 
 
 def uses_with_pytest() -> bool:
@@ -1028,7 +1043,7 @@ def tag_commit_problem(tag: Tag) -> str | None:
         return (msg + f"\nCommit {short(good)} (\"{subject(good)}\") has everything. Move the tag "
                 "there (a tag is only a label: the commits don't change):\n"
                 + retag(tag, good, bool(tag_pushed(tag))))
-    return (msg + f"\nFinish the release commit first (Task 5, steps 1 to 6): commit it and push. "
+    return (msg + f"\nFinish the release commit first (see The release commit and its tag, in Task 8): commit it and push. "
             "Then move the tag to it:\n" + retag(tag, "HEAD", bool(tag_pushed(tag))))
 
 
@@ -1078,7 +1093,7 @@ def check_version() -> None:
     if text is None:
         fail(f"{PYPROJECT} isn't committed yet. Commit your studytrack work:\n  git add "
              "work/python-capstone\n  git commit -m \"studytrack: the package\"\n  git push",
-             see=TASK5)
+             see=TASK8)
     raw = version_in(text)
     disk = work_root() / PYPROJECT
     on_disk = version_in(disk.read_text(encoding="utf-8")) if disk.is_file() else None
@@ -1114,7 +1129,7 @@ def check_changelog() -> None:
                 fail(f"You wrote studytrack's changes into {wrong}. Each package has its own "
                      f"changelog, next to its pyproject.toml: {CHANGELOG}. Undo your edit to {wrong} "
                      f"(git restore {wrong}) and make {CHANGELOG}.", see=TWO)
-        fail(f"There's no {CHANGELOG} yet. Make it next to pyproject.toml, as in Task 5:\n"
+        fail(f"There's no {CHANGELOG} yet. Make it next to pyproject.toml, as in Task 8:\n"
              f"# Changelog\n\n## [Unreleased]\n\n## [{VERSION}] - {today()}\n\n### Added\n\n"
              "- `study log` saves a study session to SQLite.", see=RELEASE_COMMIT)
     problem = changelog_problem(text, VERSION, "(as committed)")

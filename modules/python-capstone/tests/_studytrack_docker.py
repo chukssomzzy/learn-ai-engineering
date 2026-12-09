@@ -1,4 +1,4 @@
-"""Helpers for the optional Task 6: containerise studytrack (not a test file itself).
+"""Helpers for the optional Task 9: containerise studytrack (not a test file itself).
 
 The Dockerfile is read first (fast, and it explains most mistakes). Then it's built once and
 run for real, with a folder of the checks' own mounted at /data:
@@ -31,7 +31,7 @@ REL = "work/python-capstone/Dockerfile"
 BUDGET_SECONDS = 480
 
 DOCKER = "lesson.md#recap-a-container-with-a-volume"
-TASK6 = "lesson.md#task-6-containerise-it"
+TASK9 = "lesson.md#task-9-containerise-it"
 
 NO_DOCKER = (
     "I can't reach Docker, so I can't build or run your image. `docker info` must work first.\n"
@@ -114,15 +114,15 @@ def read_dockerfile() -> list[Line]:
                 and p.name.lower().startswith("dockerfile")] if work_dir().is_dir() else []
         if near:
             fail(f"I can't find {REL}, but there's {near[0]}. Rename it to exactly Dockerfile "
-                 "(capital D, nothing after it).", see=TASK6)
+                 "(capital D, nothing after it).", see=TASK9)
         if (work_root() / "Dockerfile").is_file():
             fail(f"There's a Dockerfile at the top of the course, but studytrack's goes in its own "
-                 f"folder: {REL}, next to pyproject.toml.", see=TASK6)
-        fail(f"There's no {REL} yet. This task is optional: make it as Task 6 shows, or skip it. "
-             "The capstone is complete without it.", see=TASK6)
+                 f"folder: {REL}, next to pyproject.toml.", see=TASK9)
+        fail(f"There's no {REL} yet. This task is optional: make it as Task 9 shows, or skip it. "
+             "The capstone is complete without it.", see=TASK9)
     steps = parse(path.read_text(encoding="utf-8", errors="replace"))
     if not steps:
-        fail(f"{REL} is empty. Task 6 shows what goes in it.", see=TASK6)
+        fail(f"{REL} is empty. Task 9 shows what goes in it.", see=TASK9)
     return steps
 
 
@@ -196,7 +196,7 @@ def check_dockerfile() -> None:
     steps = read_dockerfile()
     problem = dockerfile_problem("\n".join(f"{s.keyword} {s.args}" for s in steps))
     if problem:
-        fail(problem, see=TASK6 if "STUDY_DB" in problem or "ENTRYPOINT" in problem else DOCKER)
+        fail(problem, see=TASK9 if "STUDY_DB" in problem or "ENTRYPOINT" in problem else DOCKER)
 
 
 # --------------------------------------------------------------------------- running docker
@@ -275,7 +275,7 @@ def image() -> str:
         try:
             if "Unable to find lockfile" in out or "uv.lock" in out and "not found" in out:
                 fail(f"docker build failed: uv.lock isn't there. Make it with (cd work/python-capstone "
-                     f"&& uv lock), Task 5, and copy it in before uv sync.\nDocker said:\n{excerpt(out)}",
+                     f"&& uv lock), Task 8, and copy it in before uv sync.\nDocker said:\n{excerpt(out)}",
                      see=DOCKER)
             if re.search(r"lock ?file .* needs to be updated|--locked|--frozen", out) and "error" in out.lower():
                 fail("docker build failed: uv.lock is out of date with pyproject.toml. Run (cd "
@@ -341,8 +341,8 @@ def check_sessions_survive() -> None:
                 if "unable to open database" in r.out + r.err:
                     fail(f"{how} {' '.join(args)}: SQLite can't open the database.\n{r.shown()}\n"
                          "Check that STUDY_DB points to a file in /data: ENV STUDY_DB=/data/study.db",
-                         see=TASK6)
-                fail(f"{how} {' '.join(args)} failed:\n{r.shown()}", see=TASK6)
+                         see=TASK9)
+                fail(f"{how} {' '.join(args)} failed:\n{r.shown()}", see=TASK9)
         dbs = [p.name for p in folder.iterdir()]
         if not dbs:
             probe = docker("run", "--rm", "-v", f"{folder}:/data", BASE, "sh", "-c",
@@ -354,7 +354,7 @@ def check_sessions_survive() -> None:
                      "In a Codespace this just works.", see=DOCKER)
             fail(f"After `{how} log Python 30 ...`, the mounted folder is still empty: the session "
                  "was saved inside the container, and thrown away with it. Set ENV "
-                 "STUDY_DB=/data/study.db in the Dockerfile.", see=TASK6)
+                 "STUDY_DB=/data/study.db in the Dockerfile.", see=TASK9)
         r = run(tag, ["report"], folder)
         if r.code != 0 or r.lines != REPORT:
             hint = ""
@@ -365,6 +365,6 @@ def check_sessions_survive() -> None:
                 hint = "\nOnly the last session is there: each run started a fresh database."
             fail(f"After logging two sessions with two `docker run`s, `{how} report` printed:\n"
                  f"{r.shown()}\nbut it should print:\n" + "\n".join("    " + ln for ln in REPORT)
-                 + hint, see=TASK6)
+                 + hint, see=TASK9)
     finally:
         shutil.rmtree(folder, ignore_errors=True)

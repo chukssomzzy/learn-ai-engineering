@@ -21,7 +21,8 @@
 
 ## The project: tasks that build one thing
 
-A module's hands-on part is one small project built in **3 to 6 numbered tasks**:
+A module's hands-on part is one small project built in **3 to 6 numbered tasks** (a capstone
+may have more, so that no task goes long without a ✓):
 
 - **Task 1 is a quick win**: almost a copy of a lesson example, so a beginner gets
   a ✓ within minutes.

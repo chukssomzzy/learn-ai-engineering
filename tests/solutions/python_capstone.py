@@ -1,12 +1,22 @@
-"""Reference solution for python-capstone: the studytrack package, built in 6 tasks.
+"""Reference solution for python-capstone: the studytrack package, built in 9 tasks.
+
+    1 set up the package        2 the Session model          3 save and log
+    4 totals, week, streak      5 report and streak commands 6 test it
+    7 CI on every push          8 release 1.0.0              9 containerise it (optional)
 
 The package's code is the checks' own reference (modules/python-capstone/tests/_reference),
-so the solution and the planted-bug versions share one source. `stage(learner, n)` leaves
-work/python-capstone as a learner has it after Task n; Task 5 also commits, pushes and tags,
-in the learner's real repo, with the local bare "GitHub" as origin.
+so the solution and the planted-bug versions share one source. The files a learner has after
+Tasks 2 to 4 are cut out of that reference (the Task 3 db.py stops before `totals`; the Task 3
+and 4 __main__.py has no report or streak command yet), so each task has files only it adds.
+
+`stage(learner, n)` leaves work/python-capstone as a learner has it after Task n (files only).
+`through(learner, n)` is the whole story: Tasks 7 and 8 also commit, push and tag, in the
+learner's real repo, with the local bare "GitHub" as origin: the CI commit (Task 7) first,
+then the release commit and its tag (Task 8).
 
 `uv.lock` comes from python_capstone_uv.lock, made once with `uv lock` from FINAL_PYPROJECT
-(the tests have no network). Task 6's Docker build uses it with `uv sync --frozen`.
+(the tests have no network). Task 7's lock is the same file at version 0.1.0 (that's what
+`uv add --dev pytest` leaves). Task 9's Docker build uses the 1.0.0 lock with `uv sync --frozen`.
 """
 
 from __future__ import annotations
@@ -20,10 +30,14 @@ WORK = "work/python-capstone"
 MODULE = ROOT / "modules/python-capstone"
 REFERENCE = MODULE / "tests/_reference/studytrack"
 LOCK = Path(__file__).with_name("python_capstone_uv.lock").read_text()
+LOCK_0_1_0 = LOCK.replace('name = "studytrack"\nversion = "1.0.0"', 'name = "studytrack"\nversion = "0.1.0"')
+assert LOCK_0_1_0 != LOCK
 TODAY = datetime.date.today().isoformat()
 CI_FILE = ".github/workflows/studytrack-tests.yml"
 RELEASE_FILE = ".github/workflows/studytrack-release.yml"
 TAG = "studytrack-v1.0.0"
+CI_MESSAGE = "studytrack: CI on every push"
+RELEASE_MESSAGE = "studytrack: release 1.0.0"
 
 PYPROJECT = """\
 [project]
@@ -54,8 +68,8 @@ dev = [
 ]
 """
 
-FINAL_PYPROJECT = (PYPROJECT + PYTEST_SETTINGS + DEV_GROUP).replace('version = "0.1.0"',
-                                                                    'version = "1.0.0"')
+CI_PYPROJECT = PYPROJECT + PYTEST_SETTINGS + DEV_GROUP  # after Task 7, still version 0.1.0
+FINAL_PYPROJECT = CI_PYPROJECT.replace('version = "0.1.0"', 'version = "1.0.0"')
 
 INIT = '"""studytrack: log study sessions and see your progress."""\n'
 
@@ -259,19 +273,52 @@ ENTRYPOINT ["study"]
 DOCKERIGNORE = ".venv\n**/__pycache__\n*.db\n"
 
 
-def reference_package() -> dict[str, str]:
-    return {f"studytrack/{p.name}": p.read_text() for p in sorted(REFERENCE.glob("*.py"))}
+def reference_text(name: str) -> str:
+    return (REFERENCE / name).read_text()
 
+
+def drop(text: str, *parts: str) -> str:
+    """`text` without each of `parts` (each must be in it exactly once)."""
+    for part in parts:
+        assert text.count(part) == 1, part
+        text = text.replace(part, "")
+    return text
+
+
+def between(text: str, start: str, end: str) -> str:
+    """The part of `text` from `start` up to (not including) `end`."""
+    begin = text.index(start)
+    return text[begin:text.index(end, begin)]
+
+
+# Task 3's db.py: connect and add_session (the reference up to `totals`).
+DB_SAVE = drop(reference_text("db.py")[:reference_text("db.py").index("\n\ndef totals(")].rstrip() + "\n",
+               "from datetime import date\n")
+
+# Tasks 3 and 4's __main__.py: the log command only (the reference without report and streak).
+_MAIN = reference_text("__main__.py")
+MAIN_LOG = drop(_MAIN,
+                "from .reports import report_lines, streak, week_start\n",
+                between(_MAIN, "def report(args, today):", "def main("),
+                '    if command == "report":\n        return report(args, today)\n'
+                '    if command == "streak":\n        return show_streak(args, today)\n').replace(
+    "from .db import add_session, connect, study_days, totals\n", "from .db import add_session, connect\n")
+assert "totals" not in MAIN_LOG and "reports" not in MAIN_LOG and "streak(" not in MAIN_LOG
 
 STAGES = {
     1: {"pyproject.toml": PYPROJECT, "studytrack/__init__.py": INIT,
         "studytrack/__main__.py": TASK1_MAIN},
-    2: reference_package(),
-    3: {},
-    4: {"tests/test_studytrack.py": TESTS, "pyproject.toml": PYPROJECT + PYTEST_SETTINGS},
-    5: {"pyproject.toml": FINAL_PYPROJECT, "CHANGELOG.md": CHANGELOG, "uv.lock": LOCK},
-    6: {"Dockerfile": DOCKERFILE, ".dockerignore": DOCKERIGNORE},
+    2: {"studytrack/models.py": reference_text("models.py")},
+    3: {"studytrack/db.py": DB_SAVE, "studytrack/__main__.py": MAIN_LOG},
+    4: {"studytrack/db.py": reference_text("db.py"), "studytrack/reports.py": reference_text("reports.py")},
+    5: {"studytrack/__main__.py": _MAIN},
+    6: {"tests/test_studytrack.py": TESTS, "pyproject.toml": PYPROJECT + PYTEST_SETTINGS},
+    7: {"pyproject.toml": CI_PYPROJECT, "uv.lock": LOCK_0_1_0},
+    8: {"pyproject.toml": FINAL_PYPROJECT, "CHANGELOG.md": CHANGELOG, "uv.lock": LOCK},
+    9: {"Dockerfile": DOCKERFILE, ".dockerignore": DOCKERIGNORE},
 }
+# Workflow files go at the top of the repository, not in work/python-capstone.
+WORKFLOW_FILES = {7: {CI_FILE: CI_WORKFLOW}, 8: {RELEASE_FILE: RELEASE_WORKFLOW}}
 
 
 def work(learner: Path) -> Path:
@@ -311,36 +358,63 @@ def tag(learner: Path, name: str = TAG, annotated: bool = True, push: bool = Tru
         git(learner, "push", "-q", "origin", name)
 
 
+def stage_task(learner: Path, task: int) -> None:
+    """Write the files Task `task` adds (no Git)."""
+    write(learner, STAGES[task])
+    write(learner, WORKFLOW_FILES.get(task, {}), base=".")
+
+
 def stage(learner: Path, n: int) -> None:
     """Leave work/python-capstone as it is after finishing Task n (files only, no Git)."""
     for task in range(1, n + 1):
-        write(learner, STAGES[task])
-        if task == 5:
-            workflows(learner)
+        stage_task(learner, task)
 
 
-def task5(learner: Path) -> None:
-    """The release: files, one release commit pushed, then the annotated tag pushed."""
-    stage(learner, 5)
-    commit_push(learner, "studytrack: release 1.0.0")
+def task7(learner: Path) -> None:
+    """CI: the dev dependency and the tests workflow, in a commit of their own, pushed."""
+    stage_task(learner, 7)
+    commit_push(learner, CI_MESSAGE)
+
+
+def task8(learner: Path) -> None:
+    """The release: version, changelog, lock and the release workflow in one commit, pushed,
+    then the annotated tag, pushed."""
+    stage_task(learner, 8)
+    commit_push(learner, RELEASE_MESSAGE)
     tag(learner)
 
 
+def through(learner: Path, n: int) -> None:
+    """Everything a learner has after finishing Task n, Git included. Tasks 1 to 6 are files
+    only. From Task 7 on, these are committed and pushed, in this order: the package and its
+    tests, the CI commit (Task 7), then the release commit and its annotated tag (Task 8).
+    Task 9 adds one more commit."""
+    stage(learner, min(n, 6))
+    if n < 7:
+        return
+    commit_push(learner, "studytrack: the package and its tests")
+    task7(learner)
+    if n < 8:
+        return
+    task8(learner)
+    if n < 9:
+        return
+    stage_task(learner, 9)
+    commit_push(learner, "studytrack: a Dockerfile")
+
+
 def solve(learner: Path) -> None:
-    """Every required task (1 to 5)."""
-    stage(learner, 4)
-    task5(learner)
+    """Every required task (1 to 8)."""
+    through(learner, 8)
 
 
 def solve_all(learner: Path) -> None:
     """Every task, the optional Docker one too (it needs no commit: it's checked on disk)."""
-    solve(learner)
-    write(learner, STAGES[6])
-    commit_push(learner, "studytrack: a Dockerfile")
+    through(learner, 9)
 
 
 def break_it(learner: Path) -> None:
     """A wrong solution: report totals count sessions instead of minutes."""
-    stage(learner, 4)
+    stage(learner, 6)
     p = work(learner) / "studytrack/db.py"
     p.write_text(p.read_text().replace("SUM(minutes)", "COUNT(*)"))

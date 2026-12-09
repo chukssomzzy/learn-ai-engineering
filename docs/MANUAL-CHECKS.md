@@ -85,7 +85,7 @@ uv run python -c "import sys; sys.path[:0] = ['tests']; from pathlib import Path
 - [ ] **Releases** shows `studytrack-v1.0.0` with a `.whl` and a `.tar.gz`.
 - [ ] The tag push did **not** start **reportcard release**, because `studytrack-v1.0.0`
   doesn't match `reportcard-v*`.
-- [ ] The optional Docker task works in the Codespace, with the commands from Task 6 of the
+- [ ] The optional Docker task works in the Codespace, with the commands from Task 9 of the
   capstone lesson, run from the repo's top folder. The report should list both sessions,
   because `/data` keeps the database between runs:
 

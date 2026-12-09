@@ -8,8 +8,8 @@ Linux use; everything else is taught.
 - **Path:** Start here → Git essentials → Python, with deeper Git modules placed once there is
   real code to version → LLM application engineering. Each track ends in a capstone.
 - **Every module** is a short lesson, a quiz on that lesson, then one hands-on project built in
-  3 to 6 numbered tasks, easy to hard. Each task builds on the last; the final one or two are
-  optional extensions.
+  3 to 6 numbered tasks (capstones have more), easy to hard. Each task builds on the last; the
+  final one or two are optional extensions.
 - **Grading:** tests run in seconds with `uv run course check` in a Codespace, and again on
   GitHub Actions on every push.
 - **Status:** Built = released in the course. Built, unreleased = written and tested, waiting to
@@ -113,7 +113,7 @@ built in tasks like any module.
 | Capstone | After module | Project | Status |
 | --- | --- | --- | --- |
 | Git: team workflow | 5 | Scripted teammates push to a shared remote. You branch, merge through merge commits, resolve conflicts and sync to ship three features without losing anyone's work, then *tag a release*. | Built |
-| Python: study tracker | 24 | A packaged command-line app, `study`, that logs study sessions to SQLite after validating them with Pydantic, and reports totals, the last week and a streak. Your own tests must catch planted bugs; CI runs them, and a `studytrack-v1.0.0` tag releases it. *Optionally, it runs in a container with its data in a volume.* | Built, unreleased |
+| Python: study tracker | 24 | **Study tracker:** a packaged `study` command, built in 9 tasks: set up the package → a validated `Session` model → save and log sessions to SQLite → totals, the week and the streak → the `report` and `streak` commands → your own tests, which must catch planted bugs → CI on every push → release 1.0.0 with a changelog, a lock file and an annotated `studytrack-v1.0.0` tag → *optionally, run it in a container with its data in a volume* | Built, unreleased |
 | LLM: course assistant | 42 | A deployed assistant that answers questions about this course with RAG and citations, uses tools, returns structured output, passes its eval suite and is defended against prompt injection. | Planned |
 
 ## Build order and totals

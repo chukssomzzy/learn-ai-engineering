@@ -33,7 +33,7 @@ questions:
     b: When the input is bad, print one error line per problem and return 1.
     c: Run CREATE TABLE IF NOT EXISTS sessions.
     d: Take the --day and --note options out of the words.
-  see: lesson.md#task-2-log-a-session-validated
+  see: lesson.md#task-3-save-and-log
   salt: c47a5e92
   answers:
   - 9adadcdd8f72fe0bef889a06864b3549ccb3de93ff13c21a24a83fb9d37329da
