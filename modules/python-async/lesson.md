@@ -34,8 +34,9 @@ As in earlier modules, there are three kinds of code block:
   the **terminal**. If you see `>>>`, type `exit()` first.
 - Other code blocks: Python code for a file.
 
-If your terminal says `python` isn't found, put `uv run` in front of it:
-`uv run python ...`.
+If your terminal says `python` isn't found, or `import httpx` says
+`ModuleNotFoundError: No module named 'httpx'`, put `uv run` in front of it:
+`uv run python ...` and `uv run python -m asyncio`.
 
 ## Start the fake API
 
@@ -96,7 +97,8 @@ A reminder of what you used last module. At the normal `python` prompt:
 
 A failed request still gives back a response, so nothing stops your code from
 carrying on with an error message as if it were data. `raise_for_status()`
-raises an error when the status is 400 or more, and does nothing otherwise:
+raises an error when the status says the request failed (400 and up), and
+does nothing when it worked:
 
 ```python
 >>> broken = httpx.get("http://127.0.0.1:8765/broken/7")
@@ -429,6 +431,11 @@ with thousands of requests it can run out of connections. The usual shape is:
 open one client at the top of the async part of your program, and pass it to
 every function that sends requests.
 
+Even one client has a limit: by default it keeps at most 100 connections open
+at once. If you start more than 100 requests together, the extra ones wait
+for a free connection. The next section shows how to cap how many run at
+once, which keeps you under that limit.
+
 ## Not too many at once: asyncio.Semaphore
 
 Sending ten requests at once is fine. Sending ten thousand at once can
@@ -520,8 +527,14 @@ as the jobs, so they line up. `for dish, result in zip(dishes, results):`.
 ## Timeouts
 
 A server that never answers would make your program wait forever. Always set
-a time limit. The client takes one: `httpx.AsyncClient(timeout=10)` gives up
-on any request after 10 seconds, with an `httpx` timeout error:
+a time limit. The client takes one: `httpx.AsyncClient(timeout=10)` lets
+each step of a request wait at most 10 seconds. The steps are: connecting,
+sending, waiting for the answer, and waiting for a free connection (see the
+limit of 100 above). A request with many steps can take longer than 10
+seconds in all, but no single step can. When a step runs out of time, `httpx`
+raises a timeout error. Waiting too long for a free connection gives
+`httpx.PoolTimeout`; waiting too long for the answer gives
+`httpx.ReadTimeout`:
 
 ```python
 >>> async with httpx.AsyncClient(timeout=1) as client:
@@ -549,14 +562,21 @@ TimeoutError
 
 Some failures go away on their own: the server was busy for a moment (status
 503), or crashed and restarted (500 and up). For those, it's worth **trying
-again** a few times. Others won't change however often you ask: 404 "not
-found" means the address is wrong. Retry only errors with a status of 500 or
-more.
+again** a few times. Status 429 "too many requests" is another one: you
+asked too fast, so wait and ask again. Others won't change however often you
+ask: 404 "not found" means the address is wrong. In Task 6 you'll retry only
+errors with a status of 500 or more, to keep it simple.
 
 Don't retry straight away: a busy server needs a moment. Wait a little, and
 wait **twice as long** after each failure (half a second, then 1, then 2...).
 That's called **backoff**, and it gives the server room to recover. Wait with
 `await asyncio.sleep(delay)`, so other requests carry on meanwhile.
+
+Real code goes a little further, and you can add it later. A 429 answer often
+has a `Retry-After` header that says how many seconds to wait. Network errors
+such as `httpx.ConnectError` and `httpx.ReadTimeout` are worth retrying too.
+And adding a small random extra wait to each delay, called **jitter**, stops
+many clients from all retrying at the same moment.
 
 Here's the idea with the fake API's flaky address, which fails twice before
 it works:
@@ -581,10 +601,11 @@ The server remembers each address: run it again and `/flaky/1` works first
 time. Use a new number, `/flaky/2`, to see it fail again.
 
 In Task 6 you'll write the same idea with errors instead of status checks.
-Two things from the errors module help: `except httpx.HTTPStatusError as err:`
+One thing from the errors module helps: `except httpx.HTTPStatusError as err:`
 catches the error and names it `err`, so you can read
-`err.response.status_code`; and `raise` on its own, inside an `except`, raises
-the same error again, unchanged.
+`err.response.status_code`. One thing is new here: `raise` on its own, inside
+an `except`, raises the error you just caught again, unchanged. (In the errors
+module you wrote `raise` with an error after it, to make a new one.)
 
 ## Classic mistakes
 
@@ -673,6 +694,7 @@ code. These are the ones you'll meet:
 | `RuntimeError: asyncio.run() cannot be called from a running event loop` | `asyncio.run()` inside async code. Use `await`. |
 | `SyntaxError: 'await' outside function` | `await` in a normal `def`, or at the normal prompt. |
 | `httpx.HTTPStatusError: Client error '404 Not Found' ...` | The address is wrong. Print it and check it. |
+| `RuntimeError: Cannot send a request, as the client has been closed.` | You used the client after its `async with` block ended. Indent that line under the `async with httpx.AsyncClient(...) as client:` line. |
 | `httpx.ConnectError: All connection attempts failed` | Nothing is answering at that address. Is the fake API running in your second terminal? |
 | `RuntimeWarning: coroutine 'fetch_one' was never awaited` | You called `fetch_one(...)` and neither awaited it nor gave it to `gather`. |
 
@@ -793,7 +815,9 @@ everything with `fetch_all`:
 2. Open one client, `async with httpx.AsyncClient(timeout=10) as client:`,
    and inside that block, indented under it:
    `return await fetch_all(client, urls)`. The `async with` closes the client
-   when the block ends (see *An async client: httpx.AsyncClient*).
+   when the block ends (see *An async client: httpx.AsyncClient*), so the
+   `return` line must be inside the block. If it lines up with `async with`
+   instead, you get `Cannot send a request, as the client has been closed`.
 3. Try the example above. Then type `exit()` and run your whole file, which
    runs its `main()`:
 

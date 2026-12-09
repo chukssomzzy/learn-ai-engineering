@@ -36,6 +36,7 @@
 <details><summary>Hint 4: "made 4 httpx.AsyncClients for 4 items"?</summary>Make the client once, outside any loop, in <code>fetch_items</code>. Check that <code>fetch_one</code> uses the <code>client</code> it's given, and doesn't make its own.</details>
 <details><summary>Hint 5: "That address doesn't exist on the fake API"?</summary>Print one of your addresses. It should look like <code>http://127.0.0.1:8765/items/3</code>: <code>f"{base_url}/items/{item_id}"</code>, with one <code>/</code> before <code>items</code> and one after.</details>
 <details><summary>Hint 6: "fetch_items is written with plain `def`"?</summary>Write <code>async def fetch_items(base_url, ids):</code>. The <code>asyncio.run</code> is already in <code>main()</code>: <code>fetch_items</code> doesn't need its own.</details>
+<details><summary>Hint 7: "the client has been closed"?</summary>The <code>async with httpx.AsyncClient(timeout=10) as client:</code> block closes the client when it ends. Your <code>return await fetch_all(client, urls)</code> line is after the block, so the client is already closed. Indent it one step more, so it sits under the <code>async with</code> line.</details>
 
 ## Task 4: Limit how many run at once
 

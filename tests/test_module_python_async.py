@@ -215,6 +215,12 @@ async def fetch_all(client, urls):
         "    async with httpx.AsyncClient(timeout=10) as client:\n        return await fetch_all(client, urls)",
         "    client = httpx.AsyncClient(timeout=10)\n    return await fetch_all(client, urls)")),
         "never closed its client"),
+    # The return dedented out of the async with block: the client is closed by then.
+    "items_return_after_block": (dict(fetch_items=ITEMS.replace(
+        "        return await fetch_all(client, urls)",
+        "        pass\n    return await fetch_all(client, urls)")),
+        "after the `async with httpx.AsyncClient(...) as client:` block ended",
+        "Try the same call yourself"),
     "items_plain_with": (dict(fetch_items=ITEMS.replace("async with httpx", "with httpx")),
                          "AsyncClient is used with `async with`"),
     "items_client_per_item": (dict(fetch_items='''

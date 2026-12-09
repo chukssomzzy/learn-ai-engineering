@@ -188,6 +188,11 @@ def explain(what, exc, calling):
         fail(f"{what} crashed: RuntimeError: {text}.\nThe Semaphore was made outside the function "
              "(at the top of the file?), so it belongs to another event loop. Make it inside "
              "fetch_limited: `semaphore = asyncio.Semaphore(limit)`.", see=SEMAPHORE)
+    if isinstance(exc, RuntimeError) and "client has been closed" in text:
+        fail(f"{what} crashed: RuntimeError: {text}\nYou used the client after the "
+             "`async with httpx.AsyncClient(...) as client:` block ended, and the block closes the "
+             "client when it ends. Indent `return await fetch_all(client, urls)` one step more, so "
+             "it sits under the `async with` line.", see=TASK3)
     if isinstance(exc, AttributeError) and "'coroutine' object has no attribute" in text:
         attribute = text.rsplit("'", 2)[-2]
         fail(f"{what} crashed: AttributeError: {text}.\nAn `await` is missing. Without it, "
