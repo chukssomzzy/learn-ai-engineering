@@ -28,7 +28,9 @@ done, so check it first:
 uv run course check python-packages
 ```
 
-If Tasks 1 to 5 aren't green, finish them first.
+If Tasks 1 to 5 aren't green, finish them first. If the check says
+`Not started`, run `uv run course start python-packages` and do that
+module's lesson first.
 
 ### No tests yet?
 
@@ -604,7 +606,9 @@ To make a release, `gh` must log in to GitHub. Every run gets a **token** for
 that: a password GitHub makes for this one run, and throws away after.
 Workflows reach it as `${{ github.token }}`. GitHub fills in anything
 written `${{ ... }}` before the step runs. `gh` looks for the token in an
-environment variable called `GH_TOKEN`, so the step passes it with `env:`:
+**environment variable** called `GH_TOKEN`. An environment variable is a
+named setting that a program can read when it runs. The step sets it with
+`env:`:
 
 ```yaml
       - name: Create the GitHub release
@@ -754,15 +758,23 @@ number (see *Versions: semantic versioning*).
 2. Make `work/python-packages/CHANGELOG.md`, next to `pyproject.toml`, like
    the example in *A changelog*, with **today's** date in the 0.2.0 heading.
    Write your own lines about what's new; keep them under `### Added`.
-3. Commit both, as one release commit, and push:
+   To get today's date in the right form, run `date +%F`.
+3. Update the lock file. `uv.lock` records your package's own version too, so
+   it's out of date now. This brings it up to date:
 
    ```bash
-   git add work/python-packages/pyproject.toml work/python-packages/CHANGELOG.md
+   (cd work/python-packages && uv lock)
+   ```
+
+4. Commit all three, as one release commit, and push:
+
+   ```bash
+   git add work/python-packages/pyproject.toml work/python-packages/CHANGELOG.md work/python-packages/uv.lock
    git commit -m "reportcard: release 0.2.0"
    git push
    ```
 
-4. Check.
+5. Check.
 
 ### Task 3: Tag the release
 
@@ -829,6 +841,7 @@ Let GitHub build and publish every release for you, when you push its tag.
    - in `CHANGELOG.md`, add a `## [0.3.0] - <today>` section **above** 0.2.0,
      under `## [Unreleased]`, with `### Added` and a line like
      `- Every release on GitHub comes with the built package files.`
+   - run `(cd work/python-packages && uv lock)` to update `uv.lock` to 0.3.0.
 3. Check. The first two checks of Task 4 read your workflow file, so they
    pass now. The third waits for the tag.
 4. Commit and push it all as one release commit, then tag it and push the

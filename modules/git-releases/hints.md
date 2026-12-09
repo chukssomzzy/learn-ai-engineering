@@ -64,11 +64,12 @@ then your <code>run:</code> step.</details>
 
 ## Task 2: Prepare the release
 
-<details><summary>Hint 1</summary>Two files change in one commit: <code>version = "0.2.0"</code> in <code>work/python-packages/pyproject.toml</code>, and a new <code>work/python-packages/CHANGELOG.md</code>.</details>
+<details><summary>Hint 1</summary>Three files change in one commit: <code>version = "0.2.0"</code> in <code>work/python-packages/pyproject.toml</code>, a new <code>work/python-packages/CHANGELOG.md</code>, and <code>work/python-packages/uv.lock</code> (run <code>(cd work/python-packages && uv lock)</code> after the version change). Run <code>date +%F</code> for today's date.</details>
 <details><summary>Hint 2</summary>The changelog's version heading is <code>## [0.2.0] - </code> and today's date as year-month-day, like <code>2026-12-08</code>. Under it, <code>### Added</code>, then lines starting with <code>- </code>.</details>
 <details><summary>Hint 3</summary>Then:
 <pre>
-git add work/python-packages/pyproject.toml work/python-packages/CHANGELOG.md
+(cd work/python-packages && uv lock)
+git add work/python-packages/pyproject.toml work/python-packages/CHANGELOG.md work/python-packages/uv.lock
 git commit -m "reportcard: release 0.2.0"
 git push
 </pre></details>

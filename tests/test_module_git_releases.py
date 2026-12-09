@@ -479,6 +479,14 @@ RELEASE_BROKEN = {
     "and branches": (RELEASE_WORKFLOW.replace("    tags:", "    branches: [main]\n    tags:"), "also runs when you push commits"),
     "no permissions": (RELEASE_WORKFLOW.replace("permissions:\n  contents: write\n\n", ""), "permission to make a release"),
     "no token": (RELEASE_WORKFLOW.replace("        env:\n          GH_TOKEN: ${{ github.token }}\n", ""), "runs gh without a token"),
+    "real token pasted in": (RELEASE_WORKFLOW.replace("${{ github.token }}", "ghp_" + "a1B2" * 9),
+                             "Never paste a real token into a file"),
+    "fine-grained token pasted in": (RELEASE_WORKFLOW.replace("${{ github.token }}", "github_pat_" + "a1B2" * 9),
+                                     "revoke it"),
+    "token without the braces": (RELEASE_WORKFLOW.replace("${{ github.token }}", "github.token"),
+                                 "something GitHub can't fill in"),
+    "some other secret": (RELEASE_WORKFLOW.replace("${{ github.token }}", "${{ secrets.MY_TOKEN }}"),
+                          "something GitHub can't fill in"),
     "no build": (RELEASE_WORKFLOW.replace("run: uv build", "run: uv sync"), "builds the package"),
     "build at the top": (RELEASE_WORKFLOW.replace("    defaults:\n      run:\n        working-directory: work/python-packages\n", "")
                          .replace("run: uv run pytest", "run: uv run pytest work/python-packages/tests"),
@@ -497,6 +505,30 @@ def test_release_workflow_mistakes_are_explained(me, tmp_path):
         write(me, RELEASE_FILE, text)
         shown = check(me).stdout
         assert message in shown, f"{name}:\n{shown}"
+
+
+@pytest.mark.parametrize("value", [
+    "${{ github.token }}", "${{github.token}}", "${{  github.token  }}",
+    "${{ secrets.GITHUB_TOKEN }}", "${{secrets.GITHUB_TOKEN}}",
+])
+def test_release_workflow_accepts_githubs_own_token(me, tmp_path, value):
+    gr.solve(me)
+    text = RELEASE_WORKFLOW.replace("${{ github.token }}", value)
+    assert text != RELEASE_WORKFLOW or value == "${{ github.token }}"
+    write(me, RELEASE_FILE, text)
+    gr.task2(me, "0.3.0", gr.CHANGELOG_030)
+    gr.task3(me, "0.3.0")
+    assert tasks(me, tmp_path)[4]
+
+
+def test_release_workflow_token_in_job_env_is_checked_too(me):
+    gr.solve(me)
+    text = RELEASE_WORKFLOW.replace("        env:\n          GH_TOKEN: ${{ github.token }}\n", "")
+    text = text.replace("    runs-on: ubuntu-latest\n",
+                        "    runs-on: ubuntu-latest\n    env:\n      GH_TOKEN: " + "ghp_" + "a1B2" * 9 + "\n", 1)
+    assert "ghp_" in text
+    write(me, RELEASE_FILE, text)
+    assert "Never paste a real token into a file" in check(me).stdout
 
 
 def test_release_workflow_needs_a_new_tag(me, tmp_path):

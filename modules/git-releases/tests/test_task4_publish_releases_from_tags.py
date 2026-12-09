@@ -73,7 +73,7 @@ def test_a_release_tag_ran_it():
          "are in the tagged commit, so nothing was published. Make a new release with the "
          "workflow in it:\n"
          f"  1. Set version = \"{v}\" in work/python-packages/pyproject.toml, and add a "
-         f"## [{v}] section to CHANGELOG.md.\n"
+         f"## [{v}] section to CHANGELOG.md. Then run (cd work/python-packages && uv lock).\n"
          "  2. Commit everything, the workflow too, and git push.\n"
          f"  3. git tag -a {PREFIX}{v} -m \"reportcard {v}\"\n"
          f"  4. git push origin {PREFIX}{v}", see=TASK4)

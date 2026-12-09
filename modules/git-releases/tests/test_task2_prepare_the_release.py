@@ -25,7 +25,8 @@ OPTIONAL = False
 
 
 def commit_steps(version: str) -> str:
-    return (f"  git add {PYPROJECT} {CHANGELOG}\n"
+    return ("  (cd work/python-packages && uv lock)\n"
+            f"  git add {PYPROJECT} {CHANGELOG} work/python-packages/uv.lock\n"
             f"  git commit -m \"reportcard: release {version}\"\n  git push")
 
 

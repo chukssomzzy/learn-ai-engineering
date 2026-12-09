@@ -874,13 +874,42 @@ def release_trigger_problem(wf: Workflow) -> str | None:
     return None
 
 
-def token_env(wf: Workflow, step: Step) -> bool:
+TOKEN_OK = re.compile(r"^\s*\$\{\{\s*(github\.token|secrets\.GITHUB_TOKEN)\s*\}\}\s*$")
+TOKEN_LITERAL = re.compile(r"^\s*(ghp_|github_pat_|gho_|ghu_|ghs_|ghr_)")
+
+
+def token_value(wf: Workflow, step: Step) -> object:
+    """What the step's GH_TOKEN (or GITHUB_TOKEN) is set to: the step's own env first, then
+    its job's, then the workflow's. None when it isn't set anywhere."""
     data = wf.data or {}
     job = (data.get("jobs") or {}).get(step.job) or {}
     for env in (step.data.get("env"), job.get("env"), data.get("env")):
-        if isinstance(env, dict) and any(k in env for k in ("GH_TOKEN", "GITHUB_TOKEN")):
-            return True
-    return False
+        if isinstance(env, dict):
+            for key in ("GH_TOKEN", "GITHUB_TOKEN"):
+                if key in env:
+                    return env[key]
+    return None
+
+
+def token_problem(wf: Workflow, step: Step) -> str | None:
+    """Why the step's token is wrong, or None when it is GitHub's own per-run token."""
+    value = token_value(wf, step)
+    where = f"In {wf.rel}, {step.label()}"
+    if value is None:
+        return (f"{where} runs gh without a token, so gh can't log in "
+                "to GitHub. Give the step:\n        env:\n          GH_TOKEN: ${{ github.token }}")
+    text = str(value)
+    if TOKEN_LITERAL.match(text):
+        return (f"{where} has what looks like a real token written into the file. Never paste "
+                "a real token into a file: everyone who can see the repository can read it. If "
+                "you did, revoke it now (GitHub, Settings, Developer settings, Personal access "
+                "tokens), then use GitHub's own token for the run:\n        env:\n"
+                "          GH_TOKEN: ${{ github.token }}")
+    if not TOKEN_OK.match(text):
+        return (f"{where} sets GH_TOKEN to something GitHub can't fill in. Use exactly, braces "
+                "and all:\n        env:\n          GH_TOKEN: ${{ github.token }}\n"
+                "(${{ secrets.GITHUB_TOKEN }} works too.)")
+    return None
 
 
 def can_write(wf: Workflow, job: str) -> bool:
@@ -946,9 +975,9 @@ def release_job_problem(wf: Workflow) -> str | None:
             return (f"In {wf.rel}, {release.label()} doesn't attach the files uv build made. "
                     "Add under its with: files: work/python-packages/dist/*")
         return None
-    if not token_env(wf, release):
-        return (f"In {wf.rel}, {release.label()} runs gh without a token, so gh can't log in "
-                "to GitHub. Give the step:\n        env:\n          GH_TOKEN: ${{ github.token }}")
+    problem = token_problem(wf, release)
+    if problem:
+        return problem
     if not re.search(r"GITHUB_REF_NAME|github\.ref_name|github\.ref\b|GITHUB_REF\b", release.run):
         return (f"In {wf.rel}, {release.label()} doesn't use the tag that started the run. Name "
                 "the release after it: gh release create \"$GITHUB_REF_NAME\" ...")
