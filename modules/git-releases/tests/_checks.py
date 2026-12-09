@@ -45,6 +45,14 @@ PREFIX = "reportcard-v"
 FIRST_VERSION = (0, 1, 0)  # what python-packages' Task 5 wrote
 WORKFLOWS = ".github/workflows"
 COURSE_WORKFLOWS = ("check.yml", "platform.yml", "release-please.yml")
+# Other packages in the same repository, with workflows and tags of their own (the
+# python-capstone's studytrack): never graded as reportcard's, never blamed as a misnamed tag.
+OTHER_PACKAGES = ("studytrack-",)
+
+
+def theirs(name: str) -> bool:
+    """A workflow file or a tag that belongs to another package of the course."""
+    return name.lower().startswith(OTHER_PACKAGES)
 CI_FILE = f"{WORKFLOWS}/reportcard-tests.yml"
 RELEASE_FILE = f"{WORKFLOWS}/reportcard-release.yml"
 GIT_TIMEOUT = 20
@@ -324,7 +332,8 @@ def learner_workflows() -> list[Workflow]:
     found = []
     if folder.is_dir():
         for p in sorted(folder.iterdir()):
-            if p.is_file() and p.suffix.lower() in (".yml", ".yaml") and p.name not in COURSE_WORKFLOWS:
+            if p.is_file() and p.suffix.lower() in (".yml", ".yaml") and p.name not in COURSE_WORKFLOWS \
+                    and not theirs(p.name):
                 found.append(parse_workflow(f"{WORKFLOWS}/{p.name}",
                                             p.read_text(encoding="utf-8", errors="replace")))
     return found
@@ -334,7 +343,7 @@ def workflows_at(commit: str) -> list[Workflow]:
     out = git("ls-tree", "--name-only", f"{commit}:{WORKFLOWS}") or ""
     found = []
     for name in out.split():
-        if name.lower().endswith((".yml", ".yaml")) and name not in COURSE_WORKFLOWS:
+        if name.lower().endswith((".yml", ".yaml")) and name not in COURSE_WORKFLOWS and not theirs(name):
             text = show(commit, f"{WORKFLOWS}/{name}")
             if text is not None:
                 found.append(parse_workflow(f"{WORKFLOWS}/{name}", text))
@@ -1366,7 +1375,7 @@ def suggested_version() -> str:
 
 def other_tag_message() -> str | None:
     """No well-named reportcard tag: explain the nearest miss."""
-    tags = all_tags()
+    tags = [t for t in all_tags() if not theirs(t.name)]
     v = suggested_version()
     plain = [t for t in tags if PLAIN_TAG_RE.match(t.name) and show(t.commit, PYPROJECT) is not None]
     if plain:
