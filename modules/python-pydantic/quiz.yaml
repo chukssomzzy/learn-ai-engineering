@@ -1,0 +1,88 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: 'A function starts with `def double(n: int) -> int:` and returns `n * 2`. What does `double("ab")`
+    give?'
+  options:
+    a: Python stops with a TypeError, because "ab" isn't an int
+    b: '''abab'''
+    c: Pydantic raises a ValidationError
+    d: '0'
+  see: lesson.md#what-hints-dont-do
+  salt: 401f3393
+  answers:
+  - a5106395f86d57424437c6b8f120f5cc1011b110b0522f4b12cbf58520051dc4
+- id: q2
+  type: multi
+  prompt: '`Ticket` is a Pydantic model with the field `seats: int`. Which of these values for seats
+    does Ticket.model_validate() accept? (Pick every one that is, e.g. `a,b`.)'
+  options:
+    a: '"3" (text)'
+    b: '3.0'
+    c: '2.5'
+    d: '"three"'
+  see: lesson.md#pydantic-converts-what-it-safely-can
+  salt: 782af1c3
+  answers:
+  - 73e383a2202a6eec152b1f4f3cb5ef1660cfc89e7ffbe67f2ce650d8610b6d93
+- id: q3
+  type: choice
+  prompt: 'A model has one field, `note: str | None`, with no default. What does `Draft.model_validate({})`
+    do?'
+  options:
+    a: Gives back Draft(note='')
+    b: Gives back Draft(note=None)
+    c: 'Raises a ValidationError: note, Field required'
+    d: Raises a TypeError
+  see: lesson.md#defaults-and-optional-fields
+  salt: c1239cc1
+  answers:
+  - ef1bc83ef23eb40644509501eb1d11b01c25f2be99cff996d2b7442583e6d739
+- id: q4
+  type: token
+  prompt: 'Which method reads a line of JSON text AND checks it, in one step? Fill the gap: `Order.____(line)` (type only the method name, with no brackets)'
+  see: lesson.md#from-dictionaries-and-json-text
+  salt: 7a995cc0
+  answers:
+  - fa9bdc7bd63f962ae914dfc6cf3c7073a4e633075e305c9c3c264a468d2f80f3
+  - 8a8d8a4f4d042581175f2e0e3b98837b05c26705e33937614daeaea7d3674784
+- id: q5
+  type: choice
+  prompt: '`Order.model_validate_json("not json")` raises a ValidationError. What is the `loc` of its
+    one problem?'
+  options:
+    a: ('json',)
+    b: None
+    c: ('line', 1)
+    d: (), an empty tuple
+  see: lesson.md#from-dictionaries-and-json-text
+  salt: 8fdaac89
+  answers:
+  - c51a567b1f02fe6ad8dd7c5ab1b7e25512d6c2cef46df3064a0f4447c62620ea
+- id: q6
+  type: choice
+  prompt: A loop validates each line of an export, and the whole loop is inside one `try` with `except
+    ValidationError`. Line 2 of 100 is bad. What happens?
+  options:
+    a: Every bad line is reported, and every good line is kept
+    b: Python refuses to run a loop inside a try
+    c: It stops at line 2, and lines 3 to 100 are never read
+    d: Line 2 is skipped, and the loop carries on with line 3
+  see: lesson.md#one-bad-line-shouldnt-stop-the-rest
+  salt: 8a6e87e2
+  answers:
+  - 633d96b232568d3f0fc3dc849b67fbe12ad9f6e3151ef7b7f31aef9c415dae99
+- id: q7
+  type: choice
+  prompt: Which is the Pydantic 2 method that turns a model into a dictionary? (The others are old Pydantic
+    1 names, or don't exist.)
+  options:
+    a: order.dict()
+    b: order.to_dict()
+    c: order.model_dump()
+    d: order.parse_obj()
+  see: lesson.md#back-to-plain-data-model_dump
+  salt: 233b8c4f
+  answers:
+  - 7525ce4962625d4b1bd15b4a6fbcab9d8f97df615376fae925d39d20d764be2a

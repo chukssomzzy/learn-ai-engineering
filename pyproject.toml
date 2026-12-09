@@ -23,8 +23,17 @@ packages = ["src/course"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.uv]
+# Install every group by default: a plain `uv sync` removes groups it wasn't asked for, which
+# would silently take httpx away from a learner. Groups still show which track needs what.
+default-groups = "all"
+
 [dependency-groups]
 dev = [
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
+]
+python-extras = [
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
 ]

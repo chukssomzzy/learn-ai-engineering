@@ -113,7 +113,7 @@ def grade_module(roots: Roots, module: Module) -> ModuleResult:
     if not tests_dir.is_dir():
         return ModuleResult(module, PASSED, quiz=quiz_result)
 
-    tests, raw, error = run_tests(roots, module.slug, tests_dir)
+    tests, raw, error = run_tests(roots, module.slug, tests_dir, module.check_timeout)
     if error:
         return ModuleResult(module, BROKEN, quiz=quiz_result, message=error, raw_output=raw)
     required = [t for t in tests if not t.optional]
@@ -121,7 +121,9 @@ def grade_module(roots: Roots, module: Module) -> ModuleResult:
     return ModuleResult(module, status, quiz=quiz_result, tests=tests, raw_output=raw)
 
 
-def run_tests(roots: Roots, slug: str, tests_dir: Path) -> tuple[list[TestResult], str, str | None]:
+def run_tests(
+    roots: Roots, slug: str, tests_dir: Path, timeout: int = TEST_TIMEOUT_SECONDS
+) -> tuple[list[TestResult], str, str | None]:
     """Run a module's pytest suite in a subprocess and read back its JSON report."""
     with tempfile.TemporaryDirectory() as tmp:
         results_file = Path(tmp) / "results.json"
@@ -148,11 +150,11 @@ def run_tests(roots: Roots, slug: str, tests_dir: Path) -> tuple[list[TestResult
         ]
         try:
             proc = subprocess.run(
-                cmd, env=env, cwd=tmp, capture_output=True, text=True, timeout=TEST_TIMEOUT_SECONDS
+                cmd, env=env, cwd=tmp, capture_output=True, text=True, timeout=timeout
             )
         except subprocess.TimeoutExpired:
             return [], "", (
-                f"The tests took longer than {TEST_TIMEOUT_SECONDS} seconds and were stopped. "
+                f"The tests took longer than {timeout} seconds and were stopped. "
                 "Is there a loop in your code that never ends?"
             )
         raw = proc.stdout + proc.stderr

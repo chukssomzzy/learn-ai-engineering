@@ -6,6 +6,8 @@
    topic (e.g. Databases and SQL): it is labelled "(optional)", doesn't count toward
    "modules complete", earns a ⭐ when done, and "Next" passes over it. Say at the
    top of its lesson what later modules assume you know.
+   A check may take 120 seconds. Set `check_timeout = <seconds>` for a module whose
+   tests need longer (building Docker images, starting a database).
 2. Create `modules/<slug>/` with:
 
    | File | Purpose |

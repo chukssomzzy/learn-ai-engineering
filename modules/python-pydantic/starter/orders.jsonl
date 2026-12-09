@@ -1,0 +1,12 @@
+{"order_id": 1001, "email": "ada@example.com", "item": "Dune", "quantity": 1, "ordered_on": "2026-03-01", "shipped_on": "2026-03-02"}
+{"order_id": "1002", "email": "grace@example.com", "item": "Emma", "quantity": "2", "ordered_on": "2026-03-01", "shipped_on": null}
+{"order_id": 1003, "email": "linus@example.com", "item": "Persuasion", "quantity": -1, "ordered_on": "2026-03-02"}
+{"order_id": 1004, "email": "margaret@example.com", "item": "", "quantity": 1, "ordered_on": "03/02/2026"}
+
+{"order_id": 1005, "item": "The Hobbit", "quantity": 1, "ordered_on": "2026-03-03"}
+{"order_id": 1006, "email": "alan@example", "item": "Dune", "quantity": 3, "ordered_on": "2026-03-03"}
+{"order_id": 1007, "email": "katherine@example.com", "item": "Emma", "quantity": "two", "ordered_on": "2026-03-04"}
+{"order_id": 1008, "email": "barbara@example.com", "item": "Dune", "quantity": 1, "ordered_on": "2026-03-05", "shipped_on": "2026-03-04"}
+{"order_id": 1009, "email": "edsger@example.com", "item": "The Hobbit", "quantity": 2.5, "ordered_on": "2026-03-05"}
+{"order_id": 1010, "email": "tim@example.com", "item": "Dune", "quantity": 1, "ordered_on": "2026-03-06"
+{"order_id": 1011, "email": "Hedy@Example.com", "item": "Persuasion", "quantity": 4, "ordered_on": "2026-03-06", "shipped_on": "2026-03-07"}

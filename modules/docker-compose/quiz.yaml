@@ -1,0 +1,86 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: In compose.yaml, the app reads DB_HOST to find Postgres, which runs in the service called db. What should DB_HOST be?
+  options:
+    a: localhost
+    b: db
+    c: 127.0.0.1
+    d: '5432'
+  see: lesson.md#service-names-are-hostnames
+  salt: d597fcf8
+  answers:
+  - 330301c62f2bc318c849bd0ddb1cd167a6f602f22342280ce9a7e4d7ab282e6f
+- id: q2
+  type: choice
+  prompt: 'The app has `depends_on: [db]` (the short form), and db has no healthcheck. What does `docker compose up -d` do?'
+  options:
+    a: It waits until Postgres accepts connections, then starts the app.
+    b: It starts db's container before the app's, but doesn't wait for Postgres inside it to be ready.
+    c: It restarts the app until it manages to connect.
+    d: It ignores depends_on, because the short form isn't allowed.
+  see: lesson.md#start-order-depends_on-and-health-checks
+  salt: 07a4a3fa
+  answers:
+  - 1e5f0b4e0bf378e1ce2991b2c1cdb67c133bbae4f39f440cab19339b92b7c955
+- id: q3
+  type: multi
+  prompt: Your db service keeps its data in a named volume, pgdata. Which of these are true? (Pick every one that's true.)
+  options:
+    a: '`docker compose down` stops and removes the containers.'
+    b: After `docker compose down` and `docker compose up -d`, the data in pgdata is still there.
+    c: '`docker compose down -v` deletes the pgdata volume, and the data in it.'
+    d: '`docker compose down -v` deletes the volumes but leaves the containers running.'
+  see: lesson.md#named-volumes-keeping-the-data
+  salt: 55f32bdd
+  answers:
+  - 08c24512c813ff5d16e76afa9277c0dff6cfc2a7a4ec784a298de1f2dc29fdd0
+- id: q4
+  type: multi
+  prompt: Which of these files should be committed to git? (Pick every one.)
+  options:
+    a: compose.yaml, with POSTGRES_PASSWORD written as ${POSTGRES_PASSWORD}
+    b: .env, with your real password in it
+    c: .env.example, with POSTGRES_PASSWORD=change-me in it
+    d: .gitignore, with the line .env in it
+  see: lesson.md#secrets-env-and-gitignore
+  salt: 9e24062e
+  answers:
+  - 21780c1b6fe6b3d4cc3832d16feaff8156ad35845fcc8e8b54a63b8ccc00b50b
+- id: q5
+  type: token
+  prompt: You're in work/docker-compose and the app service stopped. Which command prints what the app service printed, so you can see why?
+  see: lesson.md#running-it-up-ps-logs-exec-and-down
+  salt: 704af1ef
+  answers:
+  - 6c31e05a42b31fbce74cbfb62986960f1526762d4abdcc69ed1111ab75b9853a
+  - 313f07b642509e848d1d0578bc22f106c0316ca5dedf88fec16ac8e9e578d611
+  - 7fe94e053a1a61f96ffaff9ef8d5e39dee77bb87cb37f452a1238c5e8145da54
+  - 4fff412b8b9725e82fe78abd6ad03aa605898b9e1ec638492c26dc16a550f32f
+  - e2c8da8650b51ca1afbf8a0b967216cdacb4ee83a1b29acaf2c30d1c343465dc
+  - ef31cc6ab65913d309d408f6f1c7ef5acdc06a57469f175de6bdec1ff2631318
+- id: q6
+  type: choice
+  prompt: Your database already has data in its pgdata volume. You add the seed folder to db's volumes and run `docker compose up -d`, but the seed books don't appear. Why, and what fixes it?
+  options:
+    a: Seed files must end in .txt. Rename them.
+    b: Postgres only runs the seed files when its data folder is empty. Run `docker compose down -v`, then `docker compose up -d`.
+    c: Compose remembers old files. Run `docker compose up -d --build`.
+    d: The app deletes the books when it starts. Remove the app service.
+  see: lesson.md#seeding-a-database
+  salt: 1dab65b4
+  answers:
+  - a2966715f5a1496e13b21f9dc1854a10a791171ea1b4db917ab7f4660b8027f2
+- id: q7
+  type: choice
+  prompt: 'The app service has `ports: ["8080:8000"]`. The app listens on port 8000 in its container. Which address opens it in the browser on your computer?'
+  options:
+    a: http://localhost:8000
+    b: http://localhost:8080
+    c: http://app:8000
+    d: http://db:8080
+  see: lesson.md#ports
+  salt: 0dfdd516
+  answers:
+  - c1d46288c5205a9cea680eef8239748bf8c6ee2d4b8143a769a37fee048d0304

@@ -1,0 +1,75 @@
+questions:
+  - id: q1
+    type: choice
+    prompt: "`fetch` is written with `async def`. What does `fetch(url)` give back, called without `await`?"
+    options:
+      a: The response from the server
+      b: A coroutine, a job that hasn't run yet
+      c: "None"
+      d: A SyntaxError
+    see: lesson.md#coroutines-async-def-and-await
+    salt: 7c1e94a2
+    answers: [15208e596dda47dc22e914b329b6633de6c59b235ae850862cc79c367100b579]
+
+  - id: q2
+    type: choice
+    prompt: "Each request takes half a second. A `for` loop over 10 urls does `results.append(await fetch(url))`. About how long does it take?"
+    options:
+      a: Half a second, because async requests overlap
+      b: 5 seconds, because each `await` waits for one answer before the loop makes the next request
+      c: 50 seconds
+    see: lesson.md#awaiting-in-a-loop-runs-one-at-a-time
+    salt: 3b8d0f61
+    answers: [50cfd990444db2fee13a34aea347131fcc372cdcb9f90dea4c263156625ed97c]
+
+  - id: q3
+    type: choice
+    prompt: Why use `await asyncio.sleep(1)` instead of `time.sleep(1)` inside async code?
+    options:
+      a: "`time.sleep` stops the whole program, so nothing else can run while it waits"
+      b: "`asyncio.sleep` waits more precisely"
+      c: "`time.sleep` raises an error inside an `async def`"
+    see: lesson.md#waiting-without-blocking-asynciosleep
+    salt: e20a5c97
+    answers: [4b8e72417cef177515eff765fa0bac42911ec0b3fee0998619284e2f22f0dc91]
+
+  - id: q4
+    type: multi
+    prompt: Which of these are true about `await asyncio.gather(...)`? (Answer with every letter that's true, like `a, c`.)
+    options:
+      a: It gives back the results in the same order as the jobs you passed in
+      b: It gives back the results in the order the jobs finished
+      c: By default, if one job raises an error, `gather` raises that error
+      d: With `return_exceptions=True`, each error is put in the results list, in its job's place
+    see: lesson.md#when-some-of-them-fail
+    salt: 51f6c3d8
+    answers: [82f27bdbee08482ae7fcb35ea6270da2fc63d9937838d339e9d13098a83ec6c3]
+
+  - id: q5
+    type: token
+    prompt: "10 jobs share one `asyncio.Semaphore(3)`, and each sends its request inside `async with semaphore:`. At most how many requests are in flight at once? (Answer with a number.)"
+    see: lesson.md#not-too-many-at-once-asynciosemaphore
+    salt: 9a07be42
+    answers: [d6c7486182d1a453330a6be5f7ba50312230235d10511592974a35fe6df24611, 866b217cd8f547e59e7195d3cfadcf23f877d35bd4e13019c14ec47ca3a4a844]
+
+  - id: q6
+    type: choice
+    prompt: Where do you call `asyncio.run()`?
+    options:
+      a: Once, from normal code, to start the async part of the program
+      b: Inside each `async def`, in front of every call you want to wait for
+      c: Around each request, `asyncio.run(client.get(url))`
+    see: lesson.md#starting-async-code-asynciorun
+    salt: c4d2e816
+    answers: [765671582c601c656417f3acd94b726be01a8732a788502a374b38e9c3a79183]
+
+  - id: q7
+    type: choice
+    prompt: Why should all your requests share one `httpx.AsyncClient`?
+    options:
+      a: A client keeps its connections open and reuses them; a new client for each request throws that away
+      b: httpx only allows one client in a program
+      c: A client can only be closed once
+    see: lesson.md#an-async-client-httpxasyncclient
+    salt: 0f5ba739
+    answers: [a0cb8828112265b50905fabd7a1da67beddf0d939d9a774e4fcde2ff560f3735]

@@ -1,0 +1,92 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: The fake API answers `GET /weather?city=Glitchville` with the status code 500. What does that
+    status mean?
+  options:
+    a: The API doesn't know that city
+    b: The request worked, and the body is the answer
+    c: Something went wrong on the server's side
+    d: The server took too long to answer
+  see: lesson.md#status-codes
+  salt: 7c41e9a2
+  answers:
+  - 7d024f3ad7e6df9361247cd1afa66018a5c605a1cc24651937b4ce615894e2dd
+- id: q2
+  type: token
+  prompt: 'Which word goes in the gap, so the response''s JSON body becomes Python dictionaries and lists?  `data
+    = response.____()`'
+  see: lesson.md#json-bodies
+  salt: e03b5d18
+  answers:
+  - 193e053aa591d782d251b442fc664e1f524c221b78dc456c708be7ca35f12282
+  - fa028b3d2c7b46932c491e172862fff65f30d0ec72cfbef395431594c9db9138
+- id: q3
+  type: choice
+  prompt: '`city = "Brighton & Hove"`, then `httpx.get(f"http://127.0.0.1:8000/weather?city={city}")`.
+    Which city does the API receive?'
+  options:
+    a: '`Brighton & Hove`'
+    b: '`Brighton ` (the & started a new query parameter)'
+    c: '`Brighton+%26+Hove`'
+    d: None, because httpx refuses a URL with a space in it
+  see: lesson.md#sending-query-parameters-with-params
+  salt: 52af07c6
+  answers:
+  - abf0e35d6541ed44d473ea25d070b839bc3df996e0586d7d6ed1bf4c5f2b7595
+- id: q4
+  type: multi
+  prompt: Which of these are true about timeouts in httpx? (Pick every one that is, e.g. `a,b`.)
+  options:
+    a: If you don't pass a timeout, httpx waits for an answer forever
+    b: With `timeout=1`, httpx raises an error if the server sends nothing back for 1 second
+    c: When a request times out, `response.raise_for_status()` raises `httpx.HTTPStatusError`
+    d: '`httpx.ReadTimeout` is a kind of `httpx.TimeoutException`, so `except httpx.TimeoutException:`
+      catches it'
+  see: lesson.md#timeouts
+  salt: 9d16c3f0
+  answers:
+  - b0ee1a346065a736b191e4b76fd0e5b711d6d441289870570a5f7aebcf96c1f0
+- id: q5
+  type: multi
+  prompt: 'The project has `class WeatherError(Exception):` and `class CityNotFoundError(WeatherError):`.
+    `get_weather` raises a `CityNotFoundError`. Which of these `except` lines catch it? (Pick every
+    one that does, e.g. `a,b`.)'
+  options:
+    a: '`except WeatherError as err:`'
+    b: '`except CityNotFoundError as err:`'
+    c: '`except httpx.HTTPStatusError as err:`'
+    d: '`except ValueError as err:`'
+  see: lesson.md#turning-http-errors-into-your-own-errors
+  salt: 3be8a471
+  answers:
+  - 5fa10cffeaa244419e83ddc8e7c803bc28fe361653ccdb3de15111bc8527ded8
+- id: q6
+  type: choice
+  prompt: '`get_many` makes one `httpx.Client` and passes it to `get_weather` for every city, instead
+    of calling `httpx.get()` for each one. Why?'
+  options:
+    a: The client keeps its connection open and reuses it, instead of opening a new one for every
+      request
+    b: '`httpx.get()` can only be called once in a program'
+    c: A client never times out
+    d: A client remembers every answer, so it never asks for the same city twice
+  see: lesson.md#one-client-for-many-requests
+  salt: c85f2d0e
+  answers:
+  - 704c81c2ef083c9aec604002199ec060ef1e211ff2701093cf2307aa5e02e6a0
+- id: q7
+  type: choice
+  prompt: '`fake = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://test")`, where
+    `answer` is a function you wrote. What happens when you call `fake.get("/weather")`?'
+  options:
+    a: The request goes to the real server, and `answer` gets the response it sent
+    b: The request goes to your function `answer`, and what it returns is the response. Nothing is
+      sent over the network
+    c: The request goes to the fake API on 127.0.0.1, port 8000
+    d: httpx raises an error, because `http://test` isn't a real address
+  see: lesson.md#testing-without-a-server-mocktransport
+  salt: 41d7ba95
+  answers:
+  - 7baca9f347211dca054ff5cca9dec8ed8ead15db576938aa857e12fc30cadaae

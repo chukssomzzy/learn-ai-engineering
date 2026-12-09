@@ -30,7 +30,9 @@ from course.config import (
 
 # Everything `course upgrade` may replace. Learner files (work/, course.toml) are never listed.
 COURSE_OWNED = [
-    "modules", "src/course", "tests", "scripts", ".claude/workflows", ".github", ".devcontainer", "docs",
+    "modules", "src/course", "tests", "scripts", ".claude/workflows", ".devcontainer", "docs",
+    # The course's own workflows, one by one: learners add workflows of their own (Tags, releases and CI).
+    ".github/workflows/check.yml", ".github/workflows/platform.yml", ".github/workflows/release-please.yml",
     "curriculum.toml", "pyproject.toml", "uv.lock", ".python-version", ".gitignore",
     "README.md", "LICENSE", "LICENSE-CONTENT.md", "CHANGELOG.md",
     "release-please-config.json", ".release-please-manifest.json",

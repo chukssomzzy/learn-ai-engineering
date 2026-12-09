@@ -1,0 +1,936 @@
+# HTTP and JSON APIs
+
+So far your programs have worked with what's on your own computer: values you
+typed, files, maybe a database. Most useful programs also talk to **other**
+programs over the network: a weather service, a payment service, and later in
+this course, a large language model. They all talk the same way, with
+**HTTP**, and most of them answer in **JSON**. In this module you'll learn to
+ask, read the answer, and cope when the answer doesn't come. You'll build a
+small **weather client**:
+
+```
+>>> get_weather(client, "Paris")
+Weather(city='Paris', temp_c=18.5, conditions='cloudy')
+>>> get_many(API, ["Paris", "Atlantis", "Oslo"])
+([Weather(city='Paris', temp_c=18.5, conditions='cloudy'), Weather(city='Oslo', temp_c=-3.5, conditions='snow')], {'Atlantis': "unknown city 'Atlantis'"})
+```
+
+Everything runs on your own computer: the course gives you a **fake weather
+API** to talk to. No internet, no sign-up, and the weather never changes, so
+what you see is exactly what this lesson shows.
+
+Start the module now, so your files are ready while you read:
+
+```bash
+uv run course start python-http
+```
+
+As in earlier modules, there are three kinds of code block:
+
+- Lines starting with `>>>`: type them at the Python prompt (run `python` in
+  the terminal to get it, and `exit()` to leave). The lines under it are what
+  Python shows back. Lines starting with `...` are the rest of a block: Python
+  shows the `...` for you, and you press Enter on an empty `...` line to run
+  the block.
+- Commands like `uv ...`, `python ...` or `curl ...` with no `>>>` in front:
+  type them in the **terminal**. If you see `>>>`, type `exit()` first.
+- Other code blocks: Python code for a file.
+
+## What an API is
+
+An **API** (application programming interface) is a way for one program to
+use another. A **web API** is a program running on a computer somewhere, a
+**server**, that answers questions sent over the network. Your program is the
+**client**: it sends a **request** ("what's the weather in Paris?") and gets
+back a **response** (the weather, or a reason it can't tell you).
+
+The rules for those requests and responses are called **HTTP**. Your web
+browser speaks HTTP every time it opens a page. The difference with an API is
+that the answer is data for a program, not a page for a person.
+
+## Start the fake weather API
+
+Your module folder has a file called `fake_api.py`: a small weather API that
+runs on your own computer. It needs a terminal of its own, because it keeps
+running, waiting for requests, until you stop it.
+
+1. Open a **second terminal**: click the `+` in the terminal panel.
+2. In it, in the course folder, run:
+
+   ```bash
+   python work/python-http/fake_api.py
+   ```
+
+   (If your terminal says `python` isn't found, put `uv run` in front:
+   `uv run python work/python-http/fake_api.py`.)
+
+   You'll see:
+
+   ```
+   Fake weather API running at http://127.0.0.1:8000
+   Try it, in another terminal: curl "http://127.0.0.1:8000/weather?city=Paris"
+   Press Ctrl+C to stop it.
+   ```
+
+3. Leave it running, and go back to your **first** terminal for everything
+   else. (In a Codespace, a pop-up may say your application on port 8000 is
+   available: you can close it.)
+
+Each time the API gets a request, it prints a line in its terminal, like
+`GET /weather?city=Paris -> 200`. Glance at it now and then: it shows exactly
+what your code sent.
+
+To stop the API, click in its terminal and press **Ctrl+C**. If you close the
+Codespace or the terminal, start it again the same way. If it says
+`Port 8000 is already in use`, it's already running in another terminal: use
+that one.
+
+The fake API knows a handful of cities: Paris, Lagos, Oslo, Tokyo, New York
+and Brighton & Hove. Three names are special, so you can practise when things
+go wrong:
+
+| City | What the API does |
+|---|---|
+| `Atlantis` (or any city it doesn't know) | says it doesn't know that city |
+| `Glitchville` | breaks: the server fails |
+| `Slowtown` | answers, but only after 3 seconds |
+
+## Requests and responses
+
+An HTTP **request** says:
+
+- a **method**: what you want to do. `GET` means "give me something". (There
+  are others, like `POST` to send data, that you'll meet later in the course.)
+- a **URL**: what you want, and from where.
+- optionally, **headers** (extra information, like "I'd like JSON") and a
+  **body** (data you send along).
+
+An HTTP **response** says:
+
+- a **status code**: a number that says how it went. `200` means OK, `404`
+  means "not found" (more in *Status codes*).
+- **headers**: information about the answer, like `Content-Type`, the kind of
+  data in the body.
+- a **body**: the answer itself. For an API, usually JSON.
+
+## URLs and query parameters
+
+Here's a URL for the fake API, taken apart:
+
+```
+http://127.0.0.1:8000/weather?city=Paris
+```
+
+| Part | Here | What it is |
+|---|---|---|
+| scheme | `http://` | which rules to use (`https://` is HTTP made private) |
+| host | `127.0.0.1` | which computer. `127.0.0.1` always means "this computer" |
+| port | `:8000` | which program on that computer: the fake API listens on 8000 |
+| path | `/weather` | which thing on the server: here, the weather |
+| query | `?city=Paris` | extra details for the request |
+
+The query starts with `?`. Each **query parameter** is a `name=value` pair,
+and `&` separates them: `?city=Paris&units=metric` is two parameters, `city`
+and `units`. So characters like `&`, `?`, `=`, `#` and spaces have a special
+meaning in a URL. A value that contains them has to be **encoded**: written
+with codes instead. A space becomes `+` (or `%20`), and `&` becomes `%26`.
+You'll almost never encode by hand: *Sending query parameters with params*
+shows how httpx does it for you.
+
+The part before the path, `http://127.0.0.1:8000`, is the API's **base URL**:
+every request to this API starts with it.
+
+## Your first request with curl
+
+`curl` is a terminal command that sends a request and prints the response's
+body. With the fake API running, in your first terminal:
+
+```bash
+curl "http://127.0.0.1:8000/weather?city=Paris"
+```
+
+```
+{"city": "Paris", "country": "France", "current": {"temp_c": 18.5, "conditions": "cloudy", "humidity": 72}}
+```
+
+That's JSON (you met it in *Files and paths*): a dictionary with a dictionary
+inside it. Keep the quotes around the URL: without them, the terminal treats
+`?` and `&` as special characters of its own.
+
+Add `-i` to see the status and headers too, above the body:
+
+```bash
+curl -i "http://127.0.0.1:8000/weather?city=Atlantis"
+```
+
+```
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+Content-Length: 36
+
+{"error": "unknown city 'Atlantis'"}
+```
+
+The first line is the **status line**: `404 Not Found`. Then the headers, an
+empty line, and the body: an **error** body, explaining what went wrong. Try
+these too:
+
+```bash
+curl "http://127.0.0.1:8000/cities"
+curl -i "http://127.0.0.1:8000/weather?city=Glitchville"
+```
+
+The first lists the cities the API knows. The second is a server that broke:
+`500 Internal Server Error`, and its body isn't JSON at all, just text.
+
+## Making requests from Python: httpx
+
+In Python, you'll send requests with **httpx**, a package (see *Modules,
+packages and uv*). It's already installed in the course's environment. Start
+the Python prompt (`python`) in your first terminal, with the fake API still
+running in the other:
+
+```python
+>>> import httpx
+>>> response = httpx.get("http://127.0.0.1:8000/weather?city=Paris")
+>>> response
+<Response [200 OK]>
+>>> response.status_code
+200
+>>> response.headers["content-type"]
+'application/json'
+```
+
+`httpx.get(url)` sends a `GET` request and waits for the response. The
+response is an object (see *Classes and dataclasses*), with the status code,
+the headers and the body as its attributes.
+
+The examples from here to *Testing without a server* build on each other, so
+type them at **one** prompt, in order. If you `exit()` by mistake, start
+`python` again and paste these two lines to get back to where you were:
+
+```python
+import httpx
+response = httpx.get("http://127.0.0.1:8000/weather?city=Paris")
+```
+
+You'll see the older `requests` package in many tutorials:
+`requests.get(url)` works almost the same way. This course uses httpx because
+it has everything `requests` has, plus a few things you'll need later.
+
+## JSON bodies
+
+The body arrives as text. `response.text` is that text, exactly as it came:
+
+```python
+>>> response.text
+'{"city": "Paris", "country": "France", "current": {"temp_c": 18.5, "conditions": "cloudy", "humidity": 72}}'
+```
+
+It looks like a dictionary, but it's a string: `response.text["city"]` fails.
+`response.json()` reads the JSON for you (like `json.loads(response.text)`)
+and gives back real Python dictionaries and lists:
+
+```python
+>>> data = response.json()
+>>> data
+{'city': 'Paris', 'country': 'France', 'current': {'temp_c': 18.5, 'conditions': 'cloudy', 'humidity': 72}}
+>>> data["city"]
+'Paris'
+>>> data["current"]
+{'temp_c': 18.5, 'conditions': 'cloudy', 'humidity': 72}
+>>> data["current"]["temp_c"]
+18.5
+```
+
+The weather is **inside** `"current"`, a dictionary inside the dictionary. So
+reach it in two steps: `data["current"]` is the inner dictionary, and
+`["temp_c"]` picks a value out of that. `data["temp_c"]` raises
+`KeyError: 'temp_c'`, because the outer dictionary has no such key. When you
+don't know the shape of the JSON, print it, or look at it with `curl`, and
+follow the keys.
+
+`json` is a **method**: call it, with brackets. `response.json["city"]`,
+without them, fails with `TypeError: 'method' object is not subscriptable`.
+
+## Sending query parameters with params
+
+You could put the city straight into the URL with an f-string. Don't. Watch
+what happens with a city whose name has an `&` in it:
+
+```python
+>>> city = "Brighton & Hove"
+>>> response = httpx.get(f"http://127.0.0.1:8000/weather?city={city}")
+>>> response
+<Response [404 Not Found]>
+>>> response.json()
+{'error': "unknown city 'Brighton '"}
+```
+
+The `&` in the name started a **new** query parameter, so the API only got
+`Brighton ` as the city. With text a user types, it's worse: they could add
+any parameter they like.
+
+Instead, give httpx the parameters as a dictionary, with `params=`. httpx
+builds the query and encodes every value for you:
+
+```python
+>>> response = httpx.get("http://127.0.0.1:8000/weather", params={"city": city})
+>>> response
+<Response [200 OK]>
+>>> response.url
+URL('http://127.0.0.1:8000/weather?city=Brighton+%26+Hove')
+```
+
+The space became `+` and the `&` became `%26`, so the city arrived whole.
+`params=` is a **keyword argument**: a value passed with its name in front,
+like `indent=2` in `json.dumps(data, indent=2)`. The rule: **put the path in
+the URL, and every query parameter in `params=`.**
+
+## Status codes
+
+Every response has a status code. The first digit says what kind:
+
+| Code | Name | Means |
+|---|---|---|
+| `200` | OK | It worked: the body is the answer. |
+| `400` | Bad Request | Your request was wrong, like a missing parameter. |
+| `404` | Not Found | What you asked for isn't there: no such page, or no such city. |
+| `500` | Internal Server Error | The server broke. Not your fault, and maybe fine if you try later. |
+
+`2xx` means success, `4xx` means **you** asked for something wrong, and `5xx`
+means the **server** went wrong.
+
+httpx does **not** raise an error for a `404` or a `500`. It gives you the
+response, and checking the status is your job:
+
+```python
+>>> response = httpx.get("http://127.0.0.1:8000/weather", params={"city": "Atlantis"})
+>>> response
+<Response [404 Not Found]>
+>>> response.is_success
+False
+>>> response.json()
+{'error': "unknown city 'Atlantis'"}
+```
+
+If your code skips the check and reads `response.json()["current"]`, it
+crashes with `KeyError: 'current'`: there's no weather in an error body. And
+for the `500`, the body isn't JSON at all, so `response.json()` itself crashes
+with a `JSONDecodeError`. Check the status **before** you read the body.
+
+The easiest way is `response.raise_for_status()`. It does nothing for a `2xx`
+status, and raises `httpx.HTTPStatusError` for any other one (a `4xx`, a `5xx`, or a
+`3xx` redirect):
+
+```python
+>>> response.raise_for_status()
+Traceback (most recent call last):
+  ...
+httpx.HTTPStatusError: Client error '404 Not Found' for url 'http://127.0.0.1:8000/weather?city=Atlantis'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/404
+```
+
+You can also compare `response.status_code` yourself, with `if`. Both are
+fine, as long as the check happens before you use the body.
+
+## Turning HTTP errors into your own errors
+
+Code that asks your weather client for the weather shouldn't have to know
+about status codes or httpx. Give it errors that talk about **weather**, like
+you did in *Errors and exceptions*. You'll write two:
+
+```python
+class WeatherError(Exception):
+    """The weather API couldn't give us the weather."""
+
+
+class CityNotFoundError(WeatherError):
+    """The weather API doesn't know that city."""
+```
+
+`class WeatherError(Exception):` says "a `WeatherError` is a kind of
+`Exception`". In the same way, `class CityNotFoundError(WeatherError):` says
+"a `CityNotFoundError` is a kind of `WeatherError`". That's **inheritance**
+(see *A word about inheritance* in *Classes and dataclasses*), and here it
+does something useful: `except WeatherError:` catches **both** kinds, and
+`except CityNotFoundError:` catches only the more exact one. Whoever calls
+your code can choose.
+
+To turn httpx's error into yours, catch it, look at its status code, and
+raise yours `from` it (see *Keeping the original error: from err*):
+
+```python
+try:
+    response = client.get("/weather", params={"city": city})
+    response.raise_for_status()
+except httpx.HTTPStatusError as err:
+    status = err.response.status_code
+    if status == 404:
+        raise CityNotFoundError(f"unknown city '{city}'") from err
+    raise WeatherError(f"the weather API failed with status {status} for '{city}'") from err
+data = response.json()
+```
+
+(Read, don't type yet: you'll write this in Task 2. `client` is explained in
+*One client for many requests*.)
+
+- The error knows the response it came from: `err.response.status_code` is
+  the status.
+- `404` means the city isn't there, so it's a `CityNotFoundError`. Every other
+  error status is a `WeatherError`, with the status in the message, so whoever
+  reads it knows what the API said.
+- `data = response.json()` is **after** the `try`, lined up with it. If the
+  `try` raised, that line never runs. Keep the `try` small (see *Catching an
+  error: try and except*): just the lines whose errors you're catching.
+
+## Timeouts
+
+Sometimes the server doesn't answer at all, or answers very slowly. Ask the
+fake API about Slowtown:
+
+```python
+>>> httpx.get("http://127.0.0.1:8000/weather", params={"city": "Slowtown"})
+<Response [200 OK]>
+```
+
+It worked, but only after 3 seconds. A real server can take much longer, or
+never answer, and your program would sit there, stuck. A **timeout** is how
+long you're willing to wait, in seconds. Pass it with `timeout=`:
+
+```python
+>>> httpx.get("http://127.0.0.1:8000/weather", params={"city": "Slowtown"}, timeout=1)
+Traceback (most recent call last):
+  ...
+httpx.ReadTimeout: timed out
+```
+
+After 1 second without an answer, httpx gave up and raised
+`httpx.ReadTimeout`. It's one kind of `httpx.TimeoutException` (another is
+`httpx.ConnectTimeout`, when even connecting takes too long), so catch
+`httpx.TimeoutException` to catch them all.
+
+If you don't pass a timeout, httpx waits **5 seconds** and then raises the
+same error. (`requests` waits forever.) 5 seconds may be too long for your
+program, or too short for a slow API, so choose: **every request gets a
+timeout you picked.** In the project, it's `TIMEOUT`, 2 seconds.
+
+The number is how long httpx waits at each step: to connect, and then each
+time it waits for data. It isn't a limit on the whole request.
+
+When a timeout happens in your own code, the traceback shows **two** errors,
+joined by "The above exception was the direct cause of the following
+exception". The first one is `httpcore.ReadTimeout`. `httpcore` is the
+package httpx uses underneath. httpx turns its error into its own
+`httpx.ReadTimeout`, which is the one you catch. You never catch a `httpcore`
+error.
+
+Turn a timeout into your own error too, and keep httpx's error as its cause:
+
+```python
+except httpx.TimeoutException as err:
+    raise WeatherError(f"the weather API took too long to answer for '{city}'") from err
+```
+
+## When the API isn't running
+
+If nothing is listening at the address at all, the request fails straight
+away. Try it with a port where nothing runs, `8001`:
+
+```python
+>>> httpx.get("http://127.0.0.1:8001/weather", params={"city": "Paris"})
+Traceback (most recent call last):
+  ...
+httpx.ConnectError: [Errno 111] Connection refused
+```
+
+(The number after `Errno` may be different on your computer. In a full
+traceback, an `httpcore.ConnectError` comes first: httpx turns it into its
+own, as with timeouts.) You'll see the
+same error from your own code if you forget to start the fake API. In the
+project, turn it into a `WeatherError` as well:
+
+```python
+except httpx.ConnectError as err:
+    raise WeatherError(f"couldn't connect to the weather API at {client.base_url}") from err
+```
+
+## Catch only httpx's errors
+
+httpx's errors are a family. Each one is a kind of the one above it:
+
+```
+httpx.HTTPError
+├── httpx.HTTPStatusError            raise_for_status() for a status that isn't 2xx
+└── httpx.RequestError               the request failed
+    └── httpx.TransportError         sending the request or getting the answer went wrong
+        ├── httpx.TimeoutException   no answer in time (ReadTimeout, ConnectTimeout, ...)
+        ├── httpx.NetworkError       the connection failed (ConnectError, ReadError, ...)
+        └── ...                      a few more
+```
+
+This tree is shortened: httpx has a few more errors. So a timeout is a
+`TimeoutException`, a `TransportError`, a `RequestError` and an `HTTPError`,
+all at once. `except httpx.HTTPError:` would catch almost anything that goes
+wrong when you send a request or call `raise_for_status()`. It would not
+catch everything httpx can raise: a URL httpx can't even read, like
+`http://[::1`, raises `httpx.InvalidURL`, which isn't in the family.
+
+In the project you catch three errors by name, because each one needs a
+message of its own. If you only wanted to say "the request failed", one
+`except httpx.RequestError:` would catch every failed request: timeouts,
+refused connections and dropped connections too.
+
+It's tempting to catch **everything** around a request, with `except
+Exception:`, "in case the network does something odd". Don't (see *Catch only
+the errors you expect*). A typo in your code, a `None` where a client should
+be, a wrong key: those are **bugs**, and `except Exception:` would turn them
+into a `WeatherError` that blames the API. Catch the httpx errors you know
+what to do with, and let everything else crash, loudly.
+
+## One client for many requests
+
+`httpx.get()` does a lot for every single request: it opens a **connection**
+to the server (like dialling a phone number), sends the request, reads the
+response and hangs up. For one request, that's fine. For twenty, dialling
+twenty times is slow.
+
+An `httpx.Client` keeps the connection open and **reuses** it for the next
+request to the same server. Make one with the API's base URL, and then each
+request only needs the path:
+
+```python
+>>> client = httpx.Client(base_url="http://127.0.0.1:8000")
+>>> client.get("/weather", params={"city": "Oslo"}).json()["current"]
+{'temp_c': -3.5, 'conditions': 'snow', 'humidity': 90}
+>>> client.get("/weather", params={"city": "Lagos"}).json()["current"]
+{'temp_c': 31.0, 'conditions': 'sunny', 'humidity': 80}
+>>> client.close()
+```
+
+`client.get(...)` takes the same `params=` and `timeout=` as `httpx.get()`.
+When you're done, close the client, so the connection is hung up. In a file,
+let `with` do that for you, like with a file you opened:
+
+```python
+with httpx.Client(base_url=base_url) as client:
+    for city in cities:
+        response = client.get("/weather", params={"city": city})
+        ...
+```
+
+When the `with` block ends, even because of an error, the client is closed.
+
+There's a second reason to pass a client around. In the project, your
+functions don't make their own client: they're **given** one, as a parameter.
+That way, the code that calls them decides which server to talk to: your fake
+API on port 8000, the course's checks with an API of their own, or a test
+with no server at all (see *Testing without a server: MockTransport*).
+
+## Remembering answers: a cache
+
+If your program asks for Paris's weather twice in a minute, the second
+request is wasted: the answer is the same. A **cache** remembers answers, so
+the second time you can give back the saved one instead of asking again. A
+dictionary is all you need. (To try this, save the first block as
+`cache_demo.py` and run `uv run python -i cache_demo.py`. Then type the lines
+after `>>>`.)
+
+```python
+saved = {}
+
+
+def cached_square(n):
+    if n not in saved:
+        print("working it out...")
+        saved[n] = n * n
+    return saved[n]
+```
+
+```python
+>>> cached_square(4)
+working it out...
+16
+>>> cached_square(4)
+16
+```
+
+The second time, `4` is already in `saved`, so nothing is worked out again.
+Two rules for caching API answers:
+
+- **Only save answers that worked.** If the request failed (a timeout, a
+  `500`), don't save anything: the error is raised, and next time you ask
+  again, because the API may work by then.
+- The **key** is what you asked with. In the project's cache, that's the city
+  exactly as given, so `"Paris"` and `"paris"` are two different keys.
+
+Real weather changes, so real caches also forget answers after a while. The
+fake API's weather never changes, so the project's cache can keep them.
+
+## Testing without a server: MockTransport
+
+Tests shouldn't need a server running, or the internet: they'd be slow, and
+they'd fail whenever the network does. httpx lets you swap the network for a
+**function of your own**. You write a function that takes the request and
+gives back a response, and `httpx.MockTransport` makes a client use it
+instead of the network. (A **mock** is a fake stand-in for the real thing.)
+
+```python
+>>> import httpx
+>>> def answer(request):
+...     city = request.url.params["city"]
+...     return httpx.Response(200, json={"city": city, "current": {"temp_c": 20.0, "conditions": "sunny"}})
+...
+>>> fake = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://test")
+>>> fake.get("/weather", params={"city": "Rome"}).json()
+{'city': 'Rome', 'current': {'temp_c': 20.0, 'conditions': 'sunny'}}
+```
+
+Nothing was sent anywhere: `answer` made the response. `request.url.params`
+is the request's query parameters, and `httpx.Response(200, json=...)` makes
+a response with that status and that JSON body. Your function can answer with
+any status, like `httpx.Response(404, json={"error": "no"})`, or raise an
+error to act like a slow server, without waiting:
+
+```python
+>>> def too_slow(request):
+...     raise httpx.ReadTimeout("timed out", request=request)
+...
+>>> slow = httpx.Client(transport=httpx.MockTransport(too_slow), base_url="http://test")
+>>> slow.get("/weather", params={"city": "Rome"})
+Traceback (most recent call last):
+  ...
+httpx.ReadTimeout: timed out
+```
+
+Because your project's functions take a client as a parameter, a pytest test
+can hand them a fake one. Read, don't type yet: this works once Task 2 is
+done. If you want to try it then, save it as `work/python-http/test_weather.py`
+and run `uv run pytest work/python-http` (it isn't graded):
+
+```python
+import httpx
+import pytest
+
+from solution import CityNotFoundError, get_weather
+
+
+def test_unknown_city_raises_city_not_found():
+    def not_found(request):
+        return httpx.Response(404, json={"error": "unknown city"})
+
+    client = httpx.Client(transport=httpx.MockTransport(not_found), base_url="http://test")
+    with pytest.raises(CityNotFoundError):
+        get_weather(client, "Atlantis")
+```
+
+The course's own checks for your project take the other road: they start a
+copy of the fake API, on a free port, and point your functions at it.
+
+## Functions
+
+The rules from *Your first Python functions* still hold: the `def` line ends
+with a colon `:`, the body is indented, and `return` gives a value back
+(`print()` only shows it). Two things are new in this module:
+
+- **A default value in a `def` line.** `def get_weather(client, city,
+  timeout=TIMEOUT):` means: if the caller doesn't pass a timeout, use
+  `TIMEOUT`. `get_weather(client, "Paris")` waits up to 2 seconds, and
+  `get_weather(client, "Paris", 0.5)` up to half a second. Keep the `def`
+  lines exactly as the starter file has them: the checks call them that way.
+- **Giving back two things.** `return found, failed` gives back both, and
+  the caller unpacks them: `found, failed = get_many(API, cities)` (as in
+  *Giving back two values* in *Text processing*).
+
+## Try your function
+
+Before you ask the course to check your work, try your code yourself. Make
+sure the fake API is running in your second terminal. Then, in your first
+terminal, open the prompt with your file loaded (from the course folder, the
+same place you run `uv run course check`):
+
+```bash
+python -i work/python-http/solution.py
+```
+
+(If your terminal says `python` isn't found, put `uv run` in front:
+`uv run python -i work/python-http/solution.py`.)
+
+`-i` means "run the file, then stay at the `>>>` prompt". Your functions,
+`httpx` and `API` (the fake API's base URL) are ready to use. Most of your
+functions need a client, so make one first. **Paste this line every time you
+restart** `python -i`:
+
+```python
+client = httpx.Client(base_url=API)
+```
+
+Then call your function:
+
+```python
+>>> get_weather(client, "Paris")
+Weather(city='Paris', temp_c=18.5, conditions='cloudy')
+>>> exit()
+```
+
+The prompt loads your file **once**, when it starts. After you edit and save
+`solution.py`, type `exit()`, run the same `python -i` command again (the Up
+arrow key brings it back), and paste the `client = ...` line again.
+
+If every call crashes with `httpx.ConnectError`, the fake API isn't running:
+start it in your second terminal (see *Start the fake weather API*).
+
+Don't leave test lines like `print(get_weather(client, "Paris"))` at the
+bottom of `solution.py`. The checks load your whole file, and there's no
+`client` there, so a stray line crashes and makes **every** check fail.
+
+## Reading an error
+
+Read a traceback from the bottom up, as always: the last line says **what**
+went wrong, the `File` line above it says **where** in your file. These are
+the ones you'll meet with HTTP:
+
+| Last line | What it usually means |
+|---|---|
+| `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake API running in your second terminal? |
+| `TypeError: 'Response' object is not subscriptable` | You used the response as if it were the data: `data = response.json()` first. |
+| `TypeError: 'method' object is not subscriptable` | `response.json` without brackets: `response.json()`. |
+| `TypeError: string indices must be integers, not 'str'` | That's `response.text`, a string. Use `response.json()`. |
+| `KeyError: 'temp_c'` | It's inside `"current"`: `data["current"]["temp_c"]`. |
+| `KeyError: 'current'` | Probably an error body, like `{"error": ...}`: check the status first. |
+| `json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)` | The body isn't JSON, often a `500` error page: check the status first. |
+| `httpx.HTTPStatusError: Client error '404 Not Found' ...` | `raise_for_status()` found a status that isn't `2xx`. Catch it and raise your own error. |
+| `httpx.ReadTimeout: timed out` | No answer within the timeout. Catch `httpx.TimeoutException`. |
+| `httpx.UnsupportedProtocol: Request URL is missing an 'http://' or 'https://' protocol.` | The client has no base URL: `httpx.Client(base_url=base_url)`. |
+
+## Your project
+
+You'll build a **weather client** in `work/python-http/solution.py`. The
+starter file already has the imports, `API` (the fake API's base URL),
+`TIMEOUT` (2 seconds), and a `Weather` dataclass for the answer:
+
+```python
+@dataclass
+class Weather:
+    """The weather in one city, right now."""
+    city: str
+    temp_c: float
+    conditions: str
+```
+
+Each task adds to the same file: first fetching one city, then coping with
+errors, slow answers and a missing server, then fetching many cities at once,
+and last, remembering what you've fetched. When you're done:
+
+```
+>>> get_weather(client, "Atlantis")
+Traceback (most recent call last):
+  ...
+CityNotFoundError: unknown city 'Atlantis'
+>>> get_many(API, ["Paris", "Atlantis", "Oslo"])
+([Weather(city='Paris', temp_c=18.5, conditions='cloudy'), Weather(city='Oslo', temp_c=-3.5, conditions='snow')], {'Atlantis': "unknown city 'Atlantis'"})
+```
+
+You started the module at the top of this lesson. (If not, run
+`uv run course start python-http` now.)
+
+**First, the quiz.** Answer the questions in `work/python-http/quiz.yaml`,
+then check it:
+
+```bash
+uv run course check python-http
+```
+
+The project is only graded once the quiz passes. Wrong answers come with a link
+to the section to re-read.
+
+**How every task works.** Open `work/python-http/solution.py`. Each function
+is already there with `raise NotImplementedError` ("not written yet") inside:
+replace that line with your code, indented to line up with the docstring. Keep
+the `def` lines as they are. After each task, **save** the file (Ctrl+S, or
+Cmd+S on a Mac), **try** your code with the fake API running (see *Try your
+function*), then **check**:
+
+```bash
+uv run course check python-http
+```
+
+The checks don't use your fake API: they start their own, so they work even if
+yours is stopped. Each task gets a ✓ when its checks pass. The checker points
+at the next unfinished task and explains what's wrong.
+
+### Task 1: Fetch one city's weather
+
+`get_weather(client, city)` asks the API for one city's weather, through the
+client it's given, and gives back a `Weather`:
+
+```python
+>>> get_weather(client, "Paris")
+Weather(city='Paris', temp_c=18.5, conditions='cloudy')
+>>> get_weather(client, "brighton & hove")
+Weather(city='Brighton & Hove', temp_c=14.0, conditions='drizzle')
+```
+
+1. In `get_weather`, replace `raise NotImplementedError` with the request:
+   `response = client.get("/weather", params={"city": city})`. Use the
+   `client` you were given, not `httpx.get(...)`, and put the city in
+   `params=`, not in the URL (see *Sending query parameters with params*).
+2. Read the body: `data = response.json()` (see *JSON bodies*).
+3. The weather is inside `"current"`: `current = data["current"]`.
+4. Return a `Weather` made from the JSON:
+   `return Weather(data["city"], current["temp_c"], current["conditions"])`.
+   Take the city's name from `data["city"]`, not from `city`: the API spells
+   it properly, so `"brighton & hove"` comes back as `'Brighton & Hove'`.
+5. Save, start `python -i` (see *Try your function*), paste the `client` line,
+   and try both examples above. Then check. Task 1 gets its ✓.
+
+### Task 2: Handle unknown cities and server errors
+
+Now make `get_weather` raise errors that explain what went wrong:
+
+```
+>>> get_weather(client, "Atlantis")
+Traceback (most recent call last):
+  ...
+CityNotFoundError: unknown city 'Atlantis'
+>>> get_weather(client, "Glitchville")
+Traceback (most recent call last):
+  ...
+WeatherError: the weather API failed with status 500 for 'Glitchville'
+```
+
+(Your traceback also shows httpx's error above yours, joined by "The above
+exception was the direct cause of the following exception". That's `from err`
+at work. Read the bottom first.)
+
+1. Find `# Task 2: write the WeatherError and CityNotFoundError classes here.`
+   Under it, at the left edge, write both classes, exactly as in *Turning HTTP
+   errors into your own errors*. `CityNotFoundError` has `WeatherError` in its
+   brackets.
+2. In `get_weather`, put the request in a `try`, and check the status straight
+   after it: `response.raise_for_status()`, inside the `try` too.
+3. Add `except httpx.HTTPStatusError as err:`, lined up with `try`. Inside it:
+   `status = err.response.status_code`. If `status == 404`,
+   `raise CityNotFoundError(f"unknown city '{city}'") from err`. Otherwise,
+   `raise WeatherError(f"the weather API failed with status {status} for '{city}'") from err`.
+4. Leave `data = response.json()` and the rest **after** the `try` / `except`,
+   lined up with `try`.
+5. Don't add `except Exception:` (see *Catch only httpx's errors*). Try Paris,
+   Atlantis and Glitchville, then check.
+
+### Task 3: Give up when the API is slow or down
+
+Next, `get_weather` stops waiting after `timeout` seconds, and copes when the
+API isn't running at all:
+
+```
+>>> get_weather(client, "Slowtown", 1)
+Traceback (most recent call last):
+  ...
+WeatherError: the weather API took too long to answer for 'Slowtown'
+```
+
+`timeout` is already a parameter of `get_weather`: `TIMEOUT` (2 seconds)
+unless the caller passes another (see *Functions*). Here, `1` means "give up
+after 1 second".
+
+1. Pass it on with the request:
+   `client.get("/weather", params={"city": city}, timeout=timeout)`. Use the
+   parameter `timeout`, not a number of your own: the checks pass a short one
+   and a long one.
+2. Add `except httpx.TimeoutException as err:`, lined up with the other
+   `except`, raising
+   `WeatherError(f"the weather API took too long to answer for '{city}'") from err`
+   (see *Timeouts*).
+3. Add `except httpx.ConnectError as err:`, raising
+   `WeatherError(f"couldn't connect to the weather API at {client.base_url}") from err`
+   (see *When the API isn't running*). Keep `from err` on both: the checks
+   look for httpx's error underneath yours.
+4. Try Slowtown with a timeout of `1`, and with no timeout (it should give up
+   after 2 seconds). Your traceback may show three errors: `httpcore`'s, then
+   httpx's, then yours. Read the bottom one first. You catch only httpx's
+   (see *Timeouts*). To see the `ConnectError` case, stop the fake API with
+   Ctrl+C in its terminal, try Paris, and start the API again. Or try a
+   client for a port where nothing runs:
+   `get_weather(httpx.Client(base_url="http://127.0.0.1:8001"), "Paris")`.
+   Check.
+
+### Task 4: Fetch many cities with one client
+
+`get_many(base_url, cities)` gets the weather for a list of cities, through
+**one** client, so they all share one connection (see *One client for many
+requests*). A city that fails doesn't stop the others: it's noted, and the
+loop carries on. It gives back two things: the list of `Weather` for the
+cities that worked, in order, and a dictionary of `{city: message}` for the
+ones that failed:
+
+```python
+>>> found, failed = get_many(API, ["Paris", "Atlantis", "Glitchville", "Oslo"])
+>>> found
+[Weather(city='Paris', temp_c=18.5, conditions='cloudy'), Weather(city='Oslo', temp_c=-3.5, conditions='snow')]
+>>> failed
+{'Atlantis': "unknown city 'Atlantis'", 'Glitchville': "the weather API failed with status 500 for 'Glitchville'"}
+```
+
+1. Start with `found = []` and `failed = {}`.
+2. Make one client for all of them:
+   `with httpx.Client(base_url=base_url) as client:`. Inside the `with`, loop
+   `for city in cities:`.
+3. Inside the loop, `try:` to `found.append(get_weather(client, city))`.
+   Reuse your `get_weather`: don't write the request again.
+4. `except WeatherError as err:` then `failed[city] = str(err)`. This catches
+   `CityNotFoundError` too, because it's a kind of `WeatherError`. Catch
+   nothing wider: a bug should still crash.
+5. The `try` goes **inside** the loop. Around the whole loop, the first
+   failure would end the loop, and the cities after it would never be asked
+   for.
+6. After the `with` block: `return found, failed`.
+7. Try the example above (here you pass `API`, the base URL, not a client).
+   In the fake API's terminal, you'll see four requests. Check.
+
+That's every required task. Commit and push your work:
+
+```bash
+git add -A
+git commit -m "python-http: complete the weather client"
+git push
+```
+
+For this module the checks read your saved files, so you can check before
+committing. Your work only counts on GitHub once it's pushed.
+
+### Task 5: Remember cities you've already fetched
+
+This task is **optional**: the module is complete without it, and finishing it
+earns a ⭐ on your progress page.
+
+A `WeatherCache` fetches each city once, and gives back the remembered
+`Weather` after that (see *Remembering answers: a cache*):
+
+```python
+>>> cache = WeatherCache(client)
+>>> cache.get("Paris")
+Weather(city='Paris', temp_c=18.5, conditions='cloudy')
+>>> cache.get("Paris")
+Weather(city='Paris', temp_c=18.5, conditions='cloudy')
+```
+
+The fake API's terminal shows only **one** request for Paris.
+
+1. `__init__(self, client)`: keep the client, `self.client = client`, and
+   start an empty dictionary, `self.saved = {}`. Make it inside `__init__`,
+   with `self.`, so each cache has its own (see *Lists as defaults* in
+   *Classes and dataclasses*: the same goes for dictionaries).
+2. `get(self, city)`: if `city not in self.saved`, fetch it and save it:
+   `self.saved[city] = get_weather(self.client, city)`. Then
+   `return self.saved[city]`.
+3. Don't catch anything in `get`. If `get_weather` raises, nothing is saved,
+   the error goes to the caller, and next time the city is asked for again.
+4. Try Paris twice and watch the fake API's terminal. Try Glitchville twice:
+   both raise, and both reach the API. Check, then commit and push:
+
+   ```bash
+   git add -A
+   git commit -m "python-http: cache the weather"
+   git push
+   ```

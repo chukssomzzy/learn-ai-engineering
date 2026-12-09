@@ -1,0 +1,89 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What is the difference between an image and a container?
+  options:
+    a: An image is one run of a container.
+    b: There is none. They are two names for the same thing.
+    c: An image is a read-only bundle of files and settings. A container is one run of an image, with its own copy of the files to work in.
+    d: An image runs on your computer. A container runs on Docker Hub.
+  see: lesson.md#images-and-containers
+  salt: 3a05da43
+  answers:
+  - a2ab7cb2d8b17099d83b21051746d34e41d06e1b75672d8cea6099a23fe6043e
+- id: q2
+  type: choice
+  prompt: 'You run `docker run --rm -it -p 8080:8000 python:3.12-slim python -m http.server 8000` on your own computer.
+    Which address shows the server in your browser?'
+  options:
+    a: http://localhost:8000
+    b: http://localhost:8080
+    c: Either one. Both ports work.
+    d: Neither. -p only works in a Codespace.
+  see: lesson.md#ports--p
+  salt: e929e118
+  answers:
+  - c8f6bd15db053c3a4f4e1c73acb9c8c81806c3cd0f7ef2b57c6d5ae0e5a172e8
+- id: q3
+  type: multi
+  prompt: Look at the Dockerfile in Task 3 of the lesson, and suppose it has been built once. Then you
+    change one line in reportcard/report.py and build again. Which of these steps run again, instead of being CACHED? Pick all that do.
+  options:
+    a: RUN pip install --no-cache-dir uv==0.9.27
+    b: COPY pyproject.toml uv.lock ./
+    c: COPY reportcard ./reportcard
+    d: RUN uv sync --frozen --no-editable
+    e: COPY scores.csv .
+  see: lesson.md#layers-and-the-build-cache
+  salt: 5959110c
+  answers:
+  - 8d53b94d4095d78ad6b25765b096d978586f0361dcf1eaf46cc9a94f5b320a53
+- id: q4
+  type: choice
+  prompt: 'A Dockerfile ends with `CMD ["report", "$SCORES_FILE"]`. You run the image with
+    `-e SCORES_FILE=/data/class-b.csv`. What does `report` get as its file name?'
+  options:
+    a: /data/class-b.csv
+    b: The text $SCORES_FILE itself, because exec form runs no shell to replace it.
+    c: Nothing. The build fails on that line.
+    d: scores.csv, the default.
+  see: lesson.md#cmd-exec-form-and-shell-form
+  salt: 7efdd73f
+  answers:
+  - df568e21fc1ec01581d5a0d89bc949bf854c62d8cbfb021b208c69bd299c6d7a
+- id: q5
+  type: token
+  prompt: Which command lists ALL your containers, the stopped ones too? Write the whole command.
+  see: lesson.md#listing-and-removing-containers
+  salt: 44b22730
+  answers:
+  - d3334eda4064018ccbfc871953e8906117f9f52ad07e30b5b4a76a41a7eedbbe
+  - 25a75b103d6e0423474b1229361e775be191c9190664a8e147cce8bf8c1cf1ee
+  - 14db173797a1a0f4310b45a91b8aaf9ee6c6ae24570d5da0d4997d8efaadc572
+  - 07bb387f70e3687fc10f746e911ce33e9f98e11f14b4c4b77b3a49278a2408d9
+- id: q6
+  type: choice
+  prompt: In a multi-stage build, what ends up in the image you get?
+  options:
+    a: Only the last stage, plus what it copies from earlier stages with COPY --from.
+    b: Everything from every stage, stacked on top of each other.
+    c: Only the first stage.
+    d: Only the files listed in .dockerignore.
+  see: lesson.md#multi-stage-builds
+  salt: 8dfa89d3
+  answers:
+  - 55d5b5370d52e808a9d8796316f1fd85fd879518ea3c2c18e3f8b1e1940464b6
+- id: q7
+  type: choice
+  prompt: 'You run `docker run --rm -v "$PWD/work/docker/data:/data" reportcard`, and the program in the
+    container writes a new file into /data. Where is that file after the container stops?'
+  options:
+    a: Gone. It went away with the container.
+    b: In the image, so the next container has it too.
+    c: In a folder called /data at the top of your computer.
+    d: In work/docker/data on your computer. It's the same folder, not a copy.
+  see: lesson.md#folders--v
+  salt: 9f66059b
+  answers:
+  - 559a870d8e753b5945b513994018d178bf5fd70f7c34f2a824d313cf1e3d3b18

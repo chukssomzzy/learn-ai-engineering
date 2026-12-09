@@ -69,12 +69,12 @@ later modules assume it. The track ends in the Python capstone.
 | 16 | Classes and dataclasses | Classes, `self`, methods, `@dataclass`, `field(default_factory=...)`, custom exceptions from methods, dates and `timedelta` | **Library system:** describe a book → members and a library → find a book or member → lend and return → overdue fines → *save and load as JSON* | Built, unreleased |
 | 17 | Databases and SQL *(optional: skip if you know SQL)* | Tables, `SELECT`/`WHERE`, foreign keys, `JOIN` and `LEFT JOIN`, `GROUP BY`, indexes, transactions, SQLite from Python, `?` parameters against SQL injection | **Library database:** create the tables → add and find books → lend and return → overdue loans with a JOIN → loans per member with GROUP BY and an index → *lend several books all-or-nothing* | Built, unreleased |
 | 18 | Finding bugs with git bisect | Binary search through history, `bisect start/good/bad/reset/skip/log`, `bisect run` and exit codes | **Find the breaking commit:** bisect by hand → automate with `git bisect run` → fix the bug on a branch → *skip a commit you can't test* | Built, unreleased |
-| 19 | HTTP and JSON APIs | Requests and responses, status codes, `httpx`, query parameters, mocking | **Weather client:** fetch one city from a local fake API → handle errors and timeouts → several cities → *cache responses* | Planned |
-| 20 | Type hints and Pydantic | Type hints, Pydantic models, validating untrusted data | **Validate messy records:** a model for one record → reject bad fields with reasons → parse a whole file → *custom validators* | Planned |
-| 21 | Async Python | `async`/`await`, `asyncio.gather`, concurrency limits | **Fast fetcher:** one async request → many at once → a concurrency limit → *retry with backoff* | Planned |
-| 22 | Tags, releases and CI | Semantic versions, tags, GitHub Actions for your own code | **Ship your package:** a CI workflow that runs your tests → a version tag → a changelog → *a release built from the tag* | Planned |
-| 23 | Containers with Docker *(optional: skip if you know Docker)* | Images vs containers, `docker run`, ports, volumes, writing a `Dockerfile`, small images, `.dockerignore` | **Containerise your package:** run a ready-made image → a `Dockerfile` for your `report` command → pass config and mount data → *a smaller multi-stage image* | Planned |
-| 24 | Multi-service apps with Docker Compose *(optional: skip if you know Compose)* | `compose.yaml`, services, networks, environment variables and secrets, health checks, volumes for data | **Library app with Postgres:** run Postgres with Compose → point the library app at it → health checks and start order → *a persistent volume plus a seed script* | Planned |
+| 19 | HTTP and JSON APIs | Requests and responses, status codes, `httpx`, query parameters, mocking | **Weather client:** fetch one city from a local fake API → unknown cities and server errors → timeouts and connection errors → many cities with one client → *cache responses* | Built |
+| 20 | Type hints and Pydantic | Type hints, Pydantic models, validating untrusted data | **Validate a messy order export:** a model for one order → reject bad orders with readable reasons → check the whole file with line numbers → save the clean orders → *custom validators* | Built |
+| 21 | Async Python | `async`/`await`, `asyncio.gather`, concurrency limits | **Fast fetcher:** one async request → many at once with `gather` → one shared client → a concurrency limit → keep going when some fail → *retry with backoff* | Built |
+| 22 | Tags, releases and CI | Semantic versions, tags, GitHub Actions for your own code | **Ship your package:** a CI workflow that runs your tests → bump the version and write a changelog → an annotated, prefixed tag (`reportcard-v0.2.0`) → *a release built from the tag* | Built |
+| 23 | Containers with Docker *(optional: skip if you know Docker)* | Images vs containers, `docker run`, ports, volumes, writing a `Dockerfile`, small images, `.dockerignore` | **Containerise your package:** run a ready-made image → a `Dockerfile` for the `report` command → install it with uv (layer cache) → pass config and mount data → *a smaller multi-stage image* | Built |
+| 24 | Multi-service apps with Docker Compose *(optional: skip if you know Compose)* | `compose.yaml`, services, networks, environment variables and secrets, health checks, volumes for data | **Library app with Postgres:** run Postgres with Compose → add the app service → health checks and start order → *a persistent named volume* → *a seed script* | Built |
 
 ## Track 3: LLM application engineering
 
@@ -118,21 +118,20 @@ built in tasks like any module.
 
 ## Build order and totals
 
-Modules 0–18 (19 of 43) and the Git capstone are built: 0–14 and the capstone are released
-(v0.5.0); 15–18 are built and waiting to be released. Modules are built in course order, each one
+Modules 0–24 (25 of 43) and the Git capstone are built: 0–18 and the capstone are released
+(v0.6.0); 19–24 are built and waiting to be released. Modules are built in course order, each one
 finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
 released before the next.
 
-1. **Python for real projects:** modules 19 to 24, including the optional Docker and Docker
-   Compose modules, then the Python capstone.
+1. **Python capstone:** the study tracker, built on modules 6 to 24.
 2. **LLM track:** modules 25 to 42, then the LLM capstone.
 
 ### Open questions
 
 - [x] HTTP modules (19, 26 onwards): **decided:** tests start a tiny local HTTP server (standard library) serving fixed JSON; learners use real `httpx` against localhost, and grading stays offline.
 - [ ] GitHub Models free tier: are its rate limits enough for the optional live-eval job across many learners?
-- [x] Module 19 onwards: **decided:** per-track uv dependency groups (e.g. `python-extras`, `llm`), installed by the Codespace setup, so Git-only checks stay light.
-- [x] Docker modules (23, 24, 31, 42): **decided:** enable Docker-in-Docker in the devcontainer when module 23 is built, not before. Still open: keeping image builds fast enough for quick feedback.
+- [x] Module 19 onwards: **decided:** per-track uv dependency groups (e.g. `python-extras`, `llm`). **Changed when building 19:** uv installs every group by default (`default-groups = "all"`), because a plain `uv sync` removes groups it wasn't asked for and would silently take packages away from a learner. The groups still record which track needs what.
+- [x] Docker modules (23, 24, 31, 42): **decided:** enable Docker-in-Docker in the devcontainer when module 23 is built, not before (done). A module can set `check_timeout` in `curriculum.toml` when its checks build images. Still open: keeping image builds fast enough for quick feedback.
 - [x] Optional modules (17, 23, 24): **decided:** they don't count toward the "N of M modules complete" total, so skipping costs nothing; completing one earns a ⭐.
 - [ ] Vector databases (31): Qdrant or Postgres with pgvector as the default store, both run through Compose?
 - [ ] RAG with a framework (33): LangChain or LlamaIndex?
