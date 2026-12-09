@@ -1,7 +1,7 @@
 export const meta = {
   name: 'evaluate-module',
   description: 'Evaluate one course module: a blind beginner does it from the lesson alone, four reviewers audit it, every finding is adversarially verified, and a GREEN/AMBER/RED report is written to evaluations/.',
-  whenToUse: 'Before releasing a new or changed module. args: {slug: "python-functions", stamp: "2026-12-04-1130", repo: "/abs/path/to/course"}',
+  whenToUse: 'Before releasing a new or changed module. args: {slug: "python-functions", stamp: "2026-12-04-1130", repo: "/abs/path/to/course", sandboxRoot?: "/abs/path (default /tmp/course-eval; Docker modules on a Mac need a folder under home)"}',
   phases: [
     { title: 'Learn & review', detail: 'blind beginner + 4 reviewers, in parallel' },
     { title: 'Merge', detail: 'combine duplicate findings across reviewers' },
@@ -18,7 +18,10 @@ const repo = args && args.repo
 if (!slug || !stamp || !repo) {
   throw new Error('args must be {slug, stamp, repo}, e.g. {slug: "python-functions", stamp: "2026-12-04-1130", repo: "/Users/me/learn-ai-engineering"}')
 }
-const work = `/tmp/course-eval/${slug}-${stamp}`
+// Docker on a Mac (Colima, Docker Desktop) can only mount folders under the home folder, so the
+// Docker modules pass sandboxRoot, e.g. "/Users/me/.cache/course-eval". Everything else uses /tmp.
+const sandboxRoot = (args && args.sandboxRoot) || '/tmp/course-eval'
+const work = `${sandboxRoot}/${slug}-${stamp}`
 const reportPath = `${repo}/evaluations/${slug}-${stamp}.md`
 
 // ---------------------------------------------------------------- schemas
