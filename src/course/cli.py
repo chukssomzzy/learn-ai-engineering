@@ -217,6 +217,22 @@ def uncommitted_changes(work: Path, slugs: list[str]) -> list[str]:
     return [line[3:] for line in r.stdout.splitlines() if line.strip()]
 
 
+def unpushed_commits(work: Path, slug: str) -> bool:
+    """True if commits that change what uncommitted_changes() looks at (work/<slug>, course.toml,
+    README.md) aren't on any remote branch yet, or if we can't tell (no remote, no git): the
+    safe answer is "yes, push"."""
+    paths = [f"work/{slug}", "course.toml", "README.md"]
+    r = _git("rev-list", "--count", "HEAD", "--not", "--remotes", "--", *paths, cwd=work)
+    if r.returncode != 0:
+        return True
+    return r.stdout.strip() != "0"
+
+
+def needs_commit_or_push(work: Path, slug: str) -> bool:
+    """Is there anything left to commit or push for this module? Unknown counts as yes."""
+    return bool(uncommitted_changes(work, [slug])) or unpushed_commits(work, slug)
+
+
 def warn_uncommitted(work: Path, slugs: list[str]) -> None:
     changed = uncommitted_changes(work, slugs)
     if not changed:
@@ -262,7 +278,8 @@ def cmd_check(args) -> int:
             )] if r.status != grading.NOT_STARTED and not r.passed else []
             if missing:
                 print(ui.yellow(f"\n⚠  '{r.module.slug}' builds on {', '.join(missing)}, which isn't complete yet."))
-            ui.print_result(r, verbose=args.verbose)
+            ui.print_result(r, verbose=args.verbose,
+                            needs_commit=not r.passed or needs_commit_or_push(roots.work, r.module.slug))
         warn_uncommitted(roots.work, [r.module.slug for r in results if r.status != grading.NOT_STARTED])
         print()
 

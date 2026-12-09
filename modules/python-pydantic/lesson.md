@@ -1135,8 +1135,9 @@ git push
 
 For this module the checks read your saved files, so you can check before
 committing. Your work only counts on GitHub once it's pushed. The check ends
-with "Commit and push to make it official" every time all the required tasks
-pass, even if you already pushed. It's a reminder, not an error.
+with "Commit and push to make it official" when all the required tasks pass
+and something is still not committed or not pushed. Once it's all pushed, it
+says "Your work is committed and pushed."
 
 ### Task 5: Rules types can't express
 

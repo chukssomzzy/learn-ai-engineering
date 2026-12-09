@@ -115,6 +115,49 @@ def test_check_warns_about_uncommitted_work(learner):
     assert "Not committed yet" not in course(learner, "check", "python-functions").stdout
 
 
+def test_complete_line_asks_to_commit_and_push_only_while_something_is_left(learner):
+    start(learner, "python-functions")
+    python_functions.solve(learner)
+    ask = "Commit and push to make it official"
+    done = "Your work is committed and pushed"
+
+    r = course(learner, "check", "python-functions")  # saved, not committed
+    assert "Module complete" in r.stdout and ask in r.stdout and done not in r.stdout, r.stdout
+
+    commit_all(learner, "Done")  # committed, not pushed
+    r = course(learner, "check", "python-functions")
+    assert "Module complete" in r.stdout and ask in r.stdout and done not in r.stdout, r.stdout
+    assert "Not committed yet" not in r.stdout
+
+    git(learner, "push", "-q", "origin", "main")  # nothing left
+    r = course(learner, "check", "python-functions")
+    assert "Module complete" in r.stdout and done in r.stdout and ask not in r.stdout, r.stdout
+
+    (learner / "work/python-functions/notes.txt").write_text("one more thing\n")  # new change
+    r = course(learner, "check", "python-functions")
+    assert ask in r.stdout and done not in r.stdout, r.stdout
+
+
+def test_complete_line_asks_for_a_push_of_course_toml_too(learner):
+    start(learner, "python-functions")
+    python_functions.solve(learner)
+    commit_all(learner, "Done")
+    git(learner, "push", "-q", "origin", "main")
+    course(learner, "init", "--repo", "ada/my-course")
+    commit_all(learner, "Name my repo")  # committed, but only course.toml / README.md changed
+    r = course(learner, "check", "python-functions")
+    assert "Commit and push to make it official" in r.stdout, r.stdout
+
+
+def test_complete_line_still_asks_when_the_repo_has_no_remote(learner):
+    start(learner, "python-functions")
+    python_functions.solve(learner)
+    commit_all(learner, "Done")
+    git(learner, "remote", "remove", "origin")
+    r = course(learner, "check", "python-functions")
+    assert "Commit and push to make it official" in r.stdout, r.stdout
+
+
 def test_init_rejects_placeholders_and_accepts_urls(learner):
     assert course(learner, "init", "--repo", "your-name/your-repo").returncode == 1
     assert course(learner, "init", "--repo", "not a repo").returncode == 1

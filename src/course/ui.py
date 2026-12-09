@@ -48,7 +48,9 @@ def lesson_link(slug: str, see: str | None) -> str:
     return f"modules/{slug}/{see}" if see else ""
 
 
-def print_result(result: ModuleResult, verbose: bool = False) -> None:
+def print_result(result: ModuleResult, verbose: bool = False, needs_commit: bool = True) -> None:
+    """Print one module's result. `needs_commit` is False only when the module's work is known to
+    be committed and pushed already: then the "complete" line doesn't ask for a commit."""
     m = result.module
     print()
     print(bold(f"{m.title}  ({m.slug})"))
@@ -125,4 +127,7 @@ def print_result(result: ModuleResult, verbose: bool = False) -> None:
         print(result.raw_output)
 
     if result.passed:
-        print(green("  🎉 Module complete! Commit and push to make it official."))
+        if needs_commit:
+            print(green("  🎉 Module complete! Commit and push to make it official."))
+        else:
+            print(green("  🎉 Module complete! Your work is committed and pushed."))
