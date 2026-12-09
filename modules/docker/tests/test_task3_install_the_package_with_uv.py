@@ -11,5 +11,7 @@ def test_uv_installs_the_package():
 def test_image_runs_the_report_command():
     """the image runs the report command"""
     check_uv_install(check_basics(task="Task 3"))
-    tag = image("Dockerfile")
-    expect_output(run(tag), "When I ran your image with docker run --rm <your image>", SAMPLE)
+    tag = image("Dockerfile", task=3)
+    if tag is None:  # a later task's Dockerfile that doesn't build: that task's checks explain it
+        return
+    expect_output(run(tag), "When I ran your image with docker run --rm <your image>", SAMPLE, task=3)

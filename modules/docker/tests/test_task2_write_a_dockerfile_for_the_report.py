@@ -11,5 +11,7 @@ def test_dockerfile_and_dockerignore_follow_the_lesson():
 
 def test_image_prints_the_report():
     """the image builds, and running it prints the report for scores.csv"""
-    tag = image("Dockerfile")
-    expect_output(run(tag), "When I ran your image with docker run --rm <your image>", SAMPLE)
+    tag = image("Dockerfile", task=2)
+    if tag is None:  # a later task's Dockerfile that doesn't build: that task's checks explain it
+        return
+    expect_output(run(tag), "When I ran your image with docker run --rm <your image>", SAMPLE, task=2)

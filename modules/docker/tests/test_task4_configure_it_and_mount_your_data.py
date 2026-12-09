@@ -64,6 +64,6 @@ def test_image_reads_a_mounted_folder():
     steps = check_basics(task="Task 4", see=TASK4)
     check_uv_install(steps)
     check_scores_file_setting(steps)
-    tag = image("Dockerfile")
-    expect_output(run(tag), "When I ran your image with docker run --rm <your image>, with no -e,", SAMPLE)
+    tag = image("Dockerfile", task=4)
+    expect_output(run(tag), "When I ran your image with docker run --rm <your image>, with no -e,", SAMPLE, task=4)
     check_mounted_run(tag)

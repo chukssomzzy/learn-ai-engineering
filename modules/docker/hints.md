@@ -38,13 +38,13 @@ Python 3.12.16 in container b1f54c895728</pre>Your numbers and names will differ
 
 ## Task 4: Configure it and mount your data
 
-<details><summary>Hint 1: "main() doesn't read SCORES_FILE yet"?</summary>Edit <code>work/docker/reportcard/__main__.py</code> (the copy in <code>work/docker</code>, not the one from an earlier module). Add <code>import os</code> at the top, and the four lines from Task 4, step 1, right after <code>argv = sys.argv[1:]</code>, indented by 4 spaces like it.</details>
+<details><summary>Hint 1: "main() doesn't read SCORES_FILE yet"?</summary>Edit <code>work/docker/reportcard/__main__.py</code> (the copy in <code>work/docker</code>, not the one from an earlier module). Add <code>import os</code> at the top, and the four lines from Task 4, step 1, after the <code>if argv is None:</code> block and above the <code>if not argv:</code> that's already there (keep that one). Indent them by 4 spaces, like <code>if argv is None:</code>.</details>
 <details><summary>Hint 2: "KeyError" or "None was used as a file name"?</summary>Use <code>os.environ.get("SCORES_FILE")</code>, which gives <code>None</code> when it isn't set, and only use it when it's set: <code>if scores_file: argv = [scores_file]</code>.</details>
 <details><summary>Hint 3: "a file named on the command line should win"?</summary>Only look at <code>SCORES_FILE</code> when no file was named: put your lines inside <code>if not argv:</code>.</details>
 <details><summary>Hint 4: "doesn't set SCORES_FILE" or "it names a file"?</summary>The end of the Dockerfile becomes <code>ENV SCORES_FILE=/app/scores.csv</code>, then <code>CMD ["report"]</code>, with no file name in <code>CMD</code>.</details>
 <details><summary>Hint 5: "has $SCORES_FILE in it"?</summary>Exec form never replaces <code>$SCORES_FILE</code>. Leave it out: <code>CMD ["report"]</code>. Your <code>main()</code> reads the variable itself.</details>
 <details><summary>Hint 6: "doesn't leave out the data folder"?</summary>Add a line <code>data</code> to <code>work/docker/.dockerignore</code>. The data comes in with <code>-v</code> when the container runs.</details>
-<details><summary>Hint 7: "Docker can't see the folders I share"?</summary>On a Mac or Windows, Docker only shares some folders with containers. Keep the course folder inside your home folder, or add its location in Docker Desktop's Settings, Resources, File sharing. In a Codespace, this doesn't happen.</details>
+<details><summary>Hint 7: "Docker can't see the folders I share"?</summary>Read <em>If <code>/data</code> looks empty</em> in <em>Folders: -v</em> in the lesson. Short version: keep the course folder inside your home folder.</details>
 
 ## Task 5: Build a smaller image in two stages
 

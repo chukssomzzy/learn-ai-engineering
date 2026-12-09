@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -310,6 +311,23 @@ def env_value(step, name):
 
 def dockerfile_path(name):
     return work_dir() / name
+
+
+def resolve_path(path, cwd):
+    """Where `path` points in an image, when the WORKDIR is `cwd`: /app/.venv, ./.venv and .venv
+    (under WORKDIR /app) are all the same place."""
+    return posixpath.normpath(path if path.startswith("/") else posixpath.join(cwd, path))
+
+
+def workdir_of(body, before=None):
+    """The WORKDIR in force in a stage: after all its steps, or just before the step `before`."""
+    cwd = "/"
+    for step in body:
+        if step is before:
+            break
+        if step.keyword == "WORKDIR" and step.args.strip():
+            cwd = resolve_path(step.args.strip().strip("\"'"), cwd)
+    return cwd
 
 
 def read_dockerfile(name, task, see):
@@ -606,6 +624,35 @@ def check_progress(name="Dockerfile"):
         check_scores_file_setting(steps, name)
 
 
+def reached(name="Dockerfile"):
+    """How far the Dockerfile has got, from what's in it: 2 (the Task 2 file), 3 (installs with uv,
+    or runs `report`) or 4 (sets SCORES_FILE, or runs `report` with no file)."""
+    try:
+        path = dockerfile_path(name)
+    except KeyError:  # outside a check run
+        return 2
+    if name != "Dockerfile" or not path.is_file():
+        return 2
+    steps = parse(path.read_text(encoding="utf-8", errors="replace"))
+    entry, cmd = command(steps)
+    words = []
+    for step in (entry, cmd):
+        form = step.exec_form() if step else None
+        words += form if isinstance(form, list) else []
+    if any(s.keyword == "ENV" and "SCORES_FILE" in env_names(s) for s in steps) or words == ["report"]:
+        return 4
+    if any(is_uv_install(s) or uses_uv(s) for s in steps) or words[:1] == ["report"]:
+        return 3
+    return 2
+
+
+def later_task_owns(name, task):
+    """True when this check is for an earlier task than the one the Dockerfile has reached. That
+    later task's own checks build and run the same file and explain what's wrong, under the right
+    task, so the earlier one stays green instead of going red again."""
+    return task is not None and name == "Dockerfile" and reached(name) > task
+
+
 def sets_scores_file(name):
     try:
         path = dockerfile_path(name)
@@ -615,9 +662,13 @@ def sets_scores_file(name):
                                   for s in parse(path.read_text(encoding="utf-8", errors="replace")))
 
 
-def expect_output(ran, how, expected, name="Dockerfile"):
-    """Fail unless the container printed `expected`, explaining why as specifically as we can."""
+def expect_output(ran, how, expected, name="Dockerfile", task=None):
+    """Fail unless the container printed `expected`, explaining why as specifically as we can.
+    `task` is the task whose check this is: a Dockerfile that has moved on to a later task is
+    explained by that task's checks, not this one's (see later_task_owns)."""
     if ran.code == 0 and ran.lines == expected:
+        return
+    if later_task_owns(name, task):
         return
     check_progress(name)
     explain_run(ran, how, expected, name)
@@ -661,6 +712,8 @@ def check_small_file():
     if not from_copies:
         fail(f"The last stage of {rel} copies nothing from the build stage. Add "
              f"COPY --from={stage_name} /app/.venv /app/.venv after its WORKDIR.", see=MULTI)
+    made_at = workdir_of(build_body)
+    venv_copied = False
     for step in from_copies:
         options, sources, dest = copy_parts(step)
         ref = next(o for o in options if o.startswith("--from")).partition("=")[2]
@@ -669,10 +722,18 @@ def check_small_file():
                  f"but the first stage is called {stage_name}. Write --from={stage_name}",
                  see=MULTI)
         for src in sources:
-            if src.rstrip("/").endswith(".venv") and dest.rstrip("/") not in (src.rstrip("/"), "."):
-                fail(f"Line {step.line} of {rel}, `{step.show()}`, moves .venv to {dest}. A .venv "
-                     "only works at the path it was made at: copy it to the same place, "
-                     f"COPY --from={stage_name} {src} {src}", see=MULTI)
+            where = resolve_path(src, made_at)  # where it is in the build stage
+            if posixpath.basename(where) != ".venv":
+                continue
+            lands = resolve_path(dest, workdir_of(final_body, before=step))  # and where it goes
+            if lands != where:
+                fail(f"Line {step.line} of {rel}, `{step.show()}`, moves .venv to {lands}. A .venv "
+                     f"only works at the path it was made at ({where}): copy it to the same place, "
+                     f"COPY --from={stage_name} {where} {where}", see=MULTI)
+            venv_copied = True
+    if not venv_copied:
+        fail(f"The last stage of {rel} copies from the build stage, but not the .venv. Add "
+             f"COPY --from={stage_name} /app/.venv /app/.venv after its WORKDIR.", see=MULTI)
     syncs = [s for s in build_body if uses_uv(s)]
     if not syncs:
         fail(f"The build stage of {rel} doesn't install the project. Give it the same lines as "
@@ -754,8 +815,11 @@ def explain_build_failure(name, output):
          f"traceback: the error line says what went wrong.\nDocker said:\n{excerpt}", see=BUILD_FAILS)
 
 
-def image(name="Dockerfile"):
-    """Build work/docker/<name> once per check run, after its file checks pass; give back the tag."""
+def image(name="Dockerfile", task=None):
+    """Build work/docker/<name> once per check run, after its file checks pass; give back the tag.
+
+    `task` is the task whose check this is. If the Dockerfile has moved on to a later task and
+    doesn't build, give back None: that later task's checks explain it, under their own name."""
     if name == "Dockerfile":
         check_basics()
         check_dockerignore_basics()
@@ -763,6 +827,8 @@ def image(name="Dockerfile"):
         check_small_file()
     cached = _images.get(name)
     if isinstance(cached, FriendlyFailure):
+        if later_task_owns(name, task):
+            return None
         raise cached
     if cached:
         return cached
@@ -773,10 +839,13 @@ def image(name="Dockerfile"):
                timeout=300, what=f"Building work/docker/{name}")
     if r.returncode != 0:
         try:
-            check_progress(name)
+            if not later_task_owns(name, task):
+                check_progress(name)
             explain_build_failure(name, r.stdout + r.stderr)
         except FriendlyFailure as failure:
             _images[name] = failure
+            if later_task_owns(name, task):
+                return None
             raise
     _images[name] = tag
     return tag
@@ -791,6 +860,23 @@ def size(tag):
 
 # --- explaining what a container printed ---------------------------------------------------------
 
+def venv_path_value(name):
+    """The value of the ENV PATH line that mentions .venv/bin in the Dockerfile's last stage, or None."""
+    try:
+        path = dockerfile_path(name)
+    except KeyError:  # outside a check run
+        return None
+    if not path.is_file():
+        return None
+    steps = parse(path.read_text(encoding="utf-8", errors="replace"))
+    found = stages(steps)
+    for step in (found[-1][1] if found else steps):
+        value = env_value(step, "PATH") if step.keyword == "ENV" and "PATH" in env_names(step) else None
+        if value and ".venv/bin" in value:
+            return value
+    return None
+
+
 def explain_run(ran, how, expected, name="Dockerfile"):
     """Fail with a specific message unless the container printed exactly `expected`."""
     if ran.code == 0 and ran.lines == expected:
@@ -803,6 +889,21 @@ def explain_run(ran, how, expected, name="Dockerfile"):
         missing = re.search(r'exec: "([^"]+)"', text)
         program = missing.group(1) if missing else "the command"
         if program == "report":
+            put = venv_path_value(name)
+            if put and "/app/.venv/bin" in put:
+                if name != "Dockerfile":
+                    fail(f"{how}: the container can't find the report command.\n{got}\nYour "
+                         "ENV PATH line is already there, so /app/.venv/bin must be missing from "
+                         f"the image: check the COPY --from line in {rel}. It must copy .venv to "
+                         "/app/.venv: COPY --from=build /app/.venv /app/.venv", see=MULTI)
+                fail(f"{how}: the container can't find the report command.\n{got}\nYour ENV PATH "
+                     "line is already there, so /app/.venv/bin must be empty or missing: check "
+                     f"that RUN uv sync --frozen --no-editable in {rel} comes after WORKDIR /app, "
+                     "so it makes /app/.venv.", see=UV)
+            if put:
+                fail(f"{how}: the container can't find the report command.\n{got}\nYour ENV PATH "
+                     f"line puts {put} on the PATH, but report is in /app/.venv/bin. Write "
+                     f'ENV PATH="/app/.venv/bin:$PATH" in {rel}.', see=UV)
             fail(f"{how}: the container can't find the report command.\n{got}\nIt's in "
                  "/app/.venv/bin, which must be on the PATH: add "
                  f'ENV PATH="/app/.venv/bin:$PATH" to {rel}, after the uv sync line'
@@ -825,6 +926,10 @@ def explain_run(ran, how, expected, name="Dockerfile"):
              "python -m reportcard looks in the folder the command runs in, the WORKDIR. Check "
              "that WORKDIR /app comes before COPY reportcard ./reportcard, so the package ends up "
              "in /app/reportcard.", see=INSTRUCTIONS)
+    if "name 'os' is not defined" in text:
+        fail(f"{how}: report crashed with NameError: name 'os' is not defined.\n{got}\nAdd "
+             "import os at the top of work/docker/reportcard/__main__.py, next to import sys.",
+             see=ENV_VARS)
     if "$SCORES_FILE" in text:
         fail(f"{how}: report was given the text $SCORES_FILE, not the file name.\n{got}\nExec form "
              'runs no shell, so nothing swaps $SCORES_FILE for its value. Write CMD ["report"]: '

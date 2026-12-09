@@ -305,6 +305,9 @@ Hello
 Leave out `-e GREETING=Hello` and it prints `no greeting`. Put the `-e`
 **before** the image name: everything after the image name is the command.
 
+Pass **secrets** (keys, passwords) this way too, and never build them into an
+image (see *Keep secrets out of images*).
+
 In the terminal, without Docker, write the setting in front of the command:
 
 ```bash
@@ -371,6 +374,20 @@ class-b.csv
 `-v` must be a **full** path like that: one starting with `/`. Inside the
 container, the folder appears at `/data`. Keep the quotes around it, in case
 the path has a space in it.
+
+**If `/data` looks empty.** The command above should list `class-b.csv`. If
+it lists nothing, or Docker prints an error, check two things:
+
+- The left side of `-v` starts with `/`. With `-v work/docker/data:/data`,
+  Docker stops with an error about "invalid characters for a local volume
+  name". With `-v data:/data`, it quietly shares an empty storage area
+  instead of your folder, so `ls /data` lists nothing. Print the full path
+  to see it: `echo "$PWD/work/docker/data"` should start with `/`.
+- On your own Mac or Windows computer, Docker Desktop (or Colima) only
+  shares some folders with containers, usually your home folder. Keep the
+  course folder inside your home folder, or add its folder under
+  Docker Desktop's Settings, Resources, File sharing. In a Codespace this
+  just works.
 
 It's the **same** folder, not a copy: if you change a file in
 `work/docker/data`, the container sees the change straight away, and what a
@@ -531,6 +548,10 @@ Now every step says `CACHED`, and the build takes a moment:
  => CACHED [3/3] COPY hello.py .
 ```
 
+Your output may look a little different. For example, each step can start
+with a number, as in `#6 CACHED`. Look for the step names and the word
+`CACHED`.
+
 Docker reuses a layer when the step is the same **and** everything before it
 is the same. For `COPY`, "the same" includes the files' contents. Change one
 word in `hello.py`, save, and build again: `WORKDIR` is still `CACHED`, but
@@ -581,6 +602,23 @@ what to leave out of the context, one pattern per line, like `.gitignore`:
 With those out of the context, builds start faster, and `COPY` can never
 pick them up by accident. The file's name starts with a dot, so `ls` hides
 it: `ls -a work/docker` shows it.
+
+### Keep secrets out of images
+
+An image keeps every file and every `ENV` value that went into it, in its
+layers, and whoever gets your image gets them too. Deleting the file in a
+later step doesn't help (see *Small images*). So:
+
+- Never `COPY` a `.env` file, or any file with a key or password in it, into
+  an image. Never write a secret with `ENV API_KEY=...`.
+- Give the secret to the container when it runs: `docker run -e API_KEY ...`
+  copies the value of `API_KEY` from your terminal, and
+  `docker run --env-file .env ...` reads `NAME=value` lines from a file.
+  Anyone who can run `docker inspect` on a container can read the `-e`
+  values it was given, so don't share that output.
+- In your own projects, add the lines `.env` and `.git` to `.dockerignore`
+  too, so they can never be picked up by accident. This project has no
+  secrets, so you don't need them here.
 
 ## Installing your package with uv
 
@@ -886,8 +924,9 @@ Install `reportcard` in the image with uv, as a real package, and run its
 2. Build and run it, as in Task 2. The same five lines.
 3. Now add a blank line at the end of `reportcard/report.py`, save, and
    build again. Watch the steps: the ones above
-   `COPY reportcard` say `CACHED`, and the build is quick. Then undo your
-   change.
+   `COPY reportcard` say `CACHED` (your lines may start with a number, as in
+   `#6 CACHED`), and the build is quick. Then delete the blank line you
+   added, and save.
 4. Check.
 
 ### Task 4: Configure it and mount your data
@@ -897,14 +936,34 @@ So far the image only reads the `scores.csv` built into it. Make it read
 variable, `SCORES_FILE` (see *Environment variables: -e* and *Folders: -v*).
 
 1. First the Python side. In `work/docker/reportcard/__main__.py`, add
-   `import os` to the imports. Then, in `main`, right after
-   `argv = sys.argv[1:]` and before `if not argv:`, add:
+   `import os` to the imports, between `import csv` and `import sys`. Then,
+   in `main`, add these four lines **after** the `if argv is None:` block
+   (below its line `argv = sys.argv[1:]`) and **above** the `if not argv:`
+   that is already there. Each line starts 4 spaces in, the same as
+   `if argv is None:`:
 
    ```python
        if not argv:
            scores_file = os.environ.get("SCORES_FILE")
            if scores_file:
                argv = [scores_file]
+   ```
+
+   The `if not argv:` that prints the usage line **stays**. So there are now
+   two `if not argv:` lines, one after the other. The top of `main` looks
+   like this:
+
+   ```python
+   def main(argv=None):
+       if argv is None:
+           argv = sys.argv[1:]
+       if not argv:
+           scores_file = os.environ.get("SCORES_FILE")
+           if scores_file:
+               argv = [scores_file]
+       if not argv:
+           print("usage: python -m reportcard <scores.csv>")
+           return 1
    ```
 
    A file named on the command line still wins. With no file named,
@@ -955,6 +1014,10 @@ variable, `SCORES_FILE` (see *Environment variables: -e* and *Folders: -v*).
    prints the report for `class-b.csv`, from **your** folder: the `-e`
    setting wins over the `ENV` default. The third prints
    `error: can't find /data/nope.csv`.
+
+   If the second command prints `error: can't find /data/class-b.csv`
+   instead, your folder isn't reaching the container: read *If `/data`
+   looks empty* in [Folders: -v](#folders--v).
 6. Check. The checks share a folder of their own with your image, with a CSV
    file of their own in it, and set `SCORES_FILE` to it.
 
@@ -984,8 +1047,10 @@ build both and compare them.
    ` AS build` at the end of the `FROM` line.
 2. Its second stage starts again from `python:3.12-slim`, sets the `WORKDIR`,
    copies `/app/.venv` from the `build` stage to the same place, and then has
-   the rest of your `Dockerfile`: the `ENV` lines, `COPY scores.csv .`, and
-   `CMD`. No `pip install` and no uv in it.
+   the rest of your `Dockerfile`: the `ENV PATH=...` and
+   `ENV SCORES_FILE=...` lines (an `ENV` line doesn't carry over from the
+   first stage, so write both again), `COPY scores.csv .`, and `CMD`. No
+   `pip install` and no uv in it.
 3. Build it with `-f`, as the tag `small` of `reportcard`, and run it:
 
    ```bash

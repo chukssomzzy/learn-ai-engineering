@@ -106,6 +106,9 @@ def test_lesson_project_files_are_the_reference():
     # Task 4's Python lines are the ones the reference adds to main().
     snippet = next(b for b in blocks if "os.environ.get(\"SCORES_FILE\")" in b and "if scores_file" in b)
     assert snippet in ref.MAIN
+    # ...and the finished top of main() shown after it is the reference's too.
+    top = next(b for b in blocks if b.startswith("def main(argv=None):") and "if scores_file" in b)
+    assert top in ref.MAIN
     assert 'ENV SCORES_FILE=/app/scores.csv\nCMD ["report"]\n' in blocks
     assert "data\n" in blocks
 
@@ -166,6 +169,9 @@ RUN_OUTPUTS = {
     "single_quotes": ("/bin/sh: 1: [report]: not found", "Dockerfile", "It has single quotes"),
     "no_scores": ("error: can't find scores.csv", "Dockerfile", "couldn't find scores.csv in the image"),
     "usage": ("usage: python -m reportcard <scores.csv>", "Dockerfile", "it was given no file"),
+    "no_os": ("Traceback (most recent call last):\n  File \"/app/reportcard/__main__.py\", line 10, in main\n"
+              "NameError: name 'os' is not defined. Did you forget to import 'os'?", "Dockerfile",
+              "Add import os at the top of work/docker/reportcard/__main__.py"),
 }
 
 
@@ -177,6 +183,54 @@ def test_container_output_gets_its_own_message(name, tmp_path, monkeypatch):
     with pytest.raises(checks.FriendlyFailure) as failure:
         checks.explain_run(checks.Ran(1, "", out), "When I ran your image", checks.SAMPLE, dockerfile)
     assert message in failure.value.friendly, failure.value.friendly
+
+
+PATH_NOT_FOUND = 'docker: Error response from daemon: ... exec: "report": executable file not found in $PATH'
+
+
+@pytest.mark.parametrize("name, dockerfile, message, not_message", [
+    # PATH is already set right: don't tell the learner to add it again, point at what's missing.
+    ("Dockerfile.small", ref.SMALL, "check the COPY --from line", "add ENV PATH"),
+    ("Dockerfile", ref.DOCKERFILE_TASK3, "RUN uv sync --frozen --no-editable in work/docker/Dockerfile comes after WORKDIR",
+     "add ENV PATH"),
+    # PATH is set, but to the wrong folder: say so.
+    ("Dockerfile", ref.DOCKERFILE_TASK3.replace("/app/.venv/bin", "/.venv/bin"), "puts /.venv/bin:$PATH on the PATH",
+     "add ENV PATH"),
+    # PATH isn't set: tell the learner to add it (the final stage, for a multi-stage file).
+    ("Dockerfile.small", ref.SMALL.replace('ENV PATH="/app/.venv/bin:$PATH"\n', ""), "add ENV PATH=",
+     "check the COPY --from line"),
+])
+def test_missing_report_command_blames_the_right_line(name, dockerfile, message, not_message, tmp_path, monkeypatch):
+    checks = load_checks(MODULE)
+    monkeypatch.setenv("COURSE_WORK_DIR", str(tmp_path))
+    (tmp_path / name).write_text(dockerfile)
+    with pytest.raises(checks.FriendlyFailure) as failure:
+        checks.explain_run(checks.Ran(1, "", PATH_NOT_FOUND), "When I ran your image", checks.SAMPLE, name)
+    assert message in failure.value.friendly, failure.value.friendly
+    assert not_message not in failure.value.friendly, failure.value.friendly
+
+
+def test_venv_copy_destination_is_resolved_against_workdir(tmp_path, monkeypatch):
+    """`./.venv`, `.venv` and `/app/.venv` are all /app/.venv under WORKDIR /app; `.` is /app."""
+    checks = load_checks(MODULE)
+    monkeypatch.setenv("COURSE_WORK_DIR", str(tmp_path))
+    monkeypatch.setenv("COURSE_WORK_ROOT", str(tmp_path))
+    good = "COPY --from=build /app/.venv /app/.venv\n"
+
+    def check_with(copy, text=ref.SMALL):
+        (tmp_path / "Dockerfile.small").write_text(text.replace(good, copy))
+        checks.check_small_file()
+
+    for dest in ("/app/.venv", "./.venv", ".venv", "/app/.venv/", "/app/./.venv"):
+        check_with(f"COPY --from=build /app/.venv {dest}\n")
+    check_with("COPY --from=build .venv ./.venv\n")  # the source is relative to the build stage's WORKDIR too
+    for dest in (".", "./", "/app", "/venv", "other/.venv"):
+        with pytest.raises(checks.FriendlyFailure) as failure:
+            check_with(f"COPY --from=build /app/.venv {dest}\n")
+        assert "A .venv only works at the path it was made at" in failure.value.friendly, dest
+    with pytest.raises(checks.FriendlyFailure) as failure:
+        check_with("COPY --from=build /app/uv.lock /app/uv.lock\n")
+    assert "but not the .venv" in failure.value.friendly
 
 
 def test_build_error_excerpt_shows_the_failing_step():
@@ -371,15 +425,21 @@ MISTAKES = {
         "COPY reportcard ./reportcard\n", "COPY reportcard ./reportcard\nRUN pip install --no-cache-dir uv==0.9.27\n")},
         "AFTER your code is copied in"),
     "no_sync": (2, {"Dockerfile": T3.replace("RUN uv sync --frozen --no-editable\n", "")}, "installs uv, but never uses it"),
+    # A mistake made in Task 3 is reported under Task 3 (never as Task 2 going red again).
     "no_lock": (2, {"Dockerfile": T3.replace("COPY pyproject.toml uv.lock ./", "COPY pyproject.toml ./")},
-                "doesn't copy uv.lock in"),
+                "doesn't copy uv.lock in", "✗ Task 2"),
     "no_env_path": (2, {"Dockerfile": T3.replace('ENV PATH="/app/.venv/bin:$PATH"\n', "")}, "isn't on the PATH"),
     "cmd_python_m": (2, {"Dockerfile": T3.replace('["report", "scores.csv"]', '["python", "-m", "reportcard", "scores.csv"]')},
                      "should run your report command"),
-    "env_path_wrong": (2, {"Dockerfile": T3.replace("/app/.venv/bin", "/.venv/bin")}, "the container can't find the report command"),
-    "uv_version_typo": (2, {"Dockerfile": T3.replace("uv==0.9.27", "uv==0.9.2777")}, "pip couldn't find what you asked it to install"),
+    "env_path_wrong": (2, {"Dockerfile": T3.replace("/app/.venv/bin", "/.venv/bin")}, "the container can't find the report command", "✗ Task 2"),
+    "uv_version_typo": (2, {"Dockerfile": T3.replace("uv==0.9.27", "uv==0.9.2777")}, "pip couldn't find what you asked it to install",
+                        "✗ Task 2"),
     # Task 4: Python
-    "main_ignores_env": (3, {"Dockerfile": T4, ".dockerignore": ref.DOCKERIGNORE}, "main() doesn't read SCORES_FILE yet"),
+    "main_ignores_env": (3, {"Dockerfile": T4, ".dockerignore": ref.DOCKERIGNORE}, "main() doesn't read SCORES_FILE yet",
+                         "✗ Task 2", "✗ Task 3"),
+    "image_no_import_os": (3, {"Dockerfile": T4, ".dockerignore": ref.DOCKERIGNORE,
+                               "reportcard/__main__.py": ref.MAIN.replace("import os\n", "")}, "Add import os",
+                           "✗ Task 2", "✗ Task 3"),
     "main_ignores_env_python_only": (3, {}, "main() doesn't read SCORES_FILE yet"),
     "main_no_import": (3, {"reportcard/__main__.py": ref.MAIN.replace("import os\n", "")}, "Add import os"),
     "main_environ_index": (3, {"reportcard/__main__.py": main_with('    if not argv:\n        argv = [os.environ["SCORES_FILE"]]\n')},
@@ -414,6 +474,10 @@ MISTAKES = {
                            "copies nothing from the build stage"),
     "small_wrong_stage": (4, {"Dockerfile.small": SMALL.replace("--from=build", "--from=builder")}, "copies from a stage called builder"),
     "small_moves_venv": (4, {"Dockerfile.small": SMALL.replace("/app/.venv /app/.venv", "/app/.venv /venv")}, "moves .venv to /venv"),
+    "small_venv_into_workdir": (4, {"Dockerfile.small": SMALL.replace("/app/.venv /app/.venv", "/app/.venv .")},
+                                "moves .venv to /app."),
+    "small_no_venv_copy": (4, {"Dockerfile.small": SMALL.replace("/app/.venv /app/.venv", "/app/uv.lock /app/uv.lock")},
+                           "but not the .venv"),
     "small_editable": (4, {"Dockerfile.small": SMALL.replace("--frozen --no-editable", "--frozen")}, "installs reportcard editable"),
     "small_no_path": (4, {"Dockerfile.small": SMALL.replace('ENV PATH="/app/.venv/bin:$PATH"\n', "")},
                       "ENV lines don't carry over from the build stage"),
@@ -451,6 +515,9 @@ def test_likely_mistake_gets_its_own_message(learner, name):
         "ENV SCORES_FILE=/app/scores.csv", "ENV SCORES_FILE scores.csv")},
     {".dockerignore": "# not for the image\n.venv/\n**/__pycache__/\ndata/\n"},
     {"Dockerfile.small": SMALL.replace("AS build", "AS builder").replace("--from=build", "--from=builder")},
+    # .venv copied to the same place, written relative to WORKDIR /app.
+    {"Dockerfile.small": SMALL.replace("/app/.venv /app/.venv", "/app/.venv ./.venv")},
+    {"Dockerfile.small": SMALL.replace("/app/.venv /app/.venv", "/app/.venv .venv")},
     {"reportcard/__main__.py": main_with('    scores_file = os.getenv("SCORES_FILE")\n'
                                          "    if not argv and scores_file:\n        argv = [scores_file]\n")},
 ])
