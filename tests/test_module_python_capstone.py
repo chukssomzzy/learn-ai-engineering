@@ -396,6 +396,32 @@ MISTAKES = {
                                   'f"INSERT INTO sessions (subject, minutes, day, note) VALUES '
                                   "('{session.subject}', {session.minutes}, '{session.day}', NULL)\",")],
                              "The SQL text was broken by a value in it"),
+    "length_rule_before_stripping": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                         ("edit", "studytrack/models.py", "    subject: str\n",
+                                          "    subject: str = Field(min_length=1, max_length=40)\n")],
+                                     "strip first, then check 1 to 40 characters"),
+    "study_db_read_at_import": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                    ("edit", M1, "def database():\n",
+                                     'DB = os.environ.get("STUDY_DB", "study.db")\n\n\ndef database():\n'),
+                                    ("edit", M1, '    return os.environ.get("STUDY_DB", "study.db")\n', "    return DB\n")],
+                                "STUDY_DB is read when the file loads"),
+    "study_db_read_in_a_default_value": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                             ("edit", M1, "def database():\n",
+                                              'def database(path=os.environ.get("STUDY_DB", "study.db")):\n'),
+                                             ("edit", M1, '    return os.environ.get("STUDY_DB", "study.db")\n',
+                                              "    return path\n")],
+                                         "Move os.environ.get(...) inside the function"),
+    "logged_line_is_something_else": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                          ("edit", M1, 'print(f"Logged {session.minutes} min of {session.subject} on '
+                                           '{session.day.isoformat()}.")', 'print("Saved!")')],
+                                      "it should print exactly one line"),
+    "logged_line_keeps_the_spaces": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                         ("edit", M1, "min of {session.subject} on", "min of {words[0]} on")],
+                                     "it should print exactly one line"),
+    "error_lines_without_the_prefix": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
+                                           ("edit", M1, "print(f\"error: {where}: {problem['msg']}\")",
+                                            "print(f\"{where}: {problem['msg']}\")")],
+                                       "every line starts with"),
     "bad_input_returns_0": (1, [*[("write", k, v) for k, v in ref.STAGES[2].items()],
                                 ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\")\n        return 1",
                                  "            print(f\"error: {where}: {problem['msg']}\")\n        return 0")],
@@ -408,6 +434,20 @@ MISTAKES = {
                            "the streak ends yesterday"),
     "today_ignored": (2, [("edit", M1, '"day": options.get("day", today)', '"day": options.get("day", date.today())')],
                       "if today is None"),
+    "empty_week_decided_by_the_whole_table": (2, [("edit", M1, "    rows = totals(conn, since)\n    conn.close()\n    if not rows:",
+                                                   "    rows = totals(conn, since)\n    anything = totals(conn)\n"
+                                                   "    conn.close()\n    if not anything:")],
+                                              "nothing was saved in the last 7 days"),
+    "ties_in_the_order_they_were_saved": (2, [("edit", "studytrack/db.py",
+                                               '    sql = sql + " GROUP BY subject ORDER BY total DESC, subject"\n'
+                                               "    rows = conn.execute(sql, params).fetchall()\n"
+                                               "    return [(row[0], row[1]) for row in rows]\n",
+                                               '    sql = "SELECT subject, minutes FROM sessions" + (" WHERE day >= ?" if since is not None else "")\n'
+                                               "    sums = {}\n"
+                                               "    for subject, minutes in conn.execute(sql, params).fetchall():\n"
+                                               "        sums[subject] = sums.get(subject, 0) + minutes\n"
+                                               "    return sorted(sums.items(), key=lambda item: -item[1])\n")],
+                                          "ties go in name order"),
     "not_aligned": (2, [("edit", "studytrack/reports.py", 'f"{subject:<{width}}  {minutes:>{digits}} min"',
                          'f"{subject}  {minutes} min"')], "Python  145 min"),
     "no_empty_message": (2, [("edit", M1, '        print("No sessions yet.")\n        return 0\n', "        return 0\n")],
@@ -454,9 +494,13 @@ def without_tests(*names: str) -> str:
 
 WEAK = {
     "validation": (["test_subject_is_stripped", "test_subject_of_only_spaces_is_refused",
-                    "test_subject_over_40_characters_is_refused", "test_minutes_out_of_range_are_refused"],
+                    "test_subject_over_40_characters_is_refused", "test_minutes_out_of_range_are_refused",
+                    "test_subject_of_40_characters_is_accepted_even_with_spaces_around_it",
+                    "test_minutes_at_the_edges_are_accepted"],
                    ["Session keeps the spaces around a subject", "Session accepts a subject of only spaces",
-                    "longer than 40 characters", "Session accepts 0 minutes", "more than 600 minutes"]),
+                    "longer than 40 characters", "Session accepts 0 minutes", "more than 600 minutes",
+                    "counts the spaces around a subject", "refuses a subject of exactly 40 characters",
+                    "Session refuses 1 minute", "Session refuses 600 minutes"]),
     "totals": (["test_totals_add_up_minutes_biggest_first_ties_by_name"],
                # (test_the_first_day_of_the_week_counts still catches COUNT(*): 1 isn't 30)
                ["smallest total first", "reverse name order"]),
@@ -489,7 +533,7 @@ def test_the_lessons_test_command_runs_the_learners_tests(learner):
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "work/python-capstone/tests"],
                        cwd=learner, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "12 passed" in r.stdout, r.stdout
+    assert "15 passed" in r.stdout, r.stdout
 
 
 def test_every_planted_bug_has_a_message_and_a_group():
@@ -568,6 +612,22 @@ class Session(BaseModel):
         return value
 '''
 
+# The same rule, written with Pydantic's own strip-then-count constraint.
+ALT_MODEL_CONSTRAINTS = '''"""One study session."""
+
+import datetime
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints
+
+
+class Session(BaseModel):
+    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    minutes: int = Field(ge=1, le=600)
+    day: datetime.date = Field(default_factory=datetime.date.today)
+    note: str | None = None
+'''
+
 
 def replace_function(text: str, name: str, new: str) -> str:
     begin = text.index(f"def {name}(")
@@ -575,7 +635,7 @@ def replace_function(text: str, name: str, new: str) -> str:
     return text[:begin] + new + (text[end:] if end != -1 else "")
 
 
-@pytest.mark.parametrize("variant", ["options", "report_lines", "streak", "totals", "model", "tests_package"])
+@pytest.mark.parametrize("variant", ["options", "report_lines", "streak", "totals", "model", "model_constraints", "tests_package"])
 def test_other_correct_solutions_pass(learner, tmp_path, variant):
     at(learner, 4)
     w = ref.work(learner)
@@ -589,6 +649,8 @@ def test_other_correct_solutions_pass(learner, tmp_path, variant):
         p.write_text(replace_function(p.read_text(), name, new))
     elif variant == "model":
         (w / "studytrack/models.py").write_text(ALT_MODEL)
+    elif variant == "model_constraints":
+        (w / "studytrack/models.py").write_text(ALT_MODEL_CONSTRAINTS)
     else:  # tests as a package, with a helper of their own
         (w / "tests/test_studytrack.py").write_text(ref.TESTS.replace("make_db(", "_db("))
         (w / "tests/__init__.py").write_text("")

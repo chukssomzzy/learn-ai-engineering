@@ -86,8 +86,11 @@ CREATE = """CREATE TABLE IF NOT EXISTS sessions (
 
 # Task 3's data: "today" is 2026-03-10 in every check.
 CHECK_TODAY = datetime.date(2026, 3, 10)
-SESSIONS = [("Python", 60, "2026-03-10"), ("Python", 60, "2026-03-09"), ("Git", 45, "2026-03-08"),
-            ("SQL", 45, "2026-03-04"), ("Docker", 30, "2026-03-03"), ("Python", 25, "2026-02-20")]
+EMPTY_WEEK_TODAY = "2026-04-30"  # every session in SESSIONS is older than the 7 days before this
+# SQL is saved before Git on purpose: the tied rows (45 min each) are in reverse name order,
+# so a sort with no name tie-break gets them wrong.
+SESSIONS = [("Python", 60, "2026-03-10"), ("Python", 60, "2026-03-09"), ("SQL", 45, "2026-03-04"),
+            ("Git", 45, "2026-03-08"), ("Docker", 30, "2026-03-03"), ("Python", 25, "2026-02-20")]
 ALL_TOTALS = [("Python", 145), ("Git", 45), ("SQL", 45), ("Docker", 30)]
 WEEK_TOTALS = [("Python", 120), ("Git", 45), ("SQL", 45)]
 
@@ -710,11 +713,17 @@ MODEL_CASES = [
     ("stripped", {"subject": "  Python  ", "minutes": 30, "day": "2026-03-10"},
      ("ok", {"subject": "'Python'"})),
     ("40 characters", {"subject": "x" * 40, "minutes": 30, "day": "2026-03-10"}, ("ok", {})),
+    ("padded 40 characters", {"subject": " " + "x" * 40, "minutes": 30, "day": "2026-03-10"},
+     ("ok", {"subject": repr("x" * 40)})),
+    ("padded both sides", {"subject": "  " + "x" * 40 + "  ", "minutes": 30, "day": "2026-03-10"},
+     ("ok", {"subject": repr("x" * 40)})),
     ("1 minute", {"subject": "Git", "minutes": 1, "day": "2026-03-10"}, ("ok", {})),
     ("600 minutes", {"subject": "Git", "minutes": 600, "day": "2026-03-10"}, ("ok", {})),
     ("empty subject", {"subject": "", "minutes": 30, "day": "2026-03-10"}, ("error", "subject")),
     ("only spaces", {"subject": "   ", "minutes": 30, "day": "2026-03-10"}, ("error", "subject")),
     ("41 characters", {"subject": "x" * 41, "minutes": 30, "day": "2026-03-10"}, ("error", "subject")),
+    ("padded 41 characters", {"subject": " " + "x" * 41, "minutes": 30, "day": "2026-03-10"},
+     ("error", "subject")),
     ("0 minutes", {"subject": "Git", "minutes": 0, "day": "2026-03-10"}, ("error", "minutes")),
     ("601 minutes", {"subject": "Git", "minutes": 601, "day": "2026-03-10"}, ("error", "minutes")),
     ("minutes not a number", {"subject": "Git", "minutes": "lots", "day": "2026-03-10"},
@@ -728,6 +737,9 @@ MODEL_WHY = {
     "no note": "a session without a note",
     "stripped": "a subject with spaces around it, \"  Python  \"",
     "40 characters": "a subject of exactly 40 characters",
+    "padded 40 characters": "a subject of 40 characters with a space in front (40 once it's stripped)",
+    "padded both sides": "a subject of 40 characters with spaces on both sides (40 once it's stripped)",
+    "padded 41 characters": "a subject of 41 characters with a space in front (still 41 once it's stripped)",
     "1 minute": "1 minute",
     "600 minutes": "600 minutes",
     "empty subject": "an empty subject, \"\"",
@@ -795,8 +807,14 @@ def check_model() -> None:
             if not got["ok"]:
                 if got.get("validation"):
                     fields = ", ".join(got["fields"])
+                    hint = ""
+                    if label.startswith("padded"):
+                        hint = (" The length counts the subject after its spaces are stripped, so "
+                                "strip first, then check 1 to 40 characters, both in the field "
+                                "validator. Field(min_length=..., max_length=...) runs before the "
+                                "validator, and counts the spaces.")
                     fail(f"Session refused {why}, which is fine (it complained about: {fields}). "
-                         f"Check the rules in How it fits together.", see=MODEL)
+                         f"Check the rules in How it fits together.{hint}", see=MODEL)
                 fail(f"Session crashed on {why}: {got['error']}", see=MODEL)
             for name, shown in detail.items():
                 if got["fields"][name] != shown:
@@ -813,8 +831,8 @@ def check_model() -> None:
                          f"{shown}.{hint}", see=MODEL)
             continue
         if got["ok"]:
-            rule = {"subject": "subject: str = Field(min_length=1, max_length=40), with a field "
-                               "validator that strips the spaces and refuses an empty result",
+            rule = {"subject": "subject: str, with a field validator that strips the spaces, then "
+                               "refuses the result unless it's 1 to 40 characters long",
                     "minutes": "minutes: int = Field(ge=1, le=600)",
                     "day": "day: date"}[detail]
             fail(f"Session accepted {why}, but it should refuse it with a ValidationError. "
@@ -936,6 +954,7 @@ def log_steps(folder_db: str = "log.db") -> list[tuple[str, str]]:
                            db=folder_db)),
         ("quote", main_call(["log", "Rock 'n' roll", "20", "--day", "2026-03-09"], db=folder_db)),
         ("plain", main_call(["log", "Git", "30"], db=folder_db)),
+        ("padded", main_call(["log", "  Git ", "45", "--day", "2026-03-10"], db="padded.db")),
         ("today", "value = [repr(datetime.date.today())]"),
         ("default_db", "import os\nos.makedirs('here', exist_ok=True)\n"
                        + main_call(["log", "SQL", "15", "--day", "2026-03-08"], db=None, cwd="here")),
@@ -945,14 +964,52 @@ def log_steps(folder_db: str = "log.db") -> list[tuple[str, str]]:
 def log_results() -> tuple[dict[str, Ran], Probe]:
     check_task1_files()
     result = get_steps(log_steps(), {"full": "study log Python 45 ..."})
-    runs = {label: ran(result.steps[label].value) for label in ("full", "quote", "plain", "default_db")}
+    runs = {label: ran(result.steps[label].value) for label in ("full", "quote", "plain", "padded", "default_db")}
     return runs, result
+
+
+def environ_read_at_load() -> str:
+    """Where the package reads the environment when its files load (outside every function
+    body, default values and decorators included), like "studytrack/db.py, line 6"; or ''."""
+
+    def at_load(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                if not isinstance(child, ast.Lambda):
+                    for decorator in child.decorator_list:
+                        yield decorator
+                        yield from at_load(decorator)
+                for default in [*child.args.defaults, *[d for d in child.args.kw_defaults if d]]:
+                    yield default
+                    yield from at_load(default)
+                continue
+            yield child
+            yield from at_load(child)
+
+    reads = ("environ", "getenv")
+    for path in sorted(pkg_dir().glob("*.py")):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        for node in at_load(tree):
+            if (isinstance(node, ast.Attribute) and node.attr in reads) \
+                    or (isinstance(node, ast.Name) and node.id in reads):
+                return f"{REL}/{PKG}/{path.name}, line {node.lineno}"
+    return ""
+
+
+def logged_line(minutes: int, subject: str, day: str) -> str:
+    return f"Logged {minutes} min of {subject} on {day}."
 
 
 def check_log() -> None:
     runs, result = log_results()
     today = date_of(result.steps["today"].value[0])
-    for label in ("full", "quote", "plain"):
+    for label, line in [("full", logged_line(45, "Python", "2026-03-10")),
+                        ("quote", logged_line(20, "Rock 'n' roll", "2026-03-09")),
+                        ("plain", logged_line(30, "Git", today)),
+                        ("padded", logged_line(45, "Git", "2026-03-10"))]:
         r = runs[label]
         explain_main_problem(r)
         if r.code != 0:
@@ -961,13 +1018,28 @@ def check_log() -> None:
         if not r.text:
             fail(f"`{r.shown}` printed nothing. Say what was saved, like: "
                  "Logged 45 min of Python on 2026-03-10.", see=TASK2)
+        if r.lines != [line]:
+            fail(f"`{r.shown}` printed:\n{r.shown_output()}\nbut it should print exactly one line:"
+                 f"\n    {line}\n(\"Logged\", the minutes, \" min of \", the subject, \" on \", the "
+                 "day and a full stop, using the session's own values: the subject without the "
+                 "spaces around it.)", see=TASK2)
     db = result.folder / "log.db"
     problem = table_problem(db, "After `study log ...` with STUDY_DB set to a file")
     if problem:
         if not db.is_file():
+            early = environ_read_at_load()
+            if early:
+                fail("After `study log Python 45 ...` with STUDY_DB set, there's no database file "
+                     f"where STUDY_DB says. {early} reads the environment outside any function. "
+                     "STUDY_DB is read when the file loads, so it's read before the command sets "
+                     "it, and you always get study.db. Move os.environ.get(...) inside the "
+                     "function that opens the database, so it runs each time a command runs.",
+                     see=ARGV)
             fail(f"After `study log Python 45 ...` with STUDY_DB set, there's no database file "
                  "where STUDY_DB says. Open the path from os.environ.get(\"STUDY_DB\", "
-                 "\"study.db\").", see=SQL)
+                 "\"study.db\"), inside the function that runs the command: if it's at the top "
+                 "of a file, STUDY_DB is read when the file loads, so move it inside the "
+                 "function.", see=ARGV)
         fail(problem, see=SQL)
     rows = read_rows(db) or []
     want = [("Python", 45, "2026-03-10", "read chapter 3"), ("Rock 'n' roll", 20, "2026-03-09", None),
@@ -993,7 +1065,13 @@ def check_log() -> None:
     if not here.is_file() or not read_rows(here):
         fail("With STUDY_DB not set, `study log SQL 15 --day 2026-03-08` didn't save to study.db "
              "in the folder it ran in. Use os.environ.get(\"STUDY_DB\", \"study.db\"): the second "
-             "value is what you get when STUDY_DB isn't set.", see=SQL)
+             "value is what you get when STUDY_DB isn't set.", see=ARGV)
+    padded_rows = read_rows(result.folder / "padded.db")
+    if padded_rows != [("Git", 45, "2026-03-10", None)]:
+        fail("`study log '  Git ' 45 --day 2026-03-10` saved "
+             f"{padded_rows!r}, but it should save [('Git', 45, '2026-03-10', None)]: the subject "
+             "is saved without the spaces around it. Save the Session's subject, which the model "
+             "already stripped.", see=TASK2)
 
 
 def date_of(text: str) -> str:
@@ -1042,6 +1120,12 @@ def check_bad_input() -> None:
         if "Traceback" in r.text:
             fail(f"`{r.shown}` ({why}) printed a traceback:\n{r.shown_output()}\nCatch the error "
                  "and print a short reason instead.", see=TASK2)
+        if fields:
+            lines = [ln.strip() for ln in r.text.splitlines() if ln.strip()]
+            if len(lines) != len(fields) or not all(ln.startswith("error:") for ln in lines):
+                fail(f"`{r.shown}` ({why}) printed:\n{r.shown_output()}\nbut it should print one "
+                     f"line per problem ({len(fields)} here), and every line starts with "
+                     "\"error:\": f\"error: {where}: {problem['msg']}\"", see=MODEL)
         missing = [f for f in fields if f not in r.text]
         if missing:
             fail(f"`{r.shown}` ({why}) printed:\n{r.shown_output()}\nbut the reason doesn't name "
@@ -1241,6 +1325,7 @@ def _command_runs() -> tuple[dict[str, Ran], Path]:
     steps = [
         ("report", main_call(["report"], today=t, db="data.db")),
         ("week", main_call(["report", "--week"], today=t, db="data.db")),
+        ("week_empty", main_call(["report", "--week"], today=EMPTY_WEEK_TODAY, db="data.db")),
         ("empty", main_call(["report"], today=t, db="empty.db")),
         ("odd", main_call(["report", "--month"], today=t, db="data.db")),
         ("streak", main_call(["streak"], today=t, db="data.db")),
@@ -1267,10 +1352,12 @@ def check_today_parameter() -> None:
 
 def check_report_command() -> None:
     runs, _ = command_runs()
-    for label, want, how in [
-        ("report", ref_report_lines(ALL_TOTALS), "study report"),
-        ("week", ref_report_lines(WEEK_TOTALS), "study report --week"),
-        ("empty", ["No sessions yet."], "study report, on an empty database,"),
+    for label, want, how, today in [
+        ("report", ref_report_lines(ALL_TOTALS), "study report", "2026-03-10"),
+        ("week", ref_report_lines(WEEK_TOTALS), "study report --week", "2026-03-10"),
+        ("week_empty", ["No sessions yet."], "study report --week, when nothing was saved in "
+         "the last 7 days (the sessions are all older),", EMPTY_WEEK_TODAY),
+        ("empty", ["No sessions yet."], "study report, on an empty database,", "2026-03-10"),
     ]:
         r = runs[label]
         explain_main_problem(r, see=TASK3)
@@ -1281,7 +1368,10 @@ def check_report_command() -> None:
                          "since=week_start(today) to totals().")
             elif label == "week" and any("Docker" in ln for ln in r.lines):
                 extra = "\nIt counts 2026-03-03, 7 days before today: that's 8 days."
-            fail(f"{how} with today = 2026-03-10 printed:\n{r.shown_output()}\n"
+            if label == "week_empty":
+                extra = ("\nDecide \"no sessions\" from the rows you print (the week's), not from "
+                         "the whole table.")
+            fail(f"{how} with today = {today} printed:\n{r.shown_output()}\n"
                  f"(and returned {r.code}), but it should print, and return 0:\n"
                  + "\n".join("    " + ln for ln in want)
                  + f"{extra}\nThe checks' database holds: "
@@ -1317,8 +1407,17 @@ def check_streak_command() -> None:
 # name: (file, line in the reference, what it becomes). Each one is a planted bug.
 MUTANTS = {
     "keeps_spaces": ("models.py", "        value = value.strip()\n", "        value = value\n"),
-    "allows_blank": ("models.py", '        if value == "":\n', "        if value is None:\n"),
-    "allows_long": ("models.py", "max_length=40", "max_length=400"),
+    "allows_blank": ("models.py", "not 1 <= len(value)", "not 0 <= len(value)"),
+    "allows_long": ("models.py", "<= len(value) <= 40", "<= len(value) <= 400"),
+    "counts_the_spaces": ("models.py",
+                          "        value = value.strip()\n        if not 1 <= len(value) <= 40:\n"
+                          "            raise ValueError(\"subject must be 1 to 40 characters\")\n",
+                          "        if not 1 <= len(value) <= 40:\n"
+                          "            raise ValueError(\"subject must be 1 to 40 characters\")\n"
+                          "        value = value.strip()\n"),
+    "refuses_40_characters": ("models.py", "<= len(value) <= 40", "<= len(value) <= 39"),
+    "refuses_one_minute": ("models.py", "ge=1, le=600", "ge=2, le=600"),
+    "refuses_600_minutes": ("models.py", "ge=1, le=600", "ge=1, le=599"),
     "allows_zero": ("models.py", "ge=1, le=600", "ge=0, le=600"),
     "allows_too_many": ("models.py", "ge=1, le=600", "ge=1, le=6000"),
     "counts_sessions": ("db.py", "SUM(minutes)", "COUNT(*)"),
@@ -1348,6 +1447,15 @@ SLIPPED = {
                     "Check that minutes=0 raises ValidationError."),
     "allows_too_many": ("Session accepts more than 600 minutes",
                         "Check that minutes=601 raises ValidationError."),
+    "counts_the_spaces": ("Session counts the spaces around a subject toward its 40 characters",
+                          "Check that \" \" + \"x\" * 40 is accepted: it's 40 characters once the "
+                          "spaces are stripped."),
+    "refuses_40_characters": ("Session refuses a subject of exactly 40 characters",
+                              "Check that \"x\" * 40 is accepted: 40 is allowed."),
+    "refuses_one_minute": ("Session refuses 1 minute",
+                           "Check that minutes=1 is accepted: 1 is allowed."),
+    "refuses_600_minutes": ("Session refuses 600 minutes",
+                            "Check that minutes=600 is accepted: 600 is allowed."),
     "counts_sessions": ("totals() counts sessions instead of adding up their minutes",
                         "Save two sessions of the same subject with different minutes, and check "
                         "totals(conn) adds them up."),
@@ -1370,7 +1478,9 @@ SLIPPED = {
 }
 
 GROUPS = {
-    "validation": ["keeps_spaces", "allows_blank", "allows_long", "allows_zero", "allows_too_many"],
+    "validation": ["keeps_spaces", "allows_blank", "allows_long", "allows_zero", "allows_too_many",
+                   "counts_the_spaces", "refuses_40_characters", "refuses_one_minute",
+                   "refuses_600_minutes"],
     "totals": ["counts_sessions", "smallest_first", "ties_reversed"],
     "week": ["week_eight_days", "week_skips_first_day"],
     "streak": ["streak_needs_today", "streak_ignores_gaps"],

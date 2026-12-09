@@ -20,7 +20,7 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 ## Task 2: Log a session, validated
 
 <details><summary>Hint 1</summary>Three pieces, in three files: the <code>Session</code> model (<code>models.py</code>), saving it (<code>db.py</code>), and the <code>log</code> command that joins them (<code>__main__.py</code>). Write and try each piece at the <code>&gt;&gt;&gt;</code> prompt before the next (see <em>Trying it out</em>).</details>
-<details><summary>Hint 2</summary>The model is <em>Recap: a Pydantic model</em> with other names: <code>Field(min_length=1, max_length=40)</code> for the subject, <code>Field(ge=1, le=600)</code> for the minutes, and a <code>field_validator("subject")</code> that strips the spaces and raises <code>ValueError</code> if nothing is left.</details>
+<details><summary>Hint 2</summary>The model is <em>Recap: a Pydantic model</em> with other names. The subject is a plain <code>subject: str</code>, with one <code>field_validator("subject")</code> that strips the spaces, then raises <code>ValueError</code> unless the result is 1 to 40 characters long: <code>if not 1 &lt;= len(value) &lt;= 40:</code>. Don't give the subject <code>Field(min_length=..., max_length=...)</code>: <code>Field</code> rules run first and count the spaces, so <code>" " + "x" * 40</code> would be refused. The minutes are <code>Field(ge=1, le=600)</code>.</details>
 <details><summary>Hint 3</summary>In <code>log</code>: take the options out, check there are two words left, build a dictionary <code>{"subject": ..., "minutes": ..., "day": ..., "note": ...}</code>, and call <code>Session.model_validate(fields)</code> inside <code>try:</code>. In <code>except ValidationError as err:</code>, loop over <code>err.errors()</code> and print <code>f"error: {where}: {problem['msg']}"</code>, then <code>return 1</code>. Only after that, open the database.</details>
 
 ### "default_factory"
@@ -30,6 +30,7 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 ### "STUDY_DB"
 
 <details><summary>Hint 1</summary>Open the database at <code>os.environ.get("STUDY_DB", "study.db")</code>, and read it inside the function that runs the command, not once at the top of the file.</details>
+<details><summary>Hint 2</summary>If the message says "STUDY_DB is read when the file loads", you wrote <code>DB = os.environ.get(...)</code> (or a default value like <code>def f(path=os.environ.get(...))</code>) outside any function. Python runs that once, when the file loads, before the command sets <code>STUDY_DB</code>. Move the <code>os.environ.get(...)</code> call inside the function. See <em>Recap: reading the command line</em>.</details>
 
 ### "the SQL text was broken" or "Never put values into SQL"
 
@@ -41,7 +42,7 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 <details><summary>Hint 2</summary><code>totals</code> is one <code>SELECT subject, SUM(minutes) AS total FROM sessions ... GROUP BY subject ORDER BY total DESC, subject</code>, with <code>WHERE day &gt;= ?</code> before <code>GROUP BY</code> only when <code>since</code> isn't <code>None</code>. Pass <code>since.isoformat()</code> as the value.</details>
 <details><summary>Hint 3</summary><code>streak</code>: if <code>today</code> is in the set, start there; else if yesterday is, start there; else return 0. Then count while the day is in the set, stepping back with <code>day = day - timedelta(days=1)</code>.</details>
 
-### "8 days" or "the week"
+### "8 days" or "7 days before" or "week_start"
 
 <details><summary>Hint 1</summary>"The last 7 days, today included" starts <strong>6</strong> days before today: <code>today - timedelta(days=6)</code>. And the first day counts: <code>day &gt;= ?</code>, not <code>day &gt; ?</code>.</details>
 

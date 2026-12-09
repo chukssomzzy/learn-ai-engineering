@@ -14,7 +14,7 @@ work/python-capstone/
 │   └── reports.py        week_start, streak, report_lines
 ├── tests/                Task 4: your tests
 ├── CHANGELOG.md          Task 5
-├── uv.lock               Task 5
+├── uv.lock               made by uv; Task 5 updates it
 └── Dockerfile            Task 6 (optional)
 ```
 

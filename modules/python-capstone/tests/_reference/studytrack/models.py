@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 
 
 class Session(BaseModel):
-    subject: str = Field(min_length=1, max_length=40)
+    subject: str
     minutes: int = Field(ge=1, le=600)
     day: date = Field(default_factory=date.today)
     note: str | None = None
@@ -15,6 +15,6 @@ class Session(BaseModel):
     @classmethod
     def tidy_subject(cls, value: str) -> str:
         value = value.strip()
-        if value == "":
-            raise ValueError("subject can't be only spaces")
+        if not 1 <= len(value) <= 40:
+            raise ValueError("subject must be 1 to 40 characters")
         return value

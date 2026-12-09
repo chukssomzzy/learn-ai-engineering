@@ -117,10 +117,20 @@ def test_subject_over_40_characters_is_refused():
         Session(subject="x" * 41, minutes=30)
 
 
+def test_subject_of_40_characters_is_accepted_even_with_spaces_around_it():
+    assert Session(subject="x" * 40, minutes=30).subject == "x" * 40
+    assert Session(subject=" " + "x" * 40 + " ", minutes=30).subject == "x" * 40
+
+
 @pytest.mark.parametrize("minutes", [0, 601])
 def test_minutes_out_of_range_are_refused(minutes):
     with pytest.raises(ValidationError):
         Session(subject="Python", minutes=minutes)
+
+
+@pytest.mark.parametrize("minutes", [1, 600])
+def test_minutes_at_the_edges_are_accepted(minutes):
+    assert Session(subject="Python", minutes=minutes).minutes == minutes
 
 
 def test_totals_add_up_minutes_biggest_first_ties_by_name(tmp_path):

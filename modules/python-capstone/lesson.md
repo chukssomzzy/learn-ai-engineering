@@ -53,7 +53,9 @@ There are three commands.
 one session. Without `--day`, the day is today. The input is checked first:
 
 - the subject has the spaces around it removed, and must then be 1 to 40
-  characters long;
+  characters long. The spaces don't count: `"  Git "` is saved as `Git`, a
+  subject of 40 letters with a space on each side is fine, and a subject of
+  only spaces is refused;
 - the minutes are a whole number from 1 to 600;
 - the day is a real date, written like `2026-03-10`.
 
@@ -114,14 +116,14 @@ study
 
 ```text
 error: minutes: Input should be greater than or equal to 1
-error: subject: String should have at least 1 character
+error: subject: Value error, subject must be 1 to 40 characters
 error: minutes: Input should be a valid integer, unable to parse string as an integer
 usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | study report [--week] | study streak
 ```
 
 Each of those returns 1. The exact wording of an error doesn't matter, as
-long as it names the field. The rest of the output, above, is exactly what
-the checks look for.
+long as each line starts with `error:` and names the field. The rest of the
+output, above, is exactly what the checks look for.
 
 ## How it fits together
 
@@ -171,26 +173,49 @@ wording of the errors.
 
 ## Trying it out
 
-The course's Python already has Pydantic, so you can run your package from
-its folder with `python -m`:
+Run your package with `uv run python`, from the package's folder. `uv run`
+makes sure the packages your project needs (Pydantic, here) are installed,
+then runs Python with them, in any terminal. Plain `python` only has Pydantic
+when the course's environment is switched on, so don't count on it:
 
 ```bash
-(cd work/python-capstone && python -m studytrack log Python 45)
-(cd work/python-capstone && python -m studytrack report)
+(cd work/python-capstone && uv run python -m studytrack log Python 45)
+(cd work/python-capstone && uv run python -m studytrack report)
 ```
 
-That saves to `work/python-capstone/study.db` (Git ignores `*.db` files
-there: it's your data, not code). To try things on a database you can throw
-away, set `STUDY_DB` for one command, in front of it:
+The first time, `uv run` needs the internet, and it makes two things in
+`work/python-capstone`:
+
+- `.venv`, a folder with a Python of its own and the packages `studytrack`
+  needs. Git ignores it (your `.gitignore` leaves it out), and uv can always
+  make it again.
+- `uv.lock`, a file with the exact version of every package uv installed. You
+  commit this one in Task 5. Until then, `uv run course check` lists it under
+  "Not committed yet": that's fine.
+
+You may also see the harmless `VIRTUAL_ENV ... will be ignored` warning
+from [uv.lock](../python-packages/lesson.md#uvlock) in *Modules, packages and
+uv*. The command still runs.
+
+Got `ModuleNotFoundError: No module named 'pydantic'`? Plain `python` doesn't
+have Pydantic in your terminal. Put `uv run` in front: `uv run python ...`.
+
+The first command saves to `work/python-capstone/study.db` (Git ignores `*.db`
+files there: it's your data, not code). To try things on a database you can
+throw away, set `STUDY_DB` for one command, in front of it:
 
 ```bash
-(cd work/python-capstone && STUDY_DB=/tmp/try.db python -m studytrack report)
+(cd work/python-capstone && STUDY_DB=/tmp/try.db uv run python -m studytrack report)
 ```
 
-Or call `main` yourself at the `>>>` prompt, with any day you like as today:
+If you change the table in `CREATE TABLE`, delete the old database file:
+`CREATE TABLE IF NOT EXISTS` keeps the old table.
+
+Or call `main` yourself at the `>>>` prompt, with any day you like as today.
+This one uses a database file of its own, empty at first, so the streak is 0:
 
 ```bash
-(cd work/python-capstone && python)
+(cd work/python-capstone && STUDY_DB=/tmp/prompt.db uv run python)
 ```
 
 ```text
@@ -282,9 +307,36 @@ returns it (changed, if you like), or raises `ValueError`
 'python'
 ```
 
-A validator like this runs **after** the type and `Field` rules. So if you
-strip spaces in a validator, check the length again there, after
-stripping: `Field(min_length=1)` saw the spaces too.
+A validator like this runs **after** the type and `Field` rules. So a rule
+about the **stripped** text can't be a `Field` rule: `Field(max_length=8)`
+counts the spaces too. Strip first, then check the length, both in the
+validator:
+
+```python
+>>> class Nick(BaseModel):
+...     name: str
+...     @field_validator("name")
+...     @classmethod
+...     def tidy(cls, value: str) -> str:
+...         value = value.strip()
+...         if not 1 <= len(value) <= 8:
+...             raise ValueError("name must be 1 to 8 characters")
+...         return value
+...
+>>> Nick(name=" Ada ").name
+'Ada'
+>>> Nick(name=" " + "x" * 8).name
+'xxxxxxxx'
+>>> try:
+...     Nick(name="   ")
+... except ValidationError as err:
+...     print(err.errors()[0]["msg"])
+...
+Value error, name must be 1 to 8 characters
+```
+
+That's the shape of `Session`'s `subject`: no `Field` rule at all, just
+`subject: str` and one validator that strips, then checks 1 to 40 characters.
 
 ### A default worked out each time: `default_factory`
 
@@ -450,7 +502,7 @@ There's no `argparse` here: the course hasn't taught it, and the brief
 needs very little.
 
 An **environment variable** is a setting given to a program by the
-terminal it runs in. `STUDY_DB=/tmp/try.db python -m studytrack report`
+terminal it runs in. `STUDY_DB=/tmp/try.db uv run python -m studytrack report`
 sets `STUDY_DB` for that one command. Python reads it with
 `os.environ.get`, which takes a default for when it isn't set:
 
@@ -460,8 +512,23 @@ sets `STUDY_DB` for that one command. Python reads it with
 'study.db'
 ```
 
-Read `STUDY_DB` when a command runs (inside a function), not once at the
-top of the file: then a test can change it.
+**Careful:** read `STUDY_DB` when a command runs (inside a function), not
+once at the top of the file. Python runs the top of a file **once, when the
+file loads**: before a test (or a check) has set `STUDY_DB`. A value read
+there is stuck:
+
+```python
+import os
+
+DB = os.environ.get("STUDY_DB", "study.db")  # read ONCE, when the file loads
+
+
+def database():
+    return os.environ.get("STUDY_DB", "study.db")  # read each time it's called
+```
+
+Write it the second way. With the first, `DB` is `study.db` every time,
+whatever `STUDY_DB` says when the command runs.
 
 ## Recap: dates and today
 
@@ -701,15 +768,18 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    For now, any other word prints `error: unknown command ...` and the
    usage line, and returns 1. End the file with
    `if __name__ == "__main__":` and `sys.exit(main())`.
-4. Try it: `(cd work/python-capstone && python -m studytrack)` prints the
-   usage line. Then check.
+4. Try it: `(cd work/python-capstone && uv run python -m studytrack)` prints
+   the usage line (see *Trying it out* for what `uv run` makes the first
+   time). Then check.
 
 ### Task 2: Log a session, validated
 
 1. In `models.py`, write the `Session` model from *How it fits together*,
-   with the brief's rules. Strip the subject's spaces in a validator, and
-   refuse a subject that's empty after stripping. Use
-   `Field(default_factory=date.today)` for the day.
+   with the brief's rules. For the subject, use a plain `subject: str` and
+   one validator: strip the spaces, then refuse the result unless it's 1 to
+   40 characters long. (Not `Field(min_length=..., max_length=...)`: it runs
+   first, and counts the spaces.) Use `Field(ge=1, le=600)` for the minutes
+   and `Field(default_factory=date.today)` for the day.
 2. In `db.py`, write `connect(path)` (with the `CREATE TABLE` from *How it
    fits together*) and `add_session(conn, session)`. Save the day with
    `.isoformat()`, and use `?` for every value.
@@ -764,12 +834,13 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    from `studytrack.models`, `studytrack.db` and `studytrack.reports`. Cover
    each rule at its edges:
    - **validation:** a subject keeps no spaces around it; a subject of only
-     spaces, and one of 41 characters, are refused; 0 and 601 minutes are
-     refused;
+     spaces, and one of 41 characters, are refused; a subject of 40
+     characters is accepted, even with spaces around it; 0 and 601 minutes
+     are refused, and 1 and 600 are accepted;
    - **totals:** minutes are added up, the biggest total comes first, and
      equal totals are in name order;
-   - **the week:** it starts 6 days before today, and a session on that
-     first day counts;
+   - **the week:** it starts 6 days before today, and `totals(conn, since)`
+     counts a session saved on the `since` day;
    - **the streak:** it may end yesterday, and it stops at a missing day.
 4. Run them:
 
@@ -788,8 +859,9 @@ yourself (see *Trying it out*), and read any error from the bottom up.
 Time for version 1.0.0: tested on every push, with a changelog, a lock file
 and an annotated tag. Read *Two packages in one repository* first.
 
-1. Add pytest as a dev dependency. This also writes
-   `work/python-capstone/uv.lock`:
+1. Add pytest as a dev dependency. This adds it to `pyproject.toml` and
+   updates `work/python-capstone/uv.lock` (`uv run` made that file already;
+   if it's missing, this makes it):
 
    ```bash
    (cd work/python-capstone && uv add --dev pytest)
@@ -839,7 +911,9 @@ jobs:
 
 It's *Tags, releases and CI*'s tests workflow, for this folder. `paths:`
 also lists the workflow file itself, so a change to the workflow is tested
-too.
+too. It runs `uv run pytest` in the package's own environment, which only
+has what `pyproject.toml` asks for: that's why step 1 added pytest as a dev
+dependency.
 
 #### The release workflow
 
@@ -986,3 +1060,14 @@ they outlive each container.
    is in your folder. (`*.db` in `.gitignore` keeps it out of Git.)
 4. Check. The checks build your image, then log sessions and print the
    report with containers of their own.
+5. Commit and push the two new files (the checks' "Not committed yet" note
+   lists them, until you do):
+
+   ```bash
+   git add work/python-capstone/Dockerfile work/python-capstone/.dockerignore
+   git commit -m "studytrack: a Dockerfile"
+   git push
+   ```
+
+   `work/python-capstone/data` stays out: `*.db` in `.gitignore` covers the
+   database in it.
