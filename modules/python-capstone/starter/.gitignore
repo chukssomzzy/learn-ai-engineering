@@ -1,0 +1,8 @@
+# Your own study sessions: a database on your computer, not part of the code.
+*.db
+
+# Made by tools
+.venv/
+dist/
+__pycache__/
+.pytest_cache/
