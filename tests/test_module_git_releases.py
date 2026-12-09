@@ -585,3 +585,52 @@ def test_learner_who_skipped_the_optional_tests_uses_the_lesson_snippet(learner,
     assert tasks(learner, tmp_path) == {1: True, 2: True, 3: True, 4: False}
     r = course(learner, "check", "python-packages")
     assert r.returncode == 0, r.stdout  # the snippet even earns python-packages' optional Task 6
+
+
+# --------------------------------------------------------------------------- next to the capstone
+# The python-capstone's studytrack has its own workflows (studytrack-*.yml) and its own tags
+# (studytrack-v*) in the same repository. They belong to another package: never graded as
+# reportcard's, and never blamed as a misnamed reportcard tag.
+
+
+def studytrack_workflows(repo: Path, release: bool = True) -> None:
+    from solutions import python_capstone as cap
+    write(repo, cap.CI_FILE, cap.CI_WORKFLOW)
+    if release:
+        write(repo, cap.RELEASE_FILE, cap.RELEASE_WORKFLOW)
+
+
+def test_studytrack_workflows_are_not_reportcards(me):
+    studytrack_workflows(me)
+    shown = check(me).stdout
+    assert "There's no workflow file of yours in .github/workflows yet" in shown, shown
+    assert "studytrack" not in shown, shown
+
+
+def test_studytrack_release_workflow_is_not_reportcards(me, tmp_path):
+    gr.solve(me)
+    studytrack_workflows(me)
+    commit_all(me, "studytrack workflows")
+    git(me, "push", "-q", "origin", "main")
+    r = check(me)
+    assert r.returncode == 0, out(r)
+    assert "There's no release workflow in .github/workflows yet" in r.stdout, r.stdout
+    assert tasks(me, tmp_path) == {1: True, 2: True, 3: True, 4: False}
+
+
+def test_studytrack_tag_is_not_a_misnamed_reportcard_tag(me):
+    ready_to_tag(me)
+    git(me, "tag", "-a", "studytrack-v1.0.0", "-m", "studytrack 1.0.0")
+    shown = check(me).stdout
+    assert "There's no reportcard-v<version> tag yet" in shown, shown
+    assert "studytrack-v1.0.0" not in shown, shown
+
+
+def test_finished_capstone_keeps_git_releases_green(me, tmp_path):
+    from solutions import python_capstone as cap
+    gr.solve_all(me)
+    start(me, "python-capstone")
+    cap.solve(me)
+    assert tasks(me, tmp_path) == {1: True, 2: True, 3: True, 4: True}
+    ci = ci_clone(me, tmp_path)
+    assert tasks(ci, tmp_path, GITHUB_ACTIONS="true") == {1: True, 2: True, 3: True, 4: True}

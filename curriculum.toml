@@ -161,3 +161,10 @@ track = "Python"
 requires = ["docker", "python-sql"]
 optional = true
 check_timeout = 900
+
+[[module]]
+slug = "python-capstone"
+title = "Capstone: study tracker"
+track = "Python"
+requires = ["python-pydantic", "git-releases"]
+check_timeout = 600

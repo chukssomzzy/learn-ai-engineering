@@ -101,7 +101,7 @@ def test_progress_is_published_to_its_own_branch(learner, tmp_path):
     origin = tmp_path / "origin.git"
     files = git(origin, "ls-tree", "--name-only", "progress").split()
     assert "progress.svg" in files and "PROGRESS.md" in files
-    assert "1 / 23 modules complete" in git(origin, "show", "progress:PROGRESS.md")
+    assert "1 / 24 modules complete" in git(origin, "show", "progress:PROGRESS.md")
     assert git(learner, "rev-parse", "main").strip() == main_before  # main untouched
     assert "unchanged" in course(learner, "publish-progress", str(out)).stdout
 
@@ -113,6 +113,49 @@ def test_check_warns_about_uncommitted_work(learner):
     assert r.returncode == 0 and "Not committed yet" in r.stdout and "solution.py" in r.stdout
     commit_all(learner, "Done")
     assert "Not committed yet" not in course(learner, "check", "python-functions").stdout
+
+
+def test_complete_line_asks_to_commit_and_push_only_while_something_is_left(learner):
+    start(learner, "python-functions")
+    python_functions.solve(learner)
+    ask = "Commit and push to make it official"
+    done = "Your work is committed and pushed"
+
+    r = course(learner, "check", "python-functions")  # saved, not committed
+    assert "Module complete" in r.stdout and ask in r.stdout and done not in r.stdout, r.stdout
+
+    commit_all(learner, "Done")  # committed, not pushed
+    r = course(learner, "check", "python-functions")
+    assert "Module complete" in r.stdout and ask in r.stdout and done not in r.stdout, r.stdout
+    assert "Not committed yet" not in r.stdout
+
+    git(learner, "push", "-q", "origin", "main")  # nothing left
+    r = course(learner, "check", "python-functions")
+    assert "Module complete" in r.stdout and done in r.stdout and ask not in r.stdout, r.stdout
+
+    (learner / "work/python-functions/notes.txt").write_text("one more thing\n")  # new change
+    r = course(learner, "check", "python-functions")
+    assert ask in r.stdout and done not in r.stdout, r.stdout
+
+
+def test_complete_line_asks_for_a_push_of_course_toml_too(learner):
+    start(learner, "python-functions")
+    python_functions.solve(learner)
+    commit_all(learner, "Done")
+    git(learner, "push", "-q", "origin", "main")
+    course(learner, "init", "--repo", "ada/my-course")
+    commit_all(learner, "Name my repo")  # committed, but only course.toml / README.md changed
+    r = course(learner, "check", "python-functions")
+    assert "Commit and push to make it official" in r.stdout, r.stdout
+
+
+def test_complete_line_still_asks_when_the_repo_has_no_remote(learner):
+    start(learner, "python-functions")
+    python_functions.solve(learner)
+    commit_all(learner, "Done")
+    git(learner, "remote", "remove", "origin")
+    r = course(learner, "check", "python-functions")
+    assert "Commit and push to make it official" in r.stdout, r.stdout
 
 
 def test_init_rejects_placeholders_and_accepts_urls(learner):
@@ -127,8 +170,8 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
     from solutions import (
         git_branches, git_capstone, git_commits, git_conflicts, git_pull_requests, git_remotes, git_undo,
         git_bisect, git_rebase, python_classes, python_dicts, python_errors, python_files, python_lists,
-        git_releases, python_async, python_http, python_packages, python_pydantic, python_sql,
-        python_testing, python_text, workspace,
+        git_releases, python_async, python_capstone, python_http, python_packages, python_pydantic,
+        python_sql, python_testing, python_text, workspace,
     )
 
     for slug, sol in [("workspace", workspace), ("git-commits", git_commits),
@@ -142,7 +185,8 @@ def test_every_module_solution_passes_and_ci_is_green(learner):
                       ("python-packages", python_packages), ("python-classes", python_classes),
                       ("python-sql", python_sql), ("git-bisect", git_bisect),
                       ("python-http", python_http), ("python-pydantic", python_pydantic),
-                      ("python-async", python_async), ("git-releases", git_releases)]:
+                      ("python-async", python_async), ("git-releases", git_releases),
+                      ("python-capstone", python_capstone)]:
         # The Docker modules are in test_platform_docker.py: they need Docker and, on a Mac,
         # a folder Docker can see.
         start(learner, slug)

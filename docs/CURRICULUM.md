@@ -8,8 +8,8 @@ Linux use; everything else is taught.
 - **Path:** Start here → Git essentials → Python, with deeper Git modules placed once there is
   real code to version → LLM application engineering. Each track ends in a capstone.
 - **Every module** is a short lesson, a quiz on that lesson, then one hands-on project built in
-  3 to 6 numbered tasks, easy to hard. Each task builds on the last; the final one or two are
-  optional extensions.
+  3 to 6 numbered tasks (capstones have more), easy to hard. Each task builds on the last; the
+  final one or two are optional extensions.
 - **Grading:** tests run in seconds with `uv run course check` in a Codespace, and again on
   GitHub Actions on every push.
 - **Status:** Built = released in the course. Built, unreleased = written and tested, waiting to
@@ -65,10 +65,10 @@ later modules assume it. The track ends in the Python capstone.
 | 12 | Errors and exceptions | Tracebacks, exception types, `try`/`except`, catching only what you expect, `raise`, your own exception class, `raise ... from err`, `else`/`finally` | **Safe settings loader:** turn text into a port → explain a missing file → explain broken JSON → reject bad values → fill in defaults → *report every problem at once* | Built |
 | 13 | Testing with pytest | Writing tests, `assert`, reading pytest output, edge cases, `pytest.raises`, `parametrize`, test-first fixes, using AI coding assistants well and checking their output with tests | **Bug hunt:** you write the tests for a small shop module → they must catch planted bugs → edge cases → bad discounts raise → find and fix the real bug → *a parametrised test* | Built |
 | 14 | Rewriting history: rebase | `rebase`, interactive rebase (fixup, reword, reorder, drop), conflicts mid-rebase, the golden rule, recovering with `ORIG_HEAD` and the reflog | **Tidy a messy branch:** put your branch on top of main → squash fix-ups → reword messages → rebase through a conflict → *move a stray commit to its own branch* | Built |
-| 15 | Modules, packages and uv | Modules and imports, `if __name__ == "__main__"`, packages, relative imports, `python -m`, `pyproject.toml` and entry points, what uv does | **Package your toolkit:** split out a module → make a package → print the report with `python -m` → handle a missing file → describe it in `pyproject.toml` → *test your package* | Built, unreleased |
-| 16 | Classes and dataclasses | Classes, `self`, methods, `@dataclass`, `field(default_factory=...)`, custom exceptions from methods, dates and `timedelta` | **Library system:** describe a book → members and a library → find a book or member → lend and return → overdue fines → *save and load as JSON* | Built, unreleased |
-| 17 | Databases and SQL *(optional: skip if you know SQL)* | Tables, `SELECT`/`WHERE`, foreign keys, `JOIN` and `LEFT JOIN`, `GROUP BY`, indexes, transactions, SQLite from Python, `?` parameters against SQL injection | **Library database:** create the tables → add and find books → lend and return → overdue loans with a JOIN → loans per member with GROUP BY and an index → *lend several books all-or-nothing* | Built, unreleased |
-| 18 | Finding bugs with git bisect | Binary search through history, `bisect start/good/bad/reset/skip/log`, `bisect run` and exit codes | **Find the breaking commit:** bisect by hand → automate with `git bisect run` → fix the bug on a branch → *skip a commit you can't test* | Built, unreleased |
+| 15 | Modules, packages and uv | Modules and imports, `if __name__ == "__main__"`, packages, relative imports, `python -m`, `pyproject.toml` and entry points, what uv does | **Package your toolkit:** split out a module → make a package → print the report with `python -m` → handle a missing file → describe it in `pyproject.toml` → *test your package* | Built |
+| 16 | Classes and dataclasses | Classes, `self`, methods, `@dataclass`, `field(default_factory=...)`, custom exceptions from methods, dates and `timedelta` | **Library system:** describe a book → members and a library → find a book or member → lend and return → overdue fines → *save and load as JSON* | Built |
+| 17 | Databases and SQL *(optional: skip if you know SQL)* | Tables, `SELECT`/`WHERE`, foreign keys, `JOIN` and `LEFT JOIN`, `GROUP BY`, indexes, transactions, SQLite from Python, `?` parameters against SQL injection | **Library database:** create the tables → add and find books → lend and return → overdue loans with a JOIN → loans per member with GROUP BY and an index → *lend several books all-or-nothing* | Built |
+| 18 | Finding bugs with git bisect | Binary search through history, `bisect start/good/bad/reset/skip/log`, `bisect run` and exit codes | **Find the breaking commit:** bisect by hand → automate with `git bisect run` → fix the bug on a branch → *skip a commit you can't test* | Built |
 | 19 | HTTP and JSON APIs | Requests and responses, status codes, `httpx`, query parameters, mocking | **Weather client:** fetch one city from a local fake API → unknown cities and server errors → timeouts and connection errors → many cities with one client → *cache responses* | Built |
 | 20 | Type hints and Pydantic | Type hints, Pydantic models, validating untrusted data | **Validate a messy order export:** a model for one order → reject bad orders with readable reasons → check the whole file with line numbers → save the clean orders → *custom validators* | Built |
 | 21 | Async Python | `async`/`await`, `asyncio.gather`, concurrency limits | **Fast fetcher:** one async request → many at once with `gather` → one shared client → a concurrency limit → keep going when some fail → *retry with backoff* | Built |
@@ -113,18 +113,16 @@ built in tasks like any module.
 | Capstone | After module | Project | Status |
 | --- | --- | --- | --- |
 | Git: team workflow | 5 | Scripted teammates push to a shared remote. You branch, merge through merge commits, resolve conflicts and sync to ship three features without losing anyone's work, then *tag a release*. | Built |
-| Python: study tracker | 24 | A packaged command-line app that logs study sessions to a database, reports progress, is validated with Pydantic, is fully tested, runs in a container and is released by CI from a tag. | Planned |
+| Python: study tracker | 24 | **Study tracker:** a packaged `study` command, built in 9 tasks: set up the package → a validated `Session` model → save and log sessions to SQLite → totals, the week and the streak → the `report` and `streak` commands → your own tests, which must catch planted bugs → CI on every push → release 1.0.0 with a changelog, a lock file and an annotated `studytrack-v1.0.0` tag → *optionally, run it in a container with its data in a volume* | Built, unreleased |
 | LLM: course assistant | 42 | A deployed assistant that answers questions about this course with RAG and citations, uses tools, returns structured output, passes its eval suite and is defended against prompt injection. | Planned |
 
 ## Build order and totals
 
-Modules 0–24 (25 of 43) and the Git capstone are built: 0–18 and the capstone are released
-(v0.6.0); 19–24 are built and waiting to be released. Modules are built in course order, each one
-finished, evaluated by the blind-learner workflow (`.claude/workflows/evaluate-module.js`) and
-released before the next.
+Modules 0–24 (25 of 43), the Git capstone and the Python capstone are built: 0–24 and the Git
+capstone are released (v0.7.0); the Python capstone is built and waiting to be released. Modules are built in course order, each one finished, evaluated by the blind-learner
+workflow (`.claude/workflows/evaluate-module.js`) and released before the next.
 
-1. **Python capstone:** the study tracker, built on modules 6 to 24.
-2. **LLM track:** modules 25 to 42, then the LLM capstone.
+1. **LLM track:** modules 25 to 42, then the LLM capstone.
 
 ### Open questions
 
