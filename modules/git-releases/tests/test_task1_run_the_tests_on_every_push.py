@@ -7,7 +7,6 @@ from _checks import (
     TASK1,
     TRIGGERS,
     USES_RUN,
-    WHERE,
     WORKFLOW_SEE,
     YAML_SEE,
     ci_workflow,
@@ -15,6 +14,7 @@ from _checks import (
     require_package,
     require_tests,
     run_package_tests,
+    see_for,
     uses_with_pytest,
 )
 
@@ -38,7 +38,7 @@ def test_package_tests_pass():
     run = run_package_tests()
     if run.code is None:
         fail("The package's tests were still running after 60 seconds, so I stopped them. Is a "
-             "test waiting for input, or stuck in a loop?", see=NO_TESTS)
+             "test waiting for input, or stuck in a loop?", see=TASK1)
     if run.code == 5:
         fail("pytest found no tests in work/python-packages/tests. Test functions need names "
              "starting with test_, in files whose names start with test_.", see=NO_TESTS)
@@ -47,7 +47,7 @@ def test_package_tests_pass():
         shown = "\n".join(problems[:3]) or run.output.strip()[-800:]
         fail("Some of the package's tests fail, so the workflow would go red on GitHub. Run "
              "them yourself: (cd work/python-packages && uv run pytest)\n" + shown,
-             see=NO_TESTS)
+             see=TASK1)
 
 
 def test_pytest_is_a_dev_dependency():
@@ -74,7 +74,7 @@ def test_workflow_file_is_readable():
     if g.wf is None:
         fail(g.missing, see=WORKFLOW_SEE)
     if g.problem("file"):
-        fail(g.problem("file"), see=YAML_SEE if g.wf.error else JOBS)
+        fail(g.problem("file"), see=YAML_SEE if g.wf.error else see_for(g.problem("file"), JOBS))
 
 
 def test_workflow_runs_on_push_when_the_package_changes():
@@ -84,7 +84,9 @@ def test_workflow_runs_on_push_when_the_package_changes():
         fail(FIRST, see=WORKFLOW_SEE)
     problem = g.problem("trigger")
     if problem:
-        fail(problem, see=PATHS if "paths" in problem or "path " in problem else TRIGGERS)
+        # A filter in the wrong place is about triggers; the rest of the "paths" problems are about patterns.
+        about_paths = ("paths" in problem or "path " in problem) and "directly under" not in problem
+        fail(problem, see=PATHS if about_paths else TRIGGERS)
 
 
 def test_workflow_runs_the_tests():
@@ -94,5 +96,4 @@ def test_workflow_runs_the_tests():
         fail(FIRST, see=WORKFLOW_SEE)
     problem = g.problem("job")
     if problem:
-        see = WHERE if "runs in" in problem else USES_RUN if "uses" in problem else JOBS
-        fail(problem, see=see)
+        fail(problem, see=see_for(problem, USES_RUN))

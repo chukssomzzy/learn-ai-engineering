@@ -571,6 +571,45 @@ def check_app_ports(work: Path) -> None:
 # Task 3: health check and start order
 # ---------------------------------------------------------------------------------------------
 
+# What names the host in a pg_isready or psql command: -h X, -hX, --host X, --host=X, host=X in a
+# connection string, a postgresql://user@X/db address, or PGHOST=X in front.
+HOST_PATTERNS = (
+    re.compile(r"(?:^|\s)(?:-h\s*|--host[=\s]\s*)['\"]?(?P<host>[^\s'\"-][^\s'\"]*)"),
+    re.compile(r"(?:^|[\s'\"])host=['\"]?(?P<host>[^\s'\"]+)"),
+    re.compile(r"postgres(?:ql)?://(?:[^@/\s]*@)?(?P<host>[^/:?\s]*)"),
+    re.compile(r"\bPGHOST=['\"]?(?P<host>[^\s'\"]+)"),
+)
+HEALTH_EXAMPLES = {
+    "pg_isready": '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+    "psql": '["CMD", "psql", "-h", "localhost", "-U", "postgres", "-c", "SELECT 1"]',
+}
+
+
+def health_hosts(command: str) -> list[str]:
+    """Every host a health command names (an empty one means the socket file)."""
+    return [m.group("host") for pattern in HOST_PATTERNS for m in pattern.finditer(command)]
+
+
+def host_problem(tool: str, command: str) -> None:
+    """Fail unless `tool` (pg_isready or psql) asks over the network, as the app will.
+
+    Without a host, both talk to Postgres through a socket file inside the container. During its
+    first start Postgres runs a private copy that only answers on that file, so the health check
+    passes before the real server is up and the app starts too early."""
+    hosts = health_hosts(command)
+    if any(h and not h.startswith("/") for h in hosts):
+        return
+    example = HEALTH_EXAMPLES[tool]
+    if any(h.startswith("/") for h in hosts):
+        fail(f"db's health check runs {tool} with a host that is a folder ({next(h for h in hosts if h.startswith('/'))}). "
+             f"That still means \"through a file inside the container\", so it answers while Postgres is "
+             f"still setting itself up. Use a network name: {example}.", see=ORDER)
+    fail(f"db's health check runs {tool} without -h. Without it, {tool} asks Postgres "
+         "through a file inside the container, and Postgres answers that while it's still "
+         "setting itself up (and before it accepts the app's connections). Add -h localhost: "
+         f"{example}.", see=ORDER)
+
+
 def check_healthcheck(work: Path) -> None:
     db = service(work, "db") or {}
     app = service(work, "app") or {}
@@ -596,12 +635,9 @@ def check_healthcheck(work: Path) -> None:
              "never passes. In a CMD list, write one word per item, each in double quotes: "
              "[\"CMD\", \"pg_isready\", \"-h\", \"localhost\", \"-U\", \"postgres\"]. "
              "(Or use CMD-SHELL with the whole command as one string.)", see=ORDER)
-    words = command.replace("=", " ").split()
-    if "pg_isready" in command and not {"-h", "--host"} & set(words):
-        fail("db's health check runs pg_isready without -h. Without it, pg_isready asks Postgres "
-             "through a file inside the container, and Postgres answers that while it's still "
-             "setting itself up (and before it accepts the app's connections). Add -h localhost: "
-             "[\"CMD\", \"pg_isready\", \"-h\", \"localhost\", \"-U\", \"postgres\"].", see=ORDER)
+    for tool in ("pg_isready", "psql"):
+        if re.search(rf"(?<![\w-]){tool}\b", command):
+            host_problem(tool, command)
     if "pg_isready" not in command and "psql" not in command:
         fail(f"db's health check runs {command!r}, which doesn't ask Postgres anything. Use "
              "[\"CMD\", \"pg_isready\", \"-h\", \"localhost\", \"-U\", \"postgres\"].", see=ORDER)
@@ -689,6 +725,12 @@ def check_volume(work: Path) -> None:
 # Task 5: seed files
 # ---------------------------------------------------------------------------------------------
 
+# The books table may be written books, public.books or "books" (all the same table).
+BOOKS_TABLE = r'(?:"?public"?\s*\.\s*)?"?books"?(?!\w)'
+INSERT_BOOKS = re.compile(rf"insert\s+into\s+(?:only\s+)?{BOOKS_TABLE}", re.I)
+CREATE_BOOKS = re.compile(rf"create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?{BOOKS_TABLE}", re.I)
+
+
 def check_seed(work: Path) -> None:
     db = service(work, "db") or {}
     app = service(work, "app") or {}
@@ -718,11 +760,11 @@ def check_seed(work: Path) -> None:
         fail(f"Postgres only runs seed files whose names end in .sql (or .sh). Rename {wrong[0]}.",
              see=SEEDING)
     sql = [p for p in files if p.name.endswith(".sql")]
-    inserts = [p for p in sql if re.search(r"insert\s+into\s+books", p.read_text(errors="replace"), re.I)]
+    inserts = [p for p in sql if INSERT_BOOKS.search(p.read_text(errors="replace"))]
     if not inserts:
         fail("Your seed folder has no file that adds books. Create seed/02-books.sql with an "
              "INSERT INTO books (title, author, year) VALUES ... adding at least 3 books.", see=TASK5)
-    creates = [p for p in sql if re.search(r"create\s+table\s+(if\s+not\s+exists\s+)?books", p.read_text(errors="replace"), re.I)]
+    creates = [p for p in sql if CREATE_BOOKS.search(p.read_text(errors="replace"))]
     if not creates:
         fail("Nothing in seed/ creates the books table any more (seed/01-tables.sql did). Get it "
              "back (run this in work/docker-compose): "

@@ -50,7 +50,7 @@ questions:
   - 21780c1b6fe6b3d4cc3832d16feaff8156ad35845fcc8e8b54a63b8ccc00b50b
 - id: q5
   type: token
-  prompt: You're in work/docker-compose and the app service stopped. Which command prints what the app service printed, so you can see why?
+  prompt: You're in work/docker-compose and the app service stopped. Which command prints what the app service printed, so you can see why? Type the whole command, starting with docker compose, with the service name and no options.
   see: lesson.md#running-it-up-ps-logs-exec-and-down
   salt: 704af1ef
   answers:
