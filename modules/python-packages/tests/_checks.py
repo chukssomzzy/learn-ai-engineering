@@ -174,7 +174,8 @@ def need_file(folder: Path, name: str, why: str, see: str, taken=()) -> Path:
 def parse(path: Path) -> ast.Module:
     """A learner's file, parsed, with a friendly message if Python can't read it."""
     try:
-        return ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+        # utf-8-sig: an editor may save a hidden byte-order mark first. Python itself accepts it.
+        return ast.parse(path.read_text(encoding="utf-8-sig"), filename=path.name)
     except IndentationError as exc:
         fail(f"Python couldn't read {rel(path)}: the indentation is wrong on line {exc.lineno} "
              f"({exc.msg}). When you move a function, its def line goes at the very left edge "
@@ -206,7 +207,7 @@ class Import:
 
 
 def imports(path: Path, tree: ast.Module) -> list[Import]:
-    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -372,6 +373,11 @@ class Command:
         return [ln.rstrip() for ln in self.out.splitlines() if ln.strip()]
 
     @property
+    def raw_lines(self) -> list[str]:
+        """Every line printed, exactly: blank lines and spaces at the end included."""
+        return self.out.splitlines()
+
+    @property
     def crashed(self) -> bool:
         return "Traceback (most recent call last)" in self.err
 
@@ -384,12 +390,16 @@ class Command:
 _commands: dict[tuple, Command] = {}
 
 
-def run_command(*args: str) -> Command:
-    """`python -m reportcard <args>` in a temporary folder that holds the checker's CSV file."""
-    if args in _commands:
-        return _commands[args]
+def run_command(*args: str, files: dict[str, str] | None = None) -> Command:
+    """`python -m reportcard <args>` in a temporary folder that holds the checker's CSV file
+    (and any other files given as {name: text})."""
+    key = (args, tuple(sorted((files or {}).items())))
+    if key in _commands:
+        return _commands[key]
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / CHECK_CSV).write_text(csv_text(), encoding="utf-8")
+        for name, text in (files or {}).items():
+            (Path(tmp) / name).write_text(text, encoding="utf-8")
         try:
             proc = subprocess.run([sys.executable, "-m", PKG, *args], cwd=tmp, env=env(),
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -399,7 +409,7 @@ def run_command(*args: str) -> Command:
                  "seconds, so I stopped it. Is it waiting for input(), or stuck in a loop?",
                  see=MAIN)
         result = Command(list(args), proc.returncode, proc.stdout, proc.stderr)
-    _commands[args] = result
+    _commands[key] = result
     return result
 
 
@@ -609,9 +619,28 @@ def check_imports_in(path: Path) -> None:
                  see=NOT_FOUND)
 
 
+def check_no_self_imports() -> None:
+    """A module of the package must import from the module that defines a function, never from
+    the package itself. That can work (by luck, in the right order), so it's read, not run."""
+    for path in sorted(pkg_dir().glob("*.py")):
+        if path.name in ("__init__.py", "__main__.py"):
+            continue
+        for imp in imports(path, parse(path)):
+            from_package = (imp.level == 0 and imp.module == PKG) or (imp.level == 1 and not imp.module)
+            wanted = [n for n in imp.names if n in HOMES.values()]
+            if from_package and wanted:
+                home = next(f for f, fn in HOMES.items() if fn == wanted[0]).removesuffix(".py")
+                fail(f"{rel(path)}, line {imp.line}: {imp.text}\nThis imports {wanted[0]} from the "
+                     "package itself. It works today only because __init__.py happens to load "
+                     f"{home}.py first: change the order there and it's a circular import. Import it "
+                     f"from the module that defines it: from .{home} import {wanted[0]}.", see=CIRCULAR)
+
+
 def check_no_leftovers() -> None:
     for name, why in [("report_tools.py", "its functions now live in the package"),
-                      ("names.py", "reportcard/names.py replaces it")]:
+                      ("names.py", "reportcard/names.py replaces it"),
+                      ("grades.py", "reportcard/grades.py replaces it"),
+                      ("report.py", "reportcard/report.py replaces it")]:
         expect(not (work_dir() / name).exists(),
                f"work/{slug()}/{name} is still there, next to the reportcard folder. Delete it: "
                f"{why}. Leftover copies hide mistakes: an import you forgot to change quietly "
@@ -641,6 +670,7 @@ def check_package() -> dict[str, Step]:
         if not step.ok:
             explain_crash(step, doing)
         no_import_time_output(step, doing, "a file in the reportcard folder")
+    check_no_self_imports()
     return steps
 
 
@@ -698,6 +728,10 @@ def compare_report(cmd_or_lines, doing: str, see=TASK3) -> None:
     if got and "name" in got[0] and "score" in got[0] and got[1:] == want:
         fail(f"{doing} printed a line for the header row too: {got[0]!r}. csv.DictReader reads "
              "the header for you and gives you only the rows below it.", see=see)
+    if got and re.search(r"can.?t find|cannot find|not found", got[0], re.IGNORECASE):
+        fail(f"{doing} printed {got[0]!r}, but {CHECK_CSV} is there. It opened a file name of its "
+             "own (like \"scores.csv\") instead of the one it was given, then blamed the missing "
+             "file. Open the file named in argv: argv[0].", see=see)
     if got and "usage" in got[0].lower():
         fail(f"{doing} printed {got[0]!r}, as if it had been given no file name. If the bottom "
              "of __main__.py is sys.exit(main()), then argv is None, so main must read the "
@@ -713,6 +747,15 @@ def compare_report(cmd_or_lines, doing: str, see=TASK3) -> None:
     expected = "\n".join(f"    {line}" for line in want)
     fail(f"{doing} printed:\n{shown}\nIt should print one line per row of the file, in order:\n"
          f"{expected}", see=see)
+
+
+def exact_lines(lines: list[str], doing: str, see=TASK3) -> None:
+    """The report's lines, with nothing else around them: no blank lines, no spaces at the end."""
+    want = expected_report()
+    expect(lines == want,
+           f"{doing} printed the right report, but with extra blank lines or spaces: "
+           f"{lines[:8]!r}. Print each line exactly as report_line() gives it: "
+           "print(report_line(...)), once per row, and nothing else.", see=see)
 
 
 def explain_command_crash(cmd: Command, see=TASK3) -> None:
@@ -771,6 +814,7 @@ def check_report_command() -> None:
                  "__main__.py, at the left edge:\n\nif __name__ == \"__main__\":\n"
                  "    sys.exit(main(sys.argv[1:]))", see=MAIN)
     compare_report(cmd.lines, f"`{cmd.shown}`")
+    exact_lines(cmd.raw_lines, f"`{cmd.shown}`")
     expect(cmd.code == 0,
            f"`{cmd.shown}` printed the right report, but ended with exit code {cmd.code}, which "
            "means it failed. main() should return 0 after the loop, and the bottom line should "
@@ -796,6 +840,7 @@ def check_main_function() -> None:
         fail(f"{doing} printed {step.printed.strip()[:120]!r}: it read sys.argv instead of argv, "
              "the list it was given. Inside main, use argv.", see=MAIN)
     compare_report(lines, doing)
+    exact_lines(step.printed.splitlines(), doing)
     expect(step.value in (0, None),
            f"{doing} printed the report, but returned {step.value!r}. Return 0 when it worked: "
            "that's the exit code for \"no problems\".", see=MAIN)
@@ -828,3 +873,23 @@ def check_problem_command(args, must_mention, should, see):
            "terminal everything worked. Return 1 after printing the message" +
            ("." if exits else ", and make the bottom line sys.exit(main(sys.argv[1:])), so the "
             "number main returns becomes the exit code."), see=MAIN)
+
+
+BAD_ROW_CSV = "bad-marks.csv"
+BAD_ROW_TEXT = "name,score\nAda Lovelace,abc\n"
+
+
+def check_only_missing_files_are_caught() -> None:
+    """A file that's there, but has a score that isn't a number, is a bug in the data: it must not
+    be reported as a missing file (catch FileNotFoundError only), and must not be hidden."""
+    cmd = run_command(BAD_ROW_CSV, files={BAD_ROW_CSV: BAD_ROW_TEXT})
+    said = (cmd.out + cmd.last_error()).lower()
+    expect(not re.search(r"can.?t find|cannot find|not found|no such file", said),
+           f"`{cmd.shown}` printed {cmd.both.strip()[:200]!r}, but the file is there: it's one of "
+           "its scores that isn't a number. Your except catches too much, so a different problem "
+           "is reported as a missing file. Catch only FileNotFoundError: any other error is a bug "
+           "that should still show its traceback.", see=TASK4)
+    expect(cmd.code != 0,
+           f"`{cmd.shown}` ended with exit code 0, so the error was hidden: the score abc isn't a "
+           "number, and the program should stop with a traceback. Catch only FileNotFoundError: "
+           "any other error is a bug that should still show its traceback.", see=TASK4)

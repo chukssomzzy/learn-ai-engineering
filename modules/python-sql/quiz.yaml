@@ -53,7 +53,7 @@ questions:
     a: FROM members JOIN loans ON loans.member_id = members.id
     b: FROM members LEFT JOIN loans ON loans.member_id = members.id
     c: FROM loans JOIN members ON members.id = loans.member_id
-    d: FROM members JOIN loans (with no ON)
+    d: FROM loans LEFT JOIN members ON members.id = loans.member_id
   see: lesson.md#joining-tables-join
   salt: 8574f0c4
   answers:

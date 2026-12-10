@@ -24,6 +24,10 @@ def load():
     path = need_file(work_dir(), "pyproject.toml",
                      "Task 5 makes it, next to the reportcard folder.", TASK5)
     text = path.read_text(encoding="utf-8")
+    if text.startswith("\ufeff"):
+        fail(f"work/{slug()}/pyproject.toml starts with a hidden byte-order mark (BOM), which "
+             "tomllib can't read. Save the file again as plain UTF-8, without a BOM.",
+             see=PYPROJECT)
     try:
         return tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
@@ -134,10 +138,10 @@ def test_report_command_runs_main():
     module, attr = target.split(":")
     step = probe([("entry", f"""
 import importlib, sys
+sys.argv = ["report", {CHECK_CSV!r}]
 func = importlib.import_module({module!r})
 for part in {attr!r}.split("."):
     func = getattr(func, part)
-sys.argv = ["report", {CHECK_CSV!r}]
 value = func()""")])["entry"]
     doing = f"The report command (it imports {module} and calls {attr}())"
     if not step.ok:
@@ -150,6 +154,11 @@ value = func()""")])["entry"]
             fail(f"report = {target!r}: {step.message}. After the colon, write the name of "
                  f"the function: {EXAMPLE}", see=ENTRY)
         elif step.type == "TypeError" and "positional argument" in step.message:
+            if (module, attr) != ("reportcard.__main__", "main"):
+                fail(f"{doing} stopped with {step.error}\nThe command calls {attr}() with nothing "
+                     f"in the brackets, but {attr} needs something. The report command should "
+                     f"run the whole report, so it names the function that does that: {EXAMPLE}",
+                     see=ENTRY)
             fail(f"{doing} stopped with {step.error}\nThe command calls main() with nothing in "
                  "the brackets, so argv needs a default: def main(argv=None):, then, as the "
                  "first lines of main:\n\n    if argv is None:\n        argv = sys.argv[1:]",
@@ -198,8 +207,10 @@ def test_build_system_names_the_build_backend():
            f"In [build-system], requires is {requires!r}, but it should be a list of package "
            f"names, in square brackets: requires = [\"hatchling\"].", see=ENTRY)
     expect(any(re.match(r"\s*hatchling\b", r, re.IGNORECASE) for r in requires),
-           f"In [build-system], requires is {requires!r}, which doesn't list hatchling. The "
-           f"build backend below needs it: requires = [\"hatchling\"].", see=ENTRY)
+           f"In [build-system], requires is {requires!r}, which doesn't list hatchling. This "
+           "project is built by hatchling (it finds the reportcard folder because the project has "
+           "the same name), so the tools that build it must install hatchling first: "
+           "requires = [\"hatchling\"].", see=ENTRY)
     backend = table.get("build-backend")
     expect(backend is not None,
            "[build-system] has no build-backend. Add the line build-backend = "

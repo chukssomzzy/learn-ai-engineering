@@ -4,6 +4,7 @@ OPTIONAL = True
 
 import ast
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -61,7 +62,9 @@ def run_tests(mutant: str | None = None) -> Run:
     with tempfile.TemporaryDirectory() as tmp:
         course = Path(tmp)
         (course / "pytest.ini").write_text("[pytest]\n")
-        copy = course / "project"
+        # work/python-packages inside the temporary course folder, as in the real one: a test
+        # that opens "work/python-packages/scores.csv" works when pytest runs from the course folder.
+        copy = course / "work" / slug()
         shutil.copytree(work_dir(), copy, ignore=shutil.ignore_patterns(*CLUTTER, "*.egg-info"))
         if mutant:
             name, extra, _, _ = MUTANTS[mutant]
@@ -97,12 +100,12 @@ def learner_test_files():
                  "to exactly tests.", see=TASK6)
         fail(f"I can't find the folder work/{slug()}/tests. Task 6 starts by making it, with "
              "test_reportcard.py in it.", see=TASK6)
-    files = sorted(folder.glob("test_*.py"))
+    files = sorted({*folder.glob("test_*.py"), *folder.glob("*_test.py")})
     if not files:
         others = sorted(p.name for p in folder.glob("*.py"))
-        fail(f"work/{slug()}/tests has no file whose name starts with test_, so pytest finds "
-             f"nothing to run (Python files there: {', '.join(others) or 'none'}). Call it "
-             "test_reportcard.py.", see=TASK6)
+        fail(f"work/{slug()}/tests has no file whose name starts with test_ (or ends with _test), "
+             f"so pytest finds nothing to run (Python files there: {', '.join(others) or 'none'}). "
+             "Call it test_reportcard.py.", see=TASK6)
     return files
 
 
@@ -140,6 +143,12 @@ def explain_run(run: Run, on: str) -> None:
              "'reportcard'\". pytest puts the tests folder on sys.path, not the project folder. "
              "Add this to the end of pyproject.toml:\n\n[tool.pytest.ini_options]\n"
              "pythonpath = [\".\"]", see=TASK6)
+    if run.code != 0 and re.search(r"^E\s+FileNotFoundError", run.output, re.MULTILINE):
+        fail("One of your tests stopped with FileNotFoundError: it opens a file by a path that "
+             "doesn't work from where pytest runs. Build the path from the test file's own "
+             "place, so it works from any folder: Path(__file__).parent.parent / \"scores.csv\" "
+             "(with from pathlib import Path). Or, better, give the test a small file of its own, "
+             "made in tmp_path.", see=TASK6)
     if run.code == 5:
         fail("pytest found no tests to run. Test functions need names starting with test_, in "
              "files whose names start with test_.", see=TASK6)
