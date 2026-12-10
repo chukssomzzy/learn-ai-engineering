@@ -148,6 +148,20 @@ output, evals in CI, injection defence, tracing, deployed) stays.
 2. Multimodal (43) is optional.
 3. The CPU fine-tuning spike runs as the first step of the batch that builds modules 40–42.
 
+
+## Changes after adoption (2026-12-10)
+
+- **Model client:** learners call the HTTP APIs directly with `httpx`, not a provider SDK.
+  Professionals use a mix (provider SDKs, the OpenAI SDK pointed at other providers, gateways,
+  frameworks, plain HTTP), and the HTTP level is where debugging, streaming, retries and cost
+  live. Module 26 also adapts a second, differently shaped API, and shows what an SDK does for
+  you.
+- **Retrieval tuning** is a new module (35), straight after Evals 1. Chunking (size, overlap, by
+  heading or sentence, parent/child, contextual headers), query rewriting, hybrid search and
+  reranking are each measured with recall@k on a fixed test set. Hybrid search and reranking
+  move there from RAG (33). Every later module shifts up by one, so the track is now 26
+  modules (25–50), and the course is 51 modules.
+
 ## Sources
 
 - **Job postings:** pulled from public Greenhouse and Ashby job-board APIs, for example
