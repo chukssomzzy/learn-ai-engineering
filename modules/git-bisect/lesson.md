@@ -44,6 +44,13 @@ Halving means the number of steps grows very slowly:
 That's the base-2 logarithm, log₂(n): how many times you can halve n before
 you get down to 1. Twice the commits costs just one more step.
 
+The game only works if the bug stays once it arrives. If a bug comes and goes
+(a flaky test), or was fixed and then broke again, bisect can name the wrong
+commit. If its answer is a **merge commit**, run `git show` on it: it lists
+the commits it joined, and the bug came in on one of those branches. And if
+you only want to know who last changed one line, `git blame` (the commits
+module) is quicker.
+
 ## Starting a bisect
 
 You need two things: a **bad** commit (usually where you are now, on `main`)
@@ -56,10 +63,12 @@ git bisect bad            # the commit I'm on now is bad
 git bisect good v1.0      # v1.0 was good (a tag, branch name or hash all work)
 ```
 
-Git checks out the commit in the middle and tells you how much is left. (The
-samples in this lesson come from a made-up restaurant-bill project, with files
-`tips.py` and `test_tips.py`. Your practice project is a different one, so your
-hashes and file names will differ. The Task 1 sample is the real one.)
+Git checks out the commit in the middle and tells you how much is left. (Your
+Git may also print a line or two starting with `status: waiting for ...` first.
+They are only progress notes.) The samples in this lesson come from a made-up
+restaurant-bill project, with files `tips.py` and `test_tips.py`. (Your
+practice project is a different one, so your hashes and file names will
+differ. The Task 1 sample is the real one.)
 
 ```
 Bisecting: 4 revisions left to test after this (roughly 2 steps)
@@ -177,8 +186,9 @@ Switched to branch 'main'
 ```
 
 This puts you back on the branch you started from, with its files, and throws
-away bisect's bookmarks. Until you run it you're still on an old commit
-(detached HEAD), so:
+away bisect's bookmarks. (When bisect prints its answer, you're still on the
+last commit it tested, which is usually not the first bad commit.) Until you
+run it you're still on an old commit (detached HEAD), so:
 
 - your files are old versions: what you edit is the old code, not today's;
 - a branch you make now starts from that old commit, not from `main`;
@@ -217,10 +227,11 @@ or bad. Skip it:
 git bisect skip
 ```
 
-Bisect picks a commit near it to test instead and carries on. A skipped commit
-only causes trouble if it sits right next to the first bad commit: then Git
-can't tell which of them brought the bug in, and says "There are only
-'skip'ped commits left to test" with a list of the candidates.
+Bisect picks a commit near it to test instead and carries on. The "revisions
+left" count may not go down after a skip: the commit is set aside, not ruled
+out. A skipped commit only causes trouble if it sits right next to the first
+bad commit: then Git can't tell which of them brought the bug in, and says
+"There are only 'skip'ped commits left to test" with a list of the candidates.
 
 ## Seeing your answers: git bisect log
 
@@ -272,6 +283,9 @@ uv run pytest -q test_report.py
 echo $?        # 0 if every test passed, 1 if a test failed
 ```
 
+Run the command on its own line, not piped into another one (`... | tail`).
+After a pipe, `echo $?` shows the last program's code, not pytest's.
+
 `git bisect run` turns the exit code into an answer:
 
 | Exit code | bisect treats the commit as |
@@ -279,15 +293,19 @@ echo $?        # 0 if every test passed, 1 if a test failed
 | 0 | good |
 | 1 to 127, except 125 | bad |
 | 125 | can't be tested: skip it |
-| anything else (128 to 255) | stops the bisect |
+| 128 to 255 | stops the bisect |
 
-(One exception: if the command itself can't be found, the shell's exit code
-is 127, and Git stops the bisect rather than trust it.)
+Codes 126 and 127 need a warning. A shell gives 127 when it can't find the
+command (a typo, say) and 126 when it can't run it. So when Git sees one of
+them, it also runs your command on the good commit, as a check. If the
+command fails there too, Git stops with
+`bogus exit code 127 for good revision`: your command is broken, not your
+commits. Fix the command, run `git bisect reset`, and start again.
 
 Then it runs on its own and prints each step. Near the end you get the same
 `<hash> is the first bad commit` line as by hand, then the commit's details,
-and last `bisect found first bad commit`. You still end it with
-`git bisect reset`.
+and last `bisect found first bad commit` (older Git: `bisect run success`).
+You still end it with `git bisect reset`.
 
 A few things to know:
 
@@ -502,7 +520,7 @@ redo what you need and make the bundle again.
 Now let Git do the stepping.
 
 1. In the practice repo, check that the test command's exit code tells good
-   from bad:
+   from bad. First on `main`:
 
    ```bash
    cd .scenarios/git-bisect
@@ -510,7 +528,17 @@ Now let Git do the stepping.
    echo $?
    ```
 
-   It prints `1` on `main`: a test failed.
+   It prints `1`: a test failed. Then on `v1.0`, and back:
+
+   ```bash
+   git switch --detach v1.0
+   uv run pytest -q test_report.py
+   echo $?
+   git switch main
+   ```
+
+   It prints `0`: every test passed. (The two `git switch` lines are fine
+   here because no bisect is running.)
 
 2. Start a bisect between `main` (bad) and `v1.0` (good) in one line, and
    hand it the test command:

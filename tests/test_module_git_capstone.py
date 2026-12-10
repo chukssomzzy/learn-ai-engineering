@@ -185,7 +185,28 @@ def test_bundle_from_shared_is_explained(learner):
     start(learner, SLUG)
     sol.solve(learner)
     git(learner / AREA / "shared.git", "bundle", "create", "-q", "../../../work/git-capstone/answer.bundle", "--all")
-    assert "made from shared.git" in check(learner)
+    assert "you ran the command in shared.git" in " ".join(check(learner).split())
+
+
+def test_lessons_printf_route_writes_the_pancakes_recipe(learner):
+    """The terminal alternative in Task 2 step 2 runs as shown and gives exactly the file the lesson lists."""
+    start(learner, SLUG)
+    sol.task1(learner)
+    command = next(line.strip() for line in (ROOT / "modules" / SLUG / "lesson.md").read_text().splitlines()
+                   if line.strip().startswith("printf '# Pancakes"))
+    repo = me(learner)
+    git(repo, "switch", "-q", "-c", "add-pancakes")
+    subprocess.run(command, shell=True, cwd=repo, check=True)
+    assert (repo / "recipes" / "pancakes.md").read_text() == sol.PANCAKES
+
+
+def test_bundle_without_all_is_explained(learner):
+    """A bundle of just `main` has no origin/main: the message names the missing --all, not only shared.git."""
+    start(learner, SLUG)
+    sol.solve(learner)
+    git(me(learner), "bundle", "create", "-q", "../../../work/git-capstone/answer.bundle", "main")
+    out = " ".join(check(learner).split())
+    assert "you left out `--all`" in out and "cd .scenarios/git-capstone/me" in out, out
 
 
 def test_bundle_from_course_folder_is_explained(learner):
@@ -447,6 +468,46 @@ def test_fix_straight_on_main_is_caught_and_repaired(learner, tmp_path):
     assert task_status(learner, tmp_path) == REQUIRED
 
 
+def test_a_fix_may_mention_a_minute_somewhere_else_in_the_method(learner, tmp_path):
+    """Only the wrong value (30 minutes) is rejected, not every use of the word."""
+    start(learner, SLUG)
+    sol.task1(learner)
+    sol.task2(learner)
+    sol.task3(learner)
+    repo = me(learner)
+    sol.team(learner, "task4")
+    git(repo, "fetch", "-q")
+    git(repo, "switch", "-q", "add-smoothie")
+    sol.edit(repo / "recipes" / "smoothie.md", "blend for 30 minutes", "blend for 30 seconds, then rest it for a minute")
+    git(repo, "commit", "-qam", "Blend the smoothie for 30 seconds")
+    git(repo, "push", "-q")
+    sol.merge_branch(learner, "add-smoothie")
+    git(repo, "push", "-q")
+    sol.bundle(learner)
+    assert task_status(learner, tmp_path) == REQUIRED
+
+
+def test_writing_your_own_smoothie_warns_about_the_add_add_conflict(learner):
+    start(learner, SLUG)
+    sol.task1(learner)
+    sol.task2(learner)
+    sol.task3(learner)
+    repo = me(learner)
+    git(repo, "switch", "-q", "-c", "my-smoothie")
+    (repo / "recipes" / "smoothie.md").write_text("# Smoothie\n\n## Method\n\nBlend it.\n")
+    git(repo, "add", "recipes/smoothie.md")
+    git(repo, "commit", "-qm", "Add my own smoothie")
+    sol.merge_branch(learner, "my-smoothie")  # merged on main, never pushed
+    sol.team(learner, "task4")
+    git(repo, "fetch", "-q")
+    sol.bundle(learner)
+    out = " ".join(check(learner).split())
+    assert "rather than writing your own" in out and "conflict in recipes/smoothie.md" in out, out
+    # ...and the warning is true: merging Sam's branch really does conflict in that file.
+    git(repo, "merge", "--no-ff", "--no-edit", "origin/add-smoothie", check=False)
+    assert git(repo, "status", "--porcelain").count("AA recipes/smoothie.md") == 1
+
+
 # --------------------------------------------------------------------------- Task 5: optional
 
 
@@ -472,3 +533,16 @@ def test_tag_too_early_is_explained(learner, tmp_path):
     out = check(learner)
     assert "doesn't have everything yet" in out and "git tag -d v1.0" in out, out
     assert task_status(learner, tmp_path) == REQUIRED
+
+    # The advice, in the order it's printed: the tag was pushed, so delete it on the server first.
+    flat = " ".join(out.split())
+    assert flat.index("git push origin --delete v1.0") < flat.rindex("git push origin v1.0"), out
+    repo = me(learner)
+    git(repo, "switch", "-q", "main")
+    git(repo, "pull", "-q", "--no-rebase", "--no-edit")
+    git(repo, "tag", "-d", "v1.0")
+    git(repo, "tag", "v1.0")
+    git(repo, "push", "-q", "origin", "--delete", "v1.0")
+    git(repo, "push", "-q", "origin", "v1.0")
+    sol.bundle(learner)
+    assert task_status(learner, tmp_path) == ALL

@@ -6,6 +6,7 @@ from _bundle import (
     BAD_SHA,
     MAIN,
     SEE_SKIP,
+    SEE_STEPS,
     TEST_CMD,
     UNTESTABLE,
     bisect_note,
@@ -83,6 +84,14 @@ def test_skip_log_finds_the_first_bad_commit():
     """the bisect still found the first bad commit"""
     text = read()
     found = first_bad_in(text)
+    if not found and re.search(r"only skipped commits left|possible first '?bad'? commit", text):
+        fail(
+            "Your bisect ended with only skipped commits left to test, so it couldn't name a first bad commit. "
+            "Your check script skipped too much. Skip (exit 125) only when pytest can't run the tests at all. "
+            "If pytest exits with 1, a test failed: the script must exit with 1 (bad). If it exits with 0, "
+            "exit with 0 (good). Fix the script, bisect again and save the new log:\n  " + SAVE,
+            see="lesson.md#a-check-script-that-skips",
+        )
     expect(
         found,
         "The log in work/git-bisect/skip_log.txt has no `# first bad commit:` line: the bisect hadn't "
@@ -103,5 +112,5 @@ def test_skip_log_finds_the_first_bad_commit():
         f"and at every step run `{TEST_CMD}`: `git bisect good` if every test passes, `git bisect bad` if "
         "one fails, `git bisect skip` if pytest can't load the code at all. Then save the new log before "
         f"you reset:\n  {SAVE}",
-        see=SEE_SKIP,
+        see=SEE_STEPS,
     )

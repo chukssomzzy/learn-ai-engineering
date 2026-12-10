@@ -2,7 +2,7 @@
 
 ## Everywhere
 
-### "answer.bundle doesn't exist", "made from shared.git" or "doesn't contain the team cookbook"
+### "answer.bundle doesn't exist", "has no origin/main in it" or "doesn't contain the team cookbook"
 
 <details><summary>Hint 1</summary>Run <code>pwd</code>. The bundle command only works from <strong>inside your clone</strong>: the path should end in <code>.scenarios/git-capstone/me</code>. From the course folder, <code>cd .scenarios/git-capstone/me</code> first.</details>
 <details><summary>Hint 2</summary>Then run <code>git bundle create ../../../work/git-capstone/answer.bundle --all</code> (don't forget <code>--all</code>), and <code>cd ../../..</code> to go back to the course folder.</details>
@@ -109,4 +109,5 @@
 
 ### "doesn't have everything yet" or "isn't on origin/main"
 
-<details><summary>Hint 1</summary>You tagged too early, or on another branch. A tag is only a label, so move it: <code>git switch main</code>, <code>git pull --no-rebase --no-edit</code>, <code>git tag -d v1.0</code>, <code>git tag v1.0</code>, then push it. If you had pushed the old one, first delete it on the server: <code>git push origin --delete v1.0</code>.</details>
+<details><summary>Hint 1</summary>You tagged too early, or on another branch. A tag doesn't move by itself, so delete it and make it again: <code>git switch main</code>, <code>git pull --no-rebase --no-edit</code>, <code>git tag -d v1.0</code>, <code>git tag v1.0</code>. See "Tagged the wrong commit?" in the lesson.</details>
+<details><summary>Hint 2</summary>If you had already pushed the old tag, delete it on the server before you push the new one, or Git refuses: <code>git push origin --delete v1.0</code>, then <code>git push origin v1.0</code>. Make the bundle again.</details>

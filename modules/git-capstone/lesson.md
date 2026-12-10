@@ -8,8 +8,9 @@ around you.
 
 There is very little new here. This page is mostly a **briefing** (the team,
 its rules, your practice area) and a **recap** of the commands you'll need,
-with a pointer to the module each one came from. Two small new things come up
-near the end: working on a teammate's branch, and tagging a release.
+with a pointer to the module each one came from. Near the end you use a trick
+from the remotes module for a new job (reviewing a teammate's branch), and
+you meet one new thing: tagging a release.
 
 Plan for two to four hours. You don't have to do it in one sitting: everything
 stays where you left it.
@@ -170,8 +171,10 @@ feature would land as if you'd committed it straight on main.
 | A merge commit (this team, every time) | `git pull --no-rebase --no-edit` |
 
 Plain `git pull` refuses to choose when both sides have new commits
-(`fatal: Need to specify how to reconcile divergent branches`), so always say
-which one you want.
+(`fatal: Need to specify how to reconcile divergent branches`), so when you
+have a merge waiting to be pushed, always say which one you want. Plain
+`git pull` is fine in the tasks where you have nothing of your own on main
+yet: Git just moves main forward.
 
 ### Never force-push main
 
@@ -208,6 +211,8 @@ side holds your work depends on what you ran:
 | `git pull --no-rebase` with your own merge already on main | your main | origin/main: your teammates' work |
 
 So read the marker lines: the label after `>>>>>>>` names what's coming in.
+(After a `git pull`, the label is a long commit id instead of a name. The
+bottom side is still what you pulled.)
 
 To resolve: edit the file until it says what the team wants, delete the three
 marker lines, then:
@@ -236,7 +241,8 @@ merge, a push). Never a rewrite and never a force-push.
 
 ## Reviewing a teammate's branch
 
-New in this capstone. Sam pushes a branch, `add-smoothie`, and asks you to
+You met this in the remotes module ("Working on a teammate's branch"); here
+you use it for a review. Sam pushes a branch, `add-smoothie`, and asks you to
 review it before it goes on main, like a pull request. First, fetch it:
 
 ```bash
@@ -270,8 +276,9 @@ like adding a commit to a pull request. Then merge it into main the usual way.
 
 ## Tagging a release
 
-New in this capstone. A **tag** is a permanent name for one commit, such as
-the version you released. Unlike a branch, it never moves.
+New in this capstone. A **tag** is a name for one commit, such as the version
+you released. Unlike a branch, it doesn't move when you commit: it stays on
+the commit you gave it.
 
 ```bash
 git switch main
@@ -284,6 +291,28 @@ git ls-remote --tags origin  # list the tags on the server
 `git push` on its own **doesn't send tags**: push each one by name. Tag only
 after everything is merged and pushed, so the tag is on a commit everyone has.
 `git log --oneline --decorate` shows `tag: v1.0` next to the commit.
+
+### Tagged the wrong commit?
+
+You can delete a tag and make it again, on the right commit. Switch to the
+commit you want (usually `main`, after `git pull`), then:
+
+```bash
+git tag -d v1.0        # delete your copy of the tag
+git tag v1.0           # make it again, on the commit you're on
+```
+
+If you already pushed the old tag, `git push origin v1.0` is refused (the
+server's v1.0 is somewhere else). Delete the old one on the server first, then
+push the new one:
+
+```bash
+git push origin --delete v1.0
+git push origin v1.0
+```
+
+Do this only while nobody else has the tag. Once teammates may have it,
+don't move it: tag the fixed commit with a new name, such as `v1.0.1`.
 
 ## Handing in your work: git bundle
 
@@ -311,7 +340,8 @@ This creates your files in `work/git-capstone/` and the practice area in
 
 **Answer the quiz first**, in `work/git-capstone/quiz.yaml`, then run
 `uv run course check git-capstone`. The tasks are only checked once the quiz
-passes.
+passes. The quiz has a question about tags (Task 5), so read "Tagging a
+release" even if you skip that task.
 
 Messed up? From the course folder, run
 `uv run course start git-capstone --reset-scenario`. It rebuilds the practice
@@ -402,7 +432,14 @@ You add a pancakes recipe. Meanwhile, Sam ships his lemonade recipe.
    Whisk everything into a smooth batter, then fry thin pancakes in a hot pan.
    ```
 
-   The first line must be exactly `# Pancakes`. Then commit it:
+   The first line must be exactly `# Pancakes`. Prefer the terminal? This
+   one command writes the same file:
+
+   ```bash
+   printf '# Pancakes\n\nServes 4.\n\n## Ingredients\n\n- 100 g of flour\n- 2 eggs\n- 300 ml of milk\n\n## Method\n\nWhisk everything into a smooth batter, then fry thin pancakes in a hot pan.\n' > recipes/pancakes.md
+   ```
+
+   Then commit it:
 
    ```bash
    git add recipes/pancakes.md
@@ -466,8 +503,10 @@ the same time, in the same place.
    git switch -c list-pancakes
    ```
 
-2. In `index.md`, add this line to the `## Recipes` list. Rule 4 says
-   alphabetical order, so it goes **above** the tomato soup:
+2. In the editor (in Codespaces, `code index.md`), add this line to the
+   `## Recipes` list. Rule 4 says alphabetical order, so it goes **above** the
+   tomato soup. Don't use `echo >>` for this: it adds a line at the very end
+   of the file, under `## News`.
 
    ```
    - [Pancakes](recipes/pancakes.md)
@@ -558,8 +597,8 @@ goes on main.
    git switch add-smoothie
    ```
 
-   Edit `recipes/smoothie.md` so the Method says to blend for `30 seconds`,
-   save, then:
+   Edit `recipes/smoothie.md` (in Codespaces, `code recipes/smoothie.md`) so
+   the Method says to blend for `30 seconds`, save, then:
 
    ```bash
    git commit -am "Blend the smoothie for 30 seconds"

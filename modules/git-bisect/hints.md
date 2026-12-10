@@ -26,6 +26,11 @@ git bisect run uv run pytest -q test_report.py
 </pre>
 (with the real hash, all 40 characters).</details>
 
+### "doesn't have the command you ran" or "doesn't have bisect run's answer"
+
+<details><summary>Hint 1</summary>bisect_run.txt needs two lines, and nothing else from older tries: the command, then the answer line. Delete any other lines.</details>
+<details><summary>Hint 2</summary>Line 1 is the command exactly as you typed it, starting with <code>git bisect run</code>. Line 2 is the line from bisect's output that ends <code>is the first bad commit</code>, with the whole hash. It may be above a few lines of detail: scroll up.</details>
+
 ### "bisect run named ... not the first bad commit"
 
 <details><summary>Hint 1</summary>bisect run believes the exit code. Try your command by hand on main and print its exit code: <code>uv run pytest -q test_report.py</code>, then <code>echo $?</code>. It should print 1. At v1.0 (<code>git switch --detach v1.0</code>) it should print 0. <code>git switch main</code> afterwards.</details>
@@ -42,6 +47,15 @@ uv run pytest -q test_report.py
 git commit -am "Fix grade() at the band edges, broken in &lt;hash&gt;"
 git bundle create ../../work/git-bisect/answer.bundle --all
 </pre></details>
+
+### "no fix branch", "has no commits of its own yet" or "doesn't contain the practice repo"
+
+<details><summary>Hint 1</summary>Run <code>pwd</code>. The bundle command must run inside the practice repo: the path ends in <code>.scenarios/git-bisect</code>. From the course folder, <code>cd .scenarios/git-bisect</code> first.</details>
+<details><summary>Hint 2</summary>The fix must be a commit on its own branch: <code>git switch -c fix-grade main</code>, fix report.py, then <code>git commit -am "..."</code>. A fix you saved but didn't commit isn't in the bundle. Make the bundle again after committing.</details>
+
+### "cut too short"
+
+<details><summary>Hint 1</summary>A hash in a commit message needs at least 7 characters, so Git and the checker can tell which commit you mean. Fix the message of your newest commit with <code>git commit --amend -m "Fix grade() at the band edges, broken in &lt;hash&gt;"</code>, then make the bundle again.</details>
 
 ### "still wrong at the edge of a band"
 
@@ -65,3 +79,7 @@ git bundle create ../../work/git-bisect/answer.bundle --all
 <details><summary>Hint 1</summary>Start from the very first commit: <code>git bisect start main v0.1</code>. The first commit it checks out is "Add top_students()", where pytest can't load report.py.</details>
 <details><summary>Hint 2</summary>By hand: at "Add top_students()" type <code>git bisect skip</code>, and answer good or bad at the other steps. Or put the check script from the lesson in <code>work/git-bisect/check.py</code> and run <code>git bisect run uv run python ../../work/git-bisect/check.py</code>.</details>
 <details><summary>Hint 3</summary>Save the log before ending the bisect: <code>git bisect log &gt; ../../work/git-bisect/skip_log.txt</code>, then <code>git bisect reset</code>. If the log says "We are not bisecting", it was saved too late: bisect again.</details>
+
+### "only skipped commits left to test"
+
+<details><summary>Hint 1</summary>Your check script exited with 125 at too many commits. 125 is only for commits where pytest can't run the tests at all. If pytest exits with 1, the script must exit with 1 (bad); if it exits with 0, the script must exit with 0 (good). Compare it with the script in the lesson.</details>

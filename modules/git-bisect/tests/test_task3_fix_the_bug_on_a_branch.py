@@ -23,6 +23,7 @@ from _bundle import (
     own_messages,
     run_tests,
     starts_from_main,
+    too_short,
 )
 from course.testing import expect, fail, git, git_ok
 
@@ -180,6 +181,13 @@ def test_fix_message_names_the_bad_commit(answer):
         fail(
             f"Your fix's commit message mentions {mentioned[0]}, but {what}, not the commit that broke "
             "grade(). " + amend + notes(answer),
+            see=SEE,
+        )
+    cut_short = [w for m in messages for w in too_short(m) if BAD_SHA.startswith(w)]
+    if cut_short:
+        fail(
+            f"Your fix's commit message has {cut_short[0]}, which looks like the first bad commit's hash cut "
+            "too short. Use at least the first 7 characters: " + BAD_SHA[:7] + ". " + amend + notes(answer),
             see=SEE,
         )
     fail(
