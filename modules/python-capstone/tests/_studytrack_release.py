@@ -443,7 +443,7 @@ def structure_problem(wf: Workflow) -> str | None:
             if "uses" in step:
                 uses = str(step["uses"])
                 if "@" not in uses and not uses.startswith(("./", "docker://")):
-                    return f"{where} says `uses: {uses}` with no version: write `uses: {uses}@v4` (`@v6` for setup-uv)."
+                    return f"{where} says `uses: {uses}` with no version: write `uses: {uses}@v7`."
                 if "working-directory" in step:
                     return (f"{where} is a `uses:` step with `working-directory:`. That key is only for "
                             "`run:` steps: remove it from this step.")
@@ -507,11 +507,11 @@ def setup_problem(wf: Workflow, steps: list[Step], target: Step, what: str) -> s
     setup = first_index(steps, "astral-sh/setup-uv")
     if checkout is None:
         return (f"In {wf.rel}, job `{target.job}` has no checkout step. The runner starts empty: "
-                f"without `- uses: actions/checkout@v4` first, your files aren't there, and {what} "
+                f"without `- uses: actions/checkout@v7` first, your files aren't there, and {what} "
                 "finds nothing.")
     if setup is None:
         return (f"In {wf.rel}, job `{target.job}` doesn't set up uv. Add "
-                "`- uses: astral-sh/setup-uv@v6` right after the checkout step.")
+                "`- uses: astral-sh/setup-uv@v7` right after the checkout step.")
     if checkout > target.index or setup > target.index:
         late = "actions/checkout" if checkout > target.index else "astral-sh/setup-uv"
         return (f"In {wf.rel}, job `{target.job}`, the `{late}` step comes after {target.label()}. "
@@ -567,13 +567,118 @@ def tests_trigger_problem(wf: Workflow) -> str | None:
     return None
 
 
+SKIP_COMMANDS = {"echo", "printf", "cat", "grep", "which", "type", "pip", "pip3", "apt", "apt-get",
+                 "true", "false", ":"}
+UV_NOT_RUNNING = {"add", "remove", "pip", "sync", "lock", "build", "tree", "init", "venv"}
+ONLY_LISTS = {"--collect-only", "--co"}
+ONLY_PRINTS = {"--version", "-V", "--help", "-h", "--fixtures", "--markers"}
+
+
+def script_commands(run: str) -> list[tuple[list[str], str]]:
+    """The commands of a `run:` script: (the command's words, the separator after it: ; && || |
+    or ""). Comments are dropped."""
+    out = []
+    for line in run.replace("\\\n", " ").splitlines():
+        try:
+            lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+            lexer.whitespace_split = True
+            lexer.commenters = "#"
+            words = list(lexer)
+        except ValueError:
+            words = line.split()
+        current: list[str] = []
+        for word in words:
+            if word and set(word) <= set(";&|()"):
+                if current:
+                    out.append((current, word))
+                current = []
+            else:
+                current.append(word)
+        if current:
+            out.append((current, ""))
+    return out
+
+
+def runs_pytest(words: list[str]) -> bool:
+    """Is this command pytest being run (not echoed, installed or only named)?"""
+    words = [w for w in words if not re.fullmatch(r"\w+=\S*", w)]
+    if not words or words[0] in SKIP_COMMANDS:
+        return False
+    if words[0] == "uv" and len(words) > 1 and words[1] in UV_NOT_RUNNING:
+        return False
+    return any(w == "pytest" or w.endswith("/pytest") for w in words)
+
+
+def is_flag(value: object, wanted: bool) -> bool:
+    """Is a workflow value (`continue-on-error:`, `if:`) plainly true or false? Other
+    expressions can't be worked out here, so they are left alone."""
+    if isinstance(value, bool):
+        return value is wanted
+    return isinstance(value, str) and re.fullmatch(
+        r"\s*(\$\{\{\s*)?" + str(wanted).lower() + r"(\s*\}\})?\s*", value, re.IGNORECASE) is not None
+
+
+def failure_hidden_by_job(wf: Workflow, step: Step) -> str | None:
+    job = ((wf.data or {}).get("jobs") or {}).get(step.job) or {}
+    if "continue-on-error" in job and is_flag(job["continue-on-error"], True):
+        return (f"In {wf.rel}, job `{step.job}` has `continue-on-error: true`. GitHub then counts the "
+                "whole job as passed even when a step in it fails, so a failing test would never turn "
+                "the run red. Remove that line.")
+    if "if" in job and is_flag(job["if"], False):
+        return (f"In {wf.rel}, job `{step.job}` has `if: false`, so GitHub never runs it, and the tests "
+                "never run. Remove that line.")
+    return None
+
+
+def failure_hidden_by_step(wf: Workflow, step: Step, commands: list[tuple[list[str], str]]) -> str | None:
+    rel, label = wf.rel, step.label()
+    if "continue-on-error" in step.data and is_flag(step.data["continue-on-error"], True):
+        return (f"In {rel}, {label} has `continue-on-error: true`. GitHub then counts the step as passed "
+                "even when it fails, so a failing test would never turn the run red. Remove that line.")
+    if "if" in step.data and is_flag(step.data["if"], False):
+        return (f"In {rel}, {label} has `if: false`, so GitHub never runs it, and the tests never "
+                "run. Remove that line.")
+    for i, (words, after) in enumerate(commands):
+        if not runs_pytest(words):
+            continue
+        if after == "||":
+            then = commands[i + 1][0] if i + 1 < len(commands) else []
+            if then[:1] == ["false"] or (then[:1] == ["exit"] and then[1:2] != ["0"]):
+                continue  # `|| exit 1` still fails the step
+            shown = " ".join([*words, "||", *then])
+            return (f"In {rel}, {label} runs `{shown}`. `||` means \"if that fails, run this "
+                    "instead\", so GitHub counts the step as passed even when a test fails. Remove "
+                    "the `||` and everything after it: run: uv run pytest")
+        if after == "|" and not str(step.data.get("shell", "")).startswith("bash"):
+            return (f"In {rel}, {label} sends the output of pytest into another command with `|`. "
+                    "Without `shell: bash`, the step only fails if that last command fails, so a "
+                    "failing test is hidden. Run pytest by itself: run: uv run pytest")
+        if ONLY_LISTS & set(words):
+            return (f"In {rel}, {label} runs `{' '.join(words)}`, which only lists the tests and stops. "
+                    "It never runs one, so it can't fail on a broken test. Remove the "
+                    "`--collect-only`: run: uv run pytest")
+        if ONLY_PRINTS & set(words):
+            return (f"In {rel}, {label} runs `{' '.join(words)}`, which only prints information and "
+                    "stops. It never runs a test, so it can't fail on a broken one: run: uv run pytest")
+    return None
+
+
 def tests_job_problem(wf: Workflow) -> str | None:
     steps = steps_of(wf)
-    runs = [s for s in steps if re.search(r"\bpytest\b", s.run)]
-    if not runs:
+    mentions = [s for s in steps if re.search(r"\bpytest\b", s.run)]
+    if not mentions:
         return (f"No step in {wf.rel} runs the tests. Add a step at the end of the job:\n"
                 "      - name: Run the tests\n        run: uv run pytest")
-    step = runs[0]
+    running = [(s, script_commands(s.run)) for s in mentions]
+    running = [(s, c) for s, c in running if any(runs_pytest(words) for words, _ in c)]
+    if not running:
+        first = mentions[0].run.strip().splitlines()[0]
+        return (f"In {wf.rel}, {mentions[0].label()} only mentions pytest (`{first}`): it never runs "
+                "it. A step that runs the tests is:\n      - name: Run the tests\n        run: uv run pytest")
+    problems = [failure_hidden_by_job(wf, s) or failure_hidden_by_step(wf, s, c) for s, c in running]
+    if all(problems):
+        return problems[0]
+    step = next(s for (s, _), problem in zip(running, problems) if not problem)
     if not re.search(r"\buv\s+run\b[^\n]*\bpytest\b", step.run):
         return (f"In {wf.rel}, {step.label()} runs pytest without uv. On GitHub, pytest is only in "
                 "the package's environment, and `uv run` is what uses it: run: uv run pytest")

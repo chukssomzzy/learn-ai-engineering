@@ -43,7 +43,7 @@ from course.testing import FriendlyFailure, expect, fail, work_dir
 PKG = "studytrack"
 REL = "work/python-capstone"
 TIMEOUT = 20      # seconds for one fresh Python; generous because CI machines can be slow
-RUN_TIMEOUT = 60  # seconds for all the runs of the learner's tests in Task 6
+RUN_TIMEOUT = 120  # seconds for all the runs of the learner's tests in Task 6 (20 planted bugs; busy machines)
 HERE = Path(__file__).resolve().parent
 REFERENCE = HERE / "_reference" / PKG
 RUNNER = HERE / "_runner.py"
@@ -60,6 +60,7 @@ ARGV = "lesson.md#recap-reading-the-command-line"
 TODAY = "lesson.md#recap-dates-and-today"
 TABLE = "lesson.md#recap-lining-up-a-table"
 TESTING = "lesson.md#recap-tests-that-catch-bugs"
+MAIN_TESTS = "lesson.md#testing-the-command-main-monkeypatch-and-capsys"
 PROMISES = "lesson.md#test-only-what-the-brief-promises"
 TRY = "lesson.md#trying-it-out"
 TASK1 = "lesson.md#task-1-set-up-the-package"
@@ -1435,6 +1436,12 @@ MUTANTS = {
     "ties_reversed": ("db.py", "ORDER BY total DESC, subject", "ORDER BY total DESC, subject DESC"),
     "week_eight_days": ("reports.py", "timedelta(days=6)", "timedelta(days=7)"),
     "week_skips_first_day": ("db.py", "day >= ?", "day > ?"),
+    # The log command, in __main__.py: only a test that calls main can catch these.
+    "log_saves_wrong_minutes": ("__main__.py", '"minutes": words[1],', '"minutes": int(words[1]) - 1,'),
+    "log_ignores_day": ("__main__.py", '"day": options.get("day", today),', '"day": today,'),
+    "log_returns_0_on_bad_input": ("__main__.py",
+                                   "            print(f\"error: {where}: {problem['msg']}\")\n        return 1\n",
+                                   "            print(f\"error: {where}: {problem['msg']}\")\n        return 0\n"),
     "streak_needs_today": ("reports.py",
                            "    elif today - timedelta(days=1) in days:\n"
                            "        day = today - timedelta(days=1)\n", ""),
@@ -1479,6 +1486,17 @@ SLIPPED = {
     "week_skips_first_day": ("totals(conn, since) leaves out the sessions on the `since` day itself",
                              "Save a session on the `since` day, and check totals(conn, since) "
                              "counts it."),
+    "log_saves_wrong_minutes": ("study log saves the wrong number of minutes",
+                                "Call main([\"log\", \"Python\", \"45\"], today=date(2026, 3, 10)) with "
+                                "STUDY_DB set (monkeypatch.setenv) to a file in tmp_path. Then check what "
+                                "was saved: totals(connect(that file)) == [(\"Python\", 45)]."),
+    "log_ignores_day": ("study log ignores --day and saves the session on today's date",
+                        "Call main([\"log\", \"Python\", \"45\", \"--day\", \"2026-03-01\"], "
+                        "today=date(2026, 3, 10)), then check the session was saved on 1 March: "
+                        "study_days(conn) == {date(2026, 3, 1)}."),
+    "log_returns_0_on_bad_input": ("study log returns 0 when the input is bad",
+                                   "Call main([\"log\", \"Python\", \"0\"], today=date(2026, 3, 10)) and "
+                                   "check it returns 1."),
     "streak_needs_today": ("streak() is 0 when there's no session today yet, even after a run of "
                            "days up to yesterday",
                            "Check a streak where the last session was yesterday: "
@@ -1494,6 +1512,7 @@ GROUPS = {
     "totals": ["counts_sessions", "smallest_first", "ties_reversed"],
     "week": ["week_eight_days", "week_skips_first_day"],
     "streak": ["streak_needs_today", "streak_ignores_gaps"],
+    "log": ["log_saves_wrong_minutes", "log_ignores_day", "log_returns_0_on_bad_input"],
 }
 
 TESTS = "tests"
@@ -1635,27 +1654,64 @@ def mutant_run(name: str) -> Run:
     return _mutants[name]
 
 
+def find_test_files(folder: Path) -> list[Path]:
+    """The files pytest reads by default: test_*.py and *_test.py."""
+    return sorted(set(folder.glob("test_*.py")) | set(folder.glob("*_test.py")))
+
+
 def test_files() -> list[Path]:
     folder = work_dir() / TESTS
     if not folder.is_dir():
         for other in ("test", "Tests"):
-            if (work_dir() / other).is_dir() and list((work_dir() / other).glob("test_*.py")):
+            if (work_dir() / other).is_dir() and find_test_files(work_dir() / other):
                 fail(f"Your tests are in {REL}/{other}, but the folder is called {TESTS}: rename it "
                      f"to {TESTS_REL}.", see=TASK6)
-        loose = sorted(work_dir().glob("test_*.py")) + sorted(pkg_dir().glob("test_*.py"))
+        loose = find_test_files(work_dir()) + find_test_files(pkg_dir())
         if loose:
             fail(f"I found {rel(loose[0])}, but tests go in their own folder, {TESTS_REL}, next to "
                  f"the {PKG} folder. Move it there.", see=TASK6)
         fail(f"There's no {TESTS_REL} folder yet. Make it, with a file test_studytrack.py in it, "
              "as Task 6 shows.", see=TASK6)
-    files = sorted(folder.glob("test_*.py"))
+    files = find_test_files(folder)
     if not files:
         others = [p.name for p in folder.glob("*.py")]
         if others:
-            fail(f"pytest only reads files whose names start with test_, and {TESTS_REL} has "
-                 f"{', '.join(others)}. Rename it: test_studytrack.py.", see=TESTING)
+            fail(f"pytest only reads files whose names start with test_ (or end with _test.py), and "
+                 f"{TESTS_REL} has {', '.join(others)}. Rename it: test_studytrack.py.", see=TESTING)
         fail(f"{TESTS_REL} has no test files yet. Make test_studytrack.py in it.", see=TASK6)
     return files
+
+
+SKIP_NAMES = {"skip", "skipif", "xfail", "importorskip"}
+
+
+def skip_marks(tree: ast.Module) -> list[tuple[int, str]]:
+    """(line, name) of each pytest skip, skipif, xfail or importorskip in the code (not in
+    comments or strings): pytest.skip, pytest.mark.skipif, mark.xfail, from pytest import skip."""
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in SKIP_NAMES:
+            base = node.value
+            if (isinstance(base, ast.Name) and base.id in ("pytest", "mark")) \
+                    or (isinstance(base, ast.Attribute) and base.attr == "mark"):
+                found.append((node.lineno, node.attr))
+        elif isinstance(node, ast.ImportFrom) and node.module in ("pytest", "_pytest.mark"):
+            found.extend((node.lineno, a.name) for a in node.names if a.name in SKIP_NAMES)
+    return sorted(found)
+
+
+def skip_message(path: Path, line: int, name: str) -> str:
+    where = f"{rel(path)}, line {line}"
+    if name == "xfail":
+        return (f"{where}, marks a test xfail (\"expected to fail\"). pytest then counts the test as "
+                "fine even when it fails, so it can't catch a bug. Remove the xfail: a test that "
+                "fails is telling you something.")
+    if name == "skipif":
+        return (f"{where}, uses skipif. The checks run your tests on many versions of studytrack, and "
+                "a test that can switch itself off on some of them can't catch a bug there. Remove "
+                "the skipif, so every test always runs.")
+    return (f"{where}, skips tests (pytest.{name}). A skipped test never runs, so it can't catch a "
+            "bug. Remove the skip, or mend the test.")
 
 
 def preflight() -> None:
@@ -1666,10 +1722,9 @@ def preflight() -> None:
         tests = [n for n in ast.walk(tree)
                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")]
         found += len(tests)
-        text = path.read_text(encoding="utf-8")
-        if re.search(r"\bpytest\.skip\b|\bmark\.skip", text):
-            fail(f"{rel(path)} skips tests (pytest.skip or @pytest.mark.skip). A skipped test "
-                 "never catches anything: remove the skip.", see=TESTING)
+        marks = skip_marks(tree)
+        if marks:
+            fail(skip_message(path, *marks[0]), see=PROMISES)
         for imp in ast.walk(tree):
             if isinstance(imp, ast.ImportFrom) and imp.level == 0 and imp.module \
                     and imp.module.split(".")[0] in ("models", "db", "reports", "__main__"):
@@ -1762,4 +1817,4 @@ def check_catches(group: str) -> None:
     lines = "\n".join(f"- {SLIPPED[n][0]}. {SLIPPED[n][1]}" for n in missed)
     fail(f"Your tests still pass on {'a version' if len(missed) == 1 else 'versions'} of "
          f"studytrack with a planted bug, so they wouldn't notice {'it' if len(missed) == 1 else 'them'}:\n"
-         f"{lines}", see=TASK6)
+         f"{lines}", see=MAIN_TESTS if group == "log" else TASK6)

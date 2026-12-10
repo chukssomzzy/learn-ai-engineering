@@ -87,6 +87,15 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 
 <details><summary>Hint 1</summary>Your tests may only use what <em>How it fits together</em> promises. A test of your own helper function, or of an error message's exact words, fails on the checks' copy of studytrack, which doesn't have them. Test the promised functions instead (see <em>Test only what the brief promises</em>).</details>
 
+### "study log saves the wrong number of minutes", "ignores --day" or "returns 0 when the input is bad"
+
+<details><summary>Hint 1</summary>These bugs are in the <code>log</code> command, not in a piece like <code>totals</code>, so only a test that calls <code>main</code> can catch them. Read <em>Testing the command: main, monkeypatch and capsys</em>: it has both tests, ready to copy.</details>
+<details><summary>Hint 2</summary>Start with <code>monkeypatch.setenv("STUDY_DB", str(tmp_path / "test.db"))</code>, so <code>main</code> saves in a file of its own. Call <code>main([...], today=date(2026, 3, 10))</code> and keep what it returns. Then read back what was saved: <code>conn = connect(tmp_path / "test.db")</code>, then <code>totals(conn)</code> or <code>study_days(conn)</code>. For a bad input, check the returned code is <code>1</code>.</details>
+
+### "uses skipif", "skips tests" or "marks a test xfail"
+
+<details><summary>Hint 1</summary>Delete the <code>@pytest.mark.skipif</code>, <code>@pytest.mark.skip</code>, <code>@pytest.mark.xfail</code> or <code>pytest.skip(...)</code> line. A test that is skipped never catches a bug. If the test fails, find out why (see <em>Test only what the brief promises</em>), or delete the test.</details>
+
 ## Task 7: CI on every push
 
 <details><summary>Hint 1</summary>Do it in the lesson's order: <code>uv add --dev pytest</code>, the tests workflow, then one commit with both, then push. Check after each step: the checks say what's next.</details>

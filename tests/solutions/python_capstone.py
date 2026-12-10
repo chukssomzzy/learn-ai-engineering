@@ -102,6 +102,7 @@ from datetime import date
 import pytest
 from pydantic import ValidationError
 
+from studytrack.__main__ import main
 from studytrack.db import add_session, connect, study_days, totals
 from studytrack.models import Session
 from studytrack.reports import report_lines, streak, week_start
@@ -183,6 +184,26 @@ def test_streak_ending_yesterday_when_nothing_today_yet():
 def test_study_days(tmp_path):
     conn = make_db(tmp_path, [("Python", 30, TODAY), ("Git", 10, TODAY)])
     assert study_days(conn) == {TODAY}
+
+
+def test_log_saves_the_session(monkeypatch, tmp_path, capsys):
+    db = tmp_path / "test.db"
+    monkeypatch.setenv("STUDY_DB", str(db))
+    code = main(["log", "Python", "45", "--day", "2026-03-01"], today=TODAY)
+    assert code == 0
+    assert capsys.readouterr().out == "Logged 45 min of Python on 2026-03-01.\\n"
+    conn = connect(db)
+    assert totals(conn) == [("Python", 45)]
+    assert study_days(conn) == {date(2026, 3, 1)}
+
+
+def test_log_refuses_bad_input_and_saves_nothing(monkeypatch, tmp_path, capsys):
+    db = tmp_path / "test.db"
+    monkeypatch.setenv("STUDY_DB", str(db))
+    code = main(["log", "Python", "0"], today=TODAY)
+    assert code == 1
+    assert capsys.readouterr().out.startswith("error:")
+    assert totals(connect(db)) == []
 '''
 
 CHANGELOG = f"""\
@@ -222,8 +243,8 @@ jobs:
       run:
         working-directory: work/python-capstone
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
 """
@@ -246,8 +267,8 @@ jobs:
       run:
         working-directory: work/python-capstone
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
       - name: Build the package

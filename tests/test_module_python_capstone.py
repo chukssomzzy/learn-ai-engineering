@@ -18,6 +18,7 @@ import contextlib
 import doctest
 import hashlib
 import importlib.util
+import inspect
 import io
 import json
 import os
@@ -214,14 +215,28 @@ def prompt_output(source: str, namespace: dict) -> str:
     return out.getvalue()
 
 
-def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path):
+def run_lesson_tests(code: str, namespace: dict, tmp_path, capsys) -> int:
+    """Run each `def test_...` an example defines, giving it the fixtures it asks for."""
+    names = re.findall(r"^def (test_\w+)\(", code, re.MULTILINE)
+    for name in names:
+        folder = tmp_path / name
+        folder.mkdir()
+        with pytest.MonkeyPatch.context() as patch:
+            fixtures = {"tmp_path": folder, "monkeypatch": patch, "capsys": capsys}
+            wanted = inspect.signature(namespace[name]).parameters
+            capsys.readouterr()
+            namespace[name](**{k: fixtures[k] for k in wanted})
+    return len(names)
+
+
+def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path, capsys):
     """Every Python example in the recaps runs, at one shared prompt, with the output shown.
-    The Task 6 test example needs studytrack: it runs on the reference."""
+    The Task 6 test examples need studytrack: they run on the reference."""
     monkeypatch.syspath_prepend(str(MODULE / "tests" / "_reference"))
     monkeypatch.delenv("COURSE_CAPSTONE_EXAMPLE", raising=False)
     namespace = {"__name__": "__main__"}
     checker = doctest.OutputChecker()
-    ran = 0
+    ran = lessons_tests = 0
     for lang, code, after, line in recap_blocks(LESSON.read_text()):
         if lang != "python":
             continue
@@ -232,8 +247,7 @@ def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path):
                 exec(compile(code, f"lesson.md:{line}", "exec"), namespace)  # noqa: S102
             if after is not None:
                 assert out.getvalue() == after, f"lesson.md line {line}:\n{out.getvalue()}"
-            if "def test_totals_add_up_the_minutes" in code:
-                namespace["test_totals_add_up_the_minutes"](tmp_path)
+            lessons_tests += run_lesson_tests(code, namespace, tmp_path, capsys)
             continue
         for example in doctest.DocTestParser().get_examples(code):
             got = prompt_output(example.source, namespace)
@@ -241,6 +255,7 @@ def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path):
                 f"lesson.md line {line + example.lineno + 1}:\n{example.source}"
                 f"--- the lesson shows:\n{example.want}--- Python shows:\n{got}")
     assert ran >= 10
+    assert lessons_tests == 3  # the database test, and the two main tests
 
 
 def blocks_of(text: str) -> list[str]:
@@ -513,7 +528,8 @@ MISTAKES = {
     "no_tests_folder": (5, [("write", "pyproject.toml", ref.PYPROJECT + ref.PYTEST_SETTINGS)],
                         "There's no work/python-capstone/tests folder yet"),
     "tests_in_test_folder": (5, [("write", "test/test_studytrack.py", ref.TESTS)], "rename it"),
-    "test_file_misnamed": (5, [("write", "tests/studytrack_tests.py", ref.TESTS)], "test_studytrack.py"),
+    "test_file_misnamed": (5, [("write", "tests/studytrack_tests.py", ref.TESTS)],
+                          "start with test_ (or end with _test.py)"),
     "test_fails_on_own_code": (5, [("write", "tests/test_studytrack.py",
                                     ref.TESTS.replace("== date(2026, 3, 4)\n", "== date(2026, 3, 3)\n"))],
                                "test_week_starts_six_days_before_today"),
@@ -522,6 +538,21 @@ MISTAKES = {
                                         "TODAY = date(2026, 3, 10)\n", "TODAY = date(2026, 3, 10)\n\n\ndef test_words():\n"
                                         "    from studytrack.__main__ import words_of\n    assert words_of([\"x\"]) == [\"x\"]\n"))],
                                 "the brief doesn't promise words_of"),
+    # skipped tests can't catch bugs (skip, skipif and xfail: each says why)
+    "test_skips_itself": (5, [("write", "tests/test_studytrack.py", ref.TESTS.replace(
+        "def test_study_days(tmp_path):\n", "def test_study_days(tmp_path):\n    pytest.skip(\"later\")\n"))],
+                          "skips tests (pytest.skip)"),
+    "test_marked_skip": (5, [("write", "tests/test_studytrack.py", ref.TESTS.replace(
+        "def test_study_days(", "@pytest.mark.skip(reason=\"later\")\ndef test_study_days("))],
+                         "skips tests (pytest.skip)"),
+    "test_marked_skipif": (5, [("write", "tests/test_studytrack.py", ref.TESTS.replace(
+        "def test_report_lines(", "@pytest.mark.skipif(not hasattr(Session, \"x\"), reason=\"no\")\ndef test_report_lines("))],
+                           "uses skipif"),
+    "test_imports_skip": (5, [("write", "tests/test_studytrack.py", "from pytest import skip\n" + ref.TESTS)],
+                          "skips tests (pytest.skip)"),
+    "test_marked_xfail": (5, [("write", "tests/test_studytrack.py", ref.TESTS.replace(
+        "def test_study_days(", "@pytest.mark.xfail\ndef test_study_days("))],
+                          "marks a test xfail"),
 }
 
 
@@ -548,7 +579,8 @@ WEAK = {
     "validation": (["test_subject_is_stripped", "test_subject_of_only_spaces_is_refused",
                     "test_subject_over_40_characters_is_refused", "test_minutes_out_of_range_are_refused",
                     "test_subject_of_40_characters_is_accepted_even_with_spaces_around_it",
-                    "test_minutes_at_the_edges_are_accepted"],
+                    "test_minutes_at_the_edges_are_accepted",
+                    "test_log_refuses_bad_input_and_saves_nothing"],  # (it logs 0 minutes)
                    ["Session keeps the spaces around a subject", "Session accepts a subject of only spaces",
                     "longer than 40 characters", "Session accepts 0 minutes", "more than 600 minutes",
                     "counts the spaces around a subject", "refuses a subject of exactly 40 characters",
@@ -556,12 +588,18 @@ WEAK = {
     "totals": (["test_totals_add_up_minutes_biggest_first_ties_by_name"],
                # (test_the_first_day_of_the_week_counts still catches COUNT(*): 1 isn't 30)
                ["smallest total first", "reverse name order"]),
-    "counting": (["test_totals_add_up_minutes_biggest_first_ties_by_name", "test_the_first_day_of_the_week_counts"],
+    "counting": (["test_totals_add_up_minutes_biggest_first_ties_by_name", "test_the_first_day_of_the_week_counts",
+                  "test_log_saves_the_session"],  # (it checks the saved minutes)
                  ["counts sessions instead of adding up their minutes"]),
     "week": (["test_week_starts_six_days_before_today", "test_the_first_day_of_the_week_counts"],
              ['a "week" is 8 days long', "leaves out the sessions on the `since` day itself"]),
     "streak": (["test_streak_ending_today_stops_at_a_gap", "test_streak_ending_yesterday_when_nothing_today_yet"],
                ["no session today yet", "even across a gap"]),
+    # only a test that calls main can catch these (the log command lives in __main__.py)
+    "log_saved_session": (["test_log_saves_the_session"],
+                          ["study log saves the wrong number of minutes", "study log ignores --day"]),
+    "log_bad_input": (["test_log_refuses_bad_input_and_saves_nothing"],
+                      ["study log returns 0 when the input is bad"]),
 }
 
 
@@ -585,7 +623,7 @@ def test_the_lessons_test_command_runs_the_learners_tests(learner):
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "work/python-capstone/tests"],
                        cwd=learner, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "15 passed" in r.stdout, r.stdout
+    assert "17 passed" in r.stdout, r.stdout
 
 
 def test_every_planted_bug_has_a_message_and_a_group():
@@ -687,7 +725,8 @@ def replace_function(text: str, name: str, new: str) -> str:
     return text[:begin] + new + (text[end:] if end != -1 else "")
 
 
-@pytest.mark.parametrize("variant", ["options", "report_lines", "streak", "totals", "model", "model_constraints", "tests_package"])
+@pytest.mark.parametrize("variant", ["options", "report_lines", "streak", "totals", "model", "model_constraints",
+                                     "tests_package", "tests_suffix", "skip_words_in_comments"])
 def test_other_correct_solutions_pass(learner, tmp_path, variant):
     at(learner, 6)
     w = ref.work(learner)
@@ -703,9 +742,15 @@ def test_other_correct_solutions_pass(learner, tmp_path, variant):
         (w / "studytrack/models.py").write_text(ALT_MODEL)
     elif variant == "model_constraints":
         (w / "studytrack/models.py").write_text(ALT_MODEL_CONSTRAINTS)
-    else:  # tests as a package, with a helper of their own
+    elif variant == "tests_package":  # tests as a package, with a helper of their own
         (w / "tests/test_studytrack.py").write_text(ref.TESTS.replace("make_db(", "_db("))
         (w / "tests/__init__.py").write_text("")
+    elif variant == "tests_suffix":  # pytest reads studytrack_test.py too
+        (w / "tests/test_studytrack.py").rename(w / "tests/studytrack_test.py")
+    else:  # the words skip and skipif in a comment and a string are not a skip
+        (w / "tests/test_studytrack.py").write_text(
+            "# never use pytest.skip or @pytest.mark.skipif here\n" + ref.TESTS.replace(
+                "def test_study_days(tmp_path):\n", "def test_study_days(tmp_path):\n    \"pytest.mark.xfail\"\n"))
     got = tasks(learner, tmp_path)
     assert all(got[n] for n in range(1, 7)), (variant, run_course(learner, "check", SLUG, "--verbose").stdout)
 
@@ -727,10 +772,41 @@ WORKFLOW_MISTAKES = {
     "ci_reportcards_folder": ("tests", CI.replace("working-directory: work/python-capstone",
                                                   "working-directory: work/python-packages"),
                               "that's reportcard's folder"),
-    "ci_no_uv": ("tests", CI.replace("      - uses: astral-sh/setup-uv@v6\n", ""), "doesn't set up uv"),
-    "ci_no_checkout": ("tests", CI.replace("      - uses: actions/checkout@v4\n", ""), "no checkout step"),
+    "ci_no_uv": ("tests", CI.replace("      - uses: astral-sh/setup-uv@v7\n", ""), "doesn't set up uv"),
+    "ci_no_checkout": ("tests", CI.replace("      - uses: actions/checkout@v7\n", ""), "no checkout step"),
     "ci_plain_pytest": ("tests", CI.replace("run: uv run pytest", "run: pytest"), "runs pytest without uv"),
     "ci_tab": ("tests", CI.replace("  test:", "\ttest:"), "starts with a tab"),
+    # CI that can't fail: each way has its own message
+    "ci_no_test_step": ("tests", CI.replace("run: uv run pytest", "run: uv build"), "No step in"),
+    "ci_only_echoes_pytest": ("tests", CI.replace("run: uv run pytest", "run: echo uv run pytest"),
+                              "only mentions pytest"),
+    "ci_only_installs_pytest": ("tests", CI.replace("run: uv run pytest", "run: uv pip install pytest"),
+                                "only mentions pytest"),
+    "ci_or_true": ("tests", CI.replace("run: uv run pytest", "run: uv run pytest || true"), "`||` means"),
+    "ci_or_colon": ("tests", CI.replace("run: uv run pytest", 'run: "uv run pytest || :"'), "`||` means"),
+    "ci_or_exit_0": ("tests", CI.replace("run: uv run pytest", "run: uv run pytest || exit 0"), "`||` means"),
+    "ci_or_echo": ("tests", CI.replace("run: uv run pytest", 'run: uv run pytest || echo "tests failed"'),
+                   "`||` means"),
+    "ci_or_true_on_a_later_line": ("tests", CI.replace("run: uv run pytest", "run: |\n          uv run pytest -q || true\n"
+                                                       "          echo done"), "`||` means"),
+    "ci_piped": ("tests", CI.replace("run: uv run pytest", "run: uv run pytest | tee out.txt"), "with `|`"),
+    "ci_continue_on_error": ("tests", CI.replace("        run: uv run pytest\n", "        run: uv run pytest\n"
+                                                 "        continue-on-error: true\n"),
+                             "has `continue-on-error: true`. GitHub then counts the step"),
+    "ci_continue_on_error_quoted": ("tests", CI.replace("        run: uv run pytest\n", "        run: uv run pytest\n"
+                                                        "        continue-on-error: \"true\"\n"),
+                                    "has `continue-on-error: true`. GitHub then counts the step"),
+    "ci_job_continue_on_error": ("tests", CI.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n"
+                                                     "    continue-on-error: true\n"),
+                                 "GitHub then counts the whole job as passed"),
+    "ci_step_if_false": ("tests", CI.replace("        run: uv run pytest\n", "        run: uv run pytest\n"
+                                             "        if: false\n"), "so GitHub never runs it"),
+    "ci_job_if_false": ("tests", CI.replace("    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n"
+                                            "    if: ${{ false }}\n"), "job `test` has `if: false`"),
+    "ci_collect_only": ("tests", CI.replace("run: uv run pytest", "run: uv run pytest --collect-only"),
+                        "only lists the tests"),
+    "ci_prints_the_version": ("tests", CI.replace("run: uv run pytest", "run: uv run pytest --version"),
+                              "only prints information"),
     "release_reportcards_tags": ("release", RW.replace("studytrack-v*", "reportcard-v*"), "is reportcard's"),
     "release_plain_tags": ("release", RW.replace("studytrack-v*", "v*"), "doesn't match studytrack-v1.0.0"),
     "release_on_branch": ("release", RW.replace('    tags:\n      - "studytrack-v*"', "    branches: [main]"),
@@ -758,7 +834,16 @@ def test_workflow_mistake_is_explained(name):
     ("tests", CI),
     ("release", RW),
     ("tests", CI.replace("run: uv run pytest", "run: uv run --with pytest pytest")),
-    ("tests", CI.replace("@v6", "@v5").replace("@v4", "@v5")),
+    ("tests", CI.replace("run: uv run pytest", "run: uv run pytest -q")),
+    ("tests", CI.replace("run: uv run pytest", "run: uv run pytest || exit 1")),
+    ("tests", CI.replace("run: uv run pytest", "run: |\n          uv run pytest -q\n          echo done")),
+    ("tests", CI.replace("run: uv run pytest", "run: |\n          # not  uv run pytest || true\n          uv run pytest")),
+    ("tests", CI.replace("run: uv run pytest", "run: uv run pytest | tee out.txt\n        shell: bash")),
+    ("tests", CI.replace("        run: uv run pytest\n", "        run: uv run pytest\n        continue-on-error: false\n")),
+    ("tests", CI.replace("        run: uv run pytest\n", "        run: uv run pytest\n        if: ${{ always() }}\n")),
+    ("tests", CI.replace("run: uv run pytest", "run: uv run pytest || true\n      - run: uv run pytest -q")),
+    ("tests", CI.replace("@v7", "@v5")),
+    ("tests", CI.replace("checkout@v7", "checkout@v4").replace("setup-uv@v7", "setup-uv@v6")),
     ("tests", CI.replace('"work/python-capstone/**"', "work/python-capstone/**")),
     ("release", RW.replace(" dist/* ", " ./dist/* ")),
     ("release", RW.replace("${{ github.token }}", "${{ secrets.GITHUB_TOKEN }}")),

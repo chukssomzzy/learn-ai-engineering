@@ -33,3 +33,8 @@ def test_they_catch_week_bugs():
 def test_they_catch_streak_bugs():
     """they catch planted bugs in the streak, including the "nothing today yet" case"""
     check_catches("streak")
+
+
+def test_they_catch_log_bugs():
+    """they catch planted bugs in the log command (they call main, with STUDY_DB set to a file of their own)"""
+    check_catches("log")
