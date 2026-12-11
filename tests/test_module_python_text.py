@@ -5,6 +5,7 @@ so the check for the mistaken task is the one that fails and explains itself.
 """
 
 import ast
+import doctest
 import re
 
 import pytest
@@ -21,7 +22,8 @@ TABLE = FUNCTIONS["format_table"]
 VALID = FUNCTIONS["valid_email"]
 ALL = FUNCTIONS["parse_all"]
 DUPS = FUNCTIONS["find_duplicates"]
-DIGITS = FUNCTIONS["phone_digits"]
+FIND = FUNCTIONS["find_citations"]
+STRIP = FUNCTIONS["strip_citations"]
 
 
 def check(learner):
@@ -56,7 +58,7 @@ def test_reference_solution_passes_every_task(learner):
     python_text.solve(learner)
     r = check(learner)
     assert r.returncode == 0, r.stdout
-    assert "✗" not in r.stdout and "Task 6 (optional): Keep only the phone digits" in r.stdout
+    assert "✗" not in r.stdout and "Task 6 (optional): Find and remove citation markers" in r.stdout
 
 
 def test_optional_tasks_do_not_block_completion(learner):
@@ -66,6 +68,16 @@ def test_optional_tasks_do_not_block_completion(learner):
     assert r.returncode == 0, r.stdout
     assert "4/4 tasks done" in r.stdout
     assert "✗ Task 5 (optional)" in r.stdout and "find_duplicates() isn't written yet" in r.stdout
+    assert "· Task 6 (optional): Find and remove citation markers" in r.stdout
+
+
+def test_citation_task_alone_is_explained_when_unwritten(learner):
+    start(learner, "python-text")
+    python_text.write(learner, find_citations=python_text.STUBS["find_citations"],
+                      strip_citations=python_text.STUBS["strip_citations"])
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "✗ Task 6 (optional)" in r.stdout and "find_citations() isn't written yet" in r.stdout
 
 
 def test_wrong_required_task_blocks_completion(learner):
@@ -459,13 +471,26 @@ counts = {}
 for contact in contacts:
     counts[contact["email"]] = counts.get(contact["email"], 0) + 1
 return sorted([email for email in counts if counts[email] > 1])''')),
-    dict(phone_digits=fn("phone_digits(phone)", '''
-result = ""
-for ch in phone:
-    if ch.isdigit():
-        result = result + ch
-return result''')),
-], ids=["clean_name", "parse_line", "format_table", "valid_email", "parse_all", "find_duplicates", "phone_digits"])
+    dict(find_citations=fn("find_citations(text)", '''
+return [int(m.group(1)) for m in re.finditer(r"\\[([0-9]+)\\]", text)]''')),
+    dict(find_citations=fn("find_citations(text)", '''
+numbers = []
+for marker in re.findall(r"\\[\\d+\\]", text):
+    numbers.append(int(marker[1:-1]))
+return numbers''')),
+    dict(find_citations=fn("find_citations(text)", '''
+numbers = []
+for piece in text.split("[")[1:]:
+    digits, bracket, rest = piece.partition("]")
+    if bracket and digits.isdigit():
+        numbers.append(int(digits))
+return numbers''')),
+    dict(strip_citations=fn("strip_citations(text)", '''
+return re.sub(r"\\s*\\[\\d+\\]", "", text)''')),
+    dict(strip_citations=fn("strip_citations(text)", '''
+return re.sub(r" *\\[[0-9]{1,}\\]", "", text)''')),
+], ids=["clean_name", "parse_line", "format_table", "valid_email", "parse_all", "find_duplicates", "find_citations_finditer",
+    "find_citations_findall", "find_citations_split", "strip_citations_s", "strip_citations_range"])
 def test_other_correct_solutions_pass(learner, code):
     start(learner, "python-text")
     python_text.write(learner, **code)
@@ -507,28 +532,62 @@ return duplicates'''),
     "dups_list_of_set": (  # passes or fails with the hash seed unless the check looks for a sort
         DUPS.replace("return sorted(duplicates)", "return list(duplicates)"),
         "Return sorted(duplicates)"),
-    "digits_keeps_symbols": (
-        DIGITS.replace("if ch.isdigit():", 'if ch != " ":'),
-        "+, (, ) and - must go too"),
-    "digits_isalnum": (DIGITS.replace("ch.isdigit()", "ch.isalnum()"), "it still has letters in it"),
-    "digits_replace_chain": (
-        fn("phone_digits(phone)", '''
-for symbol in ["+", " ", "-", "(", ")"]:
-    phone = phone.replace(symbol, "")
-return phone'''),
-        "dots and slashes must go too"),
-    "digits_list": (DIGITS.replace('return "".join(kept)', "return kept"), "a list. Join the kept characters"),
-    "digits_space_join": (DIGITS.replace('return "".join(kept)', 'return " ".join(kept)'), "spaces between the digits"),
-    "digits_int": (DIGITS.replace('return "".join(kept)', 'return int("".join(kept) or 0)'), "Keep it a string"),
-    "digits_return_in_loop": (
-        DIGITS.replace('    return "".join(kept)', '        return "".join(kept)'), "only one character (or none) was kept"),
+    "find_strings": (
+        FIND.replace("numbers.append(int(digits))", "numbers.append(digits)"),
+        "the numbers are still text"),
+    "find_whole_markers": (
+        FIND.replace('r"\\[(\\d+)\\]"', 'r"\\[\\d+\\]"').replace("int(digits)", "digits"),
+        "the whole markers, brackets and all"),
+    "find_whole_markers_to_int": (
+        FIND.replace('r"\\[(\\d+)\\]"', 'r"\\[\\d+\\]"'),
+        "int() was given text that isn't just digits"),
+    "find_every_number": (
+        FIND.replace('r"\\[(\\d+)\\]"', 'r"(\\d+)"'),
+        "numbers outside brackets"),
+    "find_one_digit": (
+        FIND.replace('r"\\[(\\d+)\\]"', 'r"\\[(\\d)\\]"'),
+        "a marker like [12] has two digits"),
+    "find_greedy": (
+        FIND.replace('r"\\[(\\d+)\\]"', 'r"\\[(.+)\\]"'),
+        "int() was given text that isn't just digits"),
+    "find_repeats_removed": (
+        FIND.replace("    return numbers", "    return sorted(set(numbers))"),
+        "listed twice"),
+    "find_any_brackets": (
+        FIND.replace('r"\\[(\\d+)\\]"', 'r"\\[(\\w+)\\]"').replace("int(digits)", "int(digits) if digits.isdigit() else 0"),
+        "there are no markers in that text"),
+    "find_returns_first_only": (
+        fn("find_citations(text)", '''
+m = re.search(r"\\[(\\d+)\\]", text)
+if m:
+    return [int(m.group(1))]
+return []'''),
+        "should give back"),
+    "strip_leaves_spaces": (
+        STRIP.replace('r" *\\[\\d+\\]"', 'r"\\[\\d+\\]"'),
+        "the spaces aren't right"),
+    "strip_greedy": (
+        STRIP.replace('r" *\\[\\d+\\]"', 'r" *\\[.+\\]"'),
+        "too much was removed"),
+    "strip_not_returned": (
+        fn("strip_citations(text)", 'text.replace("[1]", "")\nreturn text'),
+        "the text wasn't changed"),
+    "strip_no_return": (
+        fn("strip_citations(text)", 're.sub(r" *\\[\\d+\\]", "", text)'),
+        "no `return` line ran"),
+    "strip_only_digits": (
+        STRIP.replace('r" *\\[\\d+\\]"', 'r"\\d+"'),
+        "bits of the markers are left"),
+    "strip_every_space": (
+        STRIP.replace('return re.sub(r" *\\[\\d+\\]", "", text)', 'return re.sub(r" *\\[\\d+\\]", "", text).replace("  ", " ")'),
+        "the spaces aren't right"),
 }
 
 
 @pytest.mark.parametrize("name", OPTIONAL_MISTAKES)
 def test_optional_task_mistakes_are_explained_without_failing_the_module(learner, name):
     code, message, *wrong = OPTIONAL_MISTAKES[name]
-    func = "find_duplicates" if name.startswith("dups") else "phone_digits"
+    func = {"dups": "find_duplicates", "find": "find_citations", "strip": "strip_citations"}[name.split("_")[0]]
     start(learner, "python-text")
     python_text.write(learner, **{func: code})
     r = check(learner)
@@ -547,3 +606,48 @@ def test_unsorted_set_that_comes_out_sorted_by_luck_is_still_caught(learner, mon
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "only came out A to Z by luck" in r.stdout, r.stdout
+
+
+def test_lesson_regex_examples_run_as_shown():
+    """Every example in the regex section, and the Task 6 examples, give what the lesson says."""
+    def blocks(text):
+        return re.findall(r"```python\n(.*?)```", text, re.DOTALL)
+
+    def section(heading, level="##"):
+        text = (MODULE / "lesson.md").read_text()
+        begin = text.index(f"\n{level} {heading}\n")
+        end = text.find(f"\n{level} ", begin + 1)
+        return text[begin:end if end != -1 else None]
+
+    namespace = {}
+    exec(python_text.SOLUTION, namespace)  # noqa: S102 - our own reference code
+    regex = blocks(section("Regular expressions"))
+    task = blocks(section("Task 6: Find and remove citation markers", "###"))
+    assert len(regex) >= 10 and len(task) == 2
+    for code in [*regex, *task[:2]]:
+        examples = [code] if code.lstrip().startswith(">>>") else []
+        if not examples:
+            exec(code, namespace)  # noqa: S102 - the lesson's own code
+            continue
+        test = doctest.DocTestParser().get_doctest(code, namespace, "lesson", None, 0)
+        runner = doctest.DocTestRunner(verbose=False)
+        runner.run(test, clear_globs=False)
+        namespace.update(test.globs)
+        assert runner.failures == 0, f"a lesson example doesn't run as shown:\n{code}"
+
+
+def test_regex_section_teaches_search_groups_findall_sub_flags_and_greedy():
+    text = (MODULE / "lesson.md").read_text()
+    begin = text.index("\n## Regular expressions\n")
+    section = text[begin:text.index("\n## ", begin + 1)]
+    for needle in ("re.search", "m.group(1)", "re.findall", "re.sub", "re.IGNORECASE",
+                   "greedy", "re.fullmatch", "raw string", "should not"):
+        assert needle in section, needle
+
+
+def test_no_phone_digits_task_is_left_behind():
+    """The old optional Task 6 is retired: no lesson text, starter code or check mentions it."""
+    for path in [MODULE / "lesson.md", MODULE / "hints.md", MODULE / "starter/solution.py",
+                 *(MODULE / "tests").glob("*.py")]:
+        assert "phone_digits" not in path.read_text(), path
+    assert not (MODULE / "tests/test_task6_phone_digits.py").exists()

@@ -7,6 +7,8 @@ function with `write(learner, name=code)`.
 from pathlib import Path
 
 HEADER = '''
+import re
+
 SAMPLE = """  ada LOVELACE ,ADA@Example.COM , +44 20 7946 0000
 
 grace hopper, grace@navy.mil, 555-0100
@@ -76,13 +78,16 @@ def find_duplicates(contacts):
             seen.add(email)
     return sorted(duplicates)
 ''',
-    "phone_digits": '''
-def phone_digits(phone):
-    kept = []
-    for ch in phone:
-        if ch.isdigit():
-            kept.append(ch)
-    return "".join(kept)
+    "find_citations": '''
+def find_citations(text):
+    numbers = []
+    for digits in re.findall(r"\\[(\\d+)\\]", text):
+        numbers.append(int(digits))
+    return numbers
+''',
+    "strip_citations": '''
+def strip_citations(text):
+    return re.sub(r" *\\[\\d+\\]", "", text)
 ''',
 }
 
@@ -93,9 +98,14 @@ def find_duplicates(contacts):
     """Return the emails that appear more than once."""
     raise NotImplementedError
 ''',
-    "phone_digits": '''
-def phone_digits(phone):
-    """Return only the digits of a phone number, as a string."""
+    "find_citations": '''
+def find_citations(text):
+    """Return the numbers in the [n] markers as a list of integers."""
+    raise NotImplementedError
+''',
+    "strip_citations": '''
+def strip_citations(text):
+    """Return the text with every [n] marker, and the spaces before it, removed."""
     raise NotImplementedError
 ''',
 }

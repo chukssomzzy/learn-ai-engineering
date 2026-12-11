@@ -502,30 +502,172 @@ def clean_books(text):
     return books
 ```
 
-## A peek at regular expressions
+## Regular expressions
 
-This section is a **preview**: you don't need it for the project, and the
-checks never ask for it.
+String methods look for **exact** text. A **regular expression** (*regex*)
+describes a **pattern** of text instead, like "a `[`, then some digits, then a
+`]`". Python's `re` module uses them. You'll need one for the optional
+Task 6, and in real AI work you'll use them often: to pull a number or a
+`[1]` marker out of a model's answer, or to split text at its headings.
 
-String methods look for exact text. A **regular expression** (*regex*)
-describes a *pattern* of text instead, such as "one or more digits". Python's
-`re` module uses them:
+A pattern is written in a **raw string**: an ordinary string with an `r` before
+the quote. Without the `r`, Python reads `\d` and `\s` as its own escapes
+before `re` ever sees them.
+
+**Finding the first match.** `re.search(pattern, text)` looks through the text
+and gives back a **match**, or `None` if the pattern isn't there:
 
 ```python
 >>> import re
->>> re.findall(r"\d+", "Call 555-0100 or 555-0199")
-['555', '0100', '555', '0199']
->>> re.sub(r"\s+", " ", "too    many     spaces")
-'too many spaces'
+>>> m = re.search(r"\d+", "Room 12, floor 3")
+>>> m.group()
+'12'
+>>> print(re.search(r"\d+", "no numbers here"))
+None
 ```
 
-`\d` means "a digit", `\s` means "a whitespace character", and `+` means "one
-or more of the thing before". The `r` before the quote makes a *raw string*, so
-the backslashes reach `re` untouched.
+Always handle the `None`: `m.group()` on a `None` stops with
+`AttributeError: 'NoneType' object has no attribute 'group'`.
 
-Regular expressions are powerful but hard to read, and easy to get subtly
-wrong (checking emails with one is famously tricky). Reach for string methods
-first. You'll meet regex again when a pattern really needs it.
+```python
+>>> m = re.search(r"\d+", "no numbers here")
+>>> if m:
+...     print("found", m.group())
+... else:
+...     print("nothing")
+nothing
+```
+
+**The pieces of a pattern.** Most characters just match themselves. These
+have a special meaning:
+
+| Piece | Matches |
+|---|---|
+| `\d` | one digit |
+| `\s` | one whitespace character (a space, a tab, a newline) |
+| `\w` | one letter, digit or `_` |
+| `.` | any one character |
+| `[abc]` | one of `a`, `b` or `c` |
+| `+` | one or more of the thing before it |
+| `*` | zero or more of the thing before it |
+| `?` | zero or one of the thing before it (so it's optional) |
+| `{3}` | exactly 3 of the thing before it |
+| `( )` | a **group**: a part you can take out later |
+| `\.` `\[` `\(` | a real dot, `[` or `(`: a backslash turns the special meaning off |
+
+The last row matters. A dot means "any character", so `v1.2` also matches
+`v1x2`. To match a real dot, write `\.`. The same goes for `[`, `(`, `?`,
+`+` and `*`:
+
+```python
+>>> re.findall(r"v1.2", "v1.2 and v1x2")
+['v1.2', 'v1x2']
+>>> re.findall(r"v1\.2", "v1.2 and v1x2")
+['v1.2']
+```
+
+**Groups.** Brackets in a pattern mark a part you want to take out of the
+match. `m.group(1)` is the first group, `m.group(2)` the second, and
+`m.group()` is the whole match:
+
+```python
+>>> m = re.search(r"Room (\d+), floor (\d+)", "Room 12, floor 3")
+>>> m.group(1), m.group(2)
+('12', '3')
+>>> m.group()
+'Room 12, floor 3'
+```
+
+**All the matches: `findall`.** `re.findall(pattern, text)` gives back a list
+of **strings**, one for every match, in order. Digits come back as text, so
+turn them into numbers with `int()` when you need numbers. If the pattern has
+one group, you get only what the group matched:
+
+```python
+>>> re.findall(r"\d+", "Room 12, floor 3")
+['12', '3']
+>>> re.findall(r"floor (\d+)", "floor 3 and floor 10")
+['3', '10']
+>>> re.findall(r"(\w+)=(\d+)", "a=1 b=22")
+[('a', '1'), ('b', '22')]
+```
+
+With two or more groups, each match is a tuple of the groups. When nothing
+matches, `findall` gives `[]`, not `None`.
+
+**Replacing: `sub`.** `re.sub(pattern, replacement, text)` replaces every
+match. Like every string method, it gives back a **new** string and leaves
+the old one alone (see *A method gives back a new string*):
+
+```python
+>>> re.sub(r"\d+", "#", "Room 12, floor 3")
+'Room #, floor #'
+>>> re.sub(r"\s+", " ", "too    many     spaces")
+'too many spaces'
+>>> re.sub(r"[aeiou]", "*", "education")
+'*d*c*t**n'
+```
+
+**Flags.** A flag changes how the whole pattern works. `re.IGNORECASE` ignores
+capital letters:
+
+```python
+>>> re.findall(r"error", "Error: disk full. error: retry")
+['error']
+>>> re.findall(r"error", "Error: disk full. error: retry", re.IGNORECASE)
+['Error', 'error']
+```
+
+**Greedy and non-greedy.** `+` and `*` are **greedy**: they take as much as
+they can. Here `.+` runs on to the last `>`, so the match swallows everything
+between the first `<` and the last `>`. Put a `?` after the `+` and it takes
+as little as it can:
+
+```python
+>>> text = "<b>bold</b> and <i>italic</i>"
+>>> re.findall(r"<.+>", text)
+['<b>bold</b> and <i>italic</i>']
+>>> re.findall(r"<.+?>", text)
+['<b>', '</b>', '<i>', '</i>']
+```
+
+**The whole text, or just a part?** `re.search` finds the pattern **anywhere**
+in the text. `re.fullmatch` is only happy if the **whole** text fits the
+pattern:
+
+```python
+>>> bool(re.search(r"\d{3}-\d{4}", "call 555-0100 now"))
+True
+>>> bool(re.fullmatch(r"\d{3}-\d{4}", "call 555-0100 now"))
+False
+```
+
+**Test a pattern on tricky text.** A pattern that works on one example often
+fails on the next. Before you trust a pattern, try it on text that should
+match, text that should not, and an empty string. Here is `\d{3}-\d{4}`, for
+numbers like `555-0100`, on six texts:
+
+```python
+>>> for text in ["555-0100", "555-010", "5555-0100", "555 0100", "555-01OO", ""]:
+...     print(repr(text), bool(re.fullmatch(r"\d{3}-\d{4}", text)))
+'555-0100' True
+'555-010' False
+'5555-0100' False
+'555 0100' False
+'555-01OO' False
+'' False
+```
+
+Each `False` is a check that the pattern is not too loose. (`555-01OO` has
+the letter `O` where a zero should be.) If one of them said `True`, you'd fix
+the pattern before using it on real data.
+
+**When not to use a regex.** Regular expressions are powerful but hard to read,
+and easy to get subtly wrong (checking emails with one is famously tricky).
+Use a string method when one does the job: `"@" in email`, `line.split(",")`
+and `text.replace("a", "b")` are all clearer. Reach for `re` when the text
+follows a pattern, not exact words. Write a comment above each pattern saying
+what it matches.
 
 ## Functions
 
@@ -871,30 +1013,56 @@ A to Z. If there are none, it returns an empty list.
    git push
    ```
 
-### Task 6: Keep only the phone digits
+### Task 6: Find and remove citation markers
 
-This task is **optional** too. Phone numbers are written in many ways:
-`+44 20 7946 0000`, `020-7946-0000`, `(020) 7946 0000`. To compare them, keep
-only the digits. `phone_digits(phone)` returns the digits of a phone number,
-in order, as a **string**:
+This task is **optional** too. It uses a regular expression (see *Regular
+expressions*). An AI's answer often has **citation markers** like `[1]`, which
+point at the sources it used. A marker is a `[`, then one or more digits, then
+a `]`. Anything else is not a marker: `[a]`, `[]`, `[ 7 ]` and `[4x]` are not,
+and neither is `(5)`.
+
+This task has two functions. First, `find_citations(text)` gives back the
+numbers in the markers, as a list of **integers**, in the order they appear. A
+number that appears twice is listed twice. If there are no markers, it gives
+back `[]`:
 
 ```python
->>> phone_digits("+44 20 7946 0000")
-'442079460000'
->>> phone_digits("(0161) 496-0000")
-'01614960000'
+>>> note = "Water boils at 100 C [1]. Ice melts at 0 C [2]. Both facts [1][12]."
+>>> find_citations(note)
+[1, 2, 1, 12]
 ```
 
-Keep it a string, not a number: a number would lose the `0` at the start.
+The `100` and the `0` are not in brackets, so they are not in the answer.
 
-1. Find `def phone_digits(phone):`. Follow `letters_only` in *Checking
-   characters*, but keep the characters where `ch.isdigit()` is true.
-2. Join the kept characters with nothing between them: `"".join(kept)`.
-3. Try both examples, and `phone_digits("")` (it should give `''`). Check,
-   then commit and push:
+1. Check that `import re` is at the top of `work/python-text/solution.py`, under
+   the first lines in quotes. Add it if it's missing.
+2. Find `def find_citations(text):`. The pattern is `r"\[(\d+)\]"`: `\[` is a
+   real `[`, `(\d+)` is one or more digits, kept in a group, and `\]` is a real
+   `]`. `re.findall(r"\[(\d+)\]", text)` gives back the digits as **strings**:
+   `['1', '2', '1', '12']`.
+3. Make an empty list, `numbers = []`. Loop over the strings from `findall`
+   and append `int(digits)` for each one. Return `numbers`.
+4. Try it with `note` and with `find_citations("")` (it should give `[]`).
+
+Then `strip_citations(text)` gives back the text with every marker removed,
+**and the spaces just before it**, so no gap is left behind. Everything else
+stays exactly as it was:
+
+```python
+>>> strip_citations(note)
+'Water boils at 100 C. Ice melts at 0 C. Both facts.'
+```
+
+5. Find `def strip_citations(text):`. Use `re.sub` (see *Regular expressions*).
+   The pattern is the marker, with any spaces before it: `r" *\[\d+\]"`. (The
+   `*` after the space means "any number of spaces, even none".)
+6. Replace each match with an empty string, `""`, and `return` the result of
+   `re.sub(r" *\[\d+\]", "", text)`.
+7. Try it with `note`, and with a text with no markers, which should come back
+   unchanged. Check, then commit and push:
 
    ```bash
    git add -A
-   git commit -m "python-text: keep only the phone digits"
+   git commit -m "python-text: find and remove citation markers"
    git push
    ```

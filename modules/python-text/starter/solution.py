@@ -5,6 +5,8 @@ Replace each `raise NotImplementedError` with your own code.
 Check your work with:  uv run course check python-text
 """
 
+import re
+
 # Some messy contact lines to try your functions on, for example:
 #   >>> contacts, skipped = parse_all(SAMPLE)
 #   >>> print(format_table(contacts))
@@ -108,10 +110,21 @@ def find_duplicates(contacts):
 
 
 # Task 6 (optional)
-def phone_digits(phone):
-    """Return only the digits of a phone number, as a string.
+def find_citations(text):
+    """Return the numbers in the citation markers like [1], as a list of integers,
+    in the order they appear. A marker is "[", one or more digits, then "]".
+    A number that appears twice is listed twice. No markers: [].
 
-    phone_digits("+44 20 7946 0000") -> "442079460000"
-    phone_digits("(0161) 496-0000") -> "01614960000"
+    find_citations("Water boils at 100 C [1]. Both facts [1][12].") -> [1, 1, 12]
+    """
+    raise NotImplementedError
+
+
+# Task 6 (optional)
+def strip_citations(text):
+    """Return the text with every citation marker like [1] removed, and the spaces
+    just before it. Everything else stays exactly as it was.
+
+    strip_citations("Water boils at 100 C [1]. Both facts [1][12].") -> "Water boils at 100 C. Both facts."
     """
     raise NotImplementedError
