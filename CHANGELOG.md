@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.8.0...v0.8.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* evaluation leftovers across nine modules, and the revised LLM track plan ([#17](https://github.com/chukssomzzy/learn-ai-engineering/issues/17)) ([90985f6](https://github.com/chukssomzzy/learn-ai-engineering/commit/90985f6cf8f173c8c9eed52a1f95cb5664a7384c))
+
 ## [0.8.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.7.0...v0.8.0) (2026-12-09)
 
 
