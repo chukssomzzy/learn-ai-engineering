@@ -12,6 +12,11 @@ You don't need to read or change this file: the lesson explains what it answers.
     GET /weather?city=Atlantis   404: it doesn't know that city
     GET /weather?city=Glitchville  500: the server breaks
     GET /weather?city=Slowtown   answers, but only after 3 seconds
+    POST /reports                send a weather report as JSON, with the header
+                                 Authorization: Bearer practice-key
+                                 401 (a JSON error) without that key; 422 if the report isn't
+                                 a JSON object with "city", "temp_c" and "conditions";
+                                 otherwise it sends the report back
 """
 
 import json
@@ -34,6 +39,8 @@ CITIES = {
 }
 BROKEN = "Glitchville"  # asking for this city makes the server fail with 500
 SLOW = "Slowtown"  # this city's weather takes SLOW_SECONDS to arrive
+REPORT_FIELDS = ("city", "temp_c", "conditions")  # what a report must have
+API_KEY = "practice-key"  # the only key POST /reports accepts (a practice key, not a secret)
 
 
 def weather(name):
@@ -70,7 +77,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         params = parse_qs(url.query, keep_blank_values=True)
-        self.record = {"path": url.path, "params": params, "raw": self.path, "status": None}
+        self.record = {"method": "GET", "path": url.path, "params": params, "raw": self.path,
+                       "status": None}
         with self.server.lock:
             self.server.requests.append(self.record)
 
@@ -90,6 +98,37 @@ class Handler(BaseHTTPRequestHandler):
         if name == SLOW and self.server.stop.wait(self.server.slow_seconds):
             return None  # the server is shutting down: don't answer
         return self.send_json(200, weather(name))
+
+    def do_POST(self):
+        url = urlsplit(self.path)
+        # Read the whole body first, whatever the answer: the connection stays open for the
+        # next request, and unread bytes would be mistaken for it.
+        length = int(self.headers.get("Content-Length") or 0)
+        body = self.rfile.read(length) if length > 0 else b""
+        auth = self.headers.get("Authorization")
+        self.record = {"method": "POST", "path": url.path, "params": parse_qs(url.query),
+                       "raw": self.path, "status": None, "auth": auth,
+                       "content_type": self.headers.get("Content-Type"),
+                       "body": body.decode("utf-8", "replace")}
+        with self.server.lock:
+            self.server.requests.append(self.record)
+
+        if url.path != "/reports":
+            return self.send_json(404, {"error": f"there's nothing to POST to at '{url.path}': try /reports"})
+        if auth is None:
+            return self.send_json(401, {"error": "no API key: send the header Authorization: Bearer <your key>"})
+        if auth != f"Bearer {API_KEY}":
+            return self.send_json(401, {"error": "wrong API key"})
+        try:
+            report = json.loads(body)
+        except ValueError:
+            report = None
+        if not isinstance(report, dict):
+            return self.send_json(422, {"error": "the body must be a JSON object, like {\"city\": \"Paris\", ...}"})
+        for field in REPORT_FIELDS:
+            if field not in report:
+                return self.send_json(422, {"error": f"missing field '{field}'"})
+        return self.send_json(200, report)
 
     def send_json(self, status, data):
         self.send_text(status, json.dumps(data), "application/json")

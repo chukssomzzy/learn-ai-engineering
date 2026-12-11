@@ -34,6 +34,8 @@ URLS = "lesson.md#urls-and-query-parameters"
 HTTPX = "lesson.md#making-requests-from-python-httpx"
 JSON_BODIES = "lesson.md#json-bodies"
 PARAMS = "lesson.md#sending-query-parameters-with-params"
+POST = "lesson.md#sending-data-and-credentials-post-json-and-headers"
+KEY_SAFE = "lesson.md#keeping-a-key-safe"
 STATUS = "lesson.md#status-codes"
 OWN_ERRORS = "lesson.md#turning-http-errors-into-your-own-errors"
 TIMEOUTS = "lesson.md#timeouts"
@@ -41,6 +43,7 @@ NOT_RUNNING = "lesson.md#when-the-api-isnt-running"
 CATCH_ONLY = "lesson.md#catch-only-httpxs-errors"
 CLIENT = "lesson.md#one-client-for-many-requests"
 CACHE = "lesson.md#remembering-answers-a-cache"
+LOGGING = "lesson.md#log-dont-print"
 FUNCTIONS = "lesson.md#functions"
 TRY = "lesson.md#try-your-function"
 READING = "lesson.md#reading-an-error"
@@ -51,6 +54,8 @@ TASK2 = "lesson.md#task-2-handle-unknown-cities-and-server-errors"
 TASK3 = "lesson.md#task-3-give-up-when-the-api-is-slow-or-down"
 TASK4 = "lesson.md#task-4-fetch-many-cities-with-one-client"
 TASK5 = "lesson.md#task-5-remember-cities-youve-already-fetched"
+TASK6 = "lesson.md#task-6-send-a-report-with-a-key"
+TASK7 = "lesson.md#task-7-log-the-cities-that-fail"
 
 SLOW_SECONDS = 3  # how long Slowtown takes in the checks: longer than any timeout they pass
 SHORT_TIMEOUT = 0.5  # the timeout the checks pass for Slowtown
@@ -117,6 +122,10 @@ def get_function(module, name):
             fail(f"Your file has `def {name}(` but it's indented, so Python treats it as part of "
                  f"the code above it. Move `def {name}(` to the very left edge of the line.",
                  see=FUNCTIONS)
+        if name in ("report_client", "post_report"):
+            fail(f"I can't find a function called {name} in your file. If you started the module "
+                 "before Task 6 existed, your file doesn't have it: Task 6 shows the two `def` "
+                 "lines to add at the bottom, at the left edge.", see=TASK6)
         fail(f"I can't find a function called {name} in your file. Keep the `def {name}(...)` line "
              "from the starter file, spelled exactly like that.", see=FUNCTIONS)
     return func
@@ -239,7 +248,8 @@ def raised_in(exc):
 def not_written(what, exc):
     where = raised_in(exc) or ""
     task = {"get_weather": "Task 1", "get_many": "Task 4", "WeatherCache.__init__": "Task 5",
-            "WeatherCache.get": "Task 5"}.get(where, "")
+            "WeatherCache.get": "Task 5", "report_client": "Task 6",
+            "post_report": "Task 6"}.get(where, "")
     short = where.split(".")[-1] if "." in where else where
     if where and f"{short}(" not in what and not what.startswith(where.split(".")[0]):
         fail(f"{what} uses {where}(), which isn't written yet. Write {where}() first ({task}): "
@@ -376,6 +386,10 @@ def explain_crash(what, exc, server=None):
             task, see = CLASSES[name]
             fail(head + f"There's no {name} in your file yet: {task} asks you to write it.",
                  see=see)
+        if name == "log":
+            fail(head + "There's no logger called log yet. Under the imports at the top of the "
+                 "file (not inside a function), add: import logging, and then "
+                 "log = logging.getLogger(__name__).", see=LOGGING)
         if name == "httpx":
             fail(head + "Keep `import httpx` at the top of the file, as the starter has it.",
                  see=HTTPX)
