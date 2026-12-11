@@ -44,7 +44,7 @@ wheels = [
 
 [[package]]
 name = "course"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "." }
 dependencies = [
     { name = "pytest" },
