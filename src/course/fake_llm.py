@@ -75,6 +75,8 @@ DEFAULT_MODEL = "course-model"
 # GitHub's secret scanning and push protection never mistake it for one.
 TEST_KEY = "course-test-key"
 READY = "Ready:"  # the CLI's ready line starts with this, then the base URL
+# Sent on every reply, so `course live` can tell the fake from a real provider.
+FAKE_HEADER = "X-Course-Fake"
 MAX_DELAY = 30.0
 
 # ---------------------------------------------------------------------------------------------
@@ -833,6 +835,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response_only(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header(FAKE_HEADER, "1")
             for k, v in (headers or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -849,6 +852,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Transfer-Encoding", "chunked")
+            self.send_header(FAKE_HEADER, "1")
             self.end_headers()
             for event in events:
                 data = event.encode()

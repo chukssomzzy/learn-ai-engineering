@@ -20,6 +20,9 @@ class Module:
     # Seconds a `course check` of this module may take. Most finish in a few; modules that
     # build Docker images need longer.
     check_timeout: int = 120
+    # LLM modules: the command `course live <slug>` runs against a real model, from the repo
+    # root, e.g. "uv run python work/llm-first-call/helper.py". None for every other module.
+    live: str | None = None
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,7 @@ def load_curriculum(course_root: Path) -> list[Module]:
             requires=tuple(m.get("requires", [])),
             optional=bool(m.get("optional", False)),
             check_timeout=int(m.get("check_timeout", 120)),
+            live=m.get("live"),
         )
         for m in data.get("module", [])
     ]

@@ -309,3 +309,79 @@ def expect_no_keys_committed(see: str | None = None, root: Path | None = None,
              "file, read it from the environment instead (os.environ[...] after load_dotenv()), "
              "and commit. If you already pushed it, it's leaked: delete the key on your "
              "provider's website and make a new one.", see=see)
+
+
+# ---------------------------------------------------------------------------------------------
+# LLM modules: the live run (`uv run course live <slug>`)
+
+
+def fake_model_names() -> set[str]:
+    """Model names the course's fake answers as: every module script's, plus course-model."""
+    import json
+
+    from course.fake_llm import DEFAULT_MODEL
+
+    names = {DEFAULT_MODEL}
+    here = os.environ.get("COURSE_MODULE_DIR")
+    modules = Path(here).parent if here else Path(__file__).resolve().parents[2] / "modules"
+    for path in modules.glob("*/fake_llm.json"):
+        try:
+            script = json.loads(path.read_text())
+        except ValueError:
+            continue
+        if isinstance(script, dict):
+            names.update(m for m in [script.get("model"), *(script.get("models") or [])]
+                         if isinstance(m, str))
+    return names
+
+
+def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | None = None) -> dict:
+    """The learner's committed work/<slug>/live_run.json, checked; fails kindly otherwise.
+
+    It must be committed, be a record that `uv run course live <slug>` wrote, have at least
+    `min_calls` calls that got status 200, and come from a real model: not marked fake, and no
+    call answered by one of the fake's models (course-model and the like). Returns the record,
+    so a module can check more (how many calls, which finish reasons...).
+    """
+    import json
+
+    slug = slug or work_dir().name
+    rel = f"work/{slug}/live_run.json"
+    run_it = f"uv run course live {slug}"
+    committed = git_ok("cat-file", "-e", f"HEAD:{rel}")
+    if not committed and not (work_root() / rel).is_file():
+        fail(f"There's no {rel} yet. Fill in .env with your provider's LLM_BASE_URL, LLM_API_KEY "
+             f"and LLM_MODEL, run `{run_it}`, then commit the {rel} it writes.", see=see)
+    if not committed:
+        fail(f"{rel} isn't committed yet, and the check reads what you committed (GitHub never "
+             f"sees your disk). Run: git add {rel} && git commit -m \"Live run of {slug}\"",
+             see=see)
+    try:
+        record = json.loads(git("show", f"HEAD:{rel}"))
+    except ValueError:
+        record = None
+    calls = record.get("calls") if isinstance(record, dict) else None
+    if (not isinstance(calls, list) or not all(isinstance(c, dict) for c in calls)
+            or not all(k in record for k in ("slug", "when", "upstream_host"))):
+        fail(f"The committed {rel} isn't a record that `{run_it}` wrote (was it edited by hand?). "
+             f"Run `{run_it}` again and commit the new file.", see=see)
+    if record["slug"] != slug:
+        fail(f"The committed {rel} records a run of {record['slug']!r}, not {slug}. Run "
+             f"`{run_it}` and commit the file it writes.", see=see)
+    fakes = fake_model_names()
+    faked = sorted({str(c.get("model")) for c in calls if c.get("model") in fakes
+                    or str(c.get("model") or "").startswith("course-")})
+    if record.get("fake") or faked:
+        by = f" (it was answered by {', '.join(faked)})" if faked else ""
+        fail(f"The committed {rel} is from a run on the course's fake model{by}, not a real one. "
+             f"Point LLM_BASE_URL in .env at your provider (or at Ollama), run `{run_it}`, and "
+             "commit the new file.", see=see)
+    ok = [c for c in calls if c.get("status") == 200]
+    if len(ok) < min_calls:
+        others = sorted({c.get("status") for c in calls if c.get("status") != 200}, key=str)
+        why = (f" The others failed with status {', '.join(map(str, others))}: 429 is a free-tier "
+               "rate limit (wait a minute, then run it again), 401 a wrong key." if others else "")
+        fail(f"The committed {rel} has {len(ok)} successful call(s) to the model, and this task "
+             f"needs at least {min_calls}.{why} Run `{run_it}` again and commit the new file.",
+             see=see)
+    return record

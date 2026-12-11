@@ -1,6 +1,6 @@
 """The `course` command.
 
-Learner commands:   init, status, start, check, upgrade, fake-llm
+Learner commands:   init, status, start, check, upgrade, fake-llm, live
 CI / maintainers:   ci, publish-progress, hash
 """
 
@@ -471,6 +471,15 @@ def cmd_fake_llm(args) -> int:
     return fake_llm.serve(path, args.module, args.port)
 
 
+def cmd_live(args) -> int:
+    """Run a module's live command against the real model in .env, and record the run."""
+    from course import live
+
+    roots = _roots(args)
+    module = find_module(load_curriculum(roots.course), args.module)
+    return live.run(roots.work, module.slug, module.live)
+
+
 # --------------------------------------------------------------------------- maintainers
 
 
@@ -531,6 +540,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--port", type=int, default=8100, help="port to listen on (default 8100)")
     roots_args(sp)
     sp.set_defaults(func=cmd_fake_llm)
+
+    sp = sub.add_parser("live", help="run your code on a real model (from .env) and record the run")
+    sp.add_argument("module", help="module name or number, e.g. llm-first-call")
+    roots_args(sp)
+    sp.set_defaults(func=cmd_live)
 
     sp = sub.add_parser("ci", help=argparse.SUPPRESS)
     sp.add_argument("--progress-dir")

@@ -681,8 +681,8 @@ def test_course_files_test_keys_and_untracked_files_are_not_flagged(repo):
 def test_course_test_keys_match_no_real_key_pattern():
     for fake in (KEY, "course-test-key-2", "my-own-test-key"):
         assert not any(p.search(fake) for _, p in KEY_PATTERNS)
-    for own in ("src/course/fake_llm.py", "src/course/testing.py", "docs/AUTHORING.md",
-                "tests/test_fake_llm.py"):
+    for own in ("src/course/fake_llm.py", "src/course/testing.py", "src/course/live.py",
+                "docs/AUTHORING.md", "tests/test_fake_llm.py", "tests/test_live.py"):
         text = (ROOT / own).read_text()
         assert not any(p.search(text) for _, p in KEY_PATTERNS), own
 

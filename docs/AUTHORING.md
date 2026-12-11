@@ -366,11 +366,13 @@ count_tokens("Hello, world!")               # 4 (no special tokens added)
   protection would flag the learner's repo. A test that needs a real-looking key builds it at
   runtime from pieces, as `tests/test_fake_llm.py` does. Describe real keys in words ("an OpenAI
   key starts with `sk-`"), never with a full example.
-- **Keys live in `.env`**, loaded with `python-dotenv` (the `llm` dependency group), and `.env`
-  is in `.gitignore`. Module 26 teaches it. A suggested convention for every module, so one
-  `.env` serves the whole track: `LLM_BASE_URL` (default `http://127.0.0.1:8100/v1`),
-  `LLM_API_KEY` (default `course-test-key`) and `LLM_MODEL` (default `course-model`). A
-  `.env.example` with those names may be committed.
+- **Keys live in `.env` at the repo root**, loaded with `python-dotenv` (the `llm` dependency
+  group), and `.env` is in `.gitignore`. Module 26 teaches it. One `.env` serves the whole track,
+  with three variables that point at the learner's REAL provider: `LLM_BASE_URL`, `LLM_API_KEY`
+  and `LLM_MODEL`. Learner code reads these three from the environment. Checks never read
+  `.env`: they set the three themselves, pointing at the fake (`llm.base_url`,
+  `course-test-key`, the script's model). A `.env.example` with the three names and no values
+  may be committed.
 - **Two check helpers in `course.testing`:**
   - `expect_env_not_tracked(see=..., paths=None)` fails kindly if Git tracks a `.env` or
     `.env.<name>` file anywhere in the learner's repo, or only under `paths` (e.g.
@@ -386,6 +388,99 @@ count_tokens("Hello, world!")               # 4 (no special tokens added)
 
   Both read the files Git tracks now, the index included, so a `git add`ed `.env` counts. They
   don't search old commits.
+
+### Live runs: `uv run course live <slug>`
+
+Every LLM module has one REQUIRED task, the last required one ("Run it on a real model"), that
+runs the learner's own code against a real model: a hosted provider with their own free key
+(Gemini's free tier through its OpenAI-compatible endpoint, or OpenRouter's free models), or a
+local Ollama as the fallback. The code itself is still graded on the fake; the live task is
+graded only from the record the run leaves.
+
+**Declaring it.** The module's entry in `curriculum.toml` gets a `live` key: the command to run,
+from the repo root.
+
+```toml
+[[module]]
+slug = "llm-first-call"
+title = "Your first model call"
+track = "LLM application engineering"
+requires = ["python-http"]
+live = "uv run python work/llm-first-call/helper.py"
+```
+
+Keep the number of calls the command makes small, so free-tier rate limits are fine (module
+27's 20 calls are fine with a retry on 429).
+
+**What `uv run course live <slug>` does:**
+
+1. It reads `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` from `.env` at the repo root, and
+   refuses kindly, before running anything, when:
+   - there is no `.env`, or one of the three is missing or empty;
+   - the key is `course-test-key`;
+   - `LLM_BASE_URL` points at the fake server (`localhost`/`127.0.0.1` port 8100), or isn't an
+     `http(s)://` address.
+
+   Other localhost URLs are allowed, so Ollama (`http://localhost:11434/v1`) works.
+2. It starts a recording proxy on a free local port. The proxy forwards every request to
+   `LLM_BASE_URL`'s host, with all headers (the key included) and the same path and query. It
+   passes server-sent events through as they arrive, and works for OpenAI-compatible endpoints
+   and `/v1/messages` alike. It never writes headers, keys or query strings anywhere.
+3. It runs the `live` command with `LLM_BASE_URL` set to the proxy (the provider's path kept,
+   e.g. `http://127.0.0.1:<port>/v1beta/openai`). The other two variables come from `.env`. It
+   prints the program's own output, then a summary: calls, models, tokens.
+4. It writes `work/<slug>/live_run.json`, which the learner commits.
+
+If any reply carries the fake's `X-Course-Fake: 1` header (every fake reply does), the run is
+refused and no record is written. It also refuses to save a run whose program made no calls.
+When the program exits with an error, or no call got a 200, it still saves the record but exits
+with 1 and says why (401: the key; 404: the URL or model; 429: a free-tier rate limit).
+
+**The record, `work/<slug>/live_run.json`:**
+
+```json
+{
+  "slug": "llm-first-call",
+  "when": "2026-12-11T10:00:00Z",
+  "upstream_host": "generativelanguage.googleapis.com",
+  "calls": [
+    {"path": "/v1beta/openai/chat/completions", "status": 200, "model": "gemini-2.5-flash",
+     "response_id": "abc123", "finish_reason": "stop",
+     "usage": {"prompt_tokens": 12, "completion_tokens": 40, "total_tokens": 52},
+     "reply_preview": "A NameError means...", "seconds": 0.84, "message_count": 2}
+  ]
+}
+```
+
+- `when` is UTC, in ISO format. `upstream_host` is the provider's host, with its port if
+  `LLM_BASE_URL` gives one.
+- Each call has `path` (no query string), `status`, `model` (as the response names it),
+  `response_id` (if any), `finish_reason` (`stop_reason` on `/v1/messages`), `usage` (exactly as
+  returned; for a stream, from the chunk that carried it), `reply_preview` (the first 300
+  characters of the reply text, or `name(arguments)` for each tool call; for an error, the
+  error message), `seconds`, and `message_count` (the number of messages sent, the only thing
+  kept from the request). Fields the reply didn't have are `null`.
+- It never holds headers, keys or request bodies. Anything key-like in a preview, and the key
+  itself, is replaced by `***`.
+
+**Checking it: `expect_live_run(slug=None, *, min_calls=1, see=None) -> dict`** in
+`course.testing`. It fails kindly unless `work/<slug>/live_run.json` is committed (it reads
+`HEAD`, not the disk), is a record that `course live` wrote, is for this slug, isn't marked fake,
+has no call answered by a fake model (`course-model`, any `course-*` name, or any model in a
+module's `fake_llm.json`), and has at least `min_calls` calls with status 200. It returns the
+record, so a module can check more:
+
+```python
+from course.testing import expect, expect_live_run
+
+def test_ran_on_a_real_model():
+    """Your helper ran on a real model"""
+    run = expect_live_run(min_calls=20, see="lesson.md#task-6-run-it-on-a-real-model")
+    expect(all(c["path"].endswith("/chat/completions") for c in run["calls"]), "...")
+```
+
+The platform tests never make a live call: `tests/test_live.py` puts a small local server in
+the provider's place.
 
 ## Releasing
 
