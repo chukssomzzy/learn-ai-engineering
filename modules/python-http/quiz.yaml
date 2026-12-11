@@ -90,3 +90,41 @@ questions:
   salt: 41d7ba95
   answers:
   - 7baca9f347211dca054ff5cca9dec8ed8ead15db576938aa857e12fc30cadaae
+- id: q8
+  type: choice
+  prompt: An API wants your key, `abc123`, in the usual header. Which header line do you send?
+  options:
+    a: '`Bearer: abc123`'
+    b: '`Authorization: abc123`'
+    c: '`Authorization: Bearer abc123`'
+    d: '`Content-Type: Bearer abc123`'
+  see: lesson.md#sending-data-and-credentials-post-json-and-headers
+  salt: eba678dd
+  answers:
+  - 4827884edf269bc857e0d3ed57ccc8ea23aba67a541b53898abc73da774c3e09
+- id: q9
+  type: choice
+  prompt: 'A `POST` comes back as `401 Unauthorized`, with the body `{"error": "wrong API key"}`. What
+    does that tell you?'
+  options:
+    a: The report is missing a field
+    b: The API doesn't know who you are, because the key is missing or wrong
+    c: The server broke, and trying again later may work
+    d: You sent too many requests too fast
+  see: lesson.md#status-codes
+  salt: 7634fc4d
+  answers:
+  - 5cfdd7a5dd8e319b6a2d4003a05397920415abd314625d3ea6c183d754b1f7da
+- id: q10
+  type: multi
+  prompt: Which of these are true when you send JSON with a key? (Pick every one that is, e.g. `a,b`.)
+  options:
+    a: Putting a real key in your code is fine, as long as the repository is private
+    b: '`json=report` turns the dictionary into JSON, and sets the `Content-Type` header for you'
+    c: '`data=report` sends the report as JSON, just like `json=report`'
+    d: A real key is read from an environment variable, and is never printed or logged
+    e: Putting the key in the URL, like `?key=...`, is safe because URLs are never logged
+  see: lesson.md#keeping-a-key-safe
+  salt: 65a03341
+  answers:
+  - 7149be6e09469610c0af73c8984535c4cfc7ec6cfebbd860daafdae9419cd551

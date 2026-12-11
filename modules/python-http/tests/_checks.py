@@ -53,8 +53,8 @@ TASK1 = "lesson.md#task-1-fetch-one-citys-weather"
 TASK2 = "lesson.md#task-2-handle-unknown-cities-and-server-errors"
 TASK3 = "lesson.md#task-3-give-up-when-the-api-is-slow-or-down"
 TASK4 = "lesson.md#task-4-fetch-many-cities-with-one-client"
-TASK5 = "lesson.md#task-5-remember-cities-youve-already-fetched"
-TASK6 = "lesson.md#task-6-send-a-report-with-a-key"
+TASK5 = "lesson.md#task-5-send-a-report-with-a-key"
+TASK6 = "lesson.md#task-6-remember-cities-youve-already-fetched"
 TASK7 = "lesson.md#task-7-log-the-cities-that-fail"
 
 SLOW_SECONDS = 3  # how long Slowtown takes in the checks: longer than any timeout they pass
@@ -62,7 +62,7 @@ SHORT_TIMEOUT = 0.5  # the timeout the checks pass for Slowtown
 CLIENT_TIMEOUT = 10  # the checks' own client waits this long, so a forgotten timeout shows
 
 CLASSES = {"WeatherError": ("Task 2", TASK2), "CityNotFoundError": ("Task 2", TASK2),
-           "WeatherCache": ("Task 5", TASK5)}
+           "WeatherCache": ("Task 6", TASK6)}
 
 EXPECTED = {
     "Paris": ("Paris", 18.5, "cloudy"),
@@ -123,9 +123,10 @@ def get_function(module, name):
                  f"the code above it. Move `def {name}(` to the very left edge of the line.",
                  see=FUNCTIONS)
         if name in ("report_client", "post_report"):
-            fail(f"I can't find a function called {name} in your file. If you started the module "
-                 "before Task 6 existed, your file doesn't have it: Task 6 shows the two `def` "
-                 "lines to add at the bottom, at the left edge.", see=TASK6)
+            fail(f"I can't find a function called {name} in your file. Task 5 (send a report with "
+                 "a key) is a new, required task: the module used to have it as an optional task, "
+                 "so a file made before that has no such function. Task 5 shows the two `def` "
+                 "lines to add at the bottom, at the left edge.", see=TASK5)
         fail(f"I can't find a function called {name} in your file. Keep the `def {name}(...)` line "
              "from the starter file, spelled exactly like that.", see=FUNCTIONS)
     return func
@@ -216,7 +217,7 @@ def check_request(server, what, city, before=0):
     if req["path"] != "/weather":
         fail(f"{what} asked the API for {req['path']!r}, but the weather is at \"/weather\". "
              f"(The full request was GET {req['raw']}.) Write client.get(\"/weather\", "
-             "params={\"city\": city}).", see=URLS)
+             "params={\"city\": city}).", see=TASK1)
     params = req["params"]
     if "city" not in params:
         others = ", ".join(repr(k) for k in params) or "none"
@@ -247,15 +248,19 @@ def raised_in(exc):
 
 def not_written(what, exc):
     where = raised_in(exc) or ""
-    task = {"get_weather": "Task 1", "get_many": "Task 4", "WeatherCache.__init__": "Task 5",
-            "WeatherCache.get": "Task 5", "report_client": "Task 6",
-            "post_report": "Task 6"}.get(where, "")
+    task = {"get_weather": "Task 1", "get_many": "Task 4", "WeatherCache.__init__": "Task 6",
+            "WeatherCache.get": "Task 6", "report_client": "Task 5",
+            "post_report": "Task 5"}.get(where, "")
     short = where.split(".")[-1] if "." in where else where
     if where and f"{short}(" not in what and not what.startswith(where.split(".")[0]):
         fail(f"{what} uses {where}(), which isn't written yet. Write {where}() first ({task}): "
              "replace its `raise NotImplementedError` line with your code.", see=PROJECT)
+    note = ""
+    if where in ("report_client", "post_report"):
+        note = (" (If you finished this module before, note that this task was optional then. "
+                "Task 5 is required now, and your file may still call it \"Task 6 (optional)\".)")
     fail(f"{where or what}() isn't written yet. Replace its `raise NotImplementedError` line with "
-         f"your code{' (' + task + ')' if task else ''}.", see=PROJECT)
+         f"your code{' (' + task + ')' if task else ''}.{note}", see=PROJECT)
 
 
 def attempt(what, func, *args):
