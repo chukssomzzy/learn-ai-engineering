@@ -267,6 +267,18 @@ class _ProxyHandler(BaseHTTPRequestHandler):
         if resp.getheader(FAKE_HEADER):
             proxy.fake = True
         call["status"] = resp.status
+        recorded = []
+
+        def record(summary: dict) -> None:
+            if recorded:
+                return
+            recorded.append(True)
+            call["seconds"] = round(time.monotonic() - started, 3)
+            for key in ("model", "response_id", "finish_reason", "usage"):
+                call[key] = summary[key]
+            call["reply_preview"] = _scrub(summary["text"], proxy.secrets)[:PREVIEW] or None
+            proxy.add(call)
+
         streaming = "text/event-stream" in (resp.getheader("Content-Type") or "")
         try:
             self.send_response_only(resp.status, resp.reason)
@@ -281,28 +293,26 @@ class _ProxyHandler(BaseHTTPRequestHandler):
                     reader.feed(line)
                     self.wfile.write(f"{len(line):x}\r\n".encode() + line + b"\r\n")
                     self.wfile.flush()
+                # Record the call before the last chunk: once the program has its whole reply it
+                # may exit, and `course live` saves the record as soon as it does.
+                record(reader.result())
                 self.wfile.write(b"0\r\n\r\n")
-                summary = reader.result()
             else:
                 data = resp.read()
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
                 try:
                     summary = summarise_json(json.loads(data))
                 except (json.JSONDecodeError, UnicodeDecodeError):
                     summary = summarise_json(None)
                     summary["text"] = data[:PREVIEW].decode("utf-8", "replace")
+                record(summary)  # before the reply goes out, for the same reason
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
         except OSError:
             self.close_connection = True
-            summary = summarise_json(None)
+            record(summarise_json(None))
         finally:
             conn.close()
-        call["seconds"] = round(time.monotonic() - started, 3)
-        for key in ("model", "response_id", "finish_reason", "usage"):
-            call[key] = summary[key]
-        call["reply_preview"] = _scrub(summary["text"], proxy.secrets)[:PREVIEW] or None
-        proxy.add(call)
 
     def _reply_error(self, status: int, message: str) -> None:
         body = json.dumps({"error": {"message": message, "type": "proxy_error", "param": None,
