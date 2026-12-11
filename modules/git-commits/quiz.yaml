@@ -68,3 +68,15 @@ questions:
   salt: beee4041
   answers:
   - b3b54c279a75490980645523db208067ac8c244b431a59222dc01891b8495c95
+- id: q7
+  type: choice
+  prompt: 'GitHub refuses your push and says `Push cannot contain secrets`. What should you do?'
+  options:
+    a: Click the link that lets you push it anyway
+    b: Delete the file, make a new commit, and push again
+    c: Take the key out of your unpushed commits, then push (and replace the key if it was ever public)
+    d: Run `git revert` on the commit, then push
+  see: lesson.md#a-secret-caught-before-the-push
+  salt: 00117401
+  answers:
+  - 27c83d4bc0ebe96aa79f76b00f7d143b3719bb2917bdfbe99f97ff48b959f8c2
