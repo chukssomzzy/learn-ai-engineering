@@ -1,0 +1,24 @@
+{
+  "description": "Explain-my-error helper (module 26). Rules are stateless, so a learner's own runs and the checks get the same replies. With a system prompt the explanations are friendly; without one they are dry. A follow-up only makes sense when the history is sent.",
+  "model": "course-model",
+  "models": ["course-model", "course-small"],
+  "rules": [
+    {"name": "follow-up", "when": {"any_message": "NameError", "last_user": "fix", "min_messages": 3},
+     "reply": {"text": "Change prnt to print. Python only knows the names it has been given, and prnt is a typo for the built-in print function. Run your program again and the NameError is gone."}},
+    {"name": "follow-up-without-history", "when": {"last_user": "fix"},
+     "reply": {"text": "Fix what? I can't see an error in this conversation. I only know the messages you send me, so send the error again with your question."}},
+    {"name": "hello", "when": {"last_user_regex": "(?i)^\\s*(hi|hello|hey)\\b"},
+     "reply": {"text": "Hello! Paste a Python error message and I'll explain it."}},
+    {"name": "name-error-explained", "when": {"has_system": true, "last_user_regex": "NameError"},
+     "reply": {"text": "A NameError means Python found a name it doesn't know. Here it's prnt: Python has no prnt, but it does have print, so it's most likely a typo. Change prnt to print and run your program again.",
+               "chunk_delay": 0.05}},
+    {"name": "name-error-dry", "when": {"last_user_regex": "NameError"},
+     "reply": {"text": "NameError is raised when a local or global name is not found during name resolution (LEGB: local, enclosing, global, built-in). The unresolved identifier is 'prnt'; the interpreter suggests the built-in 'print' by edit distance."}},
+    {"name": "key-error-explained", "when": {"has_system": true, "last_user_regex": "KeyError"},
+     "reply": {"text": "A KeyError means you asked a dictionary for a key it doesn't have. Print the dictionary to see which keys it really has, or use .get(), which gives back None instead of crashing.",
+               "chunk_delay": 0.05}},
+    {"name": "key-error-dry", "when": {"last_user_regex": "KeyError"},
+     "reply": {"text": "KeyError is raised by dict.__getitem__ when the key is not in the mapping. Use dict.get or the in operator to test membership first."}}
+  ],
+  "default": {"text": "I'm the course's fake model, so I only know two errors: NameError and KeyError. Paste one of them, for example: NameError: name 'prnt' is not defined"}
+}

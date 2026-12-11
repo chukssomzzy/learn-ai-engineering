@@ -1,0 +1,101 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: '`data = response.json()` holds a Chat Completions reply. Where is the text of the model''s
+    answer?'
+  options:
+    a: '`data["content"]`'
+    b: '`data["choices"][0]["message"]["content"]`'
+    c: '`data["message"]`'
+    d: '`data["choices"]["message"]["content"]`'
+  see: lesson.md#reading-the-reply
+  salt: afbae506
+  answers:
+  - 91ab26a14273f803ce1ecb052066289c4e64e6fedcd469eabad2cbe7816e5d08
+- id: q2
+  type: multi
+  prompt: Which of these keep an API key safe? (Pick every one that does, e.g. `a,b`.)
+  options:
+    a: Keep it in `.env`, and list `.env` in `.gitignore`
+    b: 'Write it in your code as a default: `os.environ.get("LLM_API_KEY", "<your key>")`'
+    c: Commit a `.env.example` that holds the setting names with placeholder values, never a real key
+    d: If a key was pushed to GitHub, delete it on the provider's website and make a new one
+    e: Put the line `.env*` in `.gitignore`, so every file starting with .env is ignored
+  see: lesson.md#keeping-the-key-out-of-your-code-env
+  salt: e44d1a22
+  answers:
+  - 5711a22a824437c3d04296ddceb48092ab8d36153d208daeac85626509db5893
+- id: q3
+  type: choice
+  prompt: After the model explained your NameError, you send a new request whose only message is "How
+    do I fix it?". The model answers "Fix what?". Why?
+  options:
+    a: The API is stateless. Each request must carry the whole conversation, and this one held only
+      the new question
+    b: The model forgets a conversation after a minute
+    c: The key was wrong, so the model couldn't see your account's history
+    d: '`max_tokens` was too low for the model to remember'
+  see: lesson.md#the-model-remembers-nothing-conversations
+  salt: 879a0497
+  answers:
+  - 3d59e758baaec6b1dd15f9941326d1b437ee1c48e6572b392d7ee3c2d6a68e8a
+- id: q4
+  type: token
+  prompt: In a conversation's history, which role do the model's own earlier answers have? (One word.)
+  see: lesson.md#roles-and-the-system-prompt
+  salt: 3299ca33
+  answers:
+  - fdd532cc7856ef04a6ce902aa4a11b5129d0b00a63b7bbfa69f2d13c171989bb
+- id: q5
+  type: choice
+  prompt: Where does the system prompt go in a request to Anthropic's Messages API?
+  options:
+    a: In the first message, with the role `system`
+    b: In a top-level `"system"` field, next to `"messages"`
+    c: In the `anthropic-version` header
+    d: At the start of the first user message
+  see: lesson.md#a-different-shape-anthropics-messages-api
+  salt: 05029f5b
+  answers:
+  - 4fc6830aebbece985f3b2a21765cb7e20218c2d56b8d2b6198c9098d00403870
+- id: q6
+  type: choice
+  prompt: 'A reply comes back with `"finish_reason": "length"`. What does that tell you?'
+  options:
+    a: The model finished its answer normally
+    b: The model hit the token limit (`max_tokens`), so its answer is cut off
+    c: The answer was streamed
+    d: The key is about to run out of credit
+  see: lesson.md#parameters-max_tokens-and-temperature
+  salt: a63ddb6f
+  answers:
+  - b3243be189c2d342e926aba3dbb6864905584738ccbd996b8cdcd34e56cdce86
+- id: q7
+  type: multi
+  prompt: What does a provider's SDK, such as OpenAI's Python package, add on top of the HTTP request
+    you write by hand? (Pick every one that is true, e.g. `a,b`.)
+  options:
+    a: It tries a request again after a `429` or a `5xx`, waiting a little longer each time
+    b: It talks to the model with a faster protocol than HTTP
+    c: It gives back the reply as typed objects, so you write `response.choices[0].message.content`
+    d: It reads a streamed reply's chunks for you
+    e: Calls made through it are free
+  see: lesson.md#what-an-sdk-does-for-you
+  salt: c9fead5f
+  answers:
+  - ae7a4a6750ee37484ae897561564675a528f913c0e5cf402c8248d94fb73ef7f
+- id: q8
+  type: choice
+  prompt: '`LLM_BASE_URL` is Gemini''s documented base URL, which ends in `/`, and your code sends to
+    `f"{base_url}/chat/completions"` without `.rstrip("/")`. What happens?'
+  options:
+    a: It works, because httpx removes the extra slash
+    b: The request goes to `.../openai//chat/completions`, with two slashes, which is a different
+      address from the one the API documents
+    c: Gemini moves the key into the URL
+    d: The request goes to OpenAI instead of Google
+  see: lesson.md#one-client-for-many-providers
+  salt: 33d007b2
+  answers:
+  - d6e96768671a7cda92275f8cee18af85985e441604a906ee80f369a296285350
