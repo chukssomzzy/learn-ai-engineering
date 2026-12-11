@@ -46,10 +46,10 @@ def log(args, today):
     try:
         words, options = split_options(args)
     except ValueError as err:
-        print(f"error: {err}")
+        print(f"error: {err}", file=sys.stderr)
         return 1
     if len(words) != 2:
-        print(USAGE)
+        print(USAGE, file=sys.stderr)
         return 1
     fields = {"subject": words[0], "minutes": words[1],
               "day": options.get("day", today), "note": options.get("note")}
@@ -58,7 +58,7 @@ def log(args, today):
     except ValidationError as err:
         for problem in err.errors():
             where = ".".join([str(part) for part in problem["loc"]])
-            print(f"error: {where}: {problem['msg']}")
+            print(f"error: {where}: {problem['msg']}", file=sys.stderr)
         return 1
     conn = connect(database())
     add_session(conn, session)
@@ -73,7 +73,7 @@ def report(args, today):
     elif args == []:
         since = None
     else:
-        print(USAGE)
+        print(USAGE, file=sys.stderr)
         return 1
     conn = connect(database())
     rows = totals(conn, since)
@@ -88,7 +88,7 @@ def report(args, today):
 
 def show_streak(args, today):
     if args:
-        print(USAGE)
+        print(USAGE, file=sys.stderr)
         return 1
     conn = connect(database())
     days = study_days(conn)
@@ -107,7 +107,7 @@ def main(argv=None, today=None):
     if today is None:
         today = date.today()
     if not argv:
-        print(USAGE)
+        print(USAGE, file=sys.stderr)
         return 1
     command = argv[0]
     args = argv[1:]
@@ -117,8 +117,8 @@ def main(argv=None, today=None):
         return report(args, today)
     if command == "streak":
         return show_streak(args, today)
-    print(f"error: unknown command {command}")
-    print(USAGE)
+    print(f"error: unknown command {command}", file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     return 1
 
 

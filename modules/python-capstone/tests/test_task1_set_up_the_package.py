@@ -51,7 +51,7 @@ def test_python_m_prints_usage():
     if "Traceback" in r.stderr:
         last = [ln for ln in r.stderr.strip().splitlines() if ln.strip()][-1]
         fail(f"python -m {PKG} crashed: {last}\nRun it yourself, in the project folder, to see "
-             f"the whole error: (cd work/python-capstone && python -m {PKG})", see=TASK1)
+             f"the whole error: (cd work/python-capstone && uv run python -m {PKG})", see=TASK1)
     if not text.lower().startswith("usage:"):
         fail(f"python -m {PKG} printed {text[:200]!r}. It runs {PKG}/__main__.py: at its bottom, "
              "write\n\nif __name__ == \"__main__\":\n    sys.exit(main())", see=TASK1)

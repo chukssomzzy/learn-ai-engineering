@@ -24,6 +24,21 @@ Start the module now, so your files are ready while you read:
 uv run course start python-capstone
 ```
 
+## How long it takes
+
+This is the biggest project so far. Plan for **2 to 3 sittings**, not one.
+Every green check is a safe place to stop: your work is in files, and you
+pick it up later by running the check again. Good places to stop:
+
+1. **After Task 5.** The program works: `study log`, `study report` and
+   `study streak` do what the brief says.
+2. **After Task 6.** Your tests are written, and they catch planted bugs.
+   **Task 6 is the longest task**: you write a whole test suite from the
+   brief, and the check can come back several times with a bug your tests
+   missed. Give it a sitting of its own.
+3. **After Task 8.** CI and the 1.0.0 release are done. Task 9 (Docker) is
+   an extra, and you can skip it.
+
 ## Before you start
 
 You need these modules done (their required tasks):
@@ -39,7 +54,10 @@ needs. Task 9 is optional too, and needs *Containers with Docker* (`docker`).
 
 All the commands in this lesson run from the **course folder**, the one you
 run `uv run course check` in, unless the line starts with
-`(cd work/python-capstone && ...)`.
+`(cd work/python-capstone && ...)`. That line means: go into the
+`work/python-capstone` folder, run the command after the `&&`, and come back.
+The brackets keep your terminal in the course folder, so you can paste the
+next line straight after it.
 
 ## The brief
 
@@ -61,6 +79,12 @@ one session. Without `--day`, the day is today. The input is checked first:
 
 If anything is wrong, nothing is saved. `study` prints one line per problem,
 starting with `error:` and naming the field, and the command returns 1.
+
+Those error lines, and the usage line further down, are **messages about the
+run**, so they go to **stderr**: `print(..., file=sys.stderr)`. What the
+command **produces** (the `Logged` line, the report, the streak) goes to
+**stdout**, with a plain `print(...)`. That's the rule from *Modules,
+packages and uv*: [data to stdout, messages to stderr](../python-packages/lesson.md#messages-data-and-logs).
 
 **`study report`** shows the total minutes per subject: the biggest total
 first, and subjects with the same total in name order. A `Total` line comes
@@ -121,7 +145,8 @@ error: minutes: Input should be a valid integer, unable to parse string as an in
 usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | study report [--week] | study streak
 ```
 
-Each of those returns 1. The exact wording of an error doesn't matter, as
+Each of those returns 1. The terminal shows stdout and stderr together, so
+this looks like one list. The exact wording of an error doesn't matter, as
 long as each line starts with `error:` and names the field. The rest of the
 output, above, is exactly what the checks look for.
 
@@ -134,7 +159,7 @@ parameters and their results must be exactly these:
 | File in `work/python-capstone/studytrack/` | What's in it |
 | --- | --- |
 | `__init__.py` | Nothing needed (a docstring is nice). It makes the folder a package. |
-| `__main__.py` | `main(argv=None, today=None)`: runs one command and **returns** its exit code, 0 or 1. `argv` is the words after `study`, like `["log", "Python", "45"]`; with `None`, it reads `sys.argv[1:]`. `today` is a `date`; with `None`, it's `date.today()`. Ends with `if __name__ == "__main__": sys.exit(main())`. |
+| `__main__.py` | `main(argv=None, today=None)`: runs one command and **returns** its exit code, 0 or 1. Its `error:` and usage lines go to stderr, everything else to stdout. `argv` is the words after `study`, like `["log", "Python", "45"]`; with `None`, it reads `sys.argv[1:]`. `today` is a `date`; with `None`, it's `date.today()`. Ends with `if __name__ == "__main__": sys.exit(main())`. |
 | `models.py` | `Session`, a Pydantic model: `subject: str`, `minutes: int`, `day: date` (today if it's left out), `note: str \| None = None`, with the brief's rules. |
 | `db.py` | `connect(path)` opens the database, makes the table if it isn't there, and returns the connection. `add_session(conn, session)` saves a `Session` for good. `totals(conn, since=None)` returns a list of `(subject, minutes)` tuples, in the report's order; with a `since` date, only sessions on that day or later count. `study_days(conn)` returns a set of the `date`s that have a session. |
 | `reports.py` | `week_start(today)` returns the first day of the last 7 days: 6 days before `today`. `streak(days, today)` takes a set of dates and returns the streak as an `int`. `report_lines(rows)` takes `totals()`'s list and returns the report's lines, as a list of strings, `Total` line included. |
@@ -164,16 +189,19 @@ The report's lines:
 `study streak` prints `Streak: 1 day` for 1, and `Streak: N days` for
 anything else (`Streak: 0 days` too).
 
-Bad input and a wrong command print a line and return 1: with no words at
-all, `study` prints the usage line, which starts with `usage: study`. Every
-good command returns 0.
+Bad input and a wrong command print their lines (to stderr) and return 1.
+With no words at all, `study` prints the usage line, which starts with
+`usage: study`. A word that isn't a command prints
+`error: unknown command <word>`, then the usage line. Every good command
+returns 0.
 
 The rest is yours: helper functions, how `main` reads the options, the
 wording of the errors.
 
 ## Trying it out
 
-Run your package with `uv run python`, from the package's folder. `uv run`
+Run your package with `uv run python`, from the `work/python-capstone`
+folder (the `(cd work/python-capstone && ...)` lines below do that). `uv run`
 makes sure the packages your project needs (Pydantic, here) are installed,
 then runs Python with them, in any terminal. Plain `python` only has Pydantic
 when the course's environment is switched on, so don't count on it:
@@ -247,6 +275,11 @@ From *Modules, packages and uv*:
   nothing in the brackets, so `argv` needs the default `None`
   ([Commands: entry points](../python-packages/lesson.md#commands-entry-points)).
 
+- A usage line or an error is a message about the run, so it goes to stderr:
+  `print("usage: ...", file=sys.stderr)`, with `import sys` at the top. What
+  the program produces goes to stdout, with a plain `print(...)`
+  ([Messages, data and logs](../python-packages/lesson.md#messages-data-and-logs)).
+
 A function that returns its exit code is easy to test: call it, and look at
 what it returned.
 
@@ -288,6 +321,9 @@ dictionary per problem. `"loc"` says where (a tuple of field names), and
 error: title: String should have at least 1 character
 error: pages: Input should be greater than or equal to 1
 ```
+
+(Here the lines are printed at the prompt. In `study`, they're messages about
+the run, so you'll print them with `file=sys.stderr`, as the brief says.)
 
 A rule types can't express goes in a validator. It gets the value, and
 returns it (changed, if you like), or raises `ValueError`
@@ -457,6 +493,21 @@ True
 ```
 
 So: `.isoformat()` on the way in, `date.fromisoformat()` on the way out.
+
+To turn the days a query gives back into a **set** of dates (what `study_days`
+returns), start with an empty `set()` and `.add` each one. Each row is a
+tuple with one value, so the text is `row[0]`, and a day that comes twice
+goes in once:
+
+```python
+>>> rows = [("2026-03-04",), ("2026-03-05",), ("2026-03-05",)]
+>>> days = set()
+>>> for row in rows:
+...     days.add(date.fromisoformat(row[0]))
+...
+>>> days == {date(2026, 3, 4), date(2026, 3, 5)}
+True
+```
 
 ## Recap: reading the command line
 
@@ -640,8 +691,13 @@ a fixture by putting its name in the test's brackets:
   one test, and pytest puts it back afterwards. (This is why *Recap: reading
   the command line* says to read `STUDY_DB` when the command runs.)
 - **What it prints.** `capsys` keeps what the code prints during the test.
-  `capsys.readouterr().out` is all of it, as one string, with a `\n` at the
-  end of each line.
+  `capsys.readouterr()` hands it over in two parts: `.out` is everything
+  printed to stdout, and `.err` everything printed to `sys.stderr`, each as
+  one string, with a `\n` at the end of each line. So read the stream the
+  line was printed to: `.out` for the `Logged` line, the report and the
+  streak, `.err` for an `error:` line or the usage line. (Call
+  `readouterr()` once per check and keep the result, `captured =
+  capsys.readouterr()`: the second call starts again from nothing.)
 
 Every test of `main` also needs the same setup: point `STUDY_DB` at a new file,
 and open that database to see what was saved. Writing those lines in each test
@@ -695,7 +751,7 @@ def test_log_saves_the_session(db, capsys):
 def test_log_refuses_bad_input_and_saves_nothing(db, capsys):
     code = main(["log", "Python", "0"], today=date(2026, 3, 10))
     assert code == 1
-    assert capsys.readouterr().out.startswith("error:")
+    assert capsys.readouterr().err.startswith("error:")
     assert totals(db) == []
 ```
 
@@ -710,7 +766,7 @@ set. `db` is a connection to that same file, so `totals(db)` reads back what
 The first test uses `--day`, so it checks that the day is the one asked for,
 not today. It reads back what was saved with `totals` and `study_days`: the
 functions the brief promises. The second test checks the code, the `error:`
-start and that nothing was saved. (`connect` makes an empty database, so
+start (on `.err`, where error lines go) and that nothing was saved. (`connect` makes an empty database, so
 `totals` gives `[]`.) Your tests of `totals`, `study_days` and the week can
 ask for `db` too, and save their sessions with `add_session(db, ...)`.
 
@@ -727,7 +783,9 @@ So your tests run on code that isn't yours. They may only use what *How it
 fits together* promises: those file and function names, their parameters
 and their results, the `Session` rules, the report's exact lines and the
 streak rules. Not your helper functions, and not the wording of your error
-messages: the checks' copy doesn't have them.
+messages: the checks' copy doesn't have them. (A test of an error or usage
+line reads `.err`, where those lines go. If it reads `.out` while your code
+prints to `.err`, it fails on your own code.)
 
 Test the pieces (`Session`, `totals`, `week_start`, `streak`,
 `report_lines`) directly. They're quicker to test than `main`, and a failing
@@ -796,8 +854,9 @@ Only for the optional Task 9. From *Containers with Docker*:
 
 - A `Dockerfile` installs the package into an image with uv: copy in
   `pyproject.toml`, `uv.lock` and the package folder, then
-  `RUN uv sync --frozen --no-editable`, then put `/app/.venv/bin` on the
-  `PATH` ([Installing your package with uv](../docker/lesson.md#installing-your-package-with-uv)).
+  `RUN uv sync --frozen --no-editable --no-dev` (`--no-dev` leaves out the
+  dev dependencies, like pytest: the image only needs to run the package),
+  then put `/app/.venv/bin` on the `PATH` ([Installing your package with uv](../docker/lesson.md#installing-your-package-with-uv)).
 - `ENTRYPOINT ["study"]`, in exec form, is a command that stays: the words
   after the image's name in `docker run` are added to it. So
   `docker run studytrack report` runs `study report`
@@ -814,7 +873,8 @@ Only for the optional Task 9. From *Containers with Docker*:
 
 You'll build `studytrack` in `work/python-capstone/`, test it, release
 version 1.0.0 with CI and a tag, and (optionally) put it in an image. It's
-nine small tasks, and each one has its own check:
+nine tasks, and each one has its own check. Plan for 2 to 3 sittings (see
+*How long it takes*); Task 6 is the longest:
 
 1. **Set up the package:** the folder, `pyproject.toml`, and a `study`
    command that prints its usage line.
@@ -877,14 +937,15 @@ yourself (see *Trying it out*), and read any error from the bottom up.
 2. Make the `studytrack` folder in `work/python-capstone`, with an
    `__init__.py` (a docstring is enough) and a `__main__.py`.
 3. In `__main__.py`, write `main(argv=None)`, as in *Recap: a package with
-   a command*. With no words, it prints the usage line and returns 1:
+   a command*. With no words, it prints the usage line, to stderr
+   (`print(..., file=sys.stderr)`, as the brief says), and returns 1:
 
    ```text
    usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | study report [--week] | study streak
    ```
 
    For now, any other word prints `error: unknown command ...` and the
-   usage line, and returns 1. End the file with
+   usage line (both to stderr), and returns 1. End the file with
    `if __name__ == "__main__":` and `sys.exit(main())`.
 4. Try it: `(cd work/python-capstone && uv run python -m studytrack)` prints
    the usage line (see *Trying it out* for what `uv run` makes the first
@@ -910,7 +971,10 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    `.isoformat()`, and use `?` for every value.
 2. In `__main__.py`, give `main` a second parameter, `today=None`, as in
    *Recap: dates and today*. Then add the `log` command:
-   - take the options out of the words (*Recap: reading the command line*);
+   - take the options out of the words (*Recap: reading the command line*).
+     An option the command doesn't know (anything starting with `--` other
+     than `--day` and `--note`, like `--days`), or `--day` or `--note` with
+     nothing after it, is bad input: print an `error:` line and return 1;
    - you need exactly two words left, the subject and the minutes; if not,
      print the usage line and return 1;
    - put the fields in a dictionary, with `today` as the day if there's no
@@ -918,6 +982,8 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    - on `ValidationError`, print one `error:` line per problem, as in
      *Recap: a Pydantic model*, and return 1, **before** opening the
      database;
+   - every `error:` line and the usage line goes to stderr:
+     `print(..., file=sys.stderr)` (`import sys` at the top);
    - otherwise open the database at `os.environ.get("STUDY_DB", "study.db")`,
      save the session, close the connection, print
      `Logged 45 min of Python on 2026-03-10.` (with the session's own
@@ -925,7 +991,15 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    - Every other word is still `error: unknown command ...`: the report
      and streak commands come in Task 5.
 3. Try it with good and bad input, on a throwaway database (see *Trying it
-   out*). Then check.
+   out*). The `report` command only comes in Task 5, so to see what was
+   saved until then, ask the database yourself:
+
+   ```bash
+   (cd work/python-capstone && uv run python -c "import sqlite3; print(sqlite3.connect('study.db').execute('SELECT * FROM sessions').fetchall())")
+   ```
+
+   (Use the same file the command saved to: `study.db`, or the one `STUDY_DB`
+   named.) Then check.
 
 ### Task 4: Totals, the week and the streak
 
@@ -945,9 +1019,10 @@ yourself (see *Trying it out*), and read any error from the bottom up.
 
 1. In `__main__.py`, add the commands:
    - `report`: with no more words, every session; with `--week`,
-     `since=week_start(today)`; anything else prints the usage line and
-     returns 1. Print `report_lines(...)`, one per line, or
-     `No sessions yet.` when there are no rows.
+     `since=week_start(today)`; anything else prints the usage line (to
+     stderr) and returns 1. Print `report_lines(...)`, one per line, or
+     `No sessions yet.` when there are no rows. (This is the command's
+     output, so a plain `print`: stdout.)
    - `streak`: print `Streak: 1 day` or `Streak: N days`.
    - Everything else is still `error: unknown command ...`.
 2. Try it on a throwaway database with a few sessions on different days.
@@ -955,6 +1030,11 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    Then check.
 
 ### Task 6: Test it
+
+This is the longest task: plan a sitting for it (see *How long it takes*).
+It's also where most of the learning is. Write the tests a few at a time,
+run them (step 4), and only then check: the check answers more slowly than
+the earlier ones, because it runs your tests many times.
 
 1. Make the folder `work/python-capstone/tests`, with two files in it:
    `test_studytrack.py` for your tests, and `conftest.py` with the `db`
@@ -979,12 +1059,18 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    - **the week:** it starts 6 days before today, and `totals(conn, since)`
      counts a session saved on the `since` day;
    - **the streak:** it may end yesterday, and it stops at a missing day;
+   - **the report's lines:** call `report_lines` with a few rows and compare
+     the whole list: every subject padded to the same width, the minutes
+     lined up on the right, and the `Total` line last. Include a case where
+     `Total` is the longest name (a subject like `Go`), since the word
+     counts toward the width;
    - **the `log` command:** call `main(["log", ...], today=...)` in a test
      that asks for the `db` fixture, which sets `STUDY_DB` to a file in
      `tmp_path` (see *Testing the command: main, monkeypatch and capsys*). A
      good `log` returns 0, prints the `Logged`
-     line, and saves the right minutes on the day from `--day`. A bad one
-     returns 1 and saves nothing.
+     line (on `capsys.readouterr().out`), and saves the right minutes on the
+     day from `--day`. A bad one returns 1, prints an `error:` line (on
+     `.err`) and saves nothing.
 
    Don't skip any test (`skip`, `skipif` or `xfail`): the checks refuse them.
 4. Run them:
@@ -1136,7 +1222,8 @@ before it: that's fine.)
 
 1. In `work/python-capstone/pyproject.toml`, set `version = "1.0.0"`.
 2. Make `work/python-capstone/CHANGELOG.md`, with today's date in the 1.0.0
-   heading (`date +%F` prints it), and your own lines under `### Added`:
+   heading (`date +%F` prints it: the example's `2026-03-10` is only an
+   example), and your own lines under `### Added`:
 
    ```markdown
    # Changelog

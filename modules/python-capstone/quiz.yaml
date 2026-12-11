@@ -32,7 +32,7 @@ questions:
   options:
     a: Make a Session from the input, so bad input is refused.
     b: When the input is bad, print one error line per problem and return 1.
-    c: Run CREATE TABLE IF NOT EXISTS sessions (that's part of `connect`, which opens the database).
+    c: Run CREATE TABLE IF NOT EXISTS sessions.
     d: Take the --day and --note options out of the words.
   see: lesson.md#task-3-save-and-log
   salt: c47a5e92

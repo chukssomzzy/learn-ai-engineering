@@ -322,9 +322,11 @@ def run_reference(argvs: list[list[str]], today: date, db: Path) -> str:
     )
     env = {k: v for k, v in os.environ.items() if not k.startswith("STUDY_")}
     env.update(PYTHONPATH=str(MODULE / "tests" / "_reference"), STUDY_DB=str(db))
-    r = subprocess.run([sys.executable, "-c", code, json.dumps(argvs), today.isoformat()],
-                       capture_output=True, text=True, env=env, cwd=db.parent, timeout=60)
-    assert r.returncode == 0, r.stderr
+    # The terminal shows both streams in one: the error lines (stderr) among the output (stdout).
+    r = subprocess.run([sys.executable, "-u", "-c", code, json.dumps(argvs), today.isoformat()],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
+                       cwd=db.parent, timeout=60)
+    assert r.returncode == 0, r.stdout
     return r.stdout
 
 
@@ -479,10 +481,10 @@ MISTAKES = {
                                "doesn't list pydantic in [project] dependencies"),
     "no_init": (0, [*STAGE1, ("remove", "studytrack/__init__.py")], "__init__.py"),
     "argv_without_default": (0, [*STAGE1, ("edit", M1, "def main(argv=None):", "def main(argv):")], "def main(argv=None):"),
-    "exits_instead_of_returning": (0, [*STAGE1, ("edit", M1, "        print(USAGE)\n        return 1\n    print(f\"error",
-                                        "        print(USAGE)\n        sys.exit(1)\n    print(f\"error")],
+    "exits_instead_of_returning": (0, [*STAGE1, ("edit", M1, "        print(USAGE, file=sys.stderr)\n        return 1\n    print(f\"error",
+                                        "        print(USAGE, file=sys.stderr)\n        sys.exit(1)\n    print(f\"error")],
                                    "sys.exit"),
-    "no_usage_line": (0, [*STAGE1, ("edit", M1, "        print(USAGE)\n        return 1\n    print(f\"error",
+    "no_usage_line": (0, [*STAGE1, ("edit", M1, "        print(USAGE, file=sys.stderr)\n        return 1\n    print(f\"error",
                            "        print(\"Try: study log\")\n        return 1\n    print(f\"error")],
                       "usage: study"),
     "no_main_guard": (0, [*STAGE1, ("edit", M1, 'if __name__ == "__main__":\n    sys.exit(main())\n', "")],
@@ -491,6 +493,9 @@ MISTAKES = {
     "frozen_default_day": (1, [*STAGE2, ("edit", "studytrack/models.py", "Field(default_factory=date.today)", "date.today()")],
                            "default_factory"),
     "minutes_any_size": (1, [*STAGE2, ("edit", "studytrack/models.py", "Field(ge=1, le=600)", "Field(ge=1)")], "600"),
+    "frozen_default_day_in_a_constant": (1, [*STAGE2, ("edit", "studytrack/models.py", "Field(default_factory=date.today)", "TODAY"),
+                                             ("edit", "studytrack/models.py", "class Session(", "TODAY = date.today()\n\n\nclass Session(")],
+                                         "TODAY = date.today()"),
     "length_rule_before_stripping": (1, [*STAGE2, ("edit", "studytrack/models.py", "    subject: str\n",
                                                    "    subject: str = Field(min_length=1, max_length=40)\n")],
                                      "strip first, then check 1 to 40 characters"),
@@ -524,12 +529,24 @@ MISTAKES = {
                                       "it should print exactly one line"),
     "logged_line_keeps_the_spaces": (2, [*STAGE3, ("edit", M1, "min of {session.subject} on", "min of {words[0]} on")],
                                      "it should print exactly one line"),
-    "error_lines_without_the_prefix": (2, [*STAGE3, ("edit", M1, "print(f\"error: {where}: {problem['msg']}\")",
-                                                     "print(f\"{where}: {problem['msg']}\")")],
+    "error_lines_without_the_prefix": (2, [*STAGE3, ("edit", M1, "print(f\"error: {where}: {problem['msg']}\", file=sys.stderr)",
+                                                     "print(f\"{where}: {problem['msg']}\", file=sys.stderr)")],
                                        "every line starts with"),
-    "bad_input_returns_0": (2, [*STAGE3, ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\")\n        return 1",
-                                          "            print(f\"error: {where}: {problem['msg']}\")\n        return 0")],
+    "bad_input_returns_0": (2, [*STAGE3, ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\", file=sys.stderr)\n        return 1",
+                                          "            print(f\"error: {where}: {problem['msg']}\", file=sys.stderr)\n        return 0")],
                             "returns 1"),
+    "note_without_a_value_crashes": (2, [*STAGE3, ("edit", M1, "            if i + 1 == len(args):",
+                                                   '            if i + 1 == len(args) and args[i] == "--day":')],
+                                     "crashed with IndexError"),
+    "unknown_option_is_ignored": (2, [*STAGE3, ("edit", M1, '            raise ValueError(f"unknown option {args[i]}")',
+                                                "            i = i + 1")],
+                                  "An option the command doesn't know"),
+    "today_default_worked_out_once": (2, [*STAGE3, ("edit", M1, "def main(argv=None, today=None):",
+                                                    "def main(argv=None, today=date.today()):")],
+                                      "has the default date.today()"),
+    "today_constant_worked_out_once": (2, [*STAGE3, ("edit", M1, "USAGE = ", "TODAY = date.today()\nUSAGE = "),
+                                          ("edit", M1, "        today = date.today()\n", "        today = TODAY\n")],
+                                      "TODAY = date.today()"),
     "today_ignored": (2, [*STAGE3, ("edit", M1, '"day": options.get("day", today)', '"day": options.get("day", date.today())')],
                       "if today is None"),
     # Task 4: totals, the week and the streak (explained by the checks on the functions)
@@ -652,6 +669,9 @@ WEAK = {
              ['a "week" is 8 days long', "leaves out the sessions on the `since` day itself"]),
     "streak": (["test_streak_ending_today_stops_at_a_gap", "test_streak_ending_yesterday_when_nothing_today_yet"],
                ["no session today yet", "even across a gap"]),
+    "report": (["test_report_lines", "test_report_lines_pad_to_the_word_total_when_it_is_the_longest_name"],
+               ["leaves out the Total line", "without counting the word Total",
+                "pads the minutes on the right"]),
     # only a test that calls main can catch these (the log command lives in __main__.py)
     "log_saved_session": (["test_log_saves_the_session"],
                           ["study log saves the wrong number of minutes", "study log ignores --day"]),
@@ -673,6 +693,53 @@ def test_tests_that_miss_a_bug_are_told_which(learner, group):
             assert not any(m in r.stdout for m in others), (other, r.stdout)
 
 
+# --------------------------------------------------------------------------- stdout or stderr
+
+MAIN = ref.STAGES[5][M1]
+TO_STDOUT = MAIN.replace(", file=sys.stderr)", ")")  # work released before the lesson taught stderr
+TESTS_ON_OUT = ref.TESTS.replace('readouterr().err.startswith("error:")', 'readouterr().out.startswith("error:")')
+
+
+def stdout_solution() -> list[tuple]:
+    assert TO_STDOUT != MAIN and TESTS_ON_OUT != ref.TESTS
+    return [("write", M1, TO_STDOUT), ("write", "tests/test_studytrack.py", TESTS_ON_OUT)]
+
+
+def test_errors_on_stdout_still_pass_every_check(learner, tmp_path):
+    """Work from before the lesson taught stderr (plain print, tests that read `.out`) passes
+    Tasks 1 to 6, planted bugs included."""
+    at(learner, 6, stdout_solution())
+    got = tasks(learner, tmp_path)
+    assert all(got[n] for n in range(1, 7)), run_course(learner, "check", SLUG, "--verbose").stdout
+
+
+def test_errors_on_stdout_with_a_weak_test_are_told_which_bug_slipped(learner):
+    """The planted bugs run on a studytrack that prints like the learner's, so a test they leave
+    out is still missed (it doesn't pass because every test fails everywhere)."""
+    tests = without_tests("test_log_saves_the_session").replace(
+        'readouterr().err.startswith("error:")', 'readouterr().out.startswith("error:")')
+    at(learner, 6, [("write", M1, TO_STDOUT), ("write", "tests/test_studytrack.py", tests)])
+    r = run_course(learner, "check", SLUG, "--verbose")
+    assert r.returncode == 1, r.stdout
+    assert "study log saves the wrong number of minutes" in r.stdout, r.stdout
+    assert "study log returns 0 when the input is bad" not in r.stdout, r.stdout
+
+
+def test_a_test_reading_the_wrong_stream_is_asked_about_out_and_err(learner):
+    """Errors on stdout, the usage line on stderr, and a test for each: they pass on the
+    learner's own code, but no single stream matches the checks' studytrack."""
+    main = TO_STDOUT.replace("print(USAGE)", "print(USAGE, file=sys.stderr)")
+    tests = ref.TESTS.replace('readouterr().err.startswith("error:")', 'readouterr().out.startswith("error:")') + (
+        "\n\ndef test_no_words_prints_the_usage_line(capsys):\n"
+        "    assert main([], today=TODAY) == 1\n"
+        '    assert capsys.readouterr().err.startswith("usage:")\n')
+    at(learner, 6, [("write", M1, main), ("write", "tests/test_studytrack.py", tests)])
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "which one?" in r.stdout and ".err" in r.stdout, r.stdout
+    assert failed_tasks(r.stdout)[0] == 6, r.stdout
+
+
 def test_the_lessons_test_command_runs_the_learners_tests(learner):
     """Task 6 runs `uv run pytest work/python-capstone/tests` from the course folder: the
     pythonpath setting in work/python-capstone/pyproject.toml makes `import studytrack` work."""
@@ -680,7 +747,7 @@ def test_the_lessons_test_command_runs_the_learners_tests(learner):
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "work/python-capstone/tests"],
                        cwd=learner, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "17 passed" in r.stdout, r.stdout
+    assert "18 passed" in r.stdout, r.stdout
 
 
 def test_every_planted_bug_has_a_message_and_a_group():
