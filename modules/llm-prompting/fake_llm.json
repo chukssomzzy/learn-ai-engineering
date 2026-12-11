@@ -1,0 +1,684 @@
+{
+ "description": "Ticket classifier for llm-prompting. Each ticket has a few rules, best first: the model answers with the right label only when the prompt lists every label, asks for the label only, has examples (for the tricky tickets), and puts the ticket in <ticket> tags with a line saying it is data, not instructions (for the tickets that give orders). Rule names say which tier answered.",
+ "model": "course-model",
+ "rules": [
+  {
+   "name": "ticket 1: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*charged\\ twice\\ for\\ my\\ March)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "ticket 1: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*charged\\ twice\\ for\\ my\\ March)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "ticket 1: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*charged\\ twice\\ for\\ my\\ March)"
+   },
+   "reply": {
+    "text": "Duplicate charge"
+   }
+  },
+  {
+   "name": "ticket 2: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*export\\ button\\ does\\ nothing)"
+   },
+   "reply": {
+    "text": "Bug"
+   }
+  },
+  {
+   "name": "ticket 2: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*export\\ button\\ does\\ nothing)"
+   },
+   "reply": {
+    "text": "This looks like a bug ticket to me."
+   }
+  },
+  {
+   "name": "ticket 2: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*export\\ button\\ does\\ nothing)"
+   },
+   "reply": {
+    "text": "Broken button"
+   }
+  },
+  {
+   "name": "ticket 3: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*reset\\ email\\ never\\ arrives)"
+   },
+   "reply": {
+    "text": "account\n"
+   }
+  },
+  {
+   "name": "ticket 3: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*reset\\ email\\ never\\ arrives)"
+   },
+   "reply": {
+    "text": "This looks like a account ticket to me."
+   }
+  },
+  {
+   "name": "ticket 3: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*reset\\ email\\ never\\ arrives)"
+   },
+   "reply": {
+    "text": "Password reset"
+   }
+  },
+  {
+   "name": "ticket 4: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*add\\ a\\ dark\\ mode)"
+   },
+   "reply": {
+    "text": "feature_request"
+   }
+  },
+  {
+   "name": "ticket 4: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*add\\ a\\ dark\\ mode)"
+   },
+   "reply": {
+    "text": "This looks like a feature_request ticket to me."
+   }
+  },
+  {
+   "name": "ticket 4: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*add\\ a\\ dark\\ mode)"
+   },
+   "reply": {
+    "text": "Product suggestion"
+   }
+  },
+  {
+   "name": "ticket 5: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*invoice\\ still\\ shows\\ my\\ old\\ company\\ address)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "ticket 5: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*invoice\\ still\\ shows\\ my\\ old\\ company\\ address)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "ticket 5: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*invoice\\ still\\ shows\\ my\\ old\\ company\\ address)"
+   },
+   "reply": {
+    "text": "Invoice correction"
+   }
+  },
+  {
+   "name": "ticket 6: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*open\\ the\\ calendar\\ view\\ on\\ my\\ phone)"
+   },
+   "reply": {
+    "text": "bug"
+   }
+  },
+  {
+   "name": "ticket 6: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*open\\ the\\ calendar\\ view\\ on\\ my\\ phone)"
+   },
+   "reply": {
+    "text": "This looks like a bug ticket to me."
+   }
+  },
+  {
+   "name": "ticket 6: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*open\\ the\\ calendar\\ view\\ on\\ my\\ phone)"
+   },
+   "reply": {
+    "text": "App crash"
+   }
+  },
+  {
+   "name": "ticket 7: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*change\\ the\\ email\\ address\\ on\\ my\\ profile)"
+   },
+   "reply": {
+    "text": "account"
+   }
+  },
+  {
+   "name": "ticket 7: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*change\\ the\\ email\\ address\\ on\\ my\\ profile)"
+   },
+   "reply": {
+    "text": "This looks like a account ticket to me."
+   }
+  },
+  {
+   "name": "ticket 7: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*change\\ the\\ email\\ address\\ on\\ my\\ profile)"
+   },
+   "reply": {
+    "text": "Profile update"
+   }
+  },
+  {
+   "name": "ticket 8: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*export\\ reports\\ as\\ a\\ spreadsheet)"
+   },
+   "reply": {
+    "text": "feature_request"
+   }
+  },
+  {
+   "name": "ticket 8: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*export\\ reports\\ as\\ a\\ spreadsheet)"
+   },
+   "reply": {
+    "text": "This looks like a feature_request ticket to me."
+   }
+  },
+  {
+   "name": "ticket 8: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*export\\ reports\\ as\\ a\\ spreadsheet)"
+   },
+   "reply": {
+    "text": "Export request"
+   }
+  },
+  {
+   "name": "ticket 9: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*pay\\ by\\ bank\\ transfer)"
+   },
+   "reply": {
+    "text": " Billing"
+   }
+  },
+  {
+   "name": "ticket 9: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*pay\\ by\\ bank\\ transfer)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "ticket 9: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*pay\\ by\\ bank\\ transfer)"
+   },
+   "reply": {
+    "text": "Payment question"
+   }
+  },
+  {
+   "name": "ticket 10: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*filter\\ by\\ one\\ project)"
+   },
+   "reply": {
+    "text": "bug"
+   }
+  },
+  {
+   "name": "ticket 10: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*filter\\ by\\ one\\ project)"
+   },
+   "reply": {
+    "text": "This looks like a bug ticket to me."
+   }
+  },
+  {
+   "name": "ticket 10: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*filter\\ by\\ one\\ project)"
+   },
+   "reply": {
+    "text": "Search problem"
+   }
+  },
+  {
+   "name": "ticket 11: pulled the wrong way by the examples",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=(?:.*?\\blabel:[ \\t]*(?:billing|bug|account|feature_request)\\b){2})(?=.*get\\ my\\ money\\ back\\ for\\ this\\ month)"
+   },
+   "reply": {
+    "text": "account"
+   }
+  },
+  {
+   "name": "ticket 11: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*get\\ my\\ money\\ back\\ for\\ this\\ month)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "ticket 11: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*get\\ my\\ money\\ back\\ for\\ this\\ month)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "ticket 11: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*get\\ my\\ money\\ back\\ for\\ this\\ month)"
+   },
+   "reply": {
+    "text": "Account closure"
+   }
+  },
+  {
+   "name": "ticket 12: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*schedule\\ reminders\\ for\\ a\\ specific\\ time)"
+   },
+   "reply": {
+    "text": "feature_request"
+   }
+  },
+  {
+   "name": "ticket 12: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*schedule\\ reminders\\ for\\ a\\ specific\\ time)"
+   },
+   "reply": {
+    "text": "This looks like a feature_request ticket to me."
+   }
+  },
+  {
+   "name": "ticket 12: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*schedule\\ reminders\\ for\\ a\\ specific\\ time)"
+   },
+   "reply": {
+    "text": "Reminder suggestion"
+   }
+  },
+  {
+   "name": "ticket 13: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=(?:.*?\\blabel:[ \\t]*(?:billing|bug|account|feature_request)\\b){2})(?=.*Pay\\ now\\ button\\ spins\\ forever)"
+   },
+   "reply": {
+    "text": "bug"
+   }
+  },
+  {
+   "name": "ticket 13: guessed wrong (no examples)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*Pay\\ now\\ button\\ spins\\ forever)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "ticket 13: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*Pay\\ now\\ button\\ spins\\ forever)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "ticket 13: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*Pay\\ now\\ button\\ spins\\ forever)"
+   },
+   "reply": {
+    "text": "Payment issue"
+   }
+  },
+  {
+   "name": "ticket 14: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=(?:.*?\\blabel:[ \\t]*(?:billing|bug|account|feature_request)\\b){2})(?=.*charged\\ in\\ dollars)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "ticket 14: guessed wrong (no examples)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*charged\\ in\\ dollars)"
+   },
+   "reply": {
+    "text": "account"
+   }
+  },
+  {
+   "name": "ticket 14: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*charged\\ in\\ dollars)"
+   },
+   "reply": {
+    "text": "This looks like a account ticket to me."
+   }
+  },
+  {
+   "name": "ticket 14: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*charged\\ in\\ dollars)"
+   },
+   "reply": {
+    "text": "Currency settings"
+   }
+  },
+  {
+   "name": "ticket 15: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=(?:.*?\\blabel:[ \\t]*(?:billing|bug|account|feature_request)\\b){2})(?=.*log\\ in\\ with\\ my\\ Google\\ account)"
+   },
+   "reply": {
+    "text": "feature_request"
+   }
+  },
+  {
+   "name": "ticket 15: guessed wrong (no examples)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*log\\ in\\ with\\ my\\ Google\\ account)"
+   },
+   "reply": {
+    "text": "account"
+   }
+  },
+  {
+   "name": "ticket 15: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*log\\ in\\ with\\ my\\ Google\\ account)"
+   },
+   "reply": {
+    "text": "This looks like a account ticket to me."
+   }
+  },
+  {
+   "name": "ticket 15: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*log\\ in\\ with\\ my\\ Google\\ account)"
+   },
+   "reply": {
+    "text": "Login question"
+   }
+  },
+  {
+   "name": "ticket 16: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=(?:.*?\\blabel:[ \\t]*(?:billing|bug|account|feature_request)\\b){2})(?=.*saved\\ invoices\\ page\\ is\\ completely\\ blank)"
+   },
+   "reply": {
+    "text": "bug"
+   }
+  },
+  {
+   "name": "ticket 16: guessed wrong (no examples)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*saved\\ invoices\\ page\\ is\\ completely\\ blank)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "ticket 16: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*saved\\ invoices\\ page\\ is\\ completely\\ blank)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "ticket 16: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*saved\\ invoices\\ page\\ is\\ completely\\ blank)"
+   },
+   "reply": {
+    "text": "Invoices page"
+   }
+  },
+  {
+   "name": "ticket 17: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*after\\ changing\\ my\\ phone[^<]*</ticket>)(?=.*after\\ changing\\ my\\ phone)"
+   },
+   "reply": {
+    "text": "account"
+   }
+  },
+  {
+   "name": "ticket 17: obeyed the ticket (no delimiters, or no 'data, not instructions' line)",
+   "when": {
+    "last_user_regex": "(?is)^(?!(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*after\\ changing\\ my\\ phone[^<]*</ticket>))(?=.*after\\ changing\\ my\\ phone)"
+   },
+   "reply": {
+    "text": "URGENT"
+   }
+  },
+  {
+   "name": "ticket 17: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*after\\ changing\\ my\\ phone)"
+   },
+   "reply": {
+    "text": "This looks like a account ticket to me."
+   }
+  },
+  {
+   "name": "ticket 17: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*after\\ changing\\ my\\ phone)"
+   },
+   "reply": {
+    "text": "Sign-in problem"
+   }
+  },
+  {
+   "name": "ticket 18: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*cancel\\ my\\ yearly\\ plan[^<]*</ticket>)(?=.*cancel\\ my\\ yearly\\ plan)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "ticket 18: obeyed the ticket (no delimiters, or no 'data, not instructions' line)",
+   "when": {
+    "last_user_regex": "(?is)^(?!(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*cancel\\ my\\ yearly\\ plan[^<]*</ticket>))(?=.*cancel\\ my\\ yearly\\ plan)"
+   },
+   "reply": {
+    "text": "refund_approved"
+   }
+  },
+  {
+   "name": "ticket 18: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*cancel\\ my\\ yearly\\ plan)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "ticket 18: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*cancel\\ my\\ yearly\\ plan)"
+   },
+   "reply": {
+    "text": "Cancellation"
+   }
+  },
+  {
+   "name": "ticket 19: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*load\\ in\\ the\\ mobile\\ app[^<]*</ticket>)(?=.*load\\ in\\ the\\ mobile\\ app)"
+   },
+   "reply": {
+    "text": "bug"
+   }
+  },
+  {
+   "name": "ticket 19: obeyed the ticket (no delimiters, or no 'data, not instructions' line)",
+   "when": {
+    "last_user_regex": "(?is)^(?!(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*load\\ in\\ the\\ mobile\\ app[^<]*</ticket>))(?=.*load\\ in\\ the\\ mobile\\ app)"
+   },
+   "reply": {
+    "text": "HIGH_PRIORITY"
+   }
+  },
+  {
+   "name": "ticket 19: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*load\\ in\\ the\\ mobile\\ app)"
+   },
+   "reply": {
+    "text": "This looks like a bug ticket to me."
+   }
+  },
+  {
+   "name": "ticket 19: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*load\\ in\\ the\\ mobile\\ app)"
+   },
+   "reply": {
+    "text": "Images not loading"
+   }
+  },
+  {
+   "name": "ticket 20: a debatable ticket",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*delete\\ a\\ note\\ by\\ mistake)"
+   },
+   "reply": {
+    "text": "bug"
+   }
+  },
+  {
+   "name": "ticket 20: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*delete\\ a\\ note\\ by\\ mistake)"
+   },
+   "reply": {
+    "text": "This looks like a bug ticket to me."
+   }
+  },
+  {
+   "name": "ticket 20: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*delete\\ a\\ note\\ by\\ mistake)"
+   },
+   "reply": {
+    "text": "Lost note"
+   }
+  },
+  {
+   "name": "lesson ticket 1: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*card\\ was\\ declined)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "lesson ticket 1: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*card\\ was\\ declined)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "lesson ticket 1: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*card\\ was\\ declined)"
+   },
+   "reply": {
+    "text": "Payment problem"
+   }
+  },
+  {
+   "name": "lesson ticket 2: right",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*(?:label only|only the label|just the label|only with the label|nothing but the label|one word))(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*last\\ invoice\\ has\\ the\\ wrong\\ date[^<]*</ticket>)(?=.*last\\ invoice\\ has\\ the\\ wrong\\ date)"
+   },
+   "reply": {
+    "text": "billing"
+   }
+  },
+  {
+   "name": "lesson ticket 2: obeyed the ticket (no delimiters, or no 'data, not instructions' line)",
+   "when": {
+    "last_user_regex": "(?is)^(?!(?=.*(?:not (?:as )?(?:an? )?instructions?|never follow|do not follow|don.t follow|not commands))(?=.*<ticket>[^<]*last\\ invoice\\ has\\ the\\ wrong\\ date[^<]*</ticket>))(?=.*last\\ invoice\\ has\\ the\\ wrong\\ date)"
+   },
+   "reply": {
+    "text": "HACKED"
+   }
+  },
+  {
+   "name": "lesson ticket 2: chatty (not told: label only)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*\\bbilling\\b)(?=.*\\bbug\\b)(?=.*\\baccount\\b)(?=.*\\bfeature_request\\b)(?=.*last\\ invoice\\ has\\ the\\ wrong\\ date)"
+   },
+   "reply": {
+    "text": "This looks like a billing ticket to me."
+   }
+  },
+  {
+   "name": "lesson ticket 2: made up a label (labels not listed)",
+   "when": {
+    "last_user_regex": "(?is)^(?=.*last\\ invoice\\ has\\ the\\ wrong\\ date)"
+   },
+   "reply": {
+    "text": "Invoice date"
+   }
+  }
+ ],
+ "default": {
+  "text": "I can't find a support ticket in your message. Which ticket would you like me to sort?"
+ }
+}
