@@ -45,10 +45,15 @@
 <details><summary>Hint 3: "'list' object has no attribute 'add'" (or 'dict')?</summary><code>[]</code> makes an empty list, which has <code>append()</code>, not <code>add()</code>. <code>{}</code> makes an empty dictionary, not a set. Start both with <code>set()</code>: <code>seen = set()</code> and <code>duplicates = set()</code>.</details>
 <details><summary>Hint 4: "only came out A to Z by luck"?</summary>A set has no order of its own, so <code>list(duplicates)</code> can come out in any order. <code>sorted(duplicates)</code> gives back a list sorted A to Z every time.</details>
 
-## Task 6 (optional): Keep only the phone digits
+## Task 6 (optional): Find and remove citation markers
 
-<details><summary>Hint 1</summary>It's <code>letters_only</code> from the lesson with <code>ch.isdigit()</code> instead of <code>ch.isalpha()</code>: collect the digits in a list, then <code>return "".join(kept)</code>.</details>
-<details><summary>Hint 2: +, brackets, dashes, dots or letters still there?</summary>Keep a character only when <code>ch.isdigit()</code> is <code>True</code>. Removing symbols with <code>replace</code> leaves behind every symbol you didn't name, and <code>isalnum()</code> keeps letters as well as digits.</details>
+<details><summary>Hint 1: find_citations</summary><code>import re</code> at the top of the file. Then <code>re.findall(r"\[(\d+)\]", text)</code> gives back the digits as strings: <code>['1', '2']</code>. Loop over them and <code>numbers.append(int(digits))</code>, then return <code>numbers</code>.</details>
+<details><summary>Hint 2: strings instead of numbers, or the brackets are still there?</summary><code>findall</code> gives back text. Turn each one into a number with <code>int(...)</code>. And put the digits in a group, with brackets around <code>\d+</code>, so only the digits come back, not the whole <code>[1]</code>.</details>
+<details><summary>Hint 3: every number in the text came back, or the wrong ones?</summary>A pattern of just <code>\d+</code> finds every number, like the 100 in "100 C". The marker is a <code>[</code>, digits, then a <code>]</code>: <code>\[(\d+)\]</code>. The <code>\</code> before each square bracket makes it a real bracket, not a special one.</details>
+<details><summary>Hint 4: only some numbers found, or a long odd piece of text?</summary>A single <code>\d</code> is one digit, so <code>[12]</code> is missed: use <code>\d+</code> for one or more. And <code>.+</code> is greedy: it runs on to the last <code>]</code> in the text. Use <code>\d+</code> inside the brackets, which can only match digits.</details>
+<details><summary>Hint 5: strip_citations</summary><code>return re.sub(r" *\[\d+\]", "", text)</code>. The pattern is any spaces, then a <code>[</code>, digits and a <code>]</code>. The empty string <code>""</code> replaces each match, so it's gone.</details>
+<details><summary>Hint 6: a gap left before the full stop?</summary>Put the spaces in the pattern: <code> *</code> (a space, then <code>*</code>) in front of <code>\[</code>. Then the space before each marker goes along with it.</details>
+<details><summary>Hint 7: text between two markers disappeared?</summary>You used <code>.*</code> or <code>.+</code> inside the brackets, and it's greedy: it eats everything from the first <code>[</code> to the last <code>]</code>. Say what the marker holds instead, digits: <code>\[\d+\]</code>.</details>
 
 ## "gave back None"
 

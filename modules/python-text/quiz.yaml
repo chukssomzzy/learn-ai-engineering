@@ -68,3 +68,15 @@ questions:
   salt: 9986c682
   answers:
   - c5785d8c016a0257760365b07b398ebfe3e5baaa345415e01f6124305d36a3c9
+- id: q7
+  type: choice
+  prompt: '`re.search(r"\[(.+?)\]", "see [1] and [2]").group(1)` gives what?'
+  options:
+    a: '''1] and [2'''
+    b: '''[1]'''
+    c: None
+    d: '''1'''
+  see: lesson.md#regular-expressions
+  salt: 0b96c969
+  answers:
+  - 8dc6227e3c6fd474b0f2c94f4779207adff84f33264e6f2c61eceb0f0e4183ec
