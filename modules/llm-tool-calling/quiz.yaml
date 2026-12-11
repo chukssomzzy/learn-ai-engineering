@@ -1,0 +1,101 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: You send a question and a tool definition, and the model replies with a tool call for
+    `get_exam_date`. Who runs `get_exam_date`?
+  options:
+    a: The model provider runs it on its own servers, and puts the result in its next reply
+    b: Your code runs it, then sends the result back to the model in a new request
+    c: Nobody needs to run it, because the model already knows the answer
+    d: httpx runs it for you when the response arrives
+  see: lesson.md#what-tool-calling-is
+  salt: 144e265f
+  answers:
+  - 5b28ab702c7b4d6b67887c1973d858fce7e80d96c010dadbc869a3427eeac1f2
+- id: q2
+  type: token
+  prompt: 'A tool message looks like `{"role": "tool", "____": call["id"], "content": json.dumps(result)}`.
+    Which key goes in the gap, so the model knows which call it answers?'
+  see: lesson.md#sending-the-result-back
+  salt: 6ab3fc84
+  answers:
+  - e58e7cc7a1c87f55ceaab3b48b3b6979d4d0f54b002724c0ac1f12186d409a5b
+- id: q3
+  type: choice
+  prompt: In a tool call from the model, what is `call["function"]["arguments"]`?
+  options:
+    a: A Python dictionary, ready to use with `**`
+    b: A list of the values, in the order of the function's parameters
+    c: JSON text (a string). Your code parses and checks it, because it isn't always valid
+    d: Python code that calls the function
+  see: lesson.md#sending-tools-with-a-request
+  salt: d4a3723e
+  answers:
+  - a24e3d5419d51640db77018e2d8efbc5c70b28612a1957445cadfa441fee6e7e
+- id: q4
+  type: choice
+  prompt: In one turn, the model's message asks for two tools, with the ids `call_a` and `call_b`, in
+    that order. How must the conversation you send next end?
+  options:
+    a: The model's message, then the tool message for `call_a`, then the tool message for `call_b`
+    b: The model's message, the tool message for `call_a`, a user message, then the tool message for
+      `call_b`
+    c: The tool message for `call_a`, the tool message for `call_b`, then the model's message
+    d: The model's message, then one tool message for `call_a` only, because the model will ask for
+      `call_b` again
+  see: lesson.md#several-tool-calls-in-one-turn
+  salt: 90c906df
+  answers:
+  - 010429addddcbfb18ccb24bf3a91b77e0f2ef28a6bfffb181d0d1268f59bf846
+- id: q5
+  type: choice
+  prompt: In a Chat Completions request, which `tool_choice` makes the model call `get_exam_date`?
+  options:
+    a: '`"required"`'
+    b: '`{"type": "function", "function": {"name": "get_exam_date"}}`'
+    c: '`"auto"`'
+    d: '`"none"`'
+  see: lesson.md#tool_choice-and-parallel_tool_calls
+  salt: a715745e
+  answers:
+  - a37d075ee8c80c8bbd9675fe61cdb0d415a4a791e9ae329a98fba16568214d80
+- id: q6
+  type: multi
+  prompt: 'In your tool loop, `get_exam_date("chemistry")` raises `ToolError`. Which of these should
+    your code do? (Pick every one that is right, e.g. `a,b`.)'
+  options:
+    a: 'Answer that call with a tool message whose content is JSON text like `{"error": "..."}`'
+    b: Leave that call out, and send the conversation without an answer for it
+    c: Let the error crash the program, so the user sees the traceback
+    d: Count it as a failure, and give up once `max_failures` calls have failed in a row
+  see: lesson.md#when-a-tool-call-fails
+  salt: 90690a0c
+  answers:
+  - d0c87f847428de35b7a9e6c44a390d63f30178d0b4502e562471b7e20487ad49
+- id: q7
+  type: choice
+  prompt: With `max_failures=3`, the model's tool calls go fail, fail, success, fail, fail, and then
+    it answers with text. What does `ask` do?
+  options:
+    a: It returns the model's answer, because there were never 3 failures in a row
+    b: It raises `PlannerError` at the third failure, because 3 calls have failed in total
+    c: It raises `PlannerError` at the first failure
+    d: It raises `PlannerError` at the success, because the failures before it don't count
+  see: lesson.md#stop-after-n-failures-in-a-row
+  salt: 6ba6dcae
+  answers:
+  - a5beffb423e03bfe0481124779d98735e7e1c35a0dea3fafd5fdc2e940e0f15a
+- id: q8
+  type: choice
+  prompt: Your request offers only `get_exam_date`, but the model asks for `add_session` anyway, and
+    `FUNCTIONS` has it. What should your code do?
+  options:
+    a: Run it, because `FUNCTIONS` knows `add_session`
+    b: Refuse it. Don't run it, and answer that call with an error result
+    c: Ignore the call, and send nothing back for it
+    d: Look it up with `globals()["add_session"]`, so it runs even when `FUNCTIONS` doesn't have it
+  see: lesson.md#safety-allowlist-and-validate
+  salt: 913727e8
+  answers:
+  - e119f5565afa4c57967355f425d4a8f76799604d113f8705ac6f688126ef8e7c
