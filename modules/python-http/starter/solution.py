@@ -44,19 +44,8 @@ def get_many(base_url, cities):
     raise NotImplementedError
 
 
-class WeatherCache:
-    """Task 5 (optional): fetches each city's weather once, then remembers it."""
-
-    def __init__(self, client):
-        raise NotImplementedError
-
-    def get(self, city):
-        """The Weather for city: remembered if it was fetched before, else from the API."""
-        raise NotImplementedError
-
-
 def report_client(base_url, key):
-    """Task 6 (optional): a client for base_url that sends the key with every request.
+    """Task 5: a client for base_url that sends the key with every request.
 
     The key goes in the header `Authorization: Bearer <key>`, set once, on the client.
     """
@@ -64,9 +53,20 @@ def report_client(base_url, key):
 
 
 def post_report(client, report):
-    """Task 6 (optional): send report (a dictionary) to POST /reports, through client.
+    """Task 5: send report (a dictionary) to POST /reports, through client.
 
     Give back the JSON the API sends back. If the API says no, raise WeatherError with the
     status and the API's reason in the message.
     """
     raise NotImplementedError
+
+
+class WeatherCache:
+    """Task 6 (optional): fetches each city's weather once, then remembers it."""
+
+    def __init__(self, client):
+        raise NotImplementedError
+
+    def get(self, city):
+        """The Weather for city: remembered if it was fetched before, else from the API."""
+        raise NotImplementedError

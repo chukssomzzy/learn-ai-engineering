@@ -4,13 +4,11 @@ import json
 import logging
 
 from _checks import (
-    KEY_SAFE, POST, TASK6, attempt, error_classes, explain_crash, expect_raised, get_function,
+    KEY_SAFE, POST, TASK5, attempt, error_classes, explain_crash, expect_raised, get_function,
     httpx, running_api, show_none, solution,
 )
 
 from course.testing import fail
-
-OPTIONAL = True
 
 KEY = "practice-key"  # the fake API's key
 WRONG_KEY = "wrong-key-for-the-checks"
@@ -23,7 +21,7 @@ def crash(what, error, server):
         fail(f"{what} crashed with httpx's own error: {type(error).__name__}: {error}\n"
              "The API said no, which is right. Catch it, and raise your own: "
              "except httpx.HTTPStatusError as err:, then raise WeatherError(...) from err, "
-             "with the status and err.response.text in the message.", see=TASK6)
+             "with the status and err.response.text in the message.", see=TASK5)
     explain_crash(what, error, server)
 
 
@@ -40,7 +38,7 @@ def make_client(module, url, key, server):
              "and bug reports.", see=KEY_SAFE)
     if not isinstance(client, httpx.Client):
         fail(f"{what} gave back {client!r}. It should give back an httpx.Client made with the "
-             "base URL and the headers: httpx.Client(base_url=base_url, headers={...}).", see=TASK6)
+             "base URL and the headers: httpx.Client(base_url=base_url, headers={...}).", see=TASK5)
     return client
 
 
@@ -133,7 +131,7 @@ def test_refused_reports_say_why_without_the_key(caplog):
                 what, value, error, printed = send(module, server, client, report)
             what = f"{what} with {name}"
             error = expect_raised(what, value, error, printed,
-                                  "raise a WeatherError that says why the API refused", TASK6, server)
+                                  "raise a WeatherError that says why the API refused", TASK5, server)
             if not isinstance(error, WeatherError):
                 crash(what, error, server)
             message = str(error)
@@ -143,12 +141,15 @@ def test_refused_reports_say_why_without_the_key(caplog):
                      "API's reason, nothing else.", see=KEY_SAFE)
             if status not in message:
                 fail(f"{what} raised {message!r}, with no status in it. Put the status code in the "
-                     f"message (the API answered {status}): err.response.status_code.", see=TASK6)
+                     f"message (the API answered {status}): err.response.status_code.", see=TASK5)
             if reason not in message:
                 fail(f"{what} raised {message!r}, but not the API's reason. The reason is in the "
                      f"body of the answer ({reason!r}): put err.response.text in the message.",
                      see=POST)
-            if not isinstance(error.__cause__, httpx.HTTPStatusError):
+            # Only a raise made inside `except ... as err:` has httpx's error to point at. A
+            # status check with `if` has none, and that's fine.
+            if isinstance(error.__context__, httpx.HTTPStatusError) and not isinstance(
+                    error.__cause__, httpx.HTTPStatusError):
                 fail(f"{what} raised a WeatherError without httpx's error as its cause. End the "
-                     "raise line with `from err`.", see=TASK6)
+                     "raise line with `from err`.", see=TASK5)
     not_logged(caplog, "post_report", KEY, WRONG_KEY)

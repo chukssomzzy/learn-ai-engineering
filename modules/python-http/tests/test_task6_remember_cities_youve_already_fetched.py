@@ -1,7 +1,7 @@
 """Remember cities you've already fetched"""
 
 from _checks import (
-    CACHE, TASK5, attempt, client_for, error_classes, explain_crash, expect_raised,
+    CACHE, TASK6, attempt, client_for, error_classes, explain_crash, expect_raised,
     expect_weather, get_class, running_api, solution,
 )
 
@@ -18,7 +18,7 @@ def new_cache(module, client):
     get = getattr(value, "get", None)
     if get is None:
         fail("A WeatherCache has no get() method. Is `def get(self, city):` indented by 4 spaces, "
-             "inside class WeatherCache:?", see=TASK5)
+             "inside class WeatherCache:?", see=TASK6)
     return value
 
 
@@ -41,7 +41,7 @@ def test_second_time_from_memory():
         what, sent = cached_get(module, server, cache, "Paris")
         if sent != 1:
             fail(f"{what}, the first time, sent {sent} requests to the API. It should fetch the "
-                 "city once, with get_weather(self.client, city).", see=TASK5)
+                 "city once, with get_weather(self.client, city).", see=TASK6)
         what, sent = cached_get(module, server, cache, "Paris")
         if sent:
             fail(f"{what}, a second time, asked the API again. Remember each Weather in a "

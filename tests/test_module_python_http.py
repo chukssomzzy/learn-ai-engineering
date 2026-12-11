@@ -24,8 +24,7 @@ CACHE = PARTS["WeatherCache"]
 REPORT = PARTS["post_report"]
 LOGGER = PARTS["logger"]
 OPTIONAL_TASK_FILES = [
-    "test_task5_remember_cities_youve_already_fetched.py",
-    "test_task6_send_a_report_with_a_key.py",
+    "test_task6_remember_cities_youve_already_fetched.py",
     "test_task7_log_the_cities_that_fail.py",
 ]
 
@@ -111,7 +110,7 @@ def test_lesson_project_examples_are_what_the_reference_gives(checks):
         assert repr((found, failed)) in lesson
         found, failed = g["get_many"](server.url, ["Paris", "Atlantis", "Glitchville", "Oslo"])
         assert f"\n{found!r}\n" in lesson and f"\n{failed!r}\n" in lesson
-        # Task 6: the report examples
+        # Task 5: the report examples
         report = {"city": "Paris", "temp_c": 19.5, "conditions": "sunny"}
         with g["report_client"](server.url, "practice-key") as keyed:
             assert repr(g["post_report"](keyed, report)) in lesson
@@ -226,8 +225,8 @@ def test_reference_solution_passes_every_task(learner):
     python_http.solve(learner)
     r = check(learner)
     assert r.returncode == 0, r.stdout
-    assert "✗" not in r.stdout and "Task 5 (optional): Remember cities you've already fetched" in r.stdout
-    assert "Task 6 (optional): Send a report with a key" in r.stdout
+    assert "✗" not in r.stdout and "Task 5: Send a report with a key" in r.stdout
+    assert "Task 6 (optional): Remember cities you've already fetched" in r.stdout
     assert "Task 7 (optional): Log the cities that fail" in r.stdout
 
 
@@ -236,19 +235,27 @@ def test_optional_task_does_not_block_completion(learner):
     python_http.solve_required(learner)
     r = check(learner)
     assert r.returncode == 0, r.stdout
-    assert "4/4 tasks done" in r.stdout
-    assert "✗ Task 5 (optional)" in r.stdout and "WeatherCache.__init__() isn't written yet" in r.stdout
-    assert "· Task 6 (optional)" in r.stdout and "· Task 7 (optional)" in r.stdout  # not reached yet
-    # With Task 5 done, the next optional task is the one that's explained.
-    python_http.write(learner, **{**python_http.STUBS, "WeatherCache": CACHE}, get_many=GET_MANY_TASK4)
-    r = check(learner)
-    assert r.returncode == 0, r.stdout
-    assert "✗ Task 6 (optional)" in r.stdout and "report_client() isn't written yet" in r.stdout
+    assert "5/5 tasks done" in r.stdout and "✓ Task 5: Send a report with a key" in r.stdout
+    assert "✗ Task 6 (optional)" in r.stdout and "WeatherCache.__init__() isn't written yet" in r.stdout
+    assert "· Task 7 (optional)" in r.stdout  # not reached yet
+    # With Task 6 done, the next optional task is the one that's explained.
     python_http.write(learner, get_many=GET_MANY_TASK4)
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "✓ Task 6 (optional)" in r.stdout
     assert "✗ Task 7 (optional)" in r.stdout and "didn't log anything" in r.stdout
+
+
+def test_sending_a_report_is_required(learner):
+    """Task 5 used to be optional: without it the module isn't complete."""
+    start(learner, "python-http")
+    python_http.write(learner, post_report=python_http.STUBS["post_report"], get_many=GET_MANY_TASK4)
+    r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "4/5 tasks done" in r.stdout
+    assert "✗ Task 5: Send a report with a key" in r.stdout and "report_client() isn't written yet" in r.stdout
+    # A returning learner is told the task is new, and required now.
+    assert "this task was optional then. Task 5 is required now" in r.stdout, r.stdout
 
 
 def test_wrong_required_task_blocks_completion(learner):
@@ -456,13 +463,44 @@ def get_many(base_url, cities):
                                 ("It should give back two things",)),
     "many_not_returned": (dict(get_many=swap(MANY, "    return found, failed\n", "")),
                           ("no `return` line ran",)),
+    # Task 5
+    "report_no_key": (dict(post_report=swap(REPORT, 'headers={"Authorization": f"Bearer {key}"}', "")),
+                      ("sent the report without the key",)),
+    "report_key_format": (dict(post_report=swap(REPORT, 'f"Bearer {key}"', "key")),
+                          ("but the API wants \"Bearer \" and then the key",)),
+    "report_data_not_json": (dict(post_report=swap(REPORT, "json=report", "data=report")),
+                             ("not as JSON",)),
+    "report_no_status_check": (dict(post_report=swap(REPORT, "        response.raise_for_status()\n", "")),
+                               ("but it should raise a WeatherError that says why the API refused",
+                                "gave back {'error': 'wrong API key'}")),
+    "report_http_error_escapes": (dict(post_report=swap(REPORT, "except httpx.HTTPStatusError as err:",
+                                                        "except httpx.ProtocolError as err:")),
+                                  ("crashed with httpx's own error",)),
+    "report_no_reason": (dict(post_report=swap(REPORT, ": {err.response.text}", "")),
+                         ("but not the API's reason", "put err.response.text in the message")),
+    "report_no_status": (dict(post_report=swap(REPORT, "with status {status}: ", "")),
+                         ("with no status in it",)),
+    "report_without_from": (dict(post_report=swap(REPORT, "{err.response.text}\") from err",
+                                                  "{err.response.text}\")")),
+                            ("without httpx's error as its cause",)),
+    "report_leaks_the_key": (dict(post_report=swap(REPORT, "{err.response.text}\")",
+                                                   "{err.response.text} ({client.headers['Authorization']})\")")),
+                             ("repeats the key",)),
+    "report_logs_the_key": (dict(post_report=swap(REPORT, '        response = client.post("/reports", json=report)',
+                                                  '        log.info("sending with %s", client.headers["Authorization"])\n'
+                                                  '        response = client.post("/reports", json=report)')),
+                            ("logged the key",)),
+    "report_returns_response": (dict(post_report=swap(REPORT, "return response.json()", "return response")),
+                                ("post_report should give back that JSON",)),
+    "report_client_wrong_url": (dict(post_report=swap(REPORT, '"/reports"', '"/report"')),
+                                ("sent POST /report",)),
     # Task 7 half done: the log line is in, the logger isn't. get_many crashes, and Task 4 says why.
     "many_log_without_a_logger": (dict(get_many=LOGGED_MANY, logger=""),
                                   ("There's no logger called log yet", "log = logging.getLogger(__name__)")),
 }
 
-# Optional Task 5: explained, but the module still passes.
-OPTIONAL_MISTAKES = {  # name: (parts to replace, messages), plus the task number if it isn't 5
+# Optional Tasks 6 and 7: explained, but the module still passes.
+OPTIONAL_MISTAKES = {  # name: (parts to replace, messages), plus the task number if it isn't 6
     "cache_never_remembers": (dict(WeatherCache=swap(CACHE, '''        if city not in self.saved:
             self.saved[city] = get_weather(self.client, city)
         return self.saved[city]''', "        return get_weather(self.client, city)")),
@@ -482,38 +520,7 @@ OPTIONAL_MISTAKES = {  # name: (parts to replace, messages), plus the task numbe
     "cache_get_outside_class": (dict(WeatherCache=swap(CACHE, "    def get(self, city):\n        if",
                                                        "def get(self, city):\n        if")),
                                 ("A WeatherCache has no get() method",)),
-    # Optional Task 6
-    "report_no_key": (dict(post_report=swap(REPORT, 'headers={"Authorization": f"Bearer {key}"}', "")),
-                      ("sent the report without the key",), 6),
-    "report_key_format": (dict(post_report=swap(REPORT, 'f"Bearer {key}"', "key")),
-                          ("but the API wants \"Bearer \" and then the key",), 6),
-    "report_data_not_json": (dict(post_report=swap(REPORT, "json=report", "data=report")),
-                             ("not as JSON",), 6),
-    "report_no_status_check": (dict(post_report=swap(REPORT, "        response.raise_for_status()\n", "")),
-                               ("but it should raise a WeatherError that says why the API refused",
-                                "gave back {'error': 'wrong API key'}"), 6),
-    "report_http_error_escapes": (dict(post_report=swap(REPORT, "except httpx.HTTPStatusError as err:",
-                                                        "except httpx.ProtocolError as err:")),
-                                  ("crashed with httpx's own error",), 6),
-    "report_no_reason": (dict(post_report=swap(REPORT, ": {err.response.text}", "")),
-                         ("but not the API's reason", "put err.response.text in the message"), 6),
-    "report_no_status": (dict(post_report=swap(REPORT, "with status {status}: ", "")),
-                         ("with no status in it",), 6),
-    "report_without_from": (dict(post_report=swap(REPORT, "{err.response.text}\") from err",
-                                                  "{err.response.text}\")")),
-                            ("without httpx's error as its cause",), 6),
-    "report_leaks_the_key": (dict(post_report=swap(REPORT, "{err.response.text}\")",
-                                                   "{err.response.text} ({client.headers['Authorization']})\")")),
-                             ("repeats the key",), 6),
-    "report_logs_the_key": (dict(post_report=swap(REPORT, '        response = client.post("/reports", json=report)',
-                                                  '        log.info("sending with %s", client.headers["Authorization"])\n'
-                                                  '        response = client.post("/reports", json=report)')),
-                            ("logged the key",), 6),
-    "report_returns_response": (dict(post_report=swap(REPORT, "return response.json()", "return response")),
-                                ("post_report should give back that JSON",), 6),
-    "report_client_wrong_url": (dict(post_report=swap(REPORT, '"/reports"', '"/report"')),
-                                ("sent POST /report",), 6),
-    # Optional Task 7
+    # Task 7
     "log_print_instead": (dict(get_many=swap(LOGGED_MANY, '                log.warning("couldn\'t get the weather for %s: %s", city, err)',
                                              '                print("couldn\'t get the weather for", city, err)')),
                           ("print() isn't logging",), 7),
@@ -543,13 +550,13 @@ def test_likely_mistake_gets_its_own_message(learner, name):
         assert w not in r.stdout, r.stdout
 
 
-def test_older_work_file_without_task_6_functions_is_explained(learner):
-    """A learner who started before Task 6 existed has no report_client: say what to add."""
+def test_older_work_file_without_task_5_functions_is_explained(learner):
+    """A learner who started before Task 5 existed has no report_client: say what to add."""
     start(learner, "python-http")
     python_http.write(learner, post_report="")
     r = check(learner)
-    assert r.returncode == 0, r.stdout
-    assert "If you started the module before Task 6 existed" in r.stdout, r.stdout
+    assert r.returncode == 1, r.stdout
+    assert "Task 5 (send a report with a key) is a new, required task" in r.stdout, r.stdout
 
 
 @pytest.mark.parametrize("name", OPTIONAL_MISTAKES)
@@ -559,7 +566,7 @@ def test_optional_task_mistakes_are_explained_without_failing_the_module(learner
     python_http.write(learner, **replace)
     r = check(learner)
     assert r.returncode == 0, r.stdout
-    assert f"✗ Task {task[0] if task else 5} (optional)" in r.stdout
+    assert f"✗ Task {task[0] if task else 6} (optional)" in r.stdout
     for message in messages:
         assert message in r.stdout, r.stdout
 
@@ -596,6 +603,21 @@ def get_many(base_url, cities):
             found.append(weather)
     client.close()
     return (found, failed)
+'''),
+    dict(post_report='''
+
+def report_client(base_url, key):
+    client = httpx.Client(base_url=base_url)
+    client.headers["Authorization"] = "Bearer " + key
+    return client
+
+
+def post_report(client, report):
+    # The lesson says comparing the status with `if` is as good as raise_for_status().
+    response = client.post("/reports", json=report)
+    if response.status_code != 200:
+        raise WeatherError(f"report refused, status {response.status_code}: {response.text}")
+    return response.json()
 '''),
     dict(WeatherCache='''
 

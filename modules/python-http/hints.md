@@ -3,6 +3,10 @@
 > In the Codespace, right-click this file and choose **Open Preview** so each
 > hint stays folded until you click it. Try each hint only after the one before.
 
+## If your quiz is missing questions
+
+<details><summary>Hint 1: the check says "q8 (no answer yet)", and your quiz.yaml has no q8</summary>You started this module before three quiz questions were added: q8, q9 and q10. They are in <code>modules/python-http/quiz.yaml</code>, with their options. Add the lines <code>q8:</code>, <code>q9:</code> and <code>q10:</code> at the bottom of <code>work/python-http/quiz.yaml</code>, write your answers after the colons, and check again.</details>
+
 ## Before anything: is the fake API running?
 
 <details><summary>Hint 1: "Connection refused" when you try your code</summary>The fake API isn't running. Open a second terminal (the <code>+</code> in the terminal panel) and run <code>python work/python-http/fake_api.py</code> in the course folder. Leave it running. The checks don't need it (they start their own), but trying your code at the <code>&gt;&gt;&gt;</code> prompt does.</details>
@@ -25,6 +29,7 @@
 <details><summary>Hint 3: the try</summary><code>try:</code>, then, indented, the <code>client.get(...)</code> line and <code>response.raise_for_status()</code>. Then <code>except httpx.HTTPStatusError as err:</code>, lined up with <code>try</code>. <code>data = response.json()</code> and the rest stay after it, lined up with <code>try</code>.</details>
 <details><summary>Hint 4: inside the except</summary><code>status = err.response.status_code</code>. <code>if status == 404:</code> <code>raise CityNotFoundError(f"unknown city '{city}'") from err</code>. After the <code>if</code>, lined up with it: <code>raise WeatherError(f"the weather API failed with status {status} for '{city}'") from err</code>.</details>
 <details><summary>Hint 5: "hid a bug"?</summary>You have <code>except Exception:</code> or a bare <code>except:</code>. It catches bugs in your code too, and blames the API for them. Catch only <code>httpx.HTTPStatusError</code> here.</details>
+<details><summary>Hint 6: "gave back the error ..." or "printed ... and carried on"?</summary>Write <code>raise</code>, not <code>return</code> or <code>print</code>: <code>raise CityNotFoundError(...) from err</code>. A returned or printed error never reaches the code that called <code>get_weather</code>.</details>
 
 ## Task 3: Give up when the API is slow or down
 
@@ -44,28 +49,31 @@
 <details><summary>Hint 5: "catches everything" or "hid a bug"?</summary>You have <code>except Exception:</code> (or a bare <code>except:</code>) in <code>get_many</code>. Catch only <code>WeatherError</code>: <code>except WeatherError as err:</code>. A bug should still crash.</details>
 <details><summary>Hint 6: the end</summary>After the <code>with</code> block, lined up with <code>with</code>: <code>return found, failed</code>.</details>
 
-## Task 5 (optional): Remember cities you've already fetched
+## Task 5: Send a report with a key
+
+<details><summary>Hint 1</summary>If you finished this module before: this task was optional then, as "Task 6", and it is required now, so your file may still call it that. Two small functions. <code>report_client</code> only makes a client; <code>post_report</code> only sends one report through the client it is given.</details>
+<details><summary>Hint 2: report_client</summary><code>return httpx.Client(base_url=base_url, timeout=TIMEOUT, headers={"Authorization": f"Bearer {key}"})</code>. The headers on a client go with every request it sends, so <code>post_report</code> doesn't need to know the key. <code>timeout=TIMEOUT</code> makes every request from this client give up after 2 seconds.</details>
+<details><summary>Hint 3: post_report</summary><code>try:</code> <code>response = client.post("/reports", json=report)</code> and <code>response.raise_for_status()</code>. <code>except httpx.HTTPStatusError as err:</code> and <code>raise WeatherError(...) from err</code>. After the <code>try</code>/<code>except</code>, lined up with <code>try</code>: <code>return response.json()</code>.</details>
+<details><summary>Hint 4: "sent the report without the key"?</summary>The key goes in a header, <code>Authorization: Bearer &lt;key&gt;</code>, and you give it to the client in <code>report_client</code>: <code>httpx.Client(base_url=base_url, timeout=TIMEOUT, headers={"Authorization": f"Bearer {key}"})</code>.</details>
+<details><summary>Hint 5: "not as JSON"?</summary>Send the report with <code>json=report</code>. <code>data=report</code> sends it as a web form, which this API doesn't read.</details>
+<details><summary>Hint 6: "but not the API's reason"?</summary>The reason is in the body of the answer. <code>raise_for_status()</code> doesn't put it in its error, but you can reach it: <code>err.response.text</code>. Make the message <code>f"the weather API refused the report with status {status}: {err.response.text}"</code>.</details>
+<details><summary>Hint 7: "repeats the key"?</summary>Keep the key out of every message. Say the status and the API's reason, nothing else. A key in a message ends up in logs and bug reports.</details>
+<details><summary>Hint 8: "crashed with httpx's own error"?</summary>Catch it: <code>except httpx.HTTPStatusError as err:</code>, lined up with <code>try</code>, and raise your <code>WeatherError</code> from it.</details>
+<details><summary>Hint 9: "501" from the fake API when you try it yourself?</summary>Your copy of the fake API is older than this task. Stop it with Ctrl+C, run <code>cp modules/python-http/starter/fake_api.py work/python-http/fake_api.py</code> in the course folder, and start it again. The checks use their own copy, so they aren't affected.</details>
+<details><summary>Hint 10: "I can't find a function called report_client"?</summary>Your file was made before Task 5 existed. Add the two <code>def</code> lines from the lesson's Task 5 at the bottom of <code>solution.py</code>, at the left edge, then fill them in as the hints above say.</details>
+
+## Task 6 (optional): Remember cities you've already fetched
 
 <details><summary>Hint 1</summary><code>__init__</code>: <code>self.client = client</code> and <code>self.saved = {}</code>.</details>
 <details><summary>Hint 2</summary><code>get</code>: <code>if city not in self.saved:</code> <code>self.saved[city] = get_weather(self.client, city)</code>. Then, after the <code>if</code>: <code>return self.saved[city]</code>.</details>
 <details><summary>Hint 3: "two caches share ONE dictionary"?</summary>You wrote <code>saved = {}</code> straight under <code>class WeatherCache:</code>. That dictionary belongs to the class, shared by every cache. Make it in <code>__init__</code>: <code>self.saved = {}</code>.</details>
 <details><summary>Hint 4: "Don't remember failures"?</summary>Don't catch errors in <code>get</code>. When <code>get_weather</code> raises, the line that saves never runs, so nothing is remembered and the next call asks the API again.</details>
-
-## Task 6 (optional): Send a report with a key
-
-<details><summary>Hint 1</summary>Two small functions. <code>report_client</code> only makes a client; <code>post_report</code> only sends one report through the client it is given.</details>
-<details><summary>Hint 2: report_client</summary><code>return httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {key}"})</code>. The headers on a client go with every request it sends, so <code>post_report</code> doesn't need to know the key.</details>
-<details><summary>Hint 3: post_report</summary><code>try:</code> <code>response = client.post("/reports", json=report)</code> and <code>response.raise_for_status()</code>. <code>except httpx.HTTPStatusError as err:</code> and <code>raise WeatherError(...) from err</code>. After the <code>try</code>/<code>except</code>, lined up with <code>try</code>: <code>return response.json()</code>.</details>
-<details><summary>Hint 4: "sent the report without the key"?</summary>The key goes in a header, <code>Authorization: Bearer &lt;key&gt;</code>, and you give it to the client in <code>report_client</code>: <code>httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {key}"})</code>.</details>
-<details><summary>Hint 5: "not as JSON"?</summary>Send the report with <code>json=report</code>. <code>data=report</code> sends it as a web form, which this API doesn't read.</details>
-<details><summary>Hint 6: "but not the API's reason"?</summary>The reason is in the body of the answer. <code>raise_for_status()</code> doesn't put it in its error, but you can reach it: <code>err.response.text</code>. Make the message <code>f"the weather API refused the report with status {status}: {err.response.text}"</code>.</details>
-<details><summary>Hint 7: "repeats the key"?</summary>Keep the key out of every message. Say the status and the API's reason, nothing else. A key in a message ends up in logs and bug reports.</details>
-<details><summary>Hint 8: "crashed with httpx's own error"?</summary>Catch it: <code>except httpx.HTTPStatusError as err:</code>, lined up with <code>try</code>, and raise your <code>WeatherError</code> from it.</details>
-<details><summary>Hint 9: "404" or "501" from the fake API when you try it yourself?</summary>Your copy of the fake API is older than this task. Stop it with Ctrl+C, run <code>cp modules/python-http/starter/fake_api.py work/python-http/fake_api.py</code> in the course folder, and start it again. The checks use their own copy, so they aren't affected.</details>
+<details><summary>Hint 5: "A WeatherCache has no get() method"?</summary><code>def get(self, city):</code> must be indented by 4 spaces, inside <code>class WeatherCache:</code>, lined up with <code>def __init__</code>. It takes <code>self</code> and <code>city</code>.</details>
+<details><summary>Hint 6: "WeatherCache(client) crashed"?</summary><code>__init__</code> takes the client: <code>def __init__(self, client):</code>. The cache is made with <code>WeatherCache(client)</code>, so <code>__init__</code> needs both <code>self</code> and <code>client</code>.</details>
 
 ## Task 7 (optional): Log the cities that fail
 
-<details><summary>Hint 1</summary>Two places. Near the top of the file, under the imports: <code>import logging</code> and <code>log = logging.getLogger(__name__)</code>. In <code>get_many</code>, in the <code>except</code>: one <code>log.warning(...)</code> line.</details>
+<details><summary>Hint 1</summary>Two places. Near the top of the file: <code>import logging</code> on the line above <code>from dataclasses import dataclass</code>, and <code>log = logging.getLogger(__name__)</code> after the <code>import httpx</code> line. The lesson shows the finished top of the file. In <code>get_many</code>, in the <code>except</code>: one <code>log.warning(...)</code> line.</details>
 <details><summary>Hint 2</summary>In the <code>except WeatherError as err:</code>, before <code>failed[city] = str(err)</code>: <code>log.warning("couldn't get the weather for %s: %s", city, err)</code>. The <code>%s</code> marks are filled in with <code>city</code> and <code>err</code>.</details>
 <details><summary>Hint 3: "didn't log anything"?</summary>Check that the <code>log.warning(...)</code> line is inside the <code>except</code>, indented under it, and that you saved the file.</details>
 <details><summary>Hint 4: "printed ... but wrote nothing to the log"?</summary><code>print</code> isn't logging. Use <code>log.warning(...)</code>.</details>
