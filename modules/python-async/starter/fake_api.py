@@ -10,6 +10,8 @@ Press Ctrl+C in that terminal to stop it. While it runs, it answers at http://12
     /items/7?delay=2     the same, after waiting 2 seconds (any number up to 10)
     /broken/7            always fails, with status 500
     /flaky/7             fails twice with status 503, then works ("?fails=1" to fail once)
+    /limited/7           fails once with status 429 "too many requests" (and a Retry-After
+                         header), then works
     anything else        status 404, "not found"
 
 Every request prints a line here, with how many requests were in flight (being
@@ -87,6 +89,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
+            if status == 429:
+                self.send_header("Retry-After", "1")  # "wait 1 second before you ask again"
             self.end_headers()
             self.wfile.write(data)
         except (BrokenPipeError, ConnectionResetError):
@@ -111,6 +115,10 @@ def answer(path, query, seen):
         fails = int(fails) if fails.isdigit() else 2
         if seen <= fails:
             return 503, {"error": "busy, try again"}
+        return 200, item
+    if kind == "limited":
+        if seen <= 1:
+            return 429, {"error": "too many requests: wait, then try again"}
         return 200, item
     return 404, {"error": "not found"}
 

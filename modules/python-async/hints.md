@@ -62,13 +62,14 @@
 ## Task 6 (optional): Retry flaky requests
 
 <details><summary>Hint 1</summary>Read the flaky example in <em>Trying again: retries and backoff</em>. Here, instead of checking <code>response.status_code</code>, you call <code>fetch_one</code>, and a failure arrives as an <code>httpx.HTTPStatusError</code>.</details>
-<details><summary>Hint 2</summary><code>for attempt in range(1, attempts + 1):</code>. Inside: <code>try:</code> <code>return await fetch_one(client, url)</code>. <code>except httpx.HTTPStatusError as err:</code> and inside it <code>if err.response.status_code &lt; 500 or attempt == attempts: raise</code>. After the <code>try</code>/<code>except</code>, in the loop: <code>await asyncio.sleep(delay)</code> and <code>delay = delay * 2</code>.</details>
+<details><summary>Hint 2</summary><code>for attempt in range(1, attempts + 1):</code>. Inside: <code>try:</code> <code>return await fetch_one(client, url)</code>. <code>except httpx.HTTPStatusError as err:</code> and inside it <code>status = err.response.status_code</code>, then <code>if (status != 429 and status &lt; 500) or attempt == attempts: raise</code>. After the <code>try</code>/<code>except</code>, in the loop: <code>await asyncio.sleep(delay)</code> and <code>delay = delay * 2</code>.</details>
 <details><summary>Hint 3: "calls time.sleep()"?</summary><code>time.sleep</code> stops every other request too. Use <code>await asyncio.sleep(delay)</code>.</details>
 <details><summary>Hint 4: "Python warned: coroutine 'sleep' was never awaited"?</summary><code>asyncio.sleep(delay)</code> on its own only makes the waiting job; nothing waits. Write <code>await asyncio.sleep(delay)</code>.</details>
 <details><summary>Hint 5: "The wait should double each time"?</summary>After the sleep: <code>delay = delay * 2</code>.</details>
 <details><summary>Hint 6: "attempts=3 means 3 tries in total"?</summary><code>range(1, attempts + 1)</code> gives 1, 2, 3 for <code>attempts=3</code>. <code>range(attempts + 1)</code> gives four numbers.</details>
 <details><summary>Hint 7: "after its last try failed"?</summary>When <code>attempt == attempts</code>, <code>raise</code> inside the <code>except</code>. Otherwise the loop ends and the function gives back <code>None</code>.</details>
 <details><summary>Hint 8: "The first wait should be `delay`" or "The second wait should be twice `delay`"?</summary>Wait exactly <code>delay</code> seconds first: <code>await asyncio.sleep(delay)</code>. Only after that, <code>delay = delay * 2</code>, so the next wait is twice as long. Don't multiply by anything bigger.</details>
+<details><summary>Hint 9: "raised straight away when the server answered 429"?</summary>429 "too many requests" means you asked too fast: waiting and asking again is exactly right. Raise straight away only for a status that is under 500 and isn't 429: <code>if (status != 429 and status &lt; 500) or attempt == attempts: raise</code>.</details>
 
 ## "crashed with ..." or every check fails
 

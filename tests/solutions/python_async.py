@@ -80,7 +80,8 @@ async def fetch_with_retry(client, url, attempts=3, delay=0.1):
         try:
             return await fetch_one(client, url)
         except httpx.HTTPStatusError as err:
-            if err.response.status_code < 500 or attempt == attempts:
+            status = err.response.status_code
+            if (status != 429 and status < 500) or attempt == attempts:
                 raise
         await asyncio.sleep(delay)
         delay = delay * 2
