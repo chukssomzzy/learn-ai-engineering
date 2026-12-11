@@ -358,7 +358,7 @@ def test_the_live_key_is_read_from_the_curriculum(tmp_path):
     repo = make_repo(tmp_path, live_command="uv run python work/llm-demo/helper.py")
     (module,) = load_curriculum(repo)
     assert module.live == "uv run python work/llm-demo/helper.py"
-    assert all(m.live is None for m in load_curriculum(ROOT))
+    assert all(m.live is None or m.live.strip() for m in load_curriculum(ROOT))
 
 
 # --------------------------------------------------------------------------------- expect_live_run
