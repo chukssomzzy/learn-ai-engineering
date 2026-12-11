@@ -82,3 +82,13 @@ def summarise_folder(folder):
     Other files, and files in folders inside it, are left out.
     """
     raise NotImplementedError
+
+
+# Task 6 (optional)
+def iter_entries(path):
+    """A generator: yield the journal's (title, body) pairs one at a time, the
+    same pairs in the same order as entries(path). Use yield, not return.
+
+    list(iter_entries(SAMPLE)) == entries(SAMPLE)
+    """
+    raise NotImplementedError

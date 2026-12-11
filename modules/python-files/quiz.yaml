@@ -67,3 +67,15 @@ questions:
   salt: 7db022c9
   answers:
   - f2e46092d606a41d6e0873f666b51beb711923032cb9dc487df6d48cc4f94fd3
+- id: q7
+  type: choice
+  prompt: A generator `gen` has already been used in `first = list(gen)`. What does a second `list(gen)` give?
+  options:
+    a: The same items again
+    b: Only the first item
+    c: An empty list, because the generator is used up
+    d: A `TypeError`, because a generator can only be used in a `for` loop
+  see: lesson.md#generators-one-item-at-a-time
+  salt: b4088861
+  answers:
+  - c06234f90e4fdcb2344851b4a084e7cb96e5b34f3bfa656a8752d0b70d2f4b81

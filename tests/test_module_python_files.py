@@ -6,6 +6,7 @@ so the check for the mistaken task is the one that fails and explains itself.
 
 import ast
 import csv
+import doctest
 import json
 import re
 import tempfile
@@ -24,6 +25,7 @@ SUMMARY = FUNCTIONS["summary"]
 WRITE = FUNCTIONS["write_summary"]
 CSV = FUNCTIONS["write_csv"]
 FOLDER = FUNCTIONS["summarise_folder"]
+ITER = FUNCTIONS["iter_entries"]
 
 
 def check(learner):
@@ -37,7 +39,7 @@ def fn(name, body):
 def test_task_titles_match_the_lesson():
     headings = set(re.findall(r"^### Task (\d+): (.+)$", (MODULE / "lesson.md").read_text(), re.MULTILINE))
     files = sorted((MODULE / "tests").glob("test_task*.py"))
-    assert len(files) == 5
+    assert len(files) == 6
     for f in files:
         number = re.match(r"test_task(\d+)_", f.name).group(1)
         title = ast.get_docstring(ast.parse(f.read_text())).strip()
@@ -83,6 +85,7 @@ def test_reference_solution_passes_every_task(learner):
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "✗" not in r.stdout and "Task 5 (optional): Summarise a whole folder" in r.stdout
+    assert "Task 6 (optional): Stream the entries one at a time" in r.stdout
 
 
 def test_optional_task_does_not_block_completion(learner):
@@ -92,6 +95,15 @@ def test_optional_task_does_not_block_completion(learner):
     assert r.returncode == 0, r.stdout
     assert "4/4 tasks done" in r.stdout
     assert "✗ Task 5 (optional)" in r.stdout and "summarise_folder() isn't written yet" in r.stdout
+    assert "· Task 6 (optional): Stream the entries one at a time" in r.stdout
+
+
+def test_stream_task_alone_is_explained_when_unwritten(learner):
+    start(learner, "python-files")
+    python_files.write(learner, iter_entries=python_files.STUBS["iter_entries"])
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "✗ Task 6 (optional)" in r.stdout and "iter_entries() isn't written yet" in r.stdout
 
 
 def test_wrong_required_task_blocks_completion(learner):
@@ -407,6 +419,38 @@ return result""")),
         dict(summarise_folder=FOLDER.replace("summary(path)", "summary(folder)")),
         "That path is a folder, not a file",
     ),
+    # Task 6
+    "iter_returns_a_list": (
+        dict(iter_entries=ITER.replace("    title = None\n", "    found = []\n    title = None\n", 1)
+             .replace("yield (", "found.append((").replace(".strip())", ".strip()))")
+             + "    return found\n"),
+        "A generator hands its items out one at a time",
+    ),
+    "iter_no_yield_prints": (
+        dict(iter_entries=ITER.replace("yield (", "print((").replace(".strip())", ".strip()))")),
+        "gave back None",
+    ),
+    "iter_forgets_the_last_entry": (
+        dict(iter_entries=ITER.rsplit("    if title is not None:", 1)[0]),
+        "the LAST entry is missing",
+    ),
+    "iter_titles_only": (
+        dict(iter_entries=ITER.replace('yield (title, "\\n".join(body).strip())', "yield title")),
+        "isn't a (title, body) pair",
+    ),
+    "iter_unstripped_bodies": (
+        dict(iter_entries=ITER.replace('"\\n".join(body).strip()', '"\\n".join(body)')),
+        "the bodies aren't",
+    ),
+    "iter_starts_with_an_empty_entry": (
+        dict(iter_entries=ITER.replace("            if title is not None:\n                yield",
+                                       "            if True:\n                yield")),
+        "an empty entry came first",
+    ),
+    "iter_reads_the_sample": (
+        dict(iter_entries=ITER.replace("read_journal(path)", "read_journal(SAMPLE)")),
+        "which isn't the file it was given",
+    ),
 }
 
 
@@ -417,8 +461,10 @@ def test_likely_mistake_gets_its_own_message(learner, name):
     python_files.write(learner, **replace)
     r = check(learner)
     assert message in r.stdout, r.stdout
-    if name.startswith("folder_"):  # the optional task: shown, but doesn't block
-        assert "✗ Task 5 (optional)" in r.stdout, r.stdout
+    if name.startswith(("folder_", "iter_")):  # the optional tasks: shown, but don't block
+        task = 5 if name.startswith("folder_") else 6
+        assert f"✗ Task {task} (optional)" in r.stdout, r.stdout
+        assert r.returncode == 0, r.stdout
     else:
         assert r.returncode == 1, r.stdout
     for w in wrong:
@@ -481,6 +527,19 @@ for title, body in entries(path):
     rows.append([title, len(body.split())])
 with open(out_path, "w", newline="", encoding="utf-8") as f:
     csv.writer(f).writerows(rows)''')),
+    dict(iter_entries=fn("iter_entries(path)", '''
+for pair in entries(path):
+    yield pair''')),
+    dict(iter_entries=fn("iter_entries(path)", "yield from entries(path)")),
+    dict(iter_entries=fn("iter_entries(path)", '''
+found = []
+for line in read_journal(path).splitlines():
+    if line.startswith("## "):
+        found.append([line[3:].strip(), []])
+    elif found:
+        found[-1][1].append(line)
+for title, lines in found:
+    yield title, "\\n".join(lines).strip()''')),
     dict(summarise_folder=fn("summarise_folder(folder)", '''
 result = {}
 for path in sorted(folder.iterdir()):
@@ -592,3 +651,42 @@ def test_a_watch_that_takes_too_long_fails_its_checks(learner):
     r = check(learner)
     assert r.returncode == 1, r.stdout
     assert "I couldn't check how write_csv() opens files: it took longer than 2 seconds" in r.stdout, r.stdout
+
+
+def run_lesson_examples(blocks, namespace):
+    """Run a lesson's python blocks in order: plain ones as code, `>>>` ones as examples."""
+    for code in blocks:
+        if code.lstrip().startswith(">>>"):
+            test = doctest.DocTestParser().get_doctest(code, namespace, "lesson", None, 0)
+            runner = doctest.DocTestRunner(verbose=False)
+            runner.run(test, clear_globs=False)
+            namespace.update(test.globs)  # the next example sees what this one made
+            assert runner.failures == 0, f"a lesson example doesn't run as shown:\n{code}"
+        else:
+            exec(code, namespace)  # noqa: S102 - the lesson's own code
+
+
+def python_blocks(text):
+    return re.findall(r"```python\n(.*?)```", text, re.DOTALL)
+
+
+def test_generator_lesson_examples_run_as_shown(tmp_path, monkeypatch):
+    folder = tmp_path / "work/python-files"
+    folder.mkdir(parents=True)
+    (folder / "journal.md").write_text((MODULE / "starter/journal.md").read_text(encoding="utf-8"),
+                                       encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    namespace = {}
+    exec(python_files.SOLUTION, namespace)  # noqa: S102 - our own reference code
+    section = lesson_part("Generators: one item at a time")
+    assert len(python_blocks(section)) >= 8
+    run_lesson_examples(python_blocks(section), namespace)
+    task = lesson_part("Task 6: Stream the entries one at a time", "###")
+    run_lesson_examples(python_blocks(task)[:1], namespace)
+    assert list(namespace["iter_entries"](namespace["SAMPLE"])) == namespace["entries"](namespace["SAMPLE"])
+
+
+def test_generator_section_teaches_yield_used_up_list_and_batched():
+    section = lesson_part("Generators: one item at a time")
+    for needle in ("yield", "used up after one pass", "list(", "itertools.batched"):
+        assert needle in section, needle
