@@ -85,10 +85,10 @@ def main(argv=None):
     if argv is None:
         argv = sys.argv[1:]
     if not argv:
-        print(USAGE)
+        print(USAGE, file=sys.stderr)
         return 1
-    print(f"error: unknown command {argv[0]}")
-    print(USAGE)
+    print(f"error: unknown command {argv[0]}", file=sys.stderr)
+    print(USAGE, file=sys.stderr)
     return 1
 
 
@@ -159,6 +159,13 @@ def test_report_lines():
     ]
 
 
+def test_report_lines_pad_to_the_word_total_when_it_is_the_longest_name():
+    assert report_lines([("Go", 5)]) == [
+        "Go     5 min",
+        "Total  5 min",
+    ]
+
+
 def test_week_starts_six_days_before_today():
     assert week_start(TODAY) == date(2026, 3, 4)
 
@@ -194,7 +201,7 @@ def test_log_saves_the_session(db, capsys):
 def test_log_refuses_bad_input_and_saves_nothing(db, capsys):
     code = main(["log", "Python", "0"], today=TODAY)
     assert code == 1
-    assert capsys.readouterr().out.startswith("error:")
+    assert capsys.readouterr().err.startswith("error:")
     assert totals(db) == []
 '''
 

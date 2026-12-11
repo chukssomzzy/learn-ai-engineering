@@ -35,6 +35,11 @@ def test_they_catch_streak_bugs():
     check_catches("streak")
 
 
+def test_they_catch_report_bugs():
+    """they catch planted bugs in the report's lines (the Total line, the padding)"""
+    check_catches("report")
+
+
 def test_they_catch_log_bugs():
     """they catch planted bugs in the log command (they call main, with STUDY_DB set to a file of their own, as the db fixture does)"""
     check_catches("log")

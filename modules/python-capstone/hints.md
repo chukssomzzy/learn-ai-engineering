@@ -41,9 +41,13 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 
 <details><summary>Hint 1</summary>Write a <code>?</code> where each value goes, and pass the values as a second argument: <code>conn.execute("INSERT INTO sessions (subject, minutes, day, note) VALUES (?, ?, ?, ?)", (...))</code>. Then <code>conn.commit()</code>. See <a href="../python-sql/lesson.md#parameters-never-build-sql-from-strings">Parameters: never build SQL from strings</a>.</details>
 
+### "crashed with IndexError" or "An option the command doesn't know"
+
+<details><summary>Hint 1</summary>In the loop that takes the options out, a word that starts with <code>--</code> is an option. Only <code>--day</code> and <code>--note</code> are real ones, and each needs a word after it. Before you read <code>args[i + 1]</code>, check <code>i + 1 &lt; len(args)</code>. For a missing value, or for any other word that starts with <code>--</code> (like <code>--days</code>), print an <code>error:</code> line and return 1, before the database is opened. See <em>Recap: reading the command line</em>.</details>
+
 ### "if today is None"
 
-<details><summary>Hint 1</summary>Use <code>date.today()</code> in one place only: at the top of <code>main</code>, <code>if today is None: today = date.today()</code>. Everything else (the default day of <code>log</code>, and later the week and the streak) uses the <code>today</code> that <code>main</code> passes on.</details>
+<details><summary>Hint 1</summary>Use <code>date.today()</code> in one place only: at the top of <code>main</code>, <code>if today is None: today = date.today()</code>. Don't write it as a default (<code>today=date.today()</code>) or in a constant (<code>TODAY = date.today()</code>): Python works those out once, when the file loads. Everything else (the default day of <code>log</code>, and later the week and the streak) uses the <code>today</code> that <code>main</code> passes on.</details>
 
 ## Task 4: Totals, the week and the streak
 
@@ -86,6 +90,7 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 ### "pass on your code but fail on the checks' own"
 
 <details><summary>Hint 1</summary>Your tests may only use what <em>How it fits together</em> promises. A test of your own helper function, or of an error message's exact words, fails on the checks' copy of studytrack, which doesn't have them. Test the promised functions instead (see <em>Test only what the brief promises</em>).</details>
+<details><summary>Hint 2</summary>Does the failing test read <code>capsys.readouterr().out</code> or <code>.err</code>? The error lines and the usage line go to stderr (<code>print(..., file=sys.stderr)</code>), so a test of them reads <code>.err</code>. The <code>Logged</code> line, the report and the streak are plain <code>print()</code>s, so a test of them reads <code>.out</code>. Use the same stream for every error and usage line.</details>
 
 ### "study log saves the wrong number of minutes", "ignores --day" or "returns 0 when the input is bad"
 
@@ -103,6 +108,14 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 <details><summary>Hint 2</summary>Copy the workflow from the lesson exactly, into <code>.github/workflows/</code> at the top of the course (next to <code>check.yml</code> and your <code>reportcard-*.yml</code> files). Its name starts with <code>studytrack-</code>.</details>
 <details><summary>Hint 3</summary>The commit holds the workflow and the package, with its lock: <code>git add .github/workflows/studytrack-tests.yml work/python-capstone</code>, then <code>git commit -m "studytrack: CI on every push"</code> and <code>git push</code>.</details>
 
+### "Failed to spawn" or "doesn't list pytest"
+
+<details><summary>Hint 1</summary>On GitHub, <code>uv run pytest</code> runs in the package's own environment, which only has what <code>pyproject.toml</code> asks for. Add pytest as a dev dependency, from the course folder: <code>(cd work/python-capstone &amp;&amp; uv add --dev pytest)</code>. Then commit <code>pyproject.toml</code> and <code>uv.lock</code>. If the message says pytest is in <code>[project] dependencies</code>, move it: <code>uv remove pytest</code> first, then <code>uv add --dev pytest</code>.</details>
+
+### "is directly under on:", "One * stops" or "paths: doesn't match"
+
+<details><summary>Hint 1</summary>These are about indentation and the file patterns in the workflow. <code>paths:</code> goes under <code>push:</code> (and under <code>pull_request:</code>), each indented 2 more spaces than the line above it, and so do <code>tags:</code> in the release workflow. Copy the YAML from the lesson exactly, and use <code>"work/python-capstone/**"</code> with two stars: one <code>*</code> stops at a <code>/</code>, so it would miss the files inside the package folder.</details>
+
 ### "reportcard's folder"
 
 <details><summary>Hint 1</summary>Two packages live in this repository. This workflow tests studytrack, so its <code>paths:</code> and its <code>working-directory</code> name <code>work/python-capstone</code>, not <code>work/python-packages</code> (reportcard's). Leave reportcard's files as they are. See <em>Two packages in one repository</em>.</details>
@@ -113,9 +126,22 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 <details><summary>Hint 2</summary>Copy the release workflow from the lesson exactly, into <code>.github/workflows/</code> at the top of the course. Its name starts with <code>studytrack-</code>.</details>
 <details><summary>Hint 3</summary>The release commit holds the release workflow, the version, the changelog and the lock: <code>git add .github/workflows/studytrack-release.yml work/python-capstone</code>, then <code>git commit -m "studytrack: release 1.0.0"</code> and <code>git push</code>. Then <code>git tag -a studytrack-v1.0.0 -m "studytrack 1.0.0"</code> and <code>git push origin studytrack-v1.0.0</code>.</details>
 
-### "haven't committed it yet"
+### "haven't committed it yet", "isn't committed yet" or "is saved, but not committed yet"
 
 <details><summary>Hint 1</summary>A release is a commit. Commit <code>pyproject.toml</code>, <code>CHANGELOG.md</code>, <code>uv.lock</code> and the release workflow together, then push. See <em>The release commit and its tag</em>.</details>
+
+### "is only on your computer" or "is a lightweight tag"
+
+<details><summary>Hint 1</summary><code>git push</code> doesn't send tags. Push the tag by name: <code>git push origin studytrack-v1.0.0</code>.</details>
+<details><summary>Hint 2</summary>A release is tagged with an <em>annotated</em> tag, made with <code>git tag -a studytrack-v1.0.0 -m "studytrack 1.0.0"</code>. A plain <code>git tag studytrack-v1.0.0</code> makes a lightweight one. The message shows the commands that replace it (the commit doesn't change). See <em>The release commit and its tag</em>.</details>
+
+### "doesn't give its token permission" or "runs gh without a token"
+
+<details><summary>Hint 1</summary>The release workflow makes a GitHub release with <code>gh</code>, so it needs two things from the lesson's YAML: <code>permissions:</code> with <code>contents: write</code> at the left edge (not inside a job), and, on the step that runs <code>gh release create</code>, <code>env:</code> with <code>GH_TOKEN: ${{ github.token }}</code>. Copy <em>The release workflow</em> exactly.</details>
+
+### The changelog's "has no section for", "has no date" or "year-month-day"
+
+<details><summary>Hint 1</summary>The 1.0.0 section's heading is exactly <code>## [1.0.0] - 2026-03-10</code> with your own date (<code>date +%F</code> prints today's): two <code>#</code>, the version in square brackets, a dash, and the date as year-month-day. Under it, a <code>### Added</code> line, then your bullets, each starting with <code>- </code>. See <em>The release commit and its tag</em>.</details>
 
 ### "uv.lock ... out of date"
 

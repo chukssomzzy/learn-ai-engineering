@@ -43,7 +43,7 @@ from course.testing import FriendlyFailure, expect, fail, work_dir
 PKG = "studytrack"
 REL = "work/python-capstone"
 TIMEOUT = 20      # seconds for one fresh Python; generous because CI machines can be slow
-RUN_TIMEOUT = 120  # seconds for all the runs of the learner's tests in Task 6 (20 planted bugs; busy machines)
+RUN_TIMEOUT = 180  # seconds for all the runs of the learner's tests in Task 6 (23 planted bugs and the correct studytrack twice; busy machines)
 HERE = Path(__file__).resolve().parent
 REFERENCE = HERE / "_reference" / PKG
 RUNNER = HERE / "_runner.py"
@@ -789,17 +789,12 @@ def model_results() -> dict:
     return result.steps["model"].value
 
 
-def frozen_default_day() -> bool:
-    """`day: date = date.today()`: the default is worked out once, when the file loads."""
-    path = pkg_dir() / "models.py"
-    tree = parse_file(path)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) \
-                and node.target.id == "day" and node.value is not None:
-            text = ast.unparse(node.value)
-            if re.search(r"today\(\)", text) and "default_factory" not in text:
-                return True
-    return False
+def frozen_default_day() -> tuple[str, str]:
+    """(file, line) where models.py asks for today's date when the file loads, or ("", ""):
+    `day: date = date.today()`, or a module constant `TODAY = date.today()` used as the default.
+    Either way the default is worked out once."""
+    parse_file(pkg_dir() / "models.py")
+    return date_asked_at_load("models.py")
 
 
 def check_model() -> None:
@@ -860,11 +855,14 @@ def check_model() -> None:
                  "day: date = Field(default_factory=date.today)", see=FACTORY)
         fail(f"With no day given, Session's day is {day['value']}, not today. Write: "
              "day: date = Field(default_factory=date.today)", see=FACTORY)
-    if frozen_default_day():
-        fail(f"In {REL}/{PKG}/models.py, day's default calls date.today() once, when Python "
-             "loads the file: a program (or a test run) still going after midnight would date "
-             "new sessions yesterday. Hand Pydantic the function instead, and it calls it for "
-             "each new Session: day: date = Field(default_factory=date.today)", see=FACTORY)
+    frozen_file, frozen_line = frozen_default_day()
+    if frozen_file:
+        fail(f"In {frozen_file}, {frozen_line}, date.today() runs once, when Python loads the "
+             "file, whether it's written in day's default or in a constant like "
+             "TODAY = date.today() that the default uses: a program (or a test run) still going "
+             "after midnight would date new sessions yesterday. Hand Pydantic the function "
+             "instead, and it calls it for each new Session: "
+             "day: date = Field(default_factory=date.today)", see=FACTORY)
 
 
 # ---------------------------------------------------------------- Task 3: the database and the log command
@@ -972,24 +970,26 @@ def log_results() -> tuple[dict[str, Ran], Probe]:
     return runs, result
 
 
+def at_load(node):
+    """Every node under `node` that runs when the file loads: outside every function body
+    (default values and decorators included, a lambda's body not)."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            if not isinstance(child, ast.Lambda):
+                for decorator in child.decorator_list:
+                    yield decorator
+                    yield from at_load(decorator)
+            for default in [*child.args.defaults, *[d for d in child.args.kw_defaults if d]]:
+                yield default
+                yield from at_load(default)
+            continue
+        yield child
+        yield from at_load(child)
+
+
 def environ_read_at_load() -> str:
     """Where the package reads the environment when its files load (outside every function
     body, default values and decorators included), like "studytrack/db.py, line 6"; or ''."""
-
-    def at_load(node):
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-                if not isinstance(child, ast.Lambda):
-                    for decorator in child.decorator_list:
-                        yield decorator
-                        yield from at_load(decorator)
-                for default in [*child.args.defaults, *[d for d in child.args.kw_defaults if d]]:
-                    yield default
-                    yield from at_load(default)
-                continue
-            yield child
-            yield from at_load(child)
-
     reads = ("environ", "getenv")
     for path in sorted(pkg_dir().glob("*.py")):
         try:
@@ -1001,6 +1001,27 @@ def environ_read_at_load() -> str:
                     or (isinstance(node, ast.Name) and node.id in reads):
                 return f"{REL}/{PKG}/{path.name}, line {node.lineno}"
     return ""
+
+
+def date_asked_at_load(only: str | None = None) -> tuple[str, str]:
+    """(file, line) where a package file asks for today's date when it loads, as
+    ("studytrack/db.py", "line 6"), or ("", ""): a module constant `TODAY = date.today()`, a
+    default value `today=date.today()`, a class body. Only a call counts:
+    `default_factory=date.today` hands over the function and calls nothing yet."""
+    for path in sorted(pkg_dir().glob("*.py")):
+        if only and path.name != only:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        for node in at_load(tree):
+            if isinstance(node, ast.Call):
+                f = node.func
+                called = f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+                if called in ("today", "now", "utcnow"):
+                    return f"{REL}/{PKG}/{path.name}", f"line {node.lineno}"
+    return "", ""
 
 
 def logged_line(minutes: int, subject: str, day: str) -> str:
@@ -1092,6 +1113,9 @@ BAD_INPUT = [
     (["log", "Python", "30", "--day", "2026-02-30"], ["day"], "a day that doesn't exist"),
     (["log", "", "lots"], ["subject", "minutes"], "two problems at once"),
     (["log", "Python", "30", "--day"], [], "--day with no date after it"),
+    (["log", "Python", "45", "--note"], [], "--note with no text after it"),
+    (["log", "Python", "45", "--days", "3"], [], "an option that doesn't exist, --days"),
+    (["log", "Python", "45", "--bogus"], [], "an option that doesn't exist, --bogus"),
     (["log", "Python"], [], "no minutes"),
     (["log"], [], "nothing after log"),
     (["fly"], [], "a command that doesn't exist"),
@@ -1117,8 +1141,13 @@ def check_bad_input() -> None:
                  "can read, and return 1, never show a traceback.", see=TASK3)
         explain_main_problem(r)
         if r.code != 1:
+            option = any(a.startswith("--") for a in argv)
             fail(f"`{r.shown}` ({why}) returned {r.code}. Bad input returns 1, so scripts (and "
-                 "the terminal) know it failed. It printed:\n" + r.shown_output(), see=TASK3)
+                 "the terminal) know it failed. It printed:\n" + r.shown_output()
+                 + ("\nAn option the command doesn't know (anything but --day and --note), and an "
+                    "option with nothing after it, are bad input too: print an error line, and "
+                    "return 1." if option else ""),
+                 see=ARGV if option else TASK3)
         if not r.text:
             fail(f"`{r.shown}` ({why}) printed nothing. Tell the user what's wrong.", see=TASK3)
         if "Traceback" in r.text:
@@ -1359,6 +1388,33 @@ def check_today_parameter() -> None:
              f"{rows[0][2] if rows else 'nothing'}, not 2026-01-05. With no --day, use the "
              "`today` main was given, not date.today(): if today is None: today = date.today(), "
              "at the top of main, then pass today on.", see=TODAY)
+    default = main_today_default()
+    if default is not None:
+        fail(f"In {REL}/{PKG}/__main__.py, main's `today` parameter has the default {default}. "
+             "A default value is worked out once, when Python loads the file, so a program still "
+             "running after midnight would keep yesterday. Write def main(argv=None, today=None): "
+             "and, inside main, if today is None: today = date.today()", see=TODAY)
+    file, line = date_asked_at_load()
+    if file:
+        fail(f"In {file}, {line}, the date is asked for when Python loads the file (a constant like "
+             "TODAY = date.today(), or a default value). It's worked out once, so a program still "
+             "running after midnight would keep yesterday. Ask for it inside main: "
+             "if today is None: today = date.today()", see=TODAY)
+
+
+def main_today_default() -> str | None:
+    """The text of the default of main's `today` parameter, or None if it's None or has none."""
+    tree = parse_file(pkg_dir() / "__main__.py")
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "main":
+            args = node.args
+            names = [a.arg for a in [*args.posonlyargs, *args.args]]
+            defaults = dict(zip(reversed(names), reversed(args.defaults)))
+            defaults.update({a.arg: d for a, d in zip(args.kwonlyargs, args.kw_defaults) if d is not None})
+            default = defaults.get("today")
+            if default is not None and not (isinstance(default, ast.Constant) and default.value is None):
+                return ast.unparse(default)
+    return None
 
 
 def check_report_command() -> None:
@@ -1440,8 +1496,8 @@ MUTANTS = {
     "log_saves_wrong_minutes": ("__main__.py", '"minutes": words[1],', '"minutes": int(words[1]) - 1,'),
     "log_ignores_day": ("__main__.py", '"day": options.get("day", today),', '"day": today,'),
     "log_returns_0_on_bad_input": ("__main__.py",
-                                   "            print(f\"error: {where}: {problem['msg']}\")\n        return 1\n",
-                                   "            print(f\"error: {where}: {problem['msg']}\")\n        return 0\n"),
+                                   "            print(f\"error: {where}: {problem['msg']}\", file=sys.stderr)\n        return 1\n",
+                                   "            print(f\"error: {where}: {problem['msg']}\", file=sys.stderr)\n        return 0\n"),
     "streak_needs_today": ("reports.py",
                            "    elif today - timedelta(days=1) in days:\n"
                            "        day = today - timedelta(days=1)\n", ""),
@@ -1449,6 +1505,11 @@ MUTANTS = {
                             "    while day in days:\n        count += 1\n"
                             "        day = day - timedelta(days=1)\n",
                             "    count = len([d for d in days if d <= day])\n"),
+    # The report's lines, in reports.py.
+    "report_no_total": ("reports.py", "    lines.append(f\"{'Total':<{width}}  {total:>{digits}} min\")\n", ""),
+    "report_width_ignores_total": ("reports.py", "    names = [row[0] for row in rows] + [\"Total\"]\n",
+                                   "    names = [row[0] for row in rows]\n"),
+    "report_minutes_on_the_left": ("reports.py", "{minutes:>{digits}} min", "{minutes:<{digits}} min"),
 }
 
 # What slipped through when a mutant survives, and the test that would catch it.
@@ -1504,6 +1565,17 @@ SLIPPED = {
                            "streak({date(2026, 3, 9), date(2026, 3, 8)}, date(2026, 3, 10)) == 2."),
     "streak_ignores_gaps": ("streak() counts every past day with a session, even across a gap",
                             "Check a streak with a missing day in it: the streak stops at the gap."),
+    "report_no_total": ("report_lines() leaves out the Total line",
+                        "Check that report_lines([(\"Python\", 120), (\"Git\", 45)]) ends with "
+                        "\"Total   165 min\": the whole list of lines is what to compare."),
+    "report_width_ignores_total": ("report_lines() pads the names to the longest subject, without "
+                                   "counting the word Total",
+                                   "Check a report where every subject is shorter than Total: "
+                                   "report_lines([(\"Go\", 5)]) == [\"Go     5 min\", \"Total  5 min\"]."),
+    "report_minutes_on_the_left": ("report_lines() pads the minutes on the right, so the numbers "
+                                   "don't line up on their last digit",
+                                   "Check a report with a short number and a long one, like 45 and "
+                                   "120: the 45 has a space in front, to line up with the 120."),
 }
 
 GROUPS = {
@@ -1513,23 +1585,40 @@ GROUPS = {
     "totals": ["counts_sessions", "smallest_first", "ties_reversed"],
     "week": ["week_eight_days", "week_skips_first_day"],
     "streak": ["streak_needs_today", "streak_ignores_gaps"],
-    "log": ["log_saves_wrong_minutes", "log_ignores_day", "log_returns_0_on_bad_input"],
+    "report": ["report_no_total", "report_width_ignores_total", "report_minutes_on_the_left"],
+    "log":["log_saves_wrong_minutes", "log_ignores_day", "log_returns_0_on_bad_input"],
 }
 
 TESTS = "tests"
 TESTS_REL = f"{REL}/{TESTS}"
 
 
-def reference_files() -> dict[str, str]:
-    return {p.name: p.read_text(encoding="utf-8") for p in sorted(REFERENCE.glob("*.py"))}
+STDERR_PRINT = re.compile(r"^( *print\(.*), file=sys\.stderr\)$", re.MULTILINE)
 
 
-def mutant_files(name: str) -> dict[str, str]:
+def route(files: dict[str, str], stream: str) -> dict[str, str]:
+    """The package's files with the error and usage lines on the stream a test reads.
+
+    The reference prints them to stderr, as the lesson teaches (`print(..., file=sys.stderr)`).
+    Work that printed them to stdout, and tests that read `.out`, was released first, so the
+    checks run the learner's tests on both: stream "err" is the reference as it is, "out" prints
+    the same lines to stdout. Only the `, file=sys.stderr` goes."""
+    if stream == "out":
+        files = {**files, "__main__.py": STDERR_PRINT.sub(r"\1)", files["__main__.py"])}
+    return files
+
+
+def reference_files(stream: str = "err") -> dict[str, str]:
+    files = {p.name: p.read_text(encoding="utf-8") for p in sorted(REFERENCE.glob("*.py"))}
+    return route(files, stream)
+
+
+def mutant_files(name: str, stream: str = "err") -> dict[str, str]:
     file, old, new = MUTANTS[name]
-    files = reference_files()
+    files = reference_files()  # the planted bug first, then the stream
     assert files[file].count(old) == 1, f"expected exactly one {old!r} in {file}"
     files[file] = files[file].replace(old, new)
-    return files
+    return route(files, stream)
 
 
 @dataclass
@@ -1637,22 +1726,31 @@ def run_all(versions: dict[str, dict | None], stop_at_first: bool) -> dict[str, 
 
 
 _first: dict[str, Run] | None = None
-_mutants: dict[str, Run] | None = None
+_mutants: dict[str, dict[str, Run]] = {}
 
 
 def first_runs() -> dict[str, Run]:
-    """The learner's tests on their own code ("yours") and on the correct reference ("correct")."""
+    """The learner's tests on their own code ("yours"), and on the correct reference, whose error
+    and usage lines go to stderr ("correct") or to stdout ("correct_out"): see `route`."""
     global _first
     if _first is None:
-        _first = run_all({"yours": None, "correct": reference_files()}, stop_at_first=False)
+        _first = run_all({"yours": None, "correct": reference_files(),
+                          "correct_out": reference_files("out")}, stop_at_first=False)
     return _first
 
 
+def correct_stream() -> str:
+    """The stream ("err" or "out") the checks' correct studytrack prints errors to, so that the
+    learner's tests pass on it: stderr, unless only stdout makes them pass."""
+    runs = first_runs()
+    return "out" if not runs["correct"].green and runs["correct_out"].green else "err"
+
+
 def mutant_run(name: str) -> Run:
-    global _mutants
-    if _mutants is None:
-        _mutants = run_all({n: mutant_files(n) for n in MUTANTS}, stop_at_first=True)
-    return _mutants[name]
+    stream = correct_stream()
+    if stream not in _mutants:
+        _mutants[stream] = run_all({n: mutant_files(n, stream) for n in MUTANTS}, stop_at_first=True)
+    return _mutants[stream][name]
 
 
 def find_test_files(folder: Path) -> list[Path]:
@@ -1755,7 +1853,7 @@ def explain_load_error(run: Run, on: str) -> None:
              "so they can't run against another correct studytrack. Test only the names in How it "
              "fits together.", see=PROMISES)
     fail(f"pytest couldn't load your tests{' on ' + on if on != 'yours' else ''}: {line}\nRun "
-         f"them yourself: (cd {REL} && python -m pytest)", see=TESTING)
+         f"them yourself, from the course folder: uv run pytest {TESTS_REL}", see=TESTING)
 
 
 def check_tests_pass_on_your_code() -> None:
@@ -1781,20 +1879,27 @@ def check_tests_pass_on_your_code() -> None:
         lines = "\n".join(f"  {c.name}: {(c.message.splitlines() or [last_error_line(c.details)])[0]}"
                           for c in wrong[:4])
         fail(f"Some of your tests fail on your own code:\n{lines}\nEither the test or the code is "
-             f"wrong: work it out by hand from the brief. Run them with: (cd {REL} && python -m "
-             "pytest)", see=TESTING)
+             "wrong: work it out by hand from the brief. Run them yourself, from the course "
+             f"folder: uv run pytest {TESTS_REL}", see=TESTING)
     expect(any(c.outcome == "passed" for c in run.cases),
            "None of your tests ran: they were all skipped. Remove any skip marks.", see=TESTING)
 
 
 def check_tests_pass_on_a_correct_studytrack() -> None:
     check_tests_pass_on_your_code()
-    run = first_runs()["correct"]
+    runs = first_runs()
+    run = runs["correct"]
     if run.code is None:
         fail(f"Your tests were still running after {RUN_TIMEOUT} seconds on the checks' own "
              "studytrack, so I stopped them.", see=TESTING)
+    if run.green or runs["correct_out"].green:
+        return  # (the checks' studytrack prints its error and usage lines where your tests read them)
     if run.load_failed and not any(c.outcome in ("passed", "failed") for c in run.cases):
         explain_load_error(run, "correct")
+    other = runs["correct_out"]
+    if other.code is not None and len([c for c in other.cases if c.outcome in ("failed", "error")]) \
+            < len([c for c in run.cases if c.outcome in ("failed", "error")]):
+        run = other  # show the one that gets closest
     wrong = [c for c in run.cases if c.outcome in ("failed", "error")]
     if wrong:
         lines = []
@@ -1809,7 +1914,11 @@ def check_tests_pass_on_a_correct_studytrack() -> None:
              "package, so a test may only rely on what the brief promises: the names, "
              "parameters and results in How it fits together, the report's exact lines, and "
              "the streak rules. Is it testing a detail of your own code, like a helper function "
-             "or an error message's wording?", see=PROMISES)
+             "or an error message's wording? Or does it read `capsys.readouterr().out` or `.err`: "
+             "which one? An error or usage line is read from the stream it was printed to, "
+             "`.err` for print(..., file=sys.stderr) and `.out` for a plain print(), the same "
+             "one for every error and usage line (the checks try both, but not a mix).",
+             see=PROMISES)
 
 
 def check_catches(group: str) -> None:
