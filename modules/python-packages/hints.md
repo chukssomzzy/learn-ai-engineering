@@ -34,8 +34,8 @@
 
 ## Task 4: Handle a missing file name
 
-<details><summary>Hint 1</summary>First lines of <code>main</code>: <code>if not argv:</code>, then (indented) <code>print("usage: python -m reportcard &lt;scores.csv&gt;")</code> and <code>return 1</code>.</details>
-<details><summary>Hint 2</summary>Wrap the <code>with</code> block in <code>try:</code>. Then <code>except FileNotFoundError:</code>, <code>print(f"error: can't find {argv[0]}")</code>, <code>return 1</code>. Keep <code>return 0</code> after it all.</details>
+<details><summary>Hint 1</summary>First lines of <code>main</code>: <code>if not argv:</code>, then (indented) <code>print("usage: python -m reportcard &lt;scores.csv&gt;", file=sys.stderr)</code> and <code>return 1</code>. <code>file=sys.stderr</code> sends the message to stderr, where messages belong.</details>
+<details><summary>Hint 2</summary>Wrap the <code>with</code> block in <code>try:</code>. Then <code>except FileNotFoundError:</code>, <code>print(f"error: can't find {argv[0]}", file=sys.stderr)</code>, <code>return 1</code>. Keep <code>return 0</code> after it all.</details>
 <details><summary>Hint 3: "Your except catches too much"?</summary>Write <code>except FileNotFoundError:</code> exactly, not <code>except Exception:</code> and not a bare <code>except:</code>. Those also catch a score like <code>abc</code>, and then call a data problem a missing file. Anything else should still stop with its traceback.</details>
 <details><summary>Hint 4: "its exit code is 0"?</summary><code>main</code> must <code>return 1</code> after printing the message, and the bottom line must be <code>sys.exit(main(sys.argv[1:]))</code>: <code>sys.exit</code> hands that number to the terminal.</details>
 

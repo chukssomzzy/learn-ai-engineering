@@ -5,7 +5,11 @@ written on top of a finished stage (python_packages.stage) and only changes what
 """
 
 import ast
+import doctest
+import json
 import re
+import subprocess
+import sys
 
 import pytest
 from helpers import ROOT, course, start
@@ -116,6 +120,15 @@ def test_task1_names_moved_but_tools_left_flat_is_fine(learner):
 TOOLS = pk.STAGE1_TOOLS
 USAGE = 'def main(argv):\n    if not argv:\n        print("usage: python -m reportcard <scores.csv>")\n        return 1\n'
 
+# The usage and error lines on stderr, where the lesson says messages belong.
+STDERR_USAGE = USAGE.replace('print("usage: python -m reportcard <scores.csv>")',
+                             'print("usage: python -m reportcard <scores.csv>", file=sys.stderr)')
+STDERR_MAIN = pk.MAIN_TASK4.replace(
+    'print("usage: python -m reportcard <scores.csv>")',
+    'print("usage: python -m reportcard <scores.csv>", file=sys.stderr)').replace(
+    'print(f"error: can\'t find {argv[0]}")', 'print(f"error: can\'t find {argv[0]}", file=sys.stderr)')
+assert STDERR_MAIN.count("file=sys.stderr") == 2 and STDERR_USAGE.count("file=sys.stderr") == 1
+
 # name: (stage it's written on, files written, files removed, the task that fails, text shown)
 MISTAKES = {
     # Task 1
@@ -215,6 +228,22 @@ MISTAKES = {
         "except FileNotFoundError:", "except Exception:")}, [], 4, "Your except catches too much"),
     "bare_except": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
         "except FileNotFoundError:", "except:")}, [], 4, "Your except catches too much"),
+    "except_exception_with_stderr_messages": (3, {"reportcard/__main__.py": STDERR_MAIN.replace(
+        "except FileNotFoundError:", "except Exception:")}, [], 4, "Your except catches too much"),
+    "missing_file_traceback_with_usage_on_stderr": (3, {"reportcard/__main__.py": MAIN_TASK3.replace(
+        "def main(argv):\n", STDERR_USAGE)}, [], 4, "Put the with block in a try:"),
+    # the same mistakes as for Task 3 and 5, when the usage and error lines are on stderr
+    "hard_coded_file_with_stderr_messages": (3, {"reportcard/__main__.py": STDERR_MAIN.replace(
+        "open(argv[0]", 'open("scores.csv"')}, [], 3, "but marks.csv is there"),
+    "argv_none_not_handled_with_stderr_messages": (2, {"reportcard/__main__.py": STDERR_MAIN.replace(
+        "def main(argv):\n", "def main(argv=None):\n").replace(
+        "sys.exit(main(sys.argv[1:]))", "sys.exit(main())")}, [], 3, "argv is None"),
+    "main_needs_argv_with_stderr_messages": (5, {"reportcard/__main__.py": STDERR_MAIN}, [], 5,
+                                             "argv needs a default"),
+    "argv_none_ignored_with_stderr_messages": (5, {"reportcard/__main__.py": STDERR_MAIN.replace(
+        "def main(argv):", "def main(argv=None):")}, [], 5, "it must read the arguments from sys.argv"),
+    "stderr_exit_code_zero": (4, {"reportcard/__main__.py": STDERR_MAIN.replace("return 1", "return 0")}, [], 4,
+                              "its exit code is 0"),
     # Task 5
     "no_pyproject": (4, {}, [], 5, "I can't find work/python-packages/pyproject.toml"),
     "pyproject_in_package": (4, {"reportcard/pyproject.toml": PYPROJECT}, [], 5,
@@ -272,6 +301,33 @@ def test_mistake_is_explained(learner, name):
         assert f"✓ Task {n}: {TITLES[n]}" in r.stdout, r.stdout
     assert f"✗ Task {task}: {TITLES[task]}" in r.stdout, r.stdout
     assert message in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("which", ["both_on_stderr", "only_the_error_on_stderr", "only_usage_on_stderr"])
+def test_messages_may_go_to_either_stream(learner, which):
+    """Released work printed them to stdout and stays green. The lesson now says stderr: also green."""
+    start(learner, "python-packages")
+    pk.solve_required(learner)
+    usage_out = 'print("usage: python -m reportcard <scores.csv>")'
+    error_out = 'print(f"error: can\'t find {argv[0]}")'
+    to_stderr = {"both_on_stderr": (usage_out, error_out), "only_the_error_on_stderr": (error_out,),
+                 "only_usage_on_stderr": (usage_out,)}[which]
+    main = pk.MAIN  # the finished __main__.py: main(argv=None), as Task 5 leaves it
+    for line in to_stderr:
+        assert line in main
+        main = main.replace(line, line[:-1] + ", file=sys.stderr)")
+    pk.write(learner, {"reportcard/__main__.py": main})
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "5/5 tasks done" in r.stdout and "✓ Task 4" in r.stdout, r.stdout
+
+
+def test_reference_task4_prints_to_stdout_and_stays_green(learner):
+    """The reference solution (and released learners' work) prints the messages to stdout."""
+    assert "file=sys.stderr" not in pk.MAIN_TASK4
+    start(learner, "python-packages")
+    pk.stage(learner, 4)
+    assert f"✓ Task 4: {TITLES[4]}" in check(learner).stdout
 
 
 def reads_the_starter_csv(path):
@@ -353,3 +409,59 @@ def test_task6_other_correct_tests_pass(learner, files):
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "✓ Task 6 (optional)" in r.stdout, r.stdout
+
+
+# ---------------------------------------------------------------- the lesson's examples
+
+def section(heading):
+    text = (MODULE / "lesson.md").read_text().split(f"\n## {heading}\n")[1]
+    return text.split("\n## ")[0]
+
+
+def test_the_hello_example_sends_usage_to_stderr_and_the_greeting_to_stdout(tmp_path):
+    hello = re.search(r"```python\n(\"\"\"Say hello.*?)```", section("A main function"), re.DOTALL).group(1)
+    (tmp_path / "hello.py").write_text(hello)
+
+    def run(*args):
+        return subprocess.run([sys.executable, "-m", "hello", *args], cwd=tmp_path, capture_output=True,
+                              text=True, stdin=subprocess.DEVNULL, timeout=60)
+
+    nothing, ada = run(), run("Ada")
+    assert (nothing.returncode, nothing.stdout, nothing.stderr) == (1, "", "usage: python -m hello <name>\n")
+    assert (ada.returncode, ada.stdout, ada.stderr) == (0, "Hello, Ada!\n", "")
+
+
+def test_the_stdout_and_stderr_commands_print_what_the_lesson_says():
+    text = section("Messages, data and logs")
+    python_c = 'python -c "import sys; print(\'the data\'); print(\'a message\', file=sys.stderr)"'
+    for redirect, shown in (">", "a message"), ("2>", "the data"):
+        assert f"{python_c} {redirect} /dev/null\n" in text
+        # the lesson's `python` is the course's: run the same line with this interpreter
+        run = subprocess.run(f"{python_c.replace('python', sys.executable, 1)} {redirect} /dev/null", shell=True,
+                             capture_output=True, text=True, timeout=60)
+        shown_here = run.stderr if redirect == ">" else run.stdout
+        assert shown_here == shown + "\n", (redirect, run)
+        assert (run.stdout if redirect == ">" else run.stderr) == ""
+        assert f"It prints `{shown}`" in text or f"it prints `{shown}`" in text.lower() or f"prints `{shown}`" in text
+
+
+def test_the_logging_prompt_example_shows_what_python_shows():
+    """Run each >>> line in a fresh interpreter, with stderr and stdout together, as the terminal shows them."""
+    block = re.search(r"```python\n(>>> import logging.*?)```", section("Messages, data and logs"), re.DOTALL).group(1)
+    examples = doctest.DocTestParser().get_examples(block)
+    assert len(examples) == 7
+    script = (
+        "import sys, json\n"
+        "examples = json.loads(sys.argv[1])\n"
+        "ns = {'__name__': '__main__'}\n"
+        "for src in examples:\n"
+        "    exec(compile(src, '<stdin>', 'single'), ns)\n"
+        "    sys.stdout.flush(); sys.stderr.flush()\n"
+        "    print('\\x00', end='', flush=True)\n")
+    run = subprocess.run([sys.executable, "-c", script, json.dumps([e.source for e in examples])],
+                         capture_output=True, text=True, timeout=60, env={"PYTHONUNBUFFERED": "1", "PATH": ""})
+    assert run.returncode == 0, run.stderr
+    # stdout holds only the separators, stderr the log lines: pair each example with the stderr it added
+    log_lines = run.stderr.splitlines(keepends=True)
+    wanted = [e.want for e in examples]
+    assert "".join(log_lines) == "".join(wanted), (log_lines, wanted)
