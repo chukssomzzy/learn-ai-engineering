@@ -8,8 +8,8 @@ Linux use; everything else is taught.
 - **Path:** Start here → Git essentials → Python, with deeper Git modules placed once there is
   real code to version → LLM application engineering. Each track ends in a capstone.
 - **Every module** is a short lesson, a quiz on that lesson, then one hands-on project built in
-  3 to 6 numbered tasks (capstones have more), easy to hard. Each task builds on the last; the
-  final one or two are optional extensions.
+  3 to 6 required tasks, plus up to 2 optional ones (a capstone may have more), easy to hard.
+  Each task builds on the last; the optional ones come at the end, as extensions.
 - **Grading:** tests run in seconds with `uv run course check` in a Codespace, and again on
   GitHub Actions on every push.
 - **Status:** Built = released in the course. Built, unreleased = written and tested, waiting to

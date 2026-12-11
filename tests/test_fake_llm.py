@@ -685,3 +685,62 @@ def test_course_test_keys_match_no_real_key_pattern():
                 "tests/test_fake_llm.py"):
         text = (ROOT / own).read_text()
         assert not any(p.search(text) for _, p in KEY_PATTERNS), own
+
+
+# --------------------------------------------------------------------------------- the tokenizer
+
+
+def block_network(monkeypatch):
+    import socket
+
+    def blocked(*args, **kwargs):
+        raise OSError("the network is blocked in this test")
+
+    monkeypatch.setattr(socket.socket, "connect", blocked)
+    monkeypatch.setattr(socket.socket, "connect_ex", blocked)
+    monkeypatch.setattr(socket, "create_connection", blocked)
+    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+
+
+def test_tokenizer_works_with_the_network_blocked(monkeypatch):
+    from course import tokenizer
+
+    block_network(monkeypatch)
+    tokenizer.load_tokenizer.cache_clear()
+    tok = tokenizer.load_tokenizer()
+    encoding = tok.encode("Hello, world! How many tokens is this?")
+    assert encoding.tokens[:4] == ["Hello", ",", "Ġworld", "!"]
+    assert tok.decode(encoding.ids) == "Hello, world! How many tokens is this?"
+    assert tok.get_vocab_size() == 49152
+    assert tokenizer.count_tokens("Hello, world!") == 4
+    assert tokenizer.count_tokens("") == 0
+
+
+BLOCKED_RUN = """
+import socket
+def blocked(*args, **kwargs):
+    raise OSError("the network is blocked in this test")
+socket.socket.connect = socket.socket.connect_ex = blocked
+socket.create_connection = socket.getaddrinfo = blocked
+from course.tokenizer import count_tokens
+print(count_tokens("Tokens are pieces of text."))
+"""
+
+
+def test_tokenizer_loads_offline_in_a_fresh_process(tmp_path):
+    """Nothing loaded or cached yet: the first load must not reach for the network either."""
+    env = {**course_env(), "HF_HOME": str(tmp_path / "empty-hf-home")}
+    r = subprocess.run([sys.executable, "-c", BLOCKED_RUN], capture_output=True, text=True,
+                       env=env, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert int(r.stdout) > 3
+
+
+def test_tokenizer_file_is_the_recorded_revision():
+    import hashlib
+
+    from course.tokenizer import TOKENIZER_FILE
+
+    readme = (TOKENIZER_FILE.parent / "README.md").read_text()
+    assert hashlib.sha256(TOKENIZER_FILE.read_bytes()).hexdigest() in readme
+    assert "Apache License 2.0" in readme and "93efa2f097d58c2a74874c7e644dbc9b0cee75a2" in readme

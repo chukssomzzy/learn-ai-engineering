@@ -35,6 +35,7 @@ dev = [
 ]
 llm = [
     "python-dotenv>=1.2",
+    "tokenizers>=0.23.3,<0.24",
 ]
 python-extras = [
     "httpx>=0.29.0",

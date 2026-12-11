@@ -335,6 +335,30 @@ Tests can run it with `--port 0` and read the real port from that line. If the p
 it says so and suggests `--port 8101`. Lessons tell learners to start it in a second terminal,
 as python-http does with its fake weather API.
 
+### Counting tokens: `course.tokenizer`
+
+The course ships one tokenizer, SmolLM2-135M's (the model module 43 fine-tunes), as
+`src/course/data/smollm2-135m-tokenizer.json`. The source, revision and Apache-2.0 licence are in
+`src/course/data/README.md`. It loads from that file with the `tokenizers` package (the `llm`
+dependency group) and never touches the network, so checks stay offline.
+
+```python
+from course.tokenizer import count_tokens, load_tokenizer
+
+tok = load_tokenizer()                      # a tokenizers.Tokenizer, loaded once and cached
+tok.encode("Hello, world!").tokens          # ['Hello', ',', 'Ġworld', '!']
+tok.encode("Hello, world!").ids             # [19556, 28, 905, 17]
+count_tokens("Hello, world!")               # 4 (no special tokens added)
+```
+
+- Learners' code may import `course.tokenizer` too, or load the same file with
+  `Tokenizer.from_file(...)`. Never call `Tokenizer.from_pretrained(...)` or `tiktoken` in a
+  graded path: they download their vocabularies on first use, and grading runs offline.
+- `Ġ` marks a token that starts with a space. The vocabulary has 49,152 tokens.
+- Its counts are SmolLM2's. A hosted model's `usage` numbers come from that model's own
+  tokenizer and will differ a little, so lessons present the count as an estimate, and the fake
+  model's scripts give exact `usage` numbers where a check compares them.
+
 ### Keys and `.env`
 
 - **The course's key is `course-test-key`** (`course.fake_llm.TEST_KEY`). Never write anything
