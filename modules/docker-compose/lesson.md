@@ -62,7 +62,9 @@ docker compose version
 
 `docker info` prints a long list of settings, and `docker compose version`
 prints something like `Docker Compose version v2.39.1` (your numbers may
-differ). If instead you see `Cannot connect to the Docker daemon`,
+differ). The checks of this module need Compose **2.24 or newer**: a bigger
+number, like 5.0, is fine, and an older one makes the checks stop and say so.
+If instead you see `Cannot connect to the Docker daemon`,
 `command not found`, or `'compose' is not a docker command`:
 
 - **In a Codespace:** your Codespace may have been made before the course

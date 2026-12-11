@@ -2,9 +2,9 @@
 
 import sqlite3
 
-from _checks import (CHANGE, CREATE, FOREIGN, INSERT, TASK3, columns, database, expect_id,
-                     expect_saved, peek, refuses, run, seed, solution, table_names,
-                     uses_placeholders)
+from _checks import (CHANGE, CREATE, FOREIGN, INSERT, TASK3, columns, comma_note_for_columns,
+                     database, expect_id, expect_saved, peek, refuses, run, seed, solution,
+                     table_names, uses_placeholders)
 
 from course.testing import expect, fail, get_function
 
@@ -23,11 +23,15 @@ def test_create_tables_makes_the_loans_table(tmp_path):
         expect("loans" in tables, "create_tables() doesn't make a loans table yet. Add a third "
                "conn.execute() to it, for CREATE TABLE IF NOT EXISTS loans (...). It made: "
                f"{', '.join(tables)}.", see=STEPS)
-        have = list(columns(conn, "loans"))
+        found = columns(conn, "loans")
+        have = list(found)
         needed = ["id", "book_id", "member_id", "due"]
         missing = [c for c in needed if c not in have]
-        expect(not missing, f"The loans table has the columns {', '.join(have)}, but it should have "
-               f"{', '.join(needed)}. Missing: {', '.join(missing)}.", see=STEPS)
+        if missing:
+            comma = comma_note_for_columns(get_function(module, "create_tables"), "loans", found, missing)
+            fail(f"The loans table has the columns {', '.join(have)}, but it should have "
+                 f"{', '.join(needed)}. Missing: {', '.join(missing)}." + (" " + comma if comma else ""),
+                 see=STEPS)
         links = {fk["from"]: (fk["table"], fk["to"])
                  for fk in (dict(zip(["id", "seq", "table", "from", "to"], row))
                             for row in peek(conn, "PRAGMA foreign_key_list(loans)"))}
@@ -40,6 +44,15 @@ def test_create_tables_makes_the_loans_table(tmp_path):
                    f"In the loans table, {column} REFERENCES {links[column][0]} "
                    f"({links[column][1]}), but it should point at {table} (id).", see=FOREIGN)
         seed(conn, books=BOOKS, members=MEMBERS)
+        for column, values in [("book_id", (None, 1, "2026-03-20")), ("member_id", (1, None, "2026-03-20")),
+                               ("due", (1, 1, None))]:
+            try:
+                with conn:
+                    conn.execute("INSERT INTO loans (book_id, member_id, due) VALUES (?, ?, ?)", values)
+            except sqlite3.IntegrityError:
+                continue
+            fail(f"A loan with no {column} was accepted. Every loan needs one: write {column} "
+                 + ("TEXT" if column == "due" else "INTEGER") + " NOT NULL ...", see=FOREIGN)
         try:
             with conn:
                 conn.executemany("INSERT INTO loans (book_id, member_id, due) VALUES (?, ?, ?)",

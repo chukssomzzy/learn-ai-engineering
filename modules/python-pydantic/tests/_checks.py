@@ -353,6 +353,9 @@ def explain_crash(what, exc):
             fail(head + "path is a Path, not the text in the file. Read the text first: "
                  "path.read_text(encoding=\"utf-8\").splitlines() gives you its lines.",
                  see=JSON_LINES)
+        if owner == "JSONDecodeError":
+            fail(head + "That's the error from json.loads(), not a ValidationError, so it has no "
+                 ".errors(). " + JSON_LOADS_ADVICE, see=FROM_JSON)
         if owner == "dict" and attr.startswith("model_"):
             fail(head + "That's a plain dictionary, not an Order. load_orders() should give back "
                  "the Order objects that model_validate_json() made.", see=TASK3)
@@ -465,6 +468,28 @@ def function_source(func):
         return textwrap.dedent(inspect.getsource(func))
     except (OSError, TypeError):
         return ""
+
+
+def uses_json_loads(func):
+    """True when func's code calls json.loads(...) (or loads(...)) itself."""
+    try:
+        tree = ast.parse(function_source(func))
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            f = node.func
+            if (isinstance(f, ast.Attribute) and f.attr == "loads") or \
+                    (isinstance(f, ast.Name) and f.id == "loads"):
+                return True
+    return False
+
+
+JSON_LOADS_ADVICE = (
+    "Let Pydantic read each line instead of json.loads: Order.model_validate_json(line) reads "
+    "the JSON and checks it in one step. Broken JSON then becomes a ValidationError with the "
+    "message the lesson shows, like every other problem, so one `except ValidationError` "
+    "covers the lot.")
 
 
 def broad_except(func):

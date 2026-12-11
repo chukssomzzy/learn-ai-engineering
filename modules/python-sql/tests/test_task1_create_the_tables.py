@@ -3,8 +3,8 @@
 import contextlib
 import sqlite3
 
-from _checks import (CREATE, COMMIT, TABLES, columns, database, expect_saved, peek, run, saved,
-                     solution, table_names, write)
+from _checks import (CREATE, COMMIT, TABLES, columns, comma_note_for_columns, database,
+                     expect_saved, peek, run, saved, solution, table_names, write)
 
 from course.testing import expect, fail, get_function
 
@@ -33,11 +33,15 @@ def checked(create_tables, path, conn):
             fail(f"create_tables(conn) didn't make a table called {table}. It made: "
                  f"{', '.join(tables)}." + (f" Check the spelling: {table}, all lowercase and plural."
                                             if close else ""), see=STEPS)
-        have = list(columns(conn, table))
+        found = columns(conn, table)
+        have = list(found)
         needed = TABLES[table][0]
         missing = [c for c in needed if c not in have]
-        expect(not missing, f"The {table} table has the columns {', '.join(have)}, but it should have "
-               f"{', '.join(needed)}. Missing: {', '.join(missing)}.", see=STEPS)
+        if missing:
+            comma = comma_note_for_columns(create_tables, table, found, missing)
+            fail(f"The {table} table has the columns {', '.join(have)}, but it should have "
+                 f"{', '.join(needed)}. Missing: {', '.join(missing)}." + (" " + comma if comma else ""),
+                 see=STEPS)
     yield path, conn
 
 

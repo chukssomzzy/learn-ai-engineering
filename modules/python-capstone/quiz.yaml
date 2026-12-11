@@ -27,11 +27,12 @@ questions:
   - 81929c782fca2ef2c6060b7a80b4989dc26e3f2328ce12ced110ed184a4b2f6e
 - id: q3
   type: multi
-  prompt: Which of these does `study log` do before it opens the database? (pick all that apply)
+  prompt: Which of these does `study log` do before it opens the database (before it calls `connect`)? (pick all
+    that apply)
   options:
     a: Make a Session from the input, so bad input is refused.
     b: When the input is bad, print one error line per problem and return 1.
-    c: Run CREATE TABLE IF NOT EXISTS sessions.
+    c: Run CREATE TABLE IF NOT EXISTS sessions (that's part of `connect`, which opens the database).
     d: Take the --day and --note options out of the words.
   see: lesson.md#task-3-save-and-log
   salt: c47a5e92

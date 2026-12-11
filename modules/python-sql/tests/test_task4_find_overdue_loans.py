@@ -1,7 +1,7 @@
 """Find overdue loans"""
 
-from _checks import (DATES, JOIN, SELECT, as_set, database, mentions, rows_of, run, seed, show,
-                     solution, uses_placeholders)
+from _checks import (DATES, JOIN, PARAMS, SELECT, as_set, database, mentions, rows_of, run, seed,
+                     show, solution, uses_placeholders)
 
 from course.testing import expect, fail, get_function
 
@@ -83,6 +83,21 @@ def test_overdue_depends_on_the_day(tmp_path):
         seed(conn, books=BOOKS, members=MEMBERS, loans=LOANS)
         for today in ["2026-03-02", "2026-05-01", "2026-01-01"]:
             checked(overdue, conn, today)
+
+
+def test_overdue_treats_the_day_as_a_value_never_as_sql(tmp_path):
+    """overdue() treats the day as a plain value, never as SQL"""
+    module = solution()
+    overdue = get_function(module, "overdue")
+    with database(tmp_path, module, tables=("books", "members", "loans")) as (path, conn):
+        seed(conn, books=BOOKS, members=MEMBERS, loans=LOANS)
+        trick = "2000-01-01' OR '1'='1"
+        what = f"overdue(conn, {trick!r})"
+        got = rows_of(what, run(overdue, conn, trick), KEYS, FIX, see=JOIN)
+        expect(got == [], f"{what} gave back {len(got)} loans, but nothing is due before that day, so "
+               "it should give back []. The day was read as SQL, and OR '1'='1' is true for every row. "
+               "That's SQL injection. Put a ? where the day goes, and pass (today,): even when the SQL "
+               "text is kept in a variable first.", see=PARAMS)
 
 
 def test_overdue_joins_in_sql():

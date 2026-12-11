@@ -22,7 +22,7 @@ questions:
   - eeac912528eed4285076d965e4990b5dc800cbbaa1f16889235386a55600fe63
 - id: q3
   type: token
-  prompt: You made the tag reportcard-v0.2.0. Which command sends that one tag, and no other, to GitHub (origin)?
+  prompt: You made the tag reportcard-v0.2.0. Which command sends that one tag, and no other, to GitHub (origin)? Type the whole command, starting with git, with no quotes around the tag.
   see: lesson.md#pushing-tags
   salt: c6d8fe92
   answers:

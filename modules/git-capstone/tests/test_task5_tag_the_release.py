@@ -23,11 +23,13 @@ SEE_TAGS = "lesson.md#tagging-a-release"
 NAMES = {1: "your name in TEAM.md", 2: "the pancakes and lemonade recipes",
          3: "the merged recipe list", 4: "the fixed smoothie"}
 RETAG = (
-    f"Inside {ME}, move your tag (it's only a label):\n"
+    f"Inside {ME}, delete the tag and make it again on the right commit (the lesson's \"Tagged the wrong "
+    "commit?\"):\n"
     "  git switch main\n  git pull --no-rebase --no-edit\n  git tag -d v1.0\n  git tag v1.0\n"
-    "  git push origin v1.0\n"
-    "(If you had already pushed the old one, delete it on shared.git first with "
-    "`git push origin --delete v1.0`.) Then make the bundle again:\n  " + BUNDLE_CMD
+    "If you had already pushed the old tag, delete it on shared.git too, or the next push is refused:\n"
+    "  git push origin --delete v1.0\n"
+    "Then push the new one:\n  git push origin v1.0\n"
+    "and make the bundle again:\n  " + BUNDLE_CMD
 )
 
 

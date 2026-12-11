@@ -40,8 +40,8 @@ jobs:
       run:
         working-directory: work/python-packages
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
 """
@@ -64,8 +64,8 @@ jobs:
       run:
         working-directory: work/python-packages
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
       - name: Build the package

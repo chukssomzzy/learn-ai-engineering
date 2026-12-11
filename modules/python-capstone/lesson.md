@@ -587,7 +587,8 @@ The brief's report works the same way. Its name width counts the word
 From *Testing with pytest*:
 
 - A test is a function whose name starts with `test_`, in a file whose name
-  starts with `test_`. It checks with `assert`
+  starts with `test_` (pytest also reads files that end in `_test.py`). It
+  checks with `assert`
   ([Your first test file](../python-testing/lesson.md#your-first-test-file)).
 - `with pytest.raises(ValidationError):` passes only if the code inside
   raises that error
@@ -619,6 +620,61 @@ def test_totals_add_up_the_minutes(tmp_path):
 
 (Read, don't run yet: that's a test file for Task 6.)
 
+### Testing the command: main, monkeypatch and capsys
+
+Testing the pieces is not enough. The `log` command also reads the words,
+picks the day, opens the database and prints a line, and a bug can hide in
+that glue. So call `main` in a few tests too, the way the command would.
+
+`main` **returns** its exit code, so a test can look at it. Two more things
+need handling, and pytest has a fixture for each. Like `tmp_path`, you ask for
+a fixture by putting its name in the test's brackets:
+
+- **Where it saves.** `main` saves to the file `STUDY_DB` names. In a test,
+  you want a file in `tmp_path`, not your real `study.db`.
+  `monkeypatch.setenv("STUDY_DB", "some/file.db")` sets the variable for this
+  one test, and pytest puts it back afterwards. (This is why *Recap: reading
+  the command line* says to read `STUDY_DB` when the command runs.)
+- **What it prints.** `capsys` keeps what the code prints during the test.
+  `capsys.readouterr().out` is all of it, as one string, with a `\n` at the
+  end of each line.
+
+```python
+from datetime import date
+
+from studytrack.__main__ import main
+from studytrack.db import connect, study_days, totals
+
+
+def test_log_saves_the_session(monkeypatch, tmp_path, capsys):
+    db = tmp_path / "test.db"
+    monkeypatch.setenv("STUDY_DB", str(db))
+    code = main(["log", "Python", "45", "--day", "2026-03-01"], today=date(2026, 3, 10))
+    assert code == 0
+    assert capsys.readouterr().out == "Logged 45 min of Python on 2026-03-01.\n"
+    conn = connect(db)
+    assert totals(conn) == [("Python", 45)]
+    assert study_days(conn) == {date(2026, 3, 1)}
+
+
+def test_log_refuses_bad_input_and_saves_nothing(monkeypatch, tmp_path, capsys):
+    db = tmp_path / "test.db"
+    monkeypatch.setenv("STUDY_DB", str(db))
+    code = main(["log", "Python", "0"], today=date(2026, 3, 10))
+    assert code == 1
+    assert capsys.readouterr().out.startswith("error:")
+    assert totals(connect(db)) == []
+```
+
+(Read, don't run yet: put it in the same file as the other tests, with the
+`import` lines at the top.)
+
+The first test uses `--day`, so it checks that the day is the one asked for,
+not today. It reads back what was saved with `totals` and `study_days`: the
+functions the brief promises. The second test checks the code, the `error:`
+start and that nothing was saved. (`connect` makes an empty database, so
+`totals` gives `[]`.)
+
 ### Test only what the brief promises
 
 How do the checks know your tests are good? They plant bugs. They make
@@ -636,7 +692,15 @@ messages: the checks' copy doesn't have them.
 
 Test the pieces (`Session`, `totals`, `week_start`, `streak`,
 `report_lines`) directly. They're quicker to test than `main`, and a failing
-test says exactly which piece is wrong.
+test says exactly which piece is wrong. Then add a few tests that call `main`
+for the `log` command (see *Testing the command*): the checks plant bugs in
+that glue too.
+
+Every test must really run, on every copy. So the checks refuse a test that
+is skipped (`pytest.skip`, `@pytest.mark.skip`) or switched off on some
+copies (`@pytest.mark.skipif`), and one marked `xfail`, which pytest counts
+as fine even when it fails. A skipped test never catches a bug. If a test is
+wrong, mend it or delete it.
 
 ## Recap: CI, versions and tags
 
@@ -874,7 +938,14 @@ yourself (see *Trying it out*), and read any error from the bottom up.
      equal totals are in name order;
    - **the week:** it starts 6 days before today, and `totals(conn, since)`
      counts a session saved on the `since` day;
-   - **the streak:** it may end yesterday, and it stops at a missing day.
+   - **the streak:** it may end yesterday, and it stops at a missing day;
+   - **the `log` command:** call `main(["log", ...], today=...)` with
+     `STUDY_DB` set to a file in `tmp_path` (see *Testing the command: main,
+     monkeypatch and capsys*). A good `log` returns 0, prints the `Logged`
+     line, and saves the right minutes on the day from `--day`. A bad one
+     returns 1 and saves nothing.
+
+   Don't skip any test (`skip`, `skipif` or `xfail`): the checks refuse them.
 4. Run them:
 
    ```bash
@@ -949,8 +1020,8 @@ jobs:
       run:
         working-directory: work/python-capstone
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
 ```
@@ -961,10 +1032,17 @@ too. It runs `uv run pytest` in the package's own environment, which only
 has what `pyproject.toml` asks for: that's why step 1 added pytest as a dev
 dependency.
 
+Keep the test step as it is. Adding `|| true` or `continue-on-error: true` to
+it would make GitHub call failing tests a pass, so the check refuses them.
+
 ### Task 8: Release 1.0.0
 
 Time for version 1.0.0: a changelog, a lock file, a release workflow and an
 annotated tag. The tests workflow is already in your Task 7 commit.
+
+Do all of this on the `main` branch: the checks look for the release there.
+`git branch --show-current` prints the branch you're on. If it isn't `main`,
+run `git switch main` first.
 
 1. Make the release workflow below.
 2. Make the release commit and its tag, as in *The release commit and its
@@ -993,8 +1071,8 @@ jobs:
       run:
         working-directory: work/python-capstone
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
       - name: Build the package

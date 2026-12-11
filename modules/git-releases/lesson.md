@@ -361,8 +361,8 @@ jobs:
       run:
         working-directory: work/python-packages
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
 ```
@@ -415,7 +415,8 @@ Filters work like this:
   branches, never for tags. With `tags:` only, it runs only when a matching
   tag is pushed, never for commits.
 - With `paths:`, it runs only if the push changes at least one file that
-  matches. (Pushing a tag isn't checked against `paths:`.)
+  matches. (Pushing a tag isn't checked against `paths:`: a workflow with
+  only `paths:` and no `tags:` runs for **every** tag you push.)
 - A filter goes **under its event**, indented 2 more spaces. Directly under
   `on:`, GitHub thinks `paths:` is an event, and refuses the file.
 
@@ -452,7 +453,7 @@ Each item in `steps:` starts with `- `, and is one of two kinds:
 
 ```yaml
     steps:
-      - uses: actions/checkout@v4      # an action
+      - uses: actions/checkout@v7      # an action
       - name: Run the tests            # a command
         run: uv run pytest
 ```
@@ -470,7 +471,7 @@ failed: a red ✗.
   ones you type in your Codespace.
 - **`uses:`** runs an **action**: a ready-made step someone else wrote and
   shared on GitHub. After the `@` comes the version of the action to use:
-  `@v4`. Without it, GitHub refuses the file. `with:` passes settings to an
+  `@v7`. Without it, GitHub refuses the file. `with:` passes settings to an
   action.
 
 A step has one or the other, never both. And only `run:` steps can be told
@@ -479,12 +480,20 @@ starts at the top of the repository.
 
 Two actions every job of yours needs, as its first two steps:
 
-- **`actions/checkout@v4`** copies your repository onto the runner. The
+- **`actions/checkout@v7`** copies your repository onto the runner. The
   runner starts **empty**: without this step, your files aren't there at all.
-- **`astral-sh/setup-uv@v6`** installs uv, so the steps after it can use
+- **`astral-sh/setup-uv@v7`** installs uv, so the steps after it can use
   `uv` just as you do in your Codespace.
 
 Then `run: uv run pytest` runs your tests, as you would in your Codespace.
+
+The number after the `@` is a **major version** of the action. Authors
+publish new ones from time to time, and old ones can start to print warnings
+on the Actions tab, like "Node.js 20 actions are deprecated". If you see one,
+look up the action on GitHub (its page says which version is newest) and
+change the number. An action is code someone else wrote, and it runs with
+access to your repository, so only use actions from people you trust. These
+two come from GitHub itself and from Astral, the makers of uv.
 
 There's one more thing the runner doesn't have: pytest. In your Codespace,
 pytest came with the course's own environment. On GitHub, `uv run pytest` in
@@ -564,12 +573,13 @@ To share a package, you **build** it: turn the folder into files an
 installer can use. `uv build` makes two, in a folder called `dist` (for
 "distribution"):
 
-- a **wheel**, `reportcard-0.2.0-py3-none-any.whl`: ready to install;
-- a **source distribution**, `reportcard-0.2.0.tar.gz`: the source code,
+- a **wheel**, `reportcard-0.1.0-py3-none-any.whl`: ready to install;
+- a **source distribution**, `reportcard-0.1.0.tar.gz`: the source code,
   packed up.
 
-The version in the names comes from `pyproject.toml`. Try it, in the
-package's folder:
+The version in the names comes from `pyproject.toml`. Yours says `0.1.0`
+now, so that's what you'll see. After Task 2 bumps it to `0.2.0`, the same
+command makes `reportcard-0.2.0` files. Try it now, in the package's folder:
 
 ```bash
 (cd work/python-packages && uv build)
@@ -649,8 +659,8 @@ jobs:
       run:
         working-directory: work/python-packages
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - name: Run the tests
         run: uv run pytest
       - name: Build the package
@@ -729,8 +739,20 @@ pushed.
 
 4. Make the file `.github/workflows/reportcard-tests.yml`. In the Explorer,
    the `.github` folder is at the top, with `workflows` inside it: right-click
-   `workflows` and choose **New File...**. Type in the workflow from *A
-   workflow file*, exactly, spaces and all. Save it.
+   `workflows` and choose **New File...**. (Some file browsers hide folders
+   that start with a dot.) Or use the terminal, from the course folder:
+
+   ```bash
+   mkdir -p .github/workflows
+   code .github/workflows/reportcard-tests.yml
+   ```
+
+   `mkdir -p` makes the folder if it isn't there, and does nothing if it is.
+   `code` opens the file in the editor, and the file exists once you save it.
+   (If your computer says `code: command not found`, run
+   `touch .github/workflows/reportcard-tests.yml` instead, then open the file
+   from the Explorer.) Type in the workflow from *A workflow file*, exactly,
+   spaces and all. Save it.
 5. Check. Then commit everything and push:
 
    ```bash
@@ -816,6 +838,10 @@ Name the release commit with an annotated tag, and send the tag to GitHub.
 5. Check. On GitHub, the tag is listed under **Tags** (click the branch menu,
    or **Releases** then **Tags**).
 
+   Pushing a tag also starts *reportcard tests* on the **Actions** tab: a tag
+   push ignores `paths:` (see *Triggers: on*). That extra run is expected, and
+   it should go green too.
+
 That's every required task. If `git status` lists changes (your quiz
 answers, for example), commit and push them:
 
@@ -833,7 +859,13 @@ it earns a ⭐ on your progress page.
 Let GitHub build and publish every release for you, when you push its tag.
 
 1. Make `.github/workflows/reportcard-release.yml` with the release workflow
-   from *Permissions and the token*.
+   from *Permissions and the token*. Use the Explorer, as in Task 1, or the
+   terminal:
+
+   ```bash
+   mkdir -p .github/workflows
+   code .github/workflows/reportcard-release.yml
+   ```
 2. Your 0.2.0 tag is on a commit from before this workflow, so pushing it
    again wouldn't start it (see the end of *Releases built from a tag*).
    Release a new version, 0.3.0, the same way as before:
@@ -855,7 +887,8 @@ Let GitHub build and publish every release for you, when you push its tag.
    git push origin reportcard-v0.3.0
    ```
 
-5. On the **Actions** tab, watch *reportcard release* run. When it's green,
+5. On the **Actions** tab, watch *reportcard release* run. (*reportcard tests*
+   runs for the tag too, as in Task 3.) When it's green,
    open **Releases**: `reportcard-v0.3.0` is there, with the wheel and the
    `.tar.gz` to download.
 6. Check. Then commit and push anything `git status` still lists.

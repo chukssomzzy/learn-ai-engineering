@@ -1,7 +1,7 @@
 # Curriculum outline
 
 The course takes a beginner from no coding experience to building and deploying LLM
-applications, in 43 modules and 3 capstones. Learners are assumed to know basic terminal and
+applications, in 51 modules and 3 capstones. Learners are assumed to know basic terminal and
 Linux use; everything else is taught.
 
 - **Audience:** beginners to juniors with no real experience.
@@ -20,7 +20,7 @@ Linux use; everything else is taught.
 flowchart LR
     A["Start here<br/>module 0"] --> B["Git essentials<br/>modules 1–5"] --> C(["Git capstone<br/>team workflow"])
     C --> D["Python, with Git going deeper<br/>modules 6–24 (3 optional)"] --> E(["Python capstone<br/>study tracker"])
-    E --> F["LLM application engineering<br/>modules 25–42"] --> G(["LLM capstone<br/>course assistant"])
+    E --> F["LLM application engineering<br/>modules 25–50 (2 optional)"] --> G(["LLM capstone<br/>course assistant"])
 ```
 
 Module numbers here count every planned module. `uv run course status` numbers only the
@@ -78,32 +78,50 @@ later modules assume it. The track ends in the Python capstone.
 
 ## Track 3: LLM application engineering
 
-Eighteen modules build one assistant step by step, from a single model call to a deployed,
-evaluated service. They cover every section of the roadmap.sh AI Engineer roadmap, plus evals,
-observability and deployment, which that roadmap leaves out. Graded tests use a fake model
-client, so they are free and repeatable; an optional live job calls real models through GitHub
-Models with the built-in `GITHUB_TOKEN`.
+Twenty-six modules (two optional) build one assistant step by step, from a single model call to
+a deployed, evaluated, traced service. The bar is a professional AI engineer's work: every
+project is built and measured, and fine-tuning really trains a model. The track was revised on
+2026-12-10 against 2026 job postings, the roadmap.sh AI Engineer roadmap and Chip Huyen's *AI
+Engineering* (the review is in `docs/llm-track-review.md`).
+
+- **Grading stays free and offline:** checks use a fake model client and recorded responses.
+- **Live models are optional, with your own key:** one OpenAI-compatible client, pointed at
+  Gemini's free tier, OpenRouter's free models or a local Ollama. (GitHub Models, the old plan,
+  was retired in July 2026.)
+- **Every project measures something:** from module 27 on, each one ends with numbers on a small
+  eval set.
+- **Fine-tuning is graded on what it produces:** the dataset, the training config, the loss log
+  and the saved adapter, re-checked on a held-out eval. Training runs on the Codespace's CPU; GPU
+  work is always an optional task.
 
 | # | Module | What you learn | Project and its tasks | Status |
 | --- | --- | --- | --- | --- |
-| 25 | How LLMs work, for builders | Tokens, context windows, knowledge cut-off dates, temperature, cost per call | **Cost estimator:** count tokens → cost of one call → cost of a conversation → *trim history to fit a context limit* | Planned |
-| 26 | Your first model call | Chat APIs, system prompts, parameters, keeping keys out of code, the provider landscape (OpenAI, Claude, Gemini, Mistral) | **Explain-my-error helper:** send one message → add a system prompt → a multi-turn chat → a thin layer to switch providers → *stream the reply* | Planned |
-| 27 | Prompt engineering | Clear instructions, few-shot examples, delimiters, prompt templates | **Ticket classifier:** a zero-shot prompt → few-shot examples → a template with variables → *compare two prompt versions* | Planned |
+| 25 | How LLMs work, for builders | Tokens, context windows, knowledge cut-off dates, sampling (temperature, top-p), cost per call | **Cost estimator:** count tokens → cost of one call → cost of a conversation → see how temperature and top-p change the output → *trim history to fit a context limit* | Planned |
+| 26 | Your first model call | HTTP chat APIs called directly with `httpx`, system prompts, parameters, keeping keys out of code, OpenAI-compatible APIs vs providers' own APIs, what an SDK does for you | **Explain-my-error helper:** send one message with `httpx` → add a system prompt → a multi-turn chat → one client for any OpenAI-compatible provider (Gemini, OpenRouter, local Ollama) → an adapter for a differently shaped API (Anthropic's or Gemini's own) → *stream the reply (server-sent events)* | Planned |
+| 27 | Prompt engineering | Clear instructions, few-shot examples, delimiters, prompt templates, defensive prompting, measuring a prompt | **Ticket classifier:** a zero-shot prompt → few-shot examples → a template with variables → score it on a 20-example eval set → *compare two prompt versions on it* | Planned |
 | 28 | Structured output | JSON schemas, Pydantic parsing, retrying invalid output | **Email field extractor:** extract one field → a full Pydantic model → retry on invalid JSON → *handle missing fields* | Planned |
 | 29 | Tool calling | Defining tools, running them, the tool loop | **Study-planner assistant:** one tool → the model picks between two → a multi-step tool loop → *refuse unsafe tool calls* | Planned |
-| 30 | Embeddings and search | Vectors, cosine similarity, chunking, semantic search, classification and recommendations | **Search the course lessons:** embed a sentence → rank chunks by similarity → chunk whole lessons → *recommend related lessons* | Planned |
-| 31 | Vector databases | What a vector store adds, indexing, metadata filters; Qdrant or Postgres with pgvector run through Docker Compose | **Move search into a vector store:** start the store with Compose → index the lesson chunks → query with a metadata filter → *update an edited lesson in place* | Planned |
-| 32 | Retrieval-augmented generation (RAG) | Retrieve, augment, generate; citing sources; RAG vs a long context | **Course Q&A bot:** retrieve top chunks → answer from them → cite sources → *say "I don't know" when retrieval is weak* | Planned |
-| 33 | RAG with a framework | LangChain or LlamaIndex, what a framework hides, when to use one | **Rebuild the Q&A bot with a framework:** load documents → a retriever → a chain that answers → *compare it with your hand-built version on the same questions* | Planned |
-| 34 | Evals | Test sets, metrics, LLM-as-judge, catching regressions | **Grade your Q&A bot:** a test set → exact-match and retrieval metrics → a judge prompt → *fail CI on a regression* | Planned |
-| 35 | Agents | Plan-act loops (ReAct), state, stopping conditions, guardrails, connecting tools over MCP (Model Context Protocol) | **Research agent:** a plan step → act with tools → stop when done → expose a tool as an MCP server → *a step budget and a final report* | Planned |
-| 36 | Open models: Hugging Face and Ollama | Open vs closed models, finding models on the Hugging Face Hub, running models locally with Ollama (in a container) | **Go local:** pick a model from the Hub → run a small model with Ollama → switch your assistant to it → *compare quality and speed with a hosted model on your eval set* | Planned |
-| 37 | Fine-tuning vs RAG | When fine-tuning helps and when RAG is better, preparing training data, fine-tuning through an API | **Prepare a fine-tune:** decide RAG or fine-tune for three scenarios → build a clean training file → validate it → *run a small fine-tune and evaluate it* | Planned |
-| 38 | Multimodal AI | Image understanding, image generation, speech-to-text, text-to-speech | **Give the assistant eyes and ears:** describe an image → transcribe a voice question → answer it → *speak the answer back* | Planned |
-| 39 | Reliability, cost and observability | Retries, timeouts, caching, rate limits, logging and tracing | **Harden the assistant:** retries with backoff → response caching → structured logs → *a cost report per request* | Planned |
-| 40 | Safety, security and ethics | Prompt injection, data leaks, secrets, validating outputs, moderation APIs, per-user tracking, bias and fairness | **Defend the Q&A bot:** block planted injections → redact personal data → moderate inputs and outputs → *a red-team and bias test set* | Planned |
-| 41 | Serving with FastAPI | Endpoints, request models, streaming, configuration | **Assistant API:** a health endpoint → an ask endpoint → stream answers → *API-key auth* | Planned |
-| 42 | Deployment | Deploying containers, the full stack with Compose, environment config, CI/CD, smoke tests | **Ship it:** a production image for the API → the full stack (API, Postgres, vector store) in Compose → a deploy workflow → *a post-deploy smoke test* | Planned |
+| 30 | Context engineering and memory | Context budgets, summarising and compacting history, long-term memory, prompt caching | **Long-chat assistant:** keep a conversation inside a token budget → summarise old turns → remember facts across sessions → use prompt caching → *measure what it saves* | Planned |
+| 31 | Embeddings and search | Vectors, cosine similarity, chunking, semantic search, local embedding models (sentence-transformers) | **Search the course lessons:** embed a sentence → rank chunks by similarity → chunk whole lessons → *recommend related lessons* | Planned |
+| 32 | Vector databases | What a vector store adds, indexing, metadata filters; Postgres with pgvector through Docker Compose (Qdrant as an option) | **Move search into pgvector:** start it with Compose → index the lesson chunks → query with a metadata filter → *update an edited lesson in place* | Planned |
+| 33 | Retrieval-augmented generation (RAG) | Retrieve, augment, generate; citing sources; RAG vs a long context | **Course Q&A bot:** retrieve top chunks → answer from them → cite sources → *say "I don't know" when retrieval is weak* | Planned |
+| 34 | Evals 1: test sets and metrics | Building test sets from real questions, retrieval metrics (recall@k), answer metrics, synthetic test cases | **Grade your Q&A bot:** a test set → retrieval metrics → answer metrics → *generate extra test cases with a model, and check them* | Planned |
+| 35 | Retrieval tuning | Measuring retrieval, chunk size and overlap, structure-aware chunking (headings, sentences), parent/child chunks, contextual chunk headers, query rewriting, hybrid search (keywords plus vectors), reranking, choosing an embedding model | **Make the Q&A bot find the right chunks:** a baseline recall@k → compare chunk sizes and overlaps → split by heading and by sentence → parent/child chunks → add context to each chunk → rewrite the query → hybrid search and rerank → *try a second embedding model*. Every step is graded on whether recall@k improved on a fixed test set | Planned |
+| 36 | Evals 2: judges and regression gates | LLM-as-judge, checking a judge against human labels, A/B tests of prompts, evals in CI, learning from bad answers | **Guard your Q&A bot:** a judge prompt → check it against 30 human labels → A/B test two prompts → fail CI on a regression → *turn logged bad answers into new test cases* | Planned |
+| 37 | Agents from scratch | Plan-act loops (ReAct), state, stopping conditions, step budgets | **Research agent:** a plan step → act with tools → keep state → stop when done → *a step budget and a final report* | Planned |
+| 38 | MCP: servers and clients | The Model Context Protocol: tools, resources and prompts; writing a server; calling one as a client; permissions | **Share your tools:** expose the course search as an MCP server → call it from your agent → add a resource and a prompt → *ask before a risky tool runs* | Planned |
+| 39 | Agent frameworks and multi-agent | What a framework (LangGraph) adds, graphs and state, supervisors and workers, a human in the loop | **Rebuild the research agent:** in LangGraph → a supervisor with two worker agents → a human approval step → *compare it with your hand-built agent on your eval set* | Planned |
+| 40 | Open models: Hugging Face and Ollama | Open vs closed models, the Hugging Face Hub, running models locally with Ollama (in a container), quantisation (GGUF) | **Go local:** pick a model from the Hub → run it with Ollama → switch your assistant to it → compare quantised sizes → *compare quality and speed with a hosted model on your eval set* | Planned |
+| 41 | Training basics | Tensors, a training loop in PyTorch, loss, train and validation splits, loss curves, overfitting, checkpoints | **Train a tiny model:** tensors → a training loop → a validation split and loss curves → spot and fix overfitting → *save and reload a checkpoint* | Planned |
+| 42 | Fine-tuning vs RAG, and the data | When fine-tuning helps and when RAG is better, dataset engineering: cleaning, deduplicating, splitting, synthetic examples | **Build a training set:** decide RAG or fine-tune for three cases → clean and deduplicate examples → split them → generate and filter extra examples → *write a data card* | Planned |
+| 43 | Fine-tune an open model | Full fine-tuning of a small classifier, LoRA with Hugging Face PEFT, evaluating base vs tuned, adapters, DPO, QLoRA | **Fine-tune for real:** fine-tune a small classifier on the CPU → LoRA on SmolLM2-135M (CPU) → evaluate base vs tuned on held-out data → save and merge the adapter → *DPO on preference pairs* → *QLoRA on a 1–3B model in a free Colab or Kaggle notebook* | Planned |
+| 44 | Multimodal AI *(optional)* | Image understanding, speech-to-text with a local Whisper model, text-to-speech | **Give the assistant eyes and ears:** describe an image → transcribe a voice question → answer it → *speak the answer back* | Planned |
+| 45 | Observability and tracing | Traces and spans, OpenTelemetry, Phoenix (run locally), cost and tokens per step, finding slow steps | **Trace the assistant:** trace every request → view traces in Phoenix → cost and tokens per step → find the slow step → *turn a bad trace into an eval case* | Planned |
+| 46 | Reliability, latency and cost | Retries, timeouts, caching, rate limits, fallback models, streaming, latency and cost budgets | **Harden the assistant:** retries with backoff → response caching → fall back to a second model → stream for perceived speed → *a latency and cost budget test* | Planned |
+| 47 | Safety, security and guardrails | Prompt injection, data leaks, secrets, input and output guardrails, moderation, bias and fairness | **Defend the Q&A bot:** block planted injections → redact personal data → input and output guardrails → moderate → *a red-team and bias test set* | Planned |
+| 48 | Serving with FastAPI | Endpoints, request models, streaming (SSE), configuration | **Assistant API:** a health endpoint → an ask endpoint → stream answers → *API-key auth* | Planned |
+| 49 | Serving open models fast *(optional)* | Inference servers, llama.cpp's server, OpenAI-compatible endpoints, tokens per second, batching, vLLM | **Serve a model:** serve a quantised model with llama.cpp on the CPU → call it as an OpenAI-compatible endpoint → measure tokens per second and batching → *vLLM on a free GPU notebook* | Planned |
+| 50 | Deployment | Deploying containers, the full stack with Compose, environment config, CI/CD, a free host (Render), smoke tests | **Ship it:** a production image for the API → the full stack (API, Postgres) in Compose → deploy to Render → a deploy workflow → *a post-deploy smoke test that runs your evals* | Planned |
 
 ## Capstones
 
@@ -114,28 +132,31 @@ built in tasks like any module.
 | --- | --- | --- | --- |
 | Git: team workflow | 5 | Scripted teammates push to a shared remote. You branch, merge through merge commits, resolve conflicts and sync to ship three features without losing anyone's work, then *tag a release*. | Built |
 | Python: study tracker | 24 | **Study tracker:** a packaged `study` command, built in 9 tasks: set up the package → a validated `Session` model → save and log sessions to SQLite → totals, the week and the streak → the `report` and `streak` commands → your own tests, which must catch planted bugs → CI on every push → release 1.0.0 with a changelog, a lock file and an annotated `studytrack-v1.0.0` tag → *optionally, run it in a container with its data in a volume* | Built, unreleased |
-| LLM: course assistant | 42 | A deployed assistant that answers questions about this course with RAG and citations, uses tools, returns structured output, passes its eval suite and is defended against prompt injection. | Planned |
+| LLM: course assistant | 50 | A deployed assistant that answers questions about this course with RAG and citations, uses tools, returns structured output, routes questions with the classifier you fine-tuned, exposes its search as an MCP server, is traced, passes its eval suite in CI and is defended against prompt injection. | Planned |
 
 ## Build order and totals
 
-Modules 0–24 (25 of 43), the Git capstone and the Python capstone are built: 0–24 and the Git
+Modules 0–24 (25 of 51), the Git capstone and the Python capstone are built: 0–24 and the Git
 capstone are released (v0.7.0); the Python capstone is built and waiting to be released. Modules are built in course order, each one finished, evaluated by the blind-learner
 workflow (`.claude/workflows/evaluate-module.js`) and released before the next.
 
-1. **LLM track:** modules 25 to 42, then the LLM capstone.
+1. **LLM track:** modules 25 to 50, then the LLM capstone. Before modules 41–43, a short spike times LoRA on SmolLM2-135M and a small classifier fine-tune in real 2-core and 4-core Codespaces, and the training size is set from it.
 
 ### Open questions
 
 - [x] HTTP modules (19, 26 onwards): **decided:** tests start a tiny local HTTP server (standard library) serving fixed JSON; learners use real `httpx` against localhost, and grading stays offline.
-- [ ] GitHub Models free tier: are its rate limits enough for the optional live-eval job across many learners?
+- [x] Live models (25 onwards): **decided:** GitHub Models was retired in July 2026. Graded checks use a fake client; live calls are optional, through one OpenAI-compatible client with the learner's own key (Gemini free tier, OpenRouter free models, or a local Ollama).
+- [x] Model client (26 onwards): **decided:** learners call the HTTP APIs directly with `httpx` (taught in module 19), not through a provider SDK, so they see the requests, streaming, errors and retries an SDK hides. Module 26 also adapts a second, differently shaped API and shows what an SDK does for you. No `openai` dependency.
+- [x] Retrieval tuning (35): **decided:** a module of its own, after Evals 1, so every chunking and retrieval change is measured with recall@k.
 - [x] Module 19 onwards: **decided:** per-track uv dependency groups (e.g. `python-extras`, `llm`). **Changed when building 19:** uv installs every group by default (`default-groups = "all"`), because a plain `uv sync` removes groups it wasn't asked for and would silently take packages away from a learner. The groups still record which track needs what.
-- [x] Docker modules (23, 24, 31, 42): **decided:** enable Docker-in-Docker in the devcontainer when module 23 is built, not before (done). A module can set `check_timeout` in `curriculum.toml` when its checks build images. Still open: keeping image builds fast enough for quick feedback.
-- [x] Optional modules (17, 23, 24): **decided:** they don't count toward the "N of M modules complete" total, so skipping costs nothing; completing one earns a ⭐.
-- [ ] Vector databases (31): Qdrant or Postgres with pgvector as the default store, both run through Compose?
-- [ ] RAG with a framework (33): LangChain or LlamaIndex?
-- [ ] Fine-tuning (37): which provider's fine-tuning API, given free CI can't train models?
-- [ ] Deployment (42): which free hosting platform to target?
+- [x] Docker modules (23, 24, 32, 40, 49, 50): **decided:** enable Docker-in-Docker in the devcontainer when module 23 is built, not before (done). A module can set `check_timeout` in `curriculum.toml` when its checks build images. Still open: keeping image builds fast enough for quick feedback.
+- [x] Optional modules (17, 23, 24, 44, 49): **decided:** they don't count toward the "N of M modules complete" total, so skipping costs nothing; completing one earns a ⭐.
+- [x] Vector databases (32): **decided:** Postgres with pgvector, reusing Compose from module 24; Qdrant is mentioned as an option.
+- [x] Frameworks (39): **decided:** the framework module is about agents (LangGraph), not RAG chains, because that's what 2026 job postings ask for.
+- [x] Fine-tuning (41–43): **decided:** real training on the Codespace CPU (a small classifier, and LoRA on SmolLM2-135M), graded from the dataset, config, loss log and adapter; QLoRA and DPO on a free GPU notebook are optional tasks. Open: the spike's timings decide the step counts.
+- [x] Deployment (50): **decided:** Render's free tier (no card; it sleeps when idle). Hugging Face Spaces now charges for app Spaces.
 
 ## Sources
 
 - [roadmap.sh: AI Engineer roadmap](https://roadmap.sh/ai-engineer), checked against Track 3 on 2026-12-06.
+- Track 3 revised on 2026-12-10 after a review against 27 AI-engineer job postings from 2026, the current roadmap.sh roadmap, Chip Huyen's *AI Engineering* ([table of contents](https://github.com/chiphuyen/aie-book/blob/main/ToC.md)), [Maxime Labonne's LLM course](https://github.com/mlabonne/llm-course) and published CPU fine-tuning runs. The full review, with its sources, is in [`llm-track-review.md`](llm-track-review.md).

@@ -5,9 +5,10 @@ import io
 from pathlib import Path
 
 from _checks import (
-    CLEAN, CONTAINERS, FROM_JSON, FUNCTION_TASKS, JSON_LINES, KEEP_GOING, MIXED, RULES, TASK3,
-    expect_hints, expect_narrow_except, expected_load, get_function, listed, normal, order_model,
-    pristine_export, raised_in, run, solution, working_reasons, write_lines,
+    CLEAN, CONTAINERS, FROM_JSON, FUNCTION_TASKS, JSON_LINES, JSON_LOADS_ADVICE, KEEP_GOING, MIXED,
+    RULES, TASK3, expect_hints, expect_narrow_except, expected_load, get_function, listed, normal,
+    order_model, pristine_export, raised_in, run, solution, uses_json_loads, working_reasons,
+    write_lines,
 )
 
 from course.testing import expect, fail
@@ -64,7 +65,7 @@ def check_orders(what, Order, orders, expected):
            "should become one Order in the list, in the order of the file.", see=TASK3)
 
 
-def explain_report(what, Order, raw, expected, intro, lines=MIXED):
+def explain_report(what, Order, raw, expected, intro, lines=MIXED, func=None):
     """The report for these lines is wrong: recognise the usual mistakes."""
     shown = listed(raw)
     if not all(isinstance(r, str) for r in raw):
@@ -106,6 +107,9 @@ def explain_report(what, Order, raw, expected, intro, lines=MIXED):
         fail(intro + f"{what} gave back the report:\n{shown}\nStart each entry with the line "
              "number, like this: f\"line {number}: {reason}\". It should be:\n"
              + listed(expected), see=TASK3)
+    if func is not None and uses_json_loads(func):
+        fail(intro + f"{what} gave back the report:\n{shown}\nIt should be:\n" + listed(expected)
+             + "\n" + JSON_LOADS_ADVICE, see=FROM_JSON)
     fail(intro + f"{what} gave back the report:\n{shown}\nIt should be:\n" + listed(expected),
          see=TASK3)
 
@@ -140,7 +144,7 @@ def test_bad_lines_are_reported_with_their_line_numbers(tmp_path):
     shown_file = "\n".join(f"  {n}: {text}" for n, text in enumerate(MIXED, start=1))
     intro = f"The file has these lines (1 is the first):\n{shown_file}\n\n"
     if normal(report) != normal(expected):
-        explain_report(what, Order, report, expected, intro)
+        explain_report(what, Order, report, expected, intro, func=func)
     check_orders(what, Order, orders, expected_orders)
 
 
@@ -182,7 +186,7 @@ def test_a_line_that_is_not_an_object(tmp_path):
                  f"{listed(expected)}\nLet Pydantic read each line, "
                  "Order.model_validate_json(line): it refuses anything that isn't an order, "
                  "with a clear message.", see=FROM_JSON)
-        explain_report(what, Order, report, expected, intro, lines)
+        explain_report(what, Order, report, expected, intro, lines, func=func)
     check_orders(what, Order, orders, expected_orders)
 
 

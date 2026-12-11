@@ -1,6 +1,9 @@
 """Handle a missing file name"""
 
-from _checks import TASK4, check_main_imports_quietly, check_problem_command, needs_package
+from _checks import (
+    TASK4, check_main_imports_quietly, check_only_missing_files_are_caught, check_problem_command,
+    needs_package,
+)
 
 
 def test_no_file_name_prints_usage():
@@ -13,9 +16,18 @@ def test_no_file_name_prints_usage():
 
 
 def test_missing_file_is_explained():
-    """A file that isn't there gets a short message, not a traceback"""
+    """A file that isn't there gets a short message that names it, not a traceback"""
     needs_package("Task 4")
     check_main_imports_quietly()
-    check_problem_command(["nope.csv"], "nope.csv",
-                          "print a short message that names the file, like "
-                          "error: can't find nope.csv, and return 1", see=TASK4)
+    # Two different names, so a message written out in full for one of them can't pass.
+    for name in ["nope.csv", "marks-2099.csv"]:
+        check_problem_command([name], name,
+                              f"print a short message that names the file, like "
+                              f"error: can't find {name}, and return 1", see=TASK4)
+
+
+def test_only_a_missing_file_is_caught():
+    """Only a missing file is caught: any other error still shows its traceback"""
+    needs_package("Task 4")
+    check_main_imports_quietly()
+    check_only_missing_files_are_caught()

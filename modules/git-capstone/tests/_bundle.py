@@ -21,6 +21,7 @@ The practice area is used only to make messages more precise.
 from __future__ import annotations
 
 import functools
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -226,7 +227,7 @@ def smoothie_fixed(repo: Path, ref: str) -> bool:
     method = " ".join(section(text, "## Method")).lower()
     return (
         text is not None and not has_markers(lines_of(text))
-        and "30 seconds" in method and "minute" not in method
+        and "30 seconds" in method and not re.search(r"\b30[\s-]*minutes?\b", method)
     )
 
 
@@ -503,8 +504,10 @@ def answer():
             )
         if not has_ref(dest, ORIGIN_MAIN) and show(dest, MAIN, "TEAM.md") is not None:
             fail(
-                "answer.bundle was made from shared.git, not from your own clone. The check needs your "
-                "clone, because it remembers what you pushed and pulled. Go into your clone with "
+                "answer.bundle has no origin/main in it, so it wasn't made from your own clone with `--all`. "
+                "The check needs your clone, because it remembers what you pushed and pulled. Two usual "
+                "causes: you left out `--all` (it packs origin/main, your branches and your tags), or you ran "
+                "the command in shared.git instead of your clone. Go into your clone with "
                 f"`cd {ME}` (from the course folder), then:\n  {BUNDLE_CMD}",
                 see=SEE_BUNDLE,
             )

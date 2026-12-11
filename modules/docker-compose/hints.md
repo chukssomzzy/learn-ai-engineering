@@ -10,6 +10,10 @@ Every `docker compose` command runs in `work/docker-compose`: `cd work/docker-co
 <details><summary>Hint 1</summary>Run <code>docker info</code>. If it fails, Docker isn't running. In a Codespace: wait a minute after it starts, then try again. On your own computer: start Docker Desktop (or Colima), and wait until it says it's running.</details>
 <details><summary>Hint 2: in a Codespace, it still fails</summary>Your Codespace may be older than the course's Docker support. Run <code>uv run course upgrade</code>, then press Ctrl+Shift+P (Cmd+Shift+P on a Mac) and choose <strong>Codespaces: Rebuild Container</strong>. Your files stay.</details>
 
+## Before any task: "too old for these checks"
+
+<details><summary>Hint 1</summary>Run <code>docker compose version</code>. The checks need Compose 2.24 or newer (a bigger number, like 5.0, is fine). Update Docker Desktop, or Colima and its Compose, or on Linux the <code>docker-compose-plugin</code> package, then check again. In a Codespace: <code>uv run course upgrade</code>, then <strong>Codespaces: Rebuild Container</strong>.</details>
+
 ## Task 1: Run Postgres with Compose
 
 <details><summary>Hint 1</summary>Copy the file from the lesson's <em>Your first compose.yaml</em> into <code>work/docker-compose/compose.yaml</code>, replacing the comments. Five lines: <code>services:</code>, <code>db:</code>, <code>image:</code>, <code>environment:</code>, <code>POSTGRES_PASSWORD:</code>, each one indented 2 spaces more than the one before (except <code>environment:</code>, which lines up with <code>image:</code>).</details>
@@ -50,7 +54,7 @@ Every `docker compose` command runs in `work/docker-compose`: `cd work/docker-co
       db:
         condition: service_healthy</pre></details>
 <details><summary>Hint 2: "only waits for the db container to START"?</summary><code>depends_on: [db]</code> and <code>- db</code> are the short form. Use the long form from Hint 1, with <code>condition: service_healthy</code>.</details>
-<details><summary>Hint 3: "runs pg_isready without -h"?</summary>Add <code>"-h", "localhost"</code> after <code>"pg_isready"</code> in the list. Without it, pg_isready says "ready" while Postgres is still setting itself up.</details>
+<details><summary>Hint 3: "runs pg_isready without -h" or "runs psql without -h"?</summary>Add <code>"-h", "localhost"</code> after <code>"pg_isready"</code> (or <code>"psql"</code>) in the list. Without it, the command talks to Postgres through a file inside the container, and says "ready" while Postgres is still setting itself up. A folder after <code>-h</code>, like <code>/var/run/postgresql</code>, is that same file: use <code>localhost</code>.</details>
 <details><summary>Hint 4: "has no interval:"?</summary>Add <code>interval: 2s</code> under <code>healthcheck:</code>, lined up with <code>test:</code>. Without it, Docker only checks every 30 seconds.</details>
 <details><summary>Hint 5: "never became healthy"?</summary>Run the health check yourself: <code>docker compose exec db pg_isready -h localhost -U postgres</code>. It should say <code>accepting connections</code>. Even if it does, your <code>test:</code> list may be the problem: each word is its own item, in double quotes, with a comma between items (see Hint 6).</details>
 <details><summary>Hint 6: "as ONE item after CMD" or "Docker can't find the program its health check tries to run"?</summary>In a <code>CMD</code> list, every word is its own item. <code>["CMD", "pg_isready -h localhost -U postgres"]</code> makes Docker look for a program with that whole long name. Write <code>["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]</code> instead. (<code>["CMD-SHELL", "pg_isready -h localhost -U postgres"]</code>, with one string, works too.)</details>

@@ -3,6 +3,7 @@
 from _checks import (
     ANNOTATED,
     FIXING,
+    MONOREPO,
     PREFIX,
     PUSH_HINT,
     PUSHING,
@@ -25,10 +26,11 @@ def newest():
     tags = release_tags()
     if not tags:
         v = suggested_version()
-        fail(other_tag_message() or (
+        misnamed = other_tag_message()
+        fail(misnamed or (
             f"There's no {PREFIX}<version> tag yet. On main, once Task 2's commit is pushed:\n"
             f"  git tag -a {PREFIX}{v} -m \"{tag_message(v)}\"\n  git push origin {PREFIX}{v}\n"
-            + PUSH_HINT), see=TASK3)
+            + PUSH_HINT), see=MONOREPO if misnamed else TASK3)
     return tags[0]
 
 

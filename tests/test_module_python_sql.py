@@ -26,6 +26,18 @@ OVERDUE = FUNCTIONS["overdue"]
 PER_MEMBER = FUNCTIONS["loans_per_member"]
 MANY = FUNCTIONS["lend_many"]
 
+# The overdue() SQL kept in a variable outside the function: a correct way to write it.
+OVERDUE_CONSTANT = '''
+OVERDUE_SQL = """
+    SELECT members.name, books.title, loans.due
+    FROM loans
+    JOIN books ON books.id = loans.book_id
+    JOIN members ON members.id = loans.member_id
+    WHERE loans.due < ?
+    ORDER BY loans.due
+"""
+'''
+
 
 def check(learner):
     return course(learner, "check", "python-sql")
@@ -457,6 +469,121 @@ return sorted(result, key=lambda r: (-r["on_loan"], r["name"]))''')),
                                    "def loans_per_member(conn):\n" + INDEX.lstrip("\n"))),
         "only made when loans_per_member() runs",
     ),
+    # A missing comma in CREATE TABLE: a syntax error, or a type that swallows the next column.
+    "create_missing_comma_after_not_null": (
+        dict(create_tables=swap(CREATE, "title TEXT NOT NULL,", "title TEXT NOT NULL")),
+        ("This is probably a missing comma between two columns", "`author TEXT NOT NULL,`",
+         "doesn't end with a comma"),
+        "look for a misspelt keyword",
+    ),
+    "create_missing_comma_after_primary_key": (
+        dict(create_tables=swap(CREATE, "id INTEGER PRIMARY KEY,\n            name TEXT NOT NULL",
+                                "id INTEGER PRIMARY KEY\n            name TEXT NOT NULL")),
+        ("This is probably a missing comma between two columns", "`name TEXT NOT NULL`"),
+    ),
+    "create_missing_comma_in_loans": (
+        dict(create_tables=swap(CREATE, "REFERENCES books (id),", "REFERENCES books (id)")),
+        ("This is probably a missing comma between two columns", "`member_id INTEGER NOT NULL"),
+    ),
+    "create_missing_comma_swallowed_by_type": (
+        dict(create_tables=swap(CREATE, "title TEXT NOT NULL,\n            author TEXT NOT NULL,",
+                                "title TEXT\n            author TEXT NOT NULL,")),
+        ("Missing: author", "This is probably a missing comma between two columns", "`author TEXT NOT NULL,`"),
+    ),
+    "create_missing_comma_swallowed_in_loans": (
+        dict(create_tables=swap(CREATE, "member_id INTEGER NOT NULL REFERENCES members (id),\n            due TEXT NOT NULL",
+                                "member_id INTEGER\n            due TEXT NOT NULL")),
+        ("Missing: due", "This is probably a missing comma between two columns", "`due TEXT NOT NULL`"),
+    ),
+    # Task 1 again: rules that are in the lesson
+    "loans_book_id_nullable": (
+        dict(create_tables=swap(CREATE, "book_id INTEGER NOT NULL UNIQUE", "book_id INTEGER UNIQUE")),
+        "A loan with no book_id was accepted",
+    ),
+    "loans_due_nullable": (
+        dict(create_tables=swap(CREATE, "due TEXT NOT NULL", "due TEXT")),
+        "A loan with no due was accepted",
+    ),
+    # A syntax error that is not a missing comma between columns gets the general message.
+    "overdue_where_without_value": (
+        dict(overdue=swap(OVERDUE, "loans.due < ?", "loans.due <")),
+        "The SQL has a mistake just before 'ORDER'",
+        "This is probably a missing comma",
+    ),
+    # Task 2: values in the wrong shape, and SQL kept in a variable
+    "give_back_missing_comma": (
+        dict(give_back=swap(GIVE_BACK, "(book_id,)", "(book_id)")),
+        ("(book_id,), not (book_id)", "a tuple with one item needs a comma"),
+    ),
+    "books_by_variable_percent": (
+        dict(books_by=fn("books_by(conn, author)", '''
+sql = "SELECT * FROM books WHERE author = '%s' ORDER BY year"
+rows = conn.execute(sql % author).fetchall()
+return [dict(row) for row in rows]''')),
+        "builds its SQL text with %",
+    ),
+    "books_by_variable_plus_equals": (
+        dict(books_by=fn("books_by(conn, author)", '''
+sql = "SELECT * FROM books WHERE author = '"
+sql += author
+sql += "' ORDER BY year"
+rows = conn.execute(sql).fetchall()
+return [dict(row) for row in rows]''')),
+        "builds its SQL text with +=",
+    ),
+    "books_by_variable_reassigned": (
+        dict(books_by=fn("books_by(conn, author)", '''
+sql = "SELECT * FROM books WHERE author = "
+sql = sql + '"' + author + '"'
+rows = conn.execute(sql).fetchall()
+return [dict(row) for row in rows]''')),
+        "builds its SQL text with +",
+    ),
+    "books_by_variable_format": (
+        dict(books_by=fn("books_by(conn, author)", '''
+sql = "SELECT * FROM books WHERE author = '{}' ORDER BY year"
+rows = conn.execute(sql.format(author)).fetchall()
+return [dict(row) for row in rows]''')),
+        "builds its SQL text with .format()",
+    ),
+    "books_by_variable_in_fstring": (
+        dict(books_by=fn("books_by(conn, author)", '''
+start = "SELECT * FROM books"
+rows = conn.execute(f"{start} WHERE author = '{author}' ORDER BY year").fetchall()
+return [dict(row) for row in rows]''')),
+        "builds its SQL text with an f-string",
+    ),
+    # Task 3: a plain INSERT that quietly skips the bad row
+    "lend_or_ignore": (
+        dict(lend=swap(LEND, "INSERT INTO loans", "INSERT OR IGNORE INTO loans")),
+        ("Your SQL says OR IGNORE, OR REPLACE or ON CONFLICT", "Write a plain INSERT"),
+        "your code caught it and hid it",
+    ),
+    # Task 4: the day sneaks into the SQL in a way the code check can't see
+    "overdue_question_mark_replaced": (
+        dict(overdue=fn("overdue(conn, today)", '''
+sql = """
+    SELECT members.name, books.title, loans.due
+    FROM loans
+    JOIN books ON books.id = loans.book_id
+    JOIN members ON members.id = loans.member_id
+    WHERE loans.due < ?
+    ORDER BY loans.due
+"""
+rows = conn.execute(sql.replace("?", "'" + today + "'")).fetchall()
+return [dict(row) for row in rows]''')),
+        "The day was read as SQL",
+        "builds its SQL text",
+    ),
+    # Task 5: rules in create_tables that break the checks' own example rows
+    "members_name_unique": (
+        dict(create_tables=swap(CREATE, "name TEXT NOT NULL", "name TEXT NOT NULL UNIQUE")),
+        "take UNIQUE off name",
+    ),
+    "books_by_extra_column": (
+        dict(create_tables=swap(CREATE, "year INTEGER\n", "year INTEGER,\n            notes TEXT\n")),
+        ("Yours has an extra key, 'notes'", "list the columns you want after SELECT"),
+    ),
 }
 
 
@@ -476,6 +603,20 @@ def test_likely_mistake_gets_its_own_message(learner, name):
         assert m in r.stdout, r.stdout
     for w in as_tuple(wrong[0]) if wrong else ():
         assert w not in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("old, new, column", [
+    ("title TEXT NOT NULL,", "title TEXT NOT NULL", "author TEXT NOT NULL,"),   # syntax error
+    ("title TEXT NOT NULL,\n            author TEXT NOT NULL,",
+     "title TEXT\n            author TEXT NOT NULL,", "author TEXT NOT NULL,"),   # swallowed by the type
+])
+def test_missing_comma_names_the_line_it_is_on(learner, old, new, column):
+    start(learner, "python-sql")
+    python_sql.write(learner, create_tables=swap(CREATE, old, new))
+    r = check(learner)
+    lines = (learner / "work/python-sql/solution.py").read_text().splitlines()
+    number = next(i for i, line in enumerate(lines, 1) if line.strip() == column)
+    assert f"Line {number} of work/python-sql/solution.py is `{column}`" in r.stdout, r.stdout
 
 
 @pytest.mark.parametrize("code", [
@@ -531,6 +672,19 @@ sql = """
     ORDER BY COUNT(loans.member_id) DESC, members.name ASC
 """
 return [dict(row) for row in conn.execute(sql).fetchall()]''')),
+    dict(overdue=OVERDUE_CONSTANT + fn("overdue(conn, today)", '''
+return [dict(row) for row in conn.execute(OVERDUE_SQL, (today,)).fetchall()]''')),
+    dict(books_by=fn("books_by(conn, author)", '''
+sql = "SELECT * FROM books WHERE author = ?"
+sql += " ORDER BY year"
+if not author:
+    raise ValueError(f"can't delete or update a book with no author: {author!r}")
+return [dict(row) for row in conn.execute(sql, (author,)).fetchall()]''')),
+    dict(books_by=fn("books_by(conn, author)", '''
+rows = conn.execute("SELECT * FROM books WHERE author = ? ORDER BY year", (author,)).fetchall()
+label = f"found {len(rows)} in {rows}"
+count = len(rows) + 1
+return [dict(row) for row in rows + []]''')),
     dict(lend_many=fn("lend_many(conn, book_ids, member_id, due)", '''
 with conn:
     conn.executemany(
@@ -538,7 +692,10 @@ with conn:
         [(book_id, member_id, due) for book_id in book_ids],
     )''')),
 ], ids=["create_lowercase_table_constraints", "add_book_named_params_commit", "add_member_list_param",
-        "books_by_split_sql_text", "books_by_loop", "lend_commit", "overdue_aliases_named", "per_member_outer_join", "lend_many_executemany"])
+        "books_by_split_sql_text", "books_by_loop", "lend_commit", "overdue_aliases_named", "per_member_outer_join",
+        "overdue_sql_in_a_module_constant", "books_by_sql_built_from_constants_and_prose_fstring",
+        "books_by_names_that_hold_query_results",
+        "lend_many_executemany"])
 def test_other_correct_solutions_pass(learner, code):
     start(learner, "python-sql")
     python_sql.write(learner, **code)

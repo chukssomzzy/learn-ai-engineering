@@ -12,6 +12,9 @@
 <details><summary>Hint 5: "no title was accepted" or "a year may be left empty"?</summary><code>title</code>, <code>author</code> and <code>name</code> are <code>TEXT NOT NULL</code>. <code>year</code> is just <code>INTEGER</code>, with no <code>NOT NULL</code>.</details>
 <details><summary>Hint 6: "You can only execute one statement at a time"?</summary>Each <code>conn.execute()</code> runs <strong>one</strong> statement. Don't put both <code>CREATE TABLE</code>s in the same triple-quoted string. Write one <code>conn.execute("""CREATE TABLE IF NOT EXISTS books (...)""")</code>, then a second <code>conn.execute("""CREATE TABLE IF NOT EXISTS members (...)""")</code> under it.</details>
 
+<details><summary>Hint 7: 'near "author": syntax error', or "a missing comma"?</summary>Every column in <code>CREATE TABLE</code> ends with a comma, except the last one. Look at the line the check names, and at the line above it: that one needs a comma at the end. Without it, SQLite reads the next column's name as part of the line above. A column that ends with <code>TEXT</code> or <code>INTEGER</code> and no comma swallows the next column's name, so that column is just missing.</details>
+<details><summary>Hint 8: "Check the spelling: books"?</summary>The tables are called <code>books</code> and <code>members</code>, all lower case, and plural. The checks look for exactly those names.</details>
+
 ## Task 2: Add and find books
 
 <details><summary>Hint 1: add_book</summary><pre>with conn:
@@ -27,7 +30,7 @@ return cur.lastrowid</pre></details>
     "SELECT * FROM books WHERE author = ? ORDER BY year", (author,)
 ).fetchall()
 return [dict(row) for row in rows]</pre></details>
-<details><summary>Hint 6: "sqlite3.Row objects" or "the cursor"?</summary><code>fetchall()</code> collects the rows from the cursor, and <code>dict(row)</code> turns each <code>sqlite3.Row</code> into a real dictionary. You need both.</details>
+<details><summary>Hint 6: "gave back None", "the cursor" or "sqlite3.Row objects"?</summary>"None" means no <code>return</code> line ran: <code>add_book</code> and <code>add_member</code> end with <code>return cur.lastrowid</code>, and <code>books_by</code> with <code>return [dict(row) for row in rows]</code>. <code>fetchall()</code> collects the rows from the cursor, and <code>dict(row)</code> turns each <code>sqlite3.Row</code> into a real dictionary. You need both.</details>
 
 ## Task 3: Lend and return books
 
@@ -43,7 +46,9 @@ return [dict(row) for row in rows]</pre></details>
 <details><summary>Hint 3: "caught it and hid it"?</summary>Take out the <code>try</code> / <code>except</code> in <code>lend</code>. The <code>IntegrityError</code> is the database saying no: the caller needs to hear it.</details>
 <details><summary>Hint 4: give_back</summary><pre>with conn:
     conn.execute("DELETE FROM loans WHERE book_id = ?", (book_id,))</pre>Compare <code>book_id</code>, not <code>id</code>: the loan's own id is a different number.</details>
-<details><summary>Hint 5: "deleted every loan"?</summary>Your <code>DELETE</code> has no <code>WHERE</code>, so it deletes every row. Add <code>WHERE book_id = ?</code>.</details>
+<details><summary>Hint 5: "should delete the loan, from the loans table"?</summary><code>give_back</code> deletes the <em>loan</em>, not the book: <code>DELETE FROM loans WHERE book_id = ?</code>. The book stays in the library.</details>
+<details><summary>Hint 6: "OR IGNORE" in the message?</summary>Write a plain <code>INSERT INTO loans ...</code>. <code>INSERT OR IGNORE</code> tells SQLite to skip a row it doesn't like, without an error, so the caller never hears that the loan didn't happen.</details>
+<details><summary>Hint 7: "deleted every loan"?</summary>Your <code>DELETE</code> has no <code>WHERE</code>, so it deletes every row. Add <code>WHERE book_id = ?</code>.</details>
 
 ## Task 4: Find overdue loans
 
@@ -57,6 +62,7 @@ return [dict(row) for row in rows]</pre></details>
 """, (today,)).fetchall()</pre>Then give back <code>[dict(row) for row in rows]</code>.</details>
 <details><summary>Hint 2: "due today, so it isn't late yet"?</summary>Overdue means due <strong>before</strong> today: <code>&lt;</code>, not <code>&lt;=</code>.</details>
 <details><summary>Hint 3: "more rows than loans" or "not a real loan"?</summary>Every <code>JOIN</code> needs an <code>ON</code> that compares a foreign key with the id it points at: <code>books.id = loans.book_id</code> and <code>members.id = loans.member_id</code>.</details>
+<details><summary>Hint 4: "The day was read as SQL"?</summary>Put a <code>?</code> where the day goes, with no quotes around it, and pass <code>(today,)</code> as the second argument of <code>execute()</code>. That holds even when the SQL text is kept in a variable first: never <code>.replace()</code>, <code>+</code> or <code>%</code> the day into it.</details>
 
 ## Task 5: Count loans per member
 
@@ -69,7 +75,8 @@ return [dict(row) for row in rows]</pre></details>
     ORDER BY on_loan DESC, members.name
 """).fetchall()</pre>Then give back <code>[dict(row) for row in rows]</code>.</details>
 <details><summary>Hint 3: Linus is missing, or has 1 loan?</summary>Missing: use <code>LEFT JOIN</code>, so members with no loans still get a row. One loan: count <code>COUNT(loans.id)</code>, not <code>COUNT(*)</code>, which counts the empty row <code>LEFT JOIN</code> made for him.</details>
-<details><summary>Hint 4: the two Adas counted together?</summary><code>GROUP BY members.id</code>, not <code>members.name</code>: two members can share a name.</details>
+<details><summary>Hint 4: "ORDER BY on_loan DESC, members.name"?</summary>Most loans first, then by name: <code>ORDER BY on_loan DESC, members.name</code>. <code>DESC</code> means biggest first. Without it, the rows come back in any order.</details>
+<details><summary>Hint 5: the two Adas counted together?</summary><code>GROUP BY members.id</code>, not <code>members.name</code>: two members can share a name.</details>
 
 ## Task 6: Lend several books at once
 

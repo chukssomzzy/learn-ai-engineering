@@ -1,17 +1,16 @@
 """Publish releases from tags"""
 
 from _checks import (
-    BUILD,
-    GH_RELEASE,
-    PERMISSIONS,
     PREFIX,
     RELEASE_FILE,
     TASK4,
+    GH_RELEASE,
     TRIGGERS,
     WORKFLOW_SEE,
     YAML_SEE,
     release_tags,
     release_workflow,
+    see_for,
     head_version,
     semver,
     short,
@@ -33,7 +32,7 @@ def test_release_workflow_runs_on_tags():
     if g.wf is None:
         fail(g.missing, see=TASK4)
     if g.problem("file"):
-        fail(g.problem("file"), see=YAML_SEE if g.wf.error else WORKFLOW_SEE)
+        fail(g.problem("file"), see=YAML_SEE if g.wf.error else see_for(g.problem("file"), WORKFLOW_SEE))
     if g.problem("trigger"):
         fail(g.problem("trigger"), see=TRIGGERS)
 
@@ -45,9 +44,7 @@ def test_release_workflow_builds_and_releases():
         fail(FIRST, see=TASK4)
     problem = g.problem("job")
     if problem:
-        see = PERMISSIONS if ("permission" in problem or "token" in problem) else \
-            BUILD if "uv build" in problem and "release" not in problem else GH_RELEASE
-        fail(problem, see=see)
+        fail(problem, see=see_for(problem, GH_RELEASE))
 
 
 def test_a_release_tag_ran_it():

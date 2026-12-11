@@ -187,7 +187,7 @@ def test_a_commit_bisect_only_tested_is_not_called_a_swap(learner):
         first = out.index("tested on the way, not its answer")
         assert "is the first bad commit" in out[first:]
         assert "swapped" not in out[:first], out
-        assert "Only if bisect itself printed this commit" in out, out
+        assert "Only if bisect really printed this commit on that line" in out, out
     assert sha(facts.FIRST_BAD + 1).startswith("f035e57")
 
 
@@ -381,6 +381,33 @@ def test_fix_message_without_the_hash_is_explained(learner):
     assert f'that\'s {HEAD_SHA[:7]} "Thank the testers in the README"' in r.stdout, r.stdout
 
 
+def test_a_cut_short_hash_in_the_fix_message_is_explained(learner):
+    tasks_1_and_2(learner)
+    git_bisect.fix(learner, BAD[:6])  # "broken in 1784e5": one character short
+    repo = git_bisect.scenario(learner)
+    git_bisect.bundle(learner)
+    r = course(learner, "check", "git-bisect")
+    out = " ".join(r.stdout.split())
+    assert r.returncode == 1 and "cut too short" in out and f"first 7 characters: {BAD[:7]}" in out, out
+    assert "None of the commit messages" not in out, out
+    # A number that only looks like a hash (a year) still gets the general message.
+    git(repo, "switch", "-q", "fix-grade")
+    git(repo, "commit", "-q", "--amend", "-m", "Fix grade() at the band edges, as agreed in 2024")
+    git_bisect.bundle(learner)
+    out = " ".join(course(learner, "check", "git-bisect").stdout.split())
+    assert "None of the commit messages" in out and "cut too short" not in out, out
+
+
+def test_bundle_with_no_branches_is_explained(learner):
+    tasks_1_and_2(learner)
+    repo = git_bisect.scenario(learner)
+    git(repo, "tag", "just-a-tag", "main")
+    git(repo, "bundle", "create", "-q", "../../work/git-bisect/answer.bundle", "just-a-tag")
+    out = " ".join(course(learner, "check", "git-bisect").stdout.split())
+    assert "answer.bundle has no main branch (it has no branches at all)." in out, out
+    assert "only no branches" not in out, out
+
+
 def test_stale_bundle_is_explained(learner):
     found = tasks_1_and_2(learner)
     git_bisect.bundle(learner)  # bundled before fixing anything
@@ -410,6 +437,32 @@ def test_skip_log_mistakes_are_explained(learner, tmp_path):
     _, log = git_bisect.bisect_run(repo, git_bisect.PYTEST)  # from v1.0: nothing to skip
     write(learner, "skip_log.txt", log)
     assert "never landed on" in course(learner, "check", "git-bisect").stdout
+
+
+def test_a_script_that_skips_everything_is_explained(learner):
+    start(learner, "git-bisect")
+    git_bisect.solve(learner)
+    repo = git_bisect.scenario(learner)
+    git(repo, "bisect", "start", "main", "v0.1")
+    git(repo, "bisect", "run", sys.executable, "-c", "raise SystemExit(125)", check=False)  # skips every commit
+    write(learner, "skip_log.txt", git(repo, "bisect", "log"))
+    git(repo, "bisect", "reset")
+    out = " ".join(course(learner, "check", "git-bisect").stdout.split())
+    assert "only skipped commits left to test" in out and "skipped too much" in out, out
+    assert "Keep going" not in out, out
+
+
+def test_swapped_answers_in_the_skip_log_point_at_the_good_bad_rule(learner):
+    start(learner, "git-bisect")
+    git_bisect.solve(learner)
+    wrong = sha(facts.FIRST_BAD + 1)  # a commit after the real answer: good and bad were swapped somewhere
+    write(learner, "skip_log.txt",
+          "git bisect start 'main' 'v0.1'\n"
+          f"# skip: [{sha(facts.UNTESTABLE)}] Add top_students()\ngit bisect skip {sha(facts.UNTESTABLE)}\n"
+          f"# first bad commit: [{wrong}] Add report_card()\n")
+    out = " ".join(course(learner, "check", "git-bisect").stdout.split())
+    assert "good and bad got swapped" in out, out
+    assert "lesson.md#testing-each-step" in out and "commits-you-cant-test" not in out, out
 
 
 def test_check_script_exit_codes_match_the_lesson(tmp_path):

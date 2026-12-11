@@ -27,7 +27,7 @@ questions:
   - 2e5c0f990f845325e5759a1245f6610ce00d5b54d94970f2c73470913a814906
 - id: q3
   type: token
-  prompt: What is the exact name of the file that makes a folder a (regular) package?
+  prompt: What is the exact name of the file (with its extension) that makes a folder a package?
   see: lesson.md#packages-a-folder-of-modules
   salt: d20ad4af
   answers:
@@ -37,7 +37,7 @@ questions:
   prompt: '`python work/python-packages/reportcard/report.py` stops with `ImportError: attempted relative
     import with no known parent package`. What''s the best fix?'
   options:
-    a: Delete the dots from every import in the package
+    a: Delete the dots from every import in the package (then `python -m reportcard` stops finding its modules)
     b: 'Run it by name, from the folder that holds `reportcard`: `python -m reportcard.report`'
     c: Rename `report.py` to `__init__.py`
     d: Add `import reportcard` at the top of `report.py`
@@ -47,7 +47,7 @@ questions:
   - 97b8296659aa4be4854f1051fa44d996eb605b6ebfdcfb8a5bc5ed77480a742d
 - id: q5
   type: multi
-  prompt: Which of these are true? (Pick every one that is, e.g. `a,b`.)
+  prompt: Which of these are true? (Pick every one that is, like `a,c`.)
   options:
     a: '`uv add rich` adds rich to `dependencies` in pyproject.toml and installs it into the project''s
       `.venv`'

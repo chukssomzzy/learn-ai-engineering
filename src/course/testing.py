@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -58,6 +59,20 @@ def slug() -> str:
     return work_dir().name
 
 
+# What Python says when async-only code sits outside an `async def` (the words differ a little
+# between versions): "'await' outside async function", "'async with' outside async function",
+# "'await' outside function" (at the top of a file), "asynchronous comprehension outside of ...".
+_ASYNC_OUTSIDE = re.compile(r"^'(await|async with|async for)' outside|^asynchronous comprehension outside")
+
+
+def _async_keyword(exc: SyntaxError) -> str | None:
+    """The async-only keyword a SyntaxError complains about, or None for any other syntax error."""
+    match = _ASYNC_OUTSIDE.match(exc.msg or "")
+    if not match:
+        return None
+    return match.group(1) or "async for"
+
+
 def load_solution(filename: str = "solution.py") -> ModuleType:
     """Import the learner's file, turning crashes into friendly failures."""
     path = work_dir() / filename
@@ -79,6 +94,13 @@ def load_solution(filename: str = "solution.py") -> ModuleType:
             see="lesson.md#functions",
         )
     except SyntaxError as exc:
+        keyword = _async_keyword(exc)
+        if keyword:
+            fail(
+                f"Python couldn't read {rel}: on line {exc.lineno}, `{keyword}` can only be used inside "
+                "an `async def` function. Did you write `def` instead of `async def`?",
+                see="lesson.md#reading-an-error",
+            )
         fail(
             f"Python couldn't read {rel}: there's a syntax error on line {exc.lineno}"
             f" ({exc.msg}). Look for a missing colon, bracket or quote on or just before that line.",

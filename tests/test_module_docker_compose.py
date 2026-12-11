@@ -198,6 +198,16 @@ COMPOSE_MISTAKES = {
     "healthcheck_on_app": (dict(db_health="", app=PARTS["app"] + PARTS["db_health"]), "The healthcheck: is on app"),
     "pg_isready_without_host": (swap("db_health", '"pg_isready", "-h", "localhost",', '"pg_isready",'),
                                 "runs pg_isready without -h"),
+    "psql_without_host": (swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                               '["CMD", "psql", "-U", "postgres", "-c", "SELECT 1"]'),
+                          "runs psql without -h"),
+    "psql_in_a_shell_without_host": (swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                                          '["CMD-SHELL", "psql -U postgres -c \'SELECT 1\'"]'),
+                                     "runs psql without -h"),
+    "host_is_the_socket_folder": (swap("db_health", '"-h", "localhost"', '"-h", "/var/run/postgresql"'),
+                                  "a host that is a folder (/var/run/postgresql)"),
+    "host_flag_without_a_value": (swap("db_health", '"-h", "localhost", "-U"', '"-h", "-U"'),
+                                  "runs pg_isready without -h"),
     "healthcheck_echo": (swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]', "echo ok"),
                          "doesn't ask Postgres anything"),
     "no_interval": (swap("db_health", "      interval: 2s\n", ""), "has no interval:"),
@@ -368,6 +378,20 @@ ALSO_RIGHT = {
                                "pg_isready -h localhost -U postgres"),
     "cmd_shell_healthcheck": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
                                   '["CMD-SHELL", "pg_isready --host=localhost -U postgres"]'),
+    "psql_with_host": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                           '["CMD", "psql", "-h", "localhost", "-U", "postgres", "-c", "SELECT 1"]'),
+    "psql_joined_host_flag": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                                  '["CMD-SHELL", "psql -hlocalhost -U postgres -c \'SELECT 1\'"]'),
+    "pg_isready_joined_host_flag": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                                        '["CMD-SHELL", "pg_isready -hlocalhost -U postgres"]'),
+    "psql_long_host_flag": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                                '["CMD-SHELL", "psql --host localhost -U postgres -c \'SELECT 1\'"]'),
+    "psql_connection_string": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                                   '["CMD-SHELL", "psql \'host=localhost user=postgres\' -c \'SELECT 1\'"]'),
+    "psql_address": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                         '["CMD-SHELL", "psql postgresql://postgres@localhost/postgres -c \'SELECT 1\'"]'),
+    "pghost_in_front": swap("db_health", '["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]',
+                            '["CMD-SHELL", "PGHOST=localhost pg_isready -U postgres"]'),
     "other_host_port": swap("app", '"8000:8000"', '"8080:8000"'),
     "long_ports": swap("app", '      - "8000:8000"\n', "      - target: 8000\n        published: 8000\n"),
     "build_mapping": swap("app", "build: ./app", "build:\n      context: ./app"),
@@ -384,6 +408,64 @@ def test_other_right_answers_pass(tmp_path, name):
     repo = make_repo(tmp_path)
     (repo / "work" / SLUG / "compose.yaml").write_text(compose(**ALSO_RIGHT[name]))
     assert checks.static_problem(repo / "work" / SLUG, 5) is None
+
+
+@pytest.mark.parametrize("insert", [
+    "INSERT INTO public.books (title, author, year) VALUES ('Dune', 'Frank Herbert', 1965);",
+    'INSERT INTO "books" (title, author, year) VALUES (\'Dune\', \'Frank Herbert\', 1965);',
+    'INSERT INTO "public"."books" (title, author, year) VALUES (\'Dune\', \'Frank Herbert\', 1965);',
+    "insert into public . books(title, author, year) values ('Dune', 'Frank Herbert', 1965);",
+    "INSERT INTO books\n    (title, author, year) VALUES ('Dune', 'Frank Herbert', 1965);",
+])
+def test_the_books_table_may_be_written_with_its_schema_or_quotes(tmp_path, insert):
+    repo = make_repo(tmp_path)
+    work = repo / "work" / SLUG
+    (work / "seed" / "02-books.sql").write_text(insert + "\n")
+    assert checks.static_problem(work, 5) is None
+
+
+@pytest.mark.parametrize("create", [
+    "CREATE TABLE public.books (id SERIAL PRIMARY KEY, title TEXT, author TEXT, year INTEGER);",
+    'CREATE TABLE IF NOT EXISTS "books" (id SERIAL PRIMARY KEY, title TEXT, author TEXT, year INTEGER);',
+])
+def test_the_create_table_may_name_the_table_with_its_schema_or_quotes(tmp_path, create):
+    repo = make_repo(tmp_path)
+    work = repo / "work" / SLUG
+    (work / "seed" / "01-tables.sql").write_text(create + "\n")
+    assert checks.static_problem(work, 5) is None
+
+
+@pytest.mark.parametrize("insert", [
+    "INSERT INTO books_archive (title) VALUES ('Dune');",
+    "INSERT INTO public.books_old (title) VALUES ('Dune');",
+    "INSERT INTO other.bookshelf (title) VALUES ('Dune');",
+    "-- INSERT INTO nothing\nSELECT 1;",
+])
+def test_inserts_into_another_table_are_still_not_books(tmp_path, insert):
+    repo = make_repo(tmp_path)
+    work = repo / "work" / SLUG
+    (work / "seed" / "02-books.sql").write_text(insert + "\n")
+    found = checks.static_problem(work, 5)
+    assert found and "no file that adds books" in found[1], found
+
+
+# ---------------------------------------------------------------------------------------------
+# The lesson, quiz and hints agree with what the checks need
+# ---------------------------------------------------------------------------------------------
+
+def test_the_lesson_and_hints_say_compose_needs_to_be_2_24_or_newer():
+    lesson = (MODULE / "lesson.md").read_text()
+    before = lesson.split("## Before you start: is Docker running?")[1].split("\n## ")[0]
+    assert "2.24 or newer" in before
+    hints = (MODULE / "hints.md").read_text()
+    assert 'Before any task: "too old for these checks"' in hints and "2.24" in hints
+    assert "too old for these checks" in (MODULE / "tests" / "_checks.py").read_text()
+
+
+def test_quiz_q5_asks_for_the_whole_command_without_options():
+    quiz = (MODULE / "quiz.yaml").read_text()
+    q5 = quiz.split("- id: q5")[1].split("- id: q6")[0]
+    assert "whole command" in q5 and "docker compose" in q5 and "no options" in q5
 
 
 # ---------------------------------------------------------------------------------------------

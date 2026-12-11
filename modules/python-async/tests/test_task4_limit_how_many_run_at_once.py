@@ -63,6 +63,11 @@ def check_limit(module, whole, count, limit):
     expect(got is not None,
            f"{what} gave back None. It needs a `return`: `return await asyncio.gather(*jobs)`.",
            see=TASK4)
+    if isinstance(got, list) and 0 < len(got) < count:
+        fail(f"{what} came back with only {len(got)} result{'' if len(got) == 1 else 's'}, but there "
+             f"are {count} urls. Is a `return` indented inside the `for` loop? It ends the function "
+             "on the first pass. Put `return await asyncio.gather(*jobs)` after the loop, lined "
+             "up with `for`.", see=TASK4)
     expect(got == want, f"{what} should give back {want!r} but gave back {got!r}.", see=TASK4)
     expect(server.total == count,
            f"{what} sent {server.total} requests: it should send exactly one per url, {count}.",

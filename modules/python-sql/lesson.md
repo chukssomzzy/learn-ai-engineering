@@ -156,8 +156,10 @@ A database keeps data in **tables**. A table looks like a spreadsheet:
 - Each **row** is one thing: one book. It's like one dictionary in a list of
   dictionaries, where every dictionary has the same keys.
 - The **primary key** (`id` here) is a column whose value is different in every
-  row, so it names exactly one row: "book 2" is always *Emma*, even if there are
-  two books called *Emma*.
+  row, so it names exactly one row: "book 2" is the row with `id` 2, even if
+  there are two books called *Emma*. (If you delete the newest row, SQLite can
+  give its number to the next new row. So don't keep an `id` after you delete
+  its row.)
 
 A library database has several tables: `books`, `members` and `loans`. Each
 holds one kind of thing.
@@ -175,7 +177,9 @@ Start `python` and connect to a database:
 everything you do to the database goes through it. `":memory:"` is a special
 name: a brand-new, empty database that lives in memory and disappears when you
 `exit()`. Perfect for practising. `sqlite3.connect("library.db")` would use a
-file instead, and create it if it isn't there.
+file instead, and create it if it isn't there. (If you ever use a file, add
+`*.db` to your `.gitignore` so it isn't committed, and call `conn.close()` when
+you're done with it.)
 
 You send SQL to the database with `conn.execute()`, which takes the SQL as a
 string. SQL keywords such as `SELECT` are written in capitals by habit, to tell
@@ -586,7 +590,8 @@ points at her.
 `PRAGMA foreign_keys = ON` is a SQLite quirk: it only checks foreign keys if
 you ask, once per connection, straight after connecting. (A `PRAGMA` is a
 SQLite setting.) Without it, `REFERENCES` is written down but never checked.
-Other databases always check.
+Other databases always check. It does nothing in the middle of a transaction
+(after an `INSERT` that isn't committed yet), so run it first.
 
 ## Joining tables: JOIN
 
@@ -869,8 +874,12 @@ no table called `book`: it's `books`), and the `File` line above it says
 | `OperationalError: no such table: book` | A typo in the table name, or the table was never created in **this** database. |
 | `OperationalError: no such column: titel` | A typo in a column name. |
 | `OperationalError: near "Brien": syntax error` | The SQL is broken just before that word. If the word is part of your **data**, you put a value into the SQL text: use `?`. |
+| `OperationalError: near "author": syntax error`, in a `CREATE TABLE` | Probably a missing comma at the end of the line above it. Every column ends with a comma except the last. |
 | `OperationalError: table books already exists` | `CREATE TABLE` ran twice: write `CREATE TABLE IF NOT EXISTS`. |
 | `ProgrammingError: Incorrect number of bindings supplied. The current statement uses 1, and there are 13 supplied.` | The number of values doesn't match the number of `?`s. "13 supplied" for one `?` means a string where a tuple should be: `(author,)`, with the comma. |
+| `ProgrammingError: parameters are of unsupported type` | One value went in on its own: `(book_id)` is just the number in brackets. A tuple with one item needs a comma: `(book_id,)`. |
+| `ProgrammingError: Error binding parameter 1` | A value that isn't text, a number or `None` (a list, say) went in for a `?`. |
+| `OperationalError: database is locked` | Two connections to one database file are busy at once. Use the `conn` you were given, and close connections you open yourself. |
 | `ProgrammingError: You can only execute one statement at a time.` | Two statements in one `execute()`: one `execute()` per statement. |
 | `ProgrammingError: Cannot operate on a closed database.` | Something called `conn.close()`. |
 | `IntegrityError: NOT NULL constraint failed: books.author` | No value for a `NOT NULL` column. |
@@ -1046,7 +1055,7 @@ doesn't exist, and book 1 is already on loan.
 
 1. In `create_tables`, add a third `conn.execute()` for `loans`, like the one
    in *Linking tables: foreign keys*: `id INTEGER PRIMARY KEY`, `book_id` and
-   `member_id` with `REFERENCES`, and `due TEXT NOT NULL`.
+   `member_id` with `INTEGER NOT NULL REFERENCES`, and `due TEXT NOT NULL`.
 2. A book can only be on loan once at a time, so `book_id` gets `UNIQUE` too
    (see *Creating a table*): `book_id INTEGER NOT NULL UNIQUE REFERENCES books (id)`.
    `CREATE TABLE IF NOT EXISTS` won't change a table that's already there, so

@@ -119,7 +119,8 @@ called `sys.path`, in order, and uses the first one it finds:
 1. **The folder of your program.** For `python work/python-packages/report_tools.py`,
    that's `work/python-packages`, the folder the file is in. For the `>>>`
    prompt and for `python -m ...`, it's the folder you're in: the **current
-   folder** (shown as `''` in `sys.path`).
+   folder**. (`sys.path` shows it as `''` at the `>>>` prompt, and as the
+   folder's full path with `python -m`.)
 2. **Python's own modules**, like `json` and `csv`.
 3. **Installed packages**: code other people wrote, installed into your
    project's environment (see *What uv does*).

@@ -172,8 +172,8 @@ def wrong_commit(prefix: str) -> str:
     if i in TESTED_ON_THE_WAY:
         return (
             f"{named(i)} is a commit bisect tested on the way, not its answer. Copy the hash from the line "
-            "that ends `is the first bad commit`.\nOnly if bisect itself printed this commit there did good and "
-            "bad get swapped at some step. `git bisect log` shows what you answered. " + RESTART
+            "that ends `is the first bad commit`.\nOnly if bisect really printed this commit on that line, "
+            "good and bad got swapped at some step: `git bisect log` shows what you answered. " + RESTART
         )
     if i < FIRST_BAD:
         return (
@@ -420,9 +420,10 @@ def answer():
             )
         if not has_branch(dest, "main") and git_ok("cat-file", "-e", f"{HEAD_SHA}^{{commit}}", cwd=dest):
             fail(
-                "answer.bundle has no main branch, only "
-                f"{', '.join(branches(dest)) or 'no branches'}. Make it with `--all`, which packs every "
-                f"branch, from inside .scenarios/git-bisect:\n  {BUNDLE_CMD}",
+                "answer.bundle has no main branch"
+                + (f", only {', '.join(branches(dest))}" if branches(dest) else " (it has no branches at all)")
+                + f". Make it with `--all`, which packs every branch, from inside .scenarios/git-bisect:\n"
+                f"  {BUNDLE_CMD}",
                 see=SEE_BUNDLE,
             )
         if not git_ok("cat-file", "-e", "main:report.py", cwd=dest):

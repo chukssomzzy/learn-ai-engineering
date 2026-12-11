@@ -163,6 +163,14 @@ MISTAKES = {
                          "printed 'B'"),
     "copy_in_report": (2, {"reportcard/report.py": REPORT + "\n\n" + GRADES.split('"""\n\n\n', 1)[1]}, [], 2,
                        "has its own copy of def grade"),
+    "report_imports_from_package_itself": (2, {"reportcard/report.py": REPORT.replace(
+        "from .grades import grade\nfrom .names import initials\n", "from reportcard import grade, initials\n")},
+        [], 2, "imports grade from the package itself"),
+    "report_imports_dot_from_package": (2, {"reportcard/report.py": REPORT.replace(
+        "from .grades import grade\nfrom .names import initials\n", "from . import grade, initials\n")},
+        [], 2, "imports grade from the package itself"),
+    "leftover_grades_next_to_package": (2, {"grades.py": GRADES}, [], 2, "grades.py is still there"),
+    "leftover_report_next_to_package": (2, {"report.py": REPORT}, [], 2, "report.py is still there"),
     # Task 3
     "main_file_misspelled": (2, {"reportcard/main.py": MAIN_TASK3}, [], 3,
                              "but there's work/python-packages/reportcard/main.py"),
@@ -183,6 +191,12 @@ MISTAKES = {
     "main_reads_sys_argv": (2, {"reportcard/__main__.py": MAIN_TASK3.replace(
         "    with open(argv[0]", "    argv = sys.argv[1:]\n    with open(argv[0]")}, [], 3,
         "didn't use the list it was given"),
+    "blank_lines_between_report_lines": (2, {"reportcard/__main__.py": MAIN_TASK3.replace(
+        'print(report_line(row["name"], int(row["score"])))',
+        'print(report_line(row["name"], int(row["score"])))\n            print()')}, [], 3,
+        "extra blank lines or spaces"),
+    "hard_coded_file_with_try": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "open(argv[0]", 'open("scores.csv"')}, [], 3, "but marks.csv is there"),
     "argv_none_not_handled": (2, {"reportcard/__main__.py": MAIN.replace(
         "    if argv is None:\n        argv = sys.argv[1:]\n", "")}, [], 3, "argv is None"),
     # Task 4
@@ -194,6 +208,13 @@ MISTAKES = {
     "no_sys_exit": (4, {"reportcard/__main__.py": pk.MAIN_TASK4.replace("sys.exit(main(sys.argv[1:]))",
                                                                         "main(sys.argv[1:])")}, [], 4,
                     "make the bottom line sys.exit(main(sys.argv[1:]))"),
+    "missing_file_message_written_out": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        'print(f"error: can\'t find {argv[0]}")', 'print("error: can\'t find nope.csv")')}, [], 4,
+        "error: can't find marks-2099.csv"),
+    "except_exception": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "except FileNotFoundError:", "except Exception:")}, [], 4, "Your except catches too much"),
+    "bare_except": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "except FileNotFoundError:", "except:")}, [], 4, "Your except catches too much"),
     # Task 5
     "no_pyproject": (4, {}, [], 5, "I can't find work/python-packages/pyproject.toml"),
     "pyproject_in_package": (4, {"reportcard/pyproject.toml": PYPROJECT}, [], 5,
@@ -226,6 +247,11 @@ MISTAKES = {
                             [], 5, "build-backend is 'hatchling'"),
     "no_build_requires": (5, {"pyproject.toml": PYPROJECT.replace('requires = ["hatchling"]\n', "")},
                           [], 5, "has no requires"),
+    "entry_names_the_wrong_function": (5, {"pyproject.toml": PYPROJECT.replace(
+        "reportcard.__main__:main", "reportcard.report:report_line")}, [], 5,
+        "The report command should run the whole report"),
+    "pyproject_with_a_byte_order_mark": (5, {"pyproject.toml": "\ufeff" + PYPROJECT}, [], 5,
+                                         "hidden byte-order mark"),
     "main_needs_argv": (5, {"reportcard/__main__.py": pk.MAIN_TASK4}, [], 5, "argv needs a default"),
     "argv_none_ignored": (5, {"reportcard/__main__.py": pk.MAIN_TASK4.replace("def main(argv):",
                                                                               "def main(argv=None):")}, [], 5,
@@ -248,6 +274,40 @@ def test_mistake_is_explained(learner, name):
     assert message in r.stdout, r.stdout
 
 
+def reads_the_starter_csv(path):
+    """A test that opens the CSV the way a learner running pytest from the course folder would."""
+    return pk.TESTS + f'''
+
+def test_the_starter_file_has_five_students():
+    import csv
+
+    with open({path!r}, newline="", encoding="utf-8") as f:
+        assert len(list(csv.DictReader(f))) == 5
+'''
+
+
+def test_a_hidden_byte_order_mark_at_the_start_of_a_python_file_is_fine(learner):
+    """Some editors save a BOM first. Python reads such a file, so the checks must too."""
+    start(learner, "python-packages")
+    pk.solve_required(learner)
+    for rel, text in [("reportcard/names.py", pk.NAMES), ("reportcard/__main__.py", pk.MAIN)]:
+        (pk.work(learner) / rel).write_text(text, encoding="utf-8-sig")
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "5/5 tasks done" in r.stdout, r.stdout
+
+
+def test_main_with_a_default_taken_from_sys_argv_passes(learner):
+    """def main(argv=sys.argv[1:]) works for the report command, so it's accepted."""
+    start(learner, "python-packages")
+    pk.solve_required(learner)
+    pk.write(learner, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "def main(argv):", "def main(argv=sys.argv[1:]):").replace("sys.exit(main(sys.argv[1:]))", "sys.exit(main())")})
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "5/5 tasks done" in r.stdout, r.stdout
+
+
 # Task 6 (optional): written on top of the finished required tasks.
 TESTS_MISTAKES = {
     "no_pythonpath": ({"tests/test_reportcard.py": pk.TESTS}, PYPROJECT, "pythonpath = [\".\"]"),
@@ -263,6 +323,9 @@ TESTS_MISTAKES = {
     "report_bug_slips_through": ({"tests/test_reportcard.py": "from reportcard import grade\n\n\n"
                                   "def test_89_is_a_b():\n    assert grade(89) == \"B\"\n"},
                                  PYPROJECT + pk.PYTEST_CONFIG, "report_line() leaves out the grade"),
+    "csv_opened_by_a_path_relative_to_the_project": (
+        {"tests/test_reportcard.py": reads_the_starter_csv("scores.csv")}, PYPROJECT + pk.PYTEST_CONFIG,
+        "Path(__file__).parent.parent"),
     "test_file_not_in_tests": ({"test_reportcard.py": pk.TESTS}, PYPROJECT + pk.PYTEST_CONFIG,
                                "should be in a folder called tests"),
 }
@@ -277,3 +340,16 @@ def test_task6_mistake_is_explained(learner, name):
     r = check(learner)
     assert r.returncode == 0, r.stdout  # optional: the module is still complete
     assert "✗ Task 6 (optional)" in r.stdout and message in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("files", [
+    {"tests/reportcard_test.py": pk.TESTS},  # pytest also collects files that end in _test.py
+    {"tests/test_reportcard.py": reads_the_starter_csv("work/python-packages/scores.csv")},  # from the course folder
+], ids=["file_ends_in_test", "csv_opened_from_the_course_folder"])
+def test_task6_other_correct_tests_pass(learner, files):
+    start(learner, "python-packages")
+    pk.solve_required(learner)
+    pk.write(learner, {**files, "pyproject.toml": PYPROJECT + pk.PYTEST_CONFIG})
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "✓ Task 6 (optional)" in r.stdout, r.stdout

@@ -55,7 +55,10 @@ FIX_ON_BRANCH = (
 def sams_branch_not_merged(answer) -> str:
     own = (
         "main has a recipes/smoothie.md, but not Sam's \"Add the smoothie recipe\" commit: review and "
-        "merge his branch rather than writing your own. "
+        "merge his branch rather than writing your own. If you haven't pushed your own, merging his "
+        "branch will stop with a conflict in recipes/smoothie.md, because you both made that file. Keep Sam's version with the `30 seconds` fix: "
+        "edit the file, delete the marker lines, then `git add recipes/smoothie.md` and "
+        "`git commit --no-edit` (see \"Recap: conflicts\" in the lesson). "
         if show(answer, MAIN, PATH) is not None else ""
     )
     if has_ref(answer, LOCAL) and smoothie_fixed(answer, LOCAL):

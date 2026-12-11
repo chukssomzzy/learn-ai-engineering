@@ -15,9 +15,9 @@ questions:
     type: choice
     prompt: "Each request takes half a second. A `for` loop over 10 urls does `results.append(await fetch(url))`. About how long does it take?"
     options:
-      a: Half a second, because async requests overlap
+      a: Half a second, because async requests always overlap, however the loop is written
       b: 5 seconds, because each `await` waits for one answer before the loop makes the next request
-      c: 50 seconds
+      c: 50 seconds, because each `await` makes the next request ten times slower than the last
     see: lesson.md#awaiting-in-a-loop-runs-one-at-a-time
     salt: 3b8d0f61
     answers: [50cfd990444db2fee13a34aea347131fcc372cdcb9f90dea4c263156625ed97c]
@@ -27,18 +27,18 @@ questions:
     prompt: Why use `await asyncio.sleep(1)` instead of `time.sleep(1)` inside async code?
     options:
       a: "`time.sleep` stops the whole program, so nothing else can run while it waits"
-      b: "`asyncio.sleep` waits more precisely"
-      c: "`time.sleep` raises an error inside an `async def`"
+      b: "`asyncio.sleep` waits more precisely, so the one second is exactly one second"
+      c: "`time.sleep` raises an error as soon as it is used inside an `async def`"
     see: lesson.md#waiting-without-blocking-asynciosleep
     salt: e20a5c97
     answers: [4b8e72417cef177515eff765fa0bac42911ec0b3fee0998619284e2f22f0dc91]
 
   - id: q4
     type: multi
-    prompt: Which of these are true about `await asyncio.gather(...)`? (Answer with every letter that's true, like `a, c`.)
+    prompt: Which of these are true about `await asyncio.gather(...)`? (Answer with every letter that's true, with commas between the letters, like `b, d`.)
     options:
       a: It gives back the results in the same order as the jobs you passed in
-      b: It gives back the results in the order the jobs finished
+      b: It gives back the results in the order the jobs finished, fastest first
       c: By default, if one job raises an error, `gather` raises that error
       d: With `return_exceptions=True`, each error is put in the results list, in its job's place
     see: lesson.md#when-some-of-them-fail
@@ -68,8 +68,8 @@ questions:
     prompt: Why should all your requests share one `httpx.AsyncClient`?
     options:
       a: A client keeps its connections open and reuses them; a new client for each request throws that away
-      b: httpx only allows one client in a program
-      c: A client can only be closed once
+      b: httpx raises an error as soon as a program makes a second client while the first is still open
+      c: Each client can only send one request at a time, so more clients means more speed
     see: lesson.md#an-async-client-httpxasyncclient
     salt: 0f5ba739
     answers: [a0cb8828112265b50905fabd7a1da67beddf0d939d9a774e4fcde2ff560f3735]

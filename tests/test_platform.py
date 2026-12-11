@@ -234,3 +234,54 @@ def test_check_timeout_defaults_and_can_be_raised(tmp_path):
     )
     a, b = load_curriculum(tmp_path)
     assert (a.check_timeout, b.check_timeout) == (120, 600)
+
+
+def _load_learner_file(tmp_path, monkeypatch, source):
+    """Load a learner's solution.py through course.testing and give back the failure it raises."""
+    import pytest
+
+    from course.testing import FriendlyFailure, load_solution
+
+    folder = tmp_path / "work" / "any-module"
+    folder.mkdir(parents=True)
+    (folder / "solution.py").write_text(source)
+    monkeypatch.setenv("COURSE_WORK_ROOT", str(tmp_path))
+    monkeypatch.setenv("COURSE_WORK_DIR", str(folder))
+    with pytest.raises(FriendlyFailure) as caught:
+        load_solution()
+    return caught.value
+
+
+def test_await_outside_async_def_says_to_write_async_def(tmp_path, monkeypatch):
+    """A plain `def` with `await` in it is explained in plain words, with the file and line."""
+    failure = _load_learner_file(
+        tmp_path, monkeypatch,
+        "import httpx\n\ndef fetch_one(client, url):\n    response = await client.get(url)\n    return response\n",
+    )
+    assert "work/any-module/solution.py" in failure.friendly
+    assert "line 4" in failure.friendly
+    assert ("`await` can only be used inside an `async def` function. "
+            "Did you write `def` instead of `async def`?") in failure.friendly
+    assert "missing colon" not in failure.friendly and "outside async function" not in failure.friendly
+
+
+def test_other_async_keywords_outside_async_def_get_the_same_help(tmp_path, monkeypatch):
+    cases = [("async with lock:\n        pass", "async with"),
+             ("async for x in y:\n        pass", "async for"),
+             ("return [x async for x in y]", "async for")]
+    for number, (line, keyword) in enumerate(cases):
+        failure = _load_learner_file(tmp_path / str(number), monkeypatch,
+                                     f"def f(y, lock):\n    {line}\n")
+        assert f"`{keyword}` can only be used inside an `async def` function." in failure.friendly
+        assert "line 2" in failure.friendly
+
+
+def test_await_at_the_top_of_a_file_gets_the_same_help(tmp_path, monkeypatch):
+    failure = _load_learner_file(tmp_path, monkeypatch, "import asyncio\n\nawait asyncio.sleep(1)\n")
+    assert "`await` can only be used inside an `async def` function." in failure.friendly
+    assert "line 3" in failure.friendly
+
+
+def test_other_syntax_errors_keep_the_generic_message(tmp_path, monkeypatch):
+    failure = _load_learner_file(tmp_path, monkeypatch, "def f(:\n    pass\n")
+    assert "syntax error on line 1" in failure.friendly and "missing colon" in failure.friendly

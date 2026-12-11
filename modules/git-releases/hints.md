@@ -3,7 +3,7 @@
 ## Task 1: Run the tests on every push
 
 <details><summary>Hint 1</summary>Three things make this task: tests in <code>work/python-packages/tests</code> that pass, pytest in the package's <code>pyproject.toml</code> (<code>(cd work/python-packages && uv add --dev pytest)</code>), and the file <code>.github/workflows/reportcard-tests.yml</code>. Do them in that order, and check after each.</details>
-<details><summary>Hint 2</summary>The workflow file goes in the <code>.github/workflows</code> folder at the very top of the course, next to <code>check.yml</code>. Don't change <code>check.yml</code>: make a new file beside it.</details>
+<details><summary>Hint 2</summary>The workflow file goes in the <code>.github/workflows</code> folder at the very top of the course, next to <code>check.yml</code>. Don't change <code>check.yml</code>: make a new file beside it. From the terminal, in the course folder: <code>mkdir -p .github/workflows</code>, then <code>code .github/workflows/reportcard-tests.yml</code>.</details>
 <details><summary>Hint 3</summary>Copy the workflow from the lesson's <em>A workflow file</em> section exactly. Every space counts: <code>on:</code> and <code>jobs:</code> start at the left edge, and each level goes 2 spaces further in.</details>
 
 ### "This module ships the reportcard package you built"
@@ -53,14 +53,30 @@ on:
 </pre>
 and run the tests with <code>run: uv run pytest</code>.</details>
 
+### "Some of the package's tests fail"
+
+<details><summary>Hint 1</summary>On GitHub, a failing test turns the run red, so the check wants them green first. Run them yourself, from the course folder: <code>(cd work/python-packages && uv run pytest)</code>. The message shows the first failing test. Fix the test or the code, then check again.</details>
+
 ### "has no checkout step" or "doesn't set up uv"
 
 <details><summary>Hint 1</summary>A runner starts empty. The first two steps of the job are always:
 <pre>
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
 </pre>
 then your <code>run:</code> step.</details>
+
+### "steps run from top to bottom"
+
+<details><summary>Hint 1</summary>Steps run in the order you write them, so the job needs the checkout step first, then the setup-uv step, then the step that runs your tests. Move the one the message names above the others.</details>
+
+### "doesn't know the key", "has no `runs-on:`", "isn't a list" or "with no version"
+
+<details><summary>Hint 1</summary>These are shape mistakes. Compare your file with the lesson's workflow, line by line. A job holds <code>runs-on:</code> and <code>steps:</code>, and each step starts with <code>- </code>. A <code>uses:</code> step needs an <code>@</code> and a version, like <code>actions/checkout@v7</code>.</details>
+
+### "only when you push a tag"
+
+<details><summary>Hint 1</summary>The tests workflow runs on commits, so it has no <code>tags:</code> filter. A <code>tags:</code> filter belongs to the release workflow in the optional Task 4. Remove it from <code>reportcard-tests.yml</code>.</details>
 
 ## Task 2: Prepare the release
 
@@ -123,7 +139,7 @@ git push
 ## Task 4: Publish releases from tags
 
 <details><summary>Hint 1</summary>Copy the whole release workflow from the lesson's <em>Permissions and the token</em> section into <code>.github/workflows/reportcard-release.yml</code>.</details>
-<details><summary>Hint 2</summary>GitHub runs the workflow as it is in the tagged commit. So after adding it, make a new release: version 0.3.0 in <code>pyproject.toml</code>, a <code>## [0.3.0]</code> section at the top of <code>CHANGELOG.md</code>, one commit, <code>git push</code>, then <code>git tag -a reportcard-v0.3.0 -m "reportcard 0.3.0"</code> and <code>git push origin reportcard-v0.3.0</code>.</details>
+<details><summary>Hint 2</summary>GitHub runs the workflow as it is in the tagged commit. So after adding it, make a new release: version 0.3.0 in <code>pyproject.toml</code>, a <code>## [0.3.0]</code> section at the top of <code>CHANGELOG.md</code>, one commit, <code>git push</code>, then <code>git tag -a reportcard-v0.3.0 -m "reportcard 0.3.0"</code> and <code>git push origin reportcard-v0.3.0</code>. In that one commit, include the workflow file, <code>pyproject.toml</code>, <code>CHANGELOG.md</code> and <code>uv.lock</code> (run <code>(cd work/python-packages && uv lock)</code> after the version change).</details>
 
 ### "doesn't match your tags" or "also matches tags that aren't reportcard's"
 
@@ -146,6 +162,29 @@ and on the release step, lined up with its <code>run:</code>:
 
 <details><summary>Hint 1</summary>Give the job <code>defaults: run: working-directory: work/python-packages</code>, so <code>uv build</code> builds reportcard into <code>work/python-packages/dist</code>, and <code>dist/*</code> on the <code>gh release create</code> line finds the files there.</details>
 
-### "doesn't have a working .github/workflows/reportcard-release.yml"
+### "builds the package", "never creates the release" or "comes before `uv build`"
+
+<details><summary>Hint 1</summary>The release job's steps go in this order: checkout, setup-uv, run the tests, <code>uv build</code>, then <code>gh release create</code>. Each is a step with its own <code>- </code>. The release step comes last, because it attaches the files <code>uv build</code> made.</details>
+
+### "what looks like a real token" or "something GitHub can't fill in"
+
+<details><summary>Hint 1</summary>Never write a real token in a file: everyone can read it. If you did, revoke it on GitHub (Settings, Developer settings, Personal access tokens). GitHub makes a token for each run. Write it exactly like this, with the braces, lined up with <code>run:</code>:
+<pre>
+        env:
+          GH_TOKEN: ${{ github.token }}
+</pre></details>
+
+### "also runs on", "has a branches filter too" or "`tags:` is directly under `on:`"
+
+<details><summary>Hint 1</summary>The release workflow runs for tags only. Its whole trigger is:
+<pre>
+on:
+  push:
+    tags:
+      - "reportcard-v*"
+</pre>
+<code>tags:</code> goes under <code>push:</code>, indented 2 more spaces. Remove any other event or a <code>branches:</code> filter.</details>
+
+### "which doesn't have a working"
 
 <details><summary>Hint 1</summary>Your newest tag is on a commit without the workflow, so GitHub had nothing to run. Don't move the old tag: make the 0.3.0 release (Hint 2 above), with the workflow committed before you tag.</details>

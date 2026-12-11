@@ -16,7 +16,7 @@ questions:
 - id: q2
   type: token
   prompt: Bisect has found the first bad commit. Which command ends the bisect and puts you back on the branch you
-    started from?
+    started from? (type the full command)
   see: lesson.md#ending-a-bisect-git-bisect-reset
   salt: fc09b53a
   answers:

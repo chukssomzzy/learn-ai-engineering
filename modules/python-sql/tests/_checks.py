@@ -15,6 +15,7 @@ connect() does: rows as sqlite3.Row, foreign keys on. The checks then:
 import ast
 import contextlib
 import inspect
+import linecache
 import re
 import sqlite3
 import textwrap
@@ -75,13 +76,17 @@ CRASHES = [
      "all plural), and that create_tables() makes it.", READING),
     (Exception, "database is locked",
      "Another connection is busy with the same database. Did you open a connection yourself, with "
-     "sqlite3.connect() or connect(), inside your function? Use the conn you were given.", FUNCTIONS),
+     "sqlite3.connect() or connect(), inside your function? Use the conn you were given.", READING),
     (Exception, "Error binding parameter",
      "Each ? takes one plain value: text, a number or None. Check the tuple of values: one value "
-     "per ?, in the same order.", PARAMS),
+     "per ?, in the same order.", READING),
+    (Exception, "parameters are of unsupported type",
+     "The values for the ?s must go in a tuple, and a tuple with one item needs a comma after it: "
+     "(book_id,), not (book_id). Without the comma, (book_id) is just the number in brackets, "
+     "not a tuple.", READING),
     (Exception, "NOT NULL constraint failed",
      "A column marked NOT NULL got no value. Check that your INSERT names every column it fills in, "
-     "with a ? for each, and passes a value for each ?.", INSERT),
+     "with a ? for each, and passes a value for each ?.", CREATE),
     (Exception, "has no attribute 'fetchall'",
      "fetchall() belongs to what execute() gives back: rows = conn.execute(...).fetchall().", SELECT),
     (Exception, "has no attribute 'lastrowid'",
@@ -130,6 +135,76 @@ def value_in_sql(fragment, args):
     return bool(fragment) and any(isinstance(a, str) and fragment in a for a in args)
 
 
+def solution_lines(exc):
+    """The lines of the learner's file that an error came from (the innermost frame in it)."""
+    path, tb = None, exc.__traceback__
+    while tb is not None:
+        name = tb.tb_frame.f_code.co_filename
+        if name.endswith("solution.py"):
+            path = name
+        tb = tb.tb_next
+    return linecache.getlines(path) if path else []
+
+
+def create_table_blocks(lines):
+    """(first, last) line indexes of each CREATE TABLE ( ... ) statement."""
+    blocks = []
+    for first, line in enumerate(lines):
+        if not re.search(r"create\s+table", line, re.IGNORECASE):
+            continue
+        depth, opened = 0, False
+        for last in range(first, len(lines)):
+            depth += lines[last].count("(") - lines[last].count(")")
+            opened = opened or "(" in lines[last]
+            if opened and depth <= 0:
+                break
+        blocks.append((first, last))
+    return blocks
+
+
+def comma_suspect(lines, name, first=1):
+    """(line number, line, the line above it) where a column called `name` starts right after
+    a column with no comma at the end of its line, inside a CREATE TABLE statement, or None."""
+    starts = re.compile(rf"^\s*{re.escape(name)}\s+[A-Za-z]", re.IGNORECASE)
+    for top, bottom in create_table_blocks(lines):
+        for number in range(top + 1, bottom + 1):
+            if not starts.match(lines[number]):
+                continue
+            above = next((x.strip() for x in reversed(lines[top:number]) if x.strip()), "")
+            if re.match(r"^\w+\s+\w", above) and not above.endswith((",", "(", ":", '"""')):
+                return first + number, lines[number].strip(), above
+    return None
+
+
+def comma_note(lines, name, first=1):
+    """Why a column called `name` may be glued to the one above it: a missing comma. Or ''."""
+    spot = comma_suspect(lines, name, first)
+    if not spot:
+        return ""
+    number, line, above = spot
+    return (f"This is probably a missing comma between two columns. Line {number} of "
+            f"work/{slug()}/solution.py is `{line}`, but the line above it, `{above}`, doesn't end "
+            "with a comma. In CREATE TABLE, every column ends with a comma except the last one.")
+
+
+def comma_note_for_columns(func, table, have, missing):
+    """The same, for a table that was made without a column: the column above swallowed its name
+    as part of its type (SQLite reads `title TEXT author TEXT` as one column called title)."""
+    swallowed = [name for name in missing if any(name.upper() in kind.split()
+                                                  for kind, _, _ in have.values())]
+    if not swallowed:
+        return ""
+    try:
+        lines = linecache.getlines(inspect.getsourcefile(func))
+    except (OSError, TypeError):
+        lines = []
+    note = comma_note(lines, swallowed[0])
+    return note or (f"This is probably a missing comma: the column above {swallowed[0]} in the {table} "
+                    "table has no comma at the end of its line, so SQLite read the next column's name "
+                    "as part of its type. In CREATE TABLE, every column ends with a comma except the "
+                    "last one.")
+
+
 def explain_crash(what, exc, args=(), crashes=()):
     """Fail with the best explanation of an unexpected error."""
     message = str(exc)
@@ -148,6 +223,9 @@ def explain_crash(what, exc, args=(), crashes=()):
                  "into the SQL text, and its quotes (or lack of them) broke the SQL. " + FSTRING,
                  see=PARAMS)
     if near:
+        comma = comma_note(solution_lines(exc), near.group(1))
+        if comma:
+            fail(head + comma, see=CREATE)
         fail(head + f"The SQL has a mistake just before {near.group(1)!r}: look for a misspelt keyword, "
              "or a missing comma or bracket, near it.", see=READING)
     if column:
@@ -234,8 +312,11 @@ def write(conn, sql, rows):
         with conn:
             conn.executemany(sql, rows)
     except sqlite3.Error as exc:
+        rule = ("\nTwo members may share a name (the checks have two called Ada), so a member's name "
+                "can't be UNIQUE: take UNIQUE off name." if "UNIQUE constraint failed: members.name"
+                in str(exc) else "")
         fail(f"The checks couldn't add their own example rows to your tables: {error_name(exc)}: "
-             f"{exc}\nThe tables from create_tables() aren't right yet. Get the checks for the "
+             f"{exc}{rule}\nThe tables from create_tables() aren't right yet. Get the checks for the "
              "earlier tasks passing first.", see=TASK1)
 
 
@@ -265,8 +346,10 @@ def make_tables(conn, module, tables):
         fail("This uses create_tables() from Task 1, which isn't written yet. Finish Task 1 first.",
              see=TASK1)
     except Exception as exc:  # noqa: BLE001 - Task 1's own checks explain it
+        near = re.search(r'near "(.*)": syntax error', str(exc))
+        comma = comma_note(solution_lines(exc), near.group(1)) if near else ""
         fail(f"This uses create_tables(), which crashed: {error_name(exc)}: {exc}\n"
-             "Get its checks passing first.", see=TASK1)
+             + (comma + "\n" if comma else "") + "Get its checks passing first.", see=TASK1)
     for table in tables:
         needed, task, see = TABLES[table]
         have = columns(conn, table)
@@ -277,8 +360,9 @@ def make_tables(conn, module, tables):
                  "Task 1 passing first.", see=TASK1)
         missing = [c for c in needed if c not in have]
         if missing:
+            comma = comma_note_for_columns(create_tables, table, have, missing)
             fail(f"This uses the {table} table from {task}, but it has no {', '.join(missing)} column. "
-                 f"Get {task}'s checks passing first.", see=see)
+                 + (comma + " " if comma else "") + f"Get {task}'s checks passing first.", see=see)
         kind, _, pk = have["id"]
         if table != "loans" and (kind != "INTEGER" or not pk):
             fail(f"This uses the {table} table from {task}, but its id isn't written "
@@ -318,9 +402,13 @@ def rows_of(what, got, keys, fix, see=DICTS):
             fail(f"{what} gave back a list of {type(item).__name__}s, like {item!r}. Each item should "
                  "be a dictionary for one row: return [dict(row) for row in rows]", see=DICTS)
         if set(item) != set(keys):
+            extra = [k for k in item if k not in keys]
+            more = (f" Yours has an extra key, {', '.join(repr(k) for k in extra)}: if your table has "
+                    "another column, list the columns you want after SELECT instead of using SELECT *."
+                    if extra and set(keys) <= set(item) else "")
             fail(f"{what} gave back dictionaries like {item!r}. Each should have exactly the keys "
                  f"{', '.join(repr(k) for k in keys)}. The keys are the column names the SELECT "
-                 f"gives back, so select exactly those: {fix}", see=see)
+                 f"gives back, so select exactly those: {fix}{more}", see=see)
     return got
 
 
@@ -382,6 +470,12 @@ def refuses(func, args, accepted, swallowed, see, count_sql, conn):
         conn.rollback()
     if after != before:
         fail(f"{what} was accepted: {accepted}", see=see)
+    if re.search(r"\bor\s+(ignore|replace)\b|\bon\s+conflict\b", source(func), re.IGNORECASE):
+        swallowed = ("Your SQL says OR IGNORE, OR REPLACE or ON CONFLICT, which tells SQLite to skip "
+                     "(or overwrite) the row it doesn't like without an error. Write a plain INSERT.")
+        fail(f"{what} gave back {show(got)} instead of raising sqlite3.IntegrityError. {swallowed} "
+             f"Then {name}() lets the error go up to the code that called it, so it knows the change "
+             "didn't happen.", see=see)
     fail(f"{what} gave back {show(got)} instead of raising sqlite3.IntegrityError. {swallowed} "
          "Don't catch the error: let it go up to the code that called "
          f"{name}(), so it knows the change didn't happen.", see=see)
@@ -396,22 +490,82 @@ def source(func):
         return ""
 
 
-SQL_WORDS = re.compile(r"\b(select|insert|update|delete|where|values)\b", re.IGNORECASE)
+# Words that make a piece of text look like SQL. "update" or "delete" alone could be plain English
+# (f"can't delete {name}"), so those two need the words that always follow them.
+SQL_WORDS = re.compile(r"\bselect\b|\binsert\s+into\b|\bupdate\s+\w+\s+set\b|\bdelete\s+from\b"
+                       r"|\bwhere\b|\bvalues\s*\(", re.IGNORECASE)
 
 
 def builds_sql_from_strings(func):
-    """How func puts values into SQL text ("an f-string", "+", ...), or None if it doesn't."""
+    """How func puts values into SQL text ("an f-string", "+", ...), or None if it doesn't.
+
+    SQL held in a variable counts: sql = "SELECT ... WHERE a = '"; sql += author; or
+    conn.execute(sql % author), or a module-level constant, are found like inline SQL."""
     try:
         tree = ast.parse(source(func))
     except SyntaxError:
         return None
+    outside = getattr(func, "__globals__", {})
+
+    # Every value each name is given, in this function.
+    given = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    given.setdefault(target.id, []).append(node.value)
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and isinstance(node.target, ast.Name):
+            if node.value is not None:
+                given.setdefault(node.target.id, []).append(node.value)
+
+    def constant_text(node, plain):
+        """Whether node is text made only of constants (and of names that hold only constants)."""
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str)
+        if isinstance(node, ast.Name):
+            if node.id in given:
+                return node.id in plain
+            return isinstance(outside.get(node.id), str)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return constant_text(node.left, plain) and constant_text(node.right, plain)
+        return False
+
+    plain = set(given)  # shrinks to the names that only ever hold constant text
+    while True:
+        gone = {name for name in plain if not all(constant_text(v, plain) for v in given[name])}
+        if not gone:
+            break
+        plain -= gone
+
+    def has_sql(node):
+        """Whether node builds SQL text: a constant, a chain of them, an f-string, .format()
+        (not the result of a call such as conn.execute(...).fetchall())."""
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str) and bool(SQL_WORDS.search(node.value))
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
+            return has_sql(node.left) or has_sql(node.right)
+        if isinstance(node, ast.JoinedStr):
+            return any(has_sql(v) for v in node.values)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
+            return has_sql(node.func.value)
+        return False
+
+    held = {name for name, values in given.items() if any(has_sql(v) for v in values)}
 
     def sql_text(node):
-        return isinstance(node, ast.Constant) and isinstance(node.value, str) and SQL_WORDS.search(node.value)
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str) and bool(SQL_WORDS.search(node.value))
+        if isinstance(node, ast.Name):
+            return node.id in held or (isinstance(outside.get(node.id), str)
+                                       and bool(SQL_WORDS.search(outside[node.id])))
+        return False
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.JoinedStr) and any(isinstance(v, ast.FormattedValue) for v in node.values):
-            if any(sql_text(v) for v in node.values):
+        if isinstance(node, ast.JoinedStr):
+            made = [v for v in node.values if isinstance(v, ast.FormattedValue)]
+            if any(not constant_text(v.value, plain) for v in made) and any(
+                    sql_text(v) or isinstance(v, ast.FormattedValue) and sql_text(v.value)
+                    for v in node.values):
                 return "an f-string"
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod) and sql_text(node.left):
             return "%"
@@ -424,8 +578,11 @@ def builds_sql_from_strings(func):
                     todo += [part.left, part.right]
                 else:
                     parts.append(part)
-            if any(sql_text(p) for p in parts) and not all(isinstance(p, ast.Constant) for p in parts):
+            if any(sql_text(p) for p in parts) and not all(constant_text(p, plain) for p in parts):
                 return "+"
+        if isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add) and sql_text(node.target):
+            if not constant_text(node.value, plain):
+                return "+="
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr == "format" and sql_text(node.func.value)):
             return ".format()"
@@ -452,6 +609,11 @@ def uses_placeholders(module, names):
 
 
 def mentions(func, pattern):
-    """Whether the learner's code for func matches a regular expression (case-insensitive)."""
+    """Whether the learner's code for func matches a regular expression (case-insensitive).
+
+    Text constants the function uses from outside it (SQL kept in a module-level variable) count."""
     written(func)
-    return re.search(pattern, source(func), re.IGNORECASE) is not None
+    text = source(func) + "".join(
+        "\n" + value for name in func.__code__.co_names
+        if isinstance(value := getattr(func, "__globals__", {}).get(name), str))
+    return re.search(pattern, text, re.IGNORECASE) is not None
