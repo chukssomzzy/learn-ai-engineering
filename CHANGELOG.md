@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.9.0...v0.10.0) (2026-12-11)
+
+
+### Features
+
+* **python-http:** POST, json= and auth headers, 401/403/422/429, logging; two optional tasks ([#29](https://github.com/chukssomzzy/learn-ai-engineering/issues/29)) ([bdbf256](https://github.com/chukssomzzy/learn-ai-engineering/commit/bdbf2563c412f1cefe23142a3f6564116ede5a92))
+
+
+### Bug Fixes
+
+* **python-packages:** messages to stderr, logging, and venv, pip and requirements.txt ([#28](https://github.com/chukssomzzy/learn-ai-engineering/issues/28)) ([7d8875d](https://github.com/chukssomzzy/learn-ai-engineering/commit/7d8875df16e68cff31362f000fe8133fb0ccae7f))
+
 ## [0.9.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.8.1...v0.9.0) (2026-12-11)
 
 
