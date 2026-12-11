@@ -1,0 +1,102 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: multi
+  prompt: Which of these are true about tokens? (Pick every one that is, e.g. `a,b`.)
+  options:
+    a: Every model uses the same tokenizer, so a text is the same number of tokens everywhere
+    b: A model reads and writes tokens, chunks of text from its vocabulary, not letters or words
+    c: One token is always exactly one word
+    d: The number of tokens you are billed for is in the reply's `usage`
+  see: lesson.md#every-model-has-its-own-tokenizer
+  salt: 241afae8
+  answers:
+  - 4515196ab083efa356ebb1331e4578268714bb9392365866020d018961a33d37
+- id: q2
+  type: multi
+  prompt: Which of these are true about a model's context window? (Pick every one that is, e.g. `a,b`.)
+  options:
+    a: It's measured in tokens
+    b: It's measured in characters
+    c: It holds the input you send and the output the model writes
+    d: Only the newest message counts towards it, because the model remembers the earlier ones
+  see: lesson.md#the-context-window
+  salt: 2747fcb8
+  answers:
+  - 72c110b2f16830bde5cb9512383fd5755856766d519c92552db07c2517277c86
+- id: q3
+  type: choice
+  prompt: A chat has a system prompt, and the person is now asking their third question. What does
+    your program send to the model for this call?
+  options:
+    a: Only the third question, because the model remembers the conversation
+    b: The third question and the system prompt, but not the earlier questions and answers
+    c: The system prompt, every earlier question and answer, and the third question
+    d: The earlier questions and the third question, but not the model's answers
+  see: lesson.md#the-model-remembers-nothing-between-calls
+  salt: 7c92c968
+  answers:
+  - 3695103655bb9f904aaa38a180673b26ded647dfa0a6f4f1063e9e5567f2b3da
+- id: q4
+  type: choice
+  prompt: A model's knowledge cut-off is before a library you use was released. Your program must
+    answer questions about that library. What should it do?
+  options:
+    a: Ask the model for its cut-off date, and trust its answer
+    b: Set the temperature to 0, so the model can't get it wrong
+    c: Put the library's documentation in the input, and ask the model to answer from it
+    d: Nothing, because a model learns about new libraries when you ask about them
+  see: lesson.md#knowledge-cut-off-dates
+  salt: 86957ae0
+  answers:
+  - 437daf245791b9d3a9bcfe994d95dd73590cc76343b2d15d000fa2f88e61906a
+- id: q5
+  type: token
+  prompt: '`example-large` costs $2.50 per million input tokens and $10.00 per million output tokens.
+    What does one call with 4,000 input tokens and 1,000 output tokens cost, in dollars? (Write just
+    the number, like `0.5`.)'
+  see: lesson.md#what-a-call-costs
+  salt: 55824366
+  answers:
+  - 38ea50fdf4bac4407a132accf44d1405ed55dbe0e86b90fc2a7d95d8b594f4a7
+  - 004009b214ab5f1cdb3846e356e861355082208a9fb136b10b98a5867686fb79
+  - ab154c8c04d665b0c6442383f56ec9229c6e1e32fc390dc17b37127f2a95cd59
+- id: q6
+  type: choice
+  prompt: You lower the temperature from 1 to 0.2. What happens to the next-token probabilities?
+  options:
+    a: The likeliest token becomes even likelier, so the output is more predictable
+    b: The unlikely tokens get a bigger chance, so the output is more varied
+    c: Tokens are dropped until the kept ones add up to 0.2
+    d: Nothing changes; temperature only changes how fast the model answers
+  see: lesson.md#temperature
+  salt: 7976fa50
+  answers:
+  - 4f26b004b7c1e9ba23431aea23e0252e2d63ae733359c3907b33c31fc3ed9d7b
+- id: q7
+  type: choice
+  prompt: 'The next-token probabilities are tea 0.40, coffee 0.35, juice 0.15 and water 0.10. With
+    `top_p = 0.7`, which tokens can still be picked?'
+  options:
+    a: tea only
+    b: tea and coffee
+    c: tea, coffee and juice
+    d: all four
+  see: lesson.md#top-p
+  salt: 82a847d9
+  answers:
+  - 1ff141ede98abf23562468fec5b24453668587245ff7f0ab4504a4ec9f5bb556
+- id: q8
+  type: multi
+  prompt: 'A reasoning model''s `usage` says `prompt_tokens: 50`, `completion_tokens: 2000` and
+    `completion_tokens_details: {"reasoning_tokens": 1900}`. Which of these are true? (Pick every
+    one that is, e.g. `a,b`.)'
+  options:
+    a: You are billed for 3,900 output tokens
+    b: You are billed for 2,000 output tokens
+    c: The reply you can read is about 100 tokens long
+    d: To make it think less next time, lower the temperature
+  see: lesson.md#reading-usage
+  salt: b4be4b95
+  answers:
+  - ec2ff09f7386e1b7a900a1413dd72d0750ef98c217c2afae04cde7ee49d14356

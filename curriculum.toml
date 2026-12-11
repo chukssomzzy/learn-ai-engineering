@@ -168,3 +168,10 @@ title = "Capstone: study tracker"
 track = "Python"
 requires = ["python-pydantic", "git-releases"]
 check_timeout = 600
+
+[[module]]
+slug = "llm-basics"
+title = "How LLMs work, for builders"
+track = "LLM application engineering"
+requires = ["python-pydantic"]
+live = "uv run python work/llm-basics/solution.py"
