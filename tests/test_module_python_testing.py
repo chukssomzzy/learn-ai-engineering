@@ -108,6 +108,48 @@ def test_lesson_spec_examples_hold(monkeypatch):
             shop["apply_discount"](2000, bad)
 
 
+def fixture_section_blocks():
+    """The python blocks of the lesson's "Your own fixtures" section, in order."""
+    lesson = (MODULE / "lesson.md").read_text()
+    section = lesson.split("\n## Your own fixtures\n")[1].split("\n## ")[0]
+    return re.findall(r"^```python\n(.*?)^```", section, re.MULTILINE | re.DOTALL)
+
+
+def run_pytest(folder, *args):
+    return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *args],
+                          cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120)
+
+
+@pytest.mark.parametrize("shared", [False, True], ids=["fixture_in_the_test_file", "fixture_in_conftest"])
+def test_lesson_fixture_examples_run_exactly_as_shown(tmp_path, shared):
+    """The section's three blocks run on the practice file: the fixture in test_grades.py first,
+    then moved into conftest.py, as the lesson tells the learner to do."""
+    scores_test, conftest, scores_file = fixture_section_blocks()
+    (tmp_path / "grades.py").write_text((MODULE / "starter/grades.py").read_text())
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    tests = scores_test
+    if shared:
+        (tmp_path / "conftest.py").write_text(conftest)
+        tests = "def test_average" + scores_test.split("def test_average", 1)[1]  # the fixture is deleted
+    (tmp_path / "test_grades.py").write_text(
+        "import pytest\n\nfrom grades import average\n\n\n" + tests + "\n\n" + scores_file)
+    r = run_pytest(tmp_path)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "4 passed" in r.stdout, r.stdout
+
+
+def test_the_section_teaches_yield_and_conftest():
+    text = (MODULE / "lesson.md").read_text().split("\n## Your own fixtures\n")[1].split("\n## ")[0]
+    for word in ("@pytest.fixture", "conftest.py", "yield", "fresh"):
+        assert word in text, word
+
+
+def test_ai_section_has_the_git_safety_bullets():
+    lesson = (MODULE / "lesson.md").read_text().split("\n## Working with AI coding assistants\n")[1].split("\n## ")[0]
+    assert "Save your work before the assistant edits" in lesson
+    assert "Read `git diff` before you stage" in lesson
+
+
 # ---------------------------------------------------------------- through the CLI
 
 
@@ -464,3 +506,41 @@ def test_a_stray_assert_outside_a_test_only_reds_the_task_it_breaks(learner):
     assert "code outside test functions (line " in r.stdout
     for task in (2, 3, 4, 5):
         assert f"✓ Task {task}" in r.stdout, r.stdout
+
+
+CART_FIXTURE = """
+@pytest.fixture
+def cart():
+    return [(250, 4), (1000, 1)]
+"""
+
+CART_TESTS = """
+
+def test_cart_total_of_the_fixture_cart(cart):
+    assert cart_total(cart) == 2000
+
+
+def test_a_test_can_change_its_cart(cart):
+    cart.append((500, 2))
+    assert cart_total(cart) == 3000
+"""
+
+
+def test_tests_that_use_a_fixture_in_the_test_file_pass(learner):
+    start(learner, SLUG)
+    ref.write_tests(learner, *ref.TESTS, extra=CART_FIXTURE + CART_TESTS)
+    ref.fix_shop(learner)
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "✗" not in r.stdout, r.stdout
+
+
+def test_tests_that_use_a_fixture_from_conftest_pass(learner):
+    """A fixture in conftest.py next to test_shop.py reaches the copies the checks run."""
+    start(learner, SLUG)
+    ref.write_tests(learner, *ref.TESTS, extra=CART_TESTS)
+    (learner / ref.WORK / "conftest.py").write_text("import pytest\n\n" + CART_FIXTURE)
+    ref.fix_shop(learner)
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "✗" not in r.stdout, r.stdout

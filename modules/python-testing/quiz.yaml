@@ -71,3 +71,16 @@ questions:
   salt: 956e11ec
   answers:
   - e6b9718b51f9271a1604c535e93b1a03ae1a71d8920f7af68595f361b854b4fd
+- id: q7
+  type: choice
+  prompt: A fixture returns the list `[1, 2, 3]`. Two tests ask for it, and the first one adds a `4` to its
+    list. What does the second test get?
+  options:
+    a: '`[1, 2, 3, 4]`, the same list the first test changed'
+    b: pytest stops with an error, because the fixture was already used
+    c: Nothing, until the first test removes the `4` again
+    d: A fresh `[1, 2, 3]`, because pytest runs the fixture again for each test
+  see: lesson.md#your-own-fixtures
+  salt: 651a9ac9
+  answers:
+  - b08ec29d9fb3b39dc7319155fb5c291dae8cc1de120f1bf535cd080d8ec53250
