@@ -21,8 +21,8 @@
 
 ## The project: tasks that build one thing
 
-A module's hands-on part is one small project built in **3 to 6 numbered tasks** (a capstone
-may have more, so that no task goes long without a ✓):
+A module's hands-on part is one small project built in **3 to 6 required tasks, plus up to 2
+optional ones** (a capstone may have more, so that no task goes long without a ✓):
 
 - **Task 1 is a quick win**: almost a copy of a lesson example, so a beginner gets
   a ✓ within minutes.
@@ -30,7 +30,7 @@ may have more, so that no task goes long without a ✓):
   Never a disconnected exercise.
 - **Difficulty rises one step at a time.** Each task adds about one new idea or
   combines two the learner has already used.
-- **The last 1-2 tasks may be optional** (`OPTIONAL = True`): an extension of the
+- **Up to 2 optional tasks come last** (`OPTIONAL = True`): an extension of the
   same project for confident learners. A module is complete without them.
 
 One test file per task, named `tests/test_task<N>_<short_name>.py`:
@@ -94,6 +94,274 @@ def test_greet():
 - Never hard-code paths: use `work_dir()`, `work_root()` and `module_dir()`.
 - Git checks read **committed** state (`git show HEAD:...`, `git log`).
 - Scenario and bundle checks assert on content and messages, never on hashes.
+
+## LLM modules: the fake model server
+
+LLM modules (25 onwards) are graded free and offline. Learners' code calls model APIs with
+plain `httpx` (no `openai` or provider SDK), and every check points that code at the course's
+fake model server, `src/course/fake_llm.py`. The fake answers like a real provider, from a JSON
+script that the module keeps. Live models stay optional: a learner may point the same code at
+Gemini's free tier, OpenRouter's free models or a local Ollama with their own key, but no check
+ever needs one.
+
+The fake is course-owned. Never copy it into `starter/`: a starter copy would go stale.
+
+### Endpoints
+
+| Endpoint | What it is |
+|---|---|
+| `POST /v1/chat/completions` | OpenAI-compatible chat completions. `"stream": true` sends server-sent events in OpenAI's chunk format, ending with `data: [DONE]`. |
+| `GET /v1/models`, `GET /v1/models/<id>` | The script's models, in OpenAI's list shape. |
+| `POST /v1/messages` | Anthropic-style Messages API, for module 26's adapter task. No streaming (a `stream: true` request gets a 400 that says so). |
+
+`base_url` is the OpenAI-style base, `http://127.0.0.1:<port>/v1`: code adds
+`/chat/completions` to it. `url` is the root, `http://127.0.0.1:<port>`: Anthropic-style code
+adds `/v1/messages`.
+
+**Keys, like a real provider:**
+
+- `/v1/chat/completions` and `/v1/models` want `Authorization: Bearer <key>`.
+- `/v1/messages` wants `x-api-key: <key>` and an `anthropic-version` header (any value, for
+  example `2026-10-21`, the version in Anthropic's docs on 2026-12-11).
+- A missing, empty or malformed key gets a 401 in that provider's error shape. Any key that
+  isn't empty is accepted, unless the script sets `api_keys` or the check passes `api_key=`.
+
+**The fake checks requests the way providers do**, and answers 400 with a real-looking error
+when:
+
+- `model` or `messages` is missing, `messages` is empty, or a role is unknown;
+- an assistant `tool_calls` message isn't followed by one `tool` message for each call id, or a
+  `tool` message answers no call. On `/v1/messages`, the same goes for `tool_use` and
+  `tool_result` blocks;
+- `response_format` is `json_schema` with `"strict": true`, and an object in the schema lacks
+  `"additionalProperties": false` or doesn't list every property in `required`;
+- the body isn't JSON (for example, it was sent with `data=` instead of `json=`);
+- no rule matches and there is no `default`. The error names the last user message, so a learner
+  can see what was sent.
+
+It also answers 404 when the script lists `models` and the request names another, and 404 with
+a hint for a wrong URL (`/chat/completions` without `/v1`, or `/v1/v1/...`).
+
+### The script: `modules/<slug>/fake_llm.json`
+
+```json
+{
+  "description": "Explain-my-error helper: replies for module 26",
+  "model": "course-model",
+  "models": ["course-model", "course-reasoner"],
+  "rules": [
+    {"name": "rate-limited", "when": {"last_user": "please retry"},
+     "replies": [{"error": {"status": 429, "message": "Slow down.", "retry_after": 1}},
+                 {"text": "Got it on the second try."}]},
+    {"name": "weather", "when": {"tool": "get_weather", "last_role": "user"},
+     "reply": {"tool_calls": [{"name": "get_weather", "arguments": {"city": "Paris"}}]}},
+    {"name": "weather-answer", "when": {"last_role": "tool"},
+     "reply": {"text": "It's 18°C in Paris."}},
+    {"name": "extract", "when": {"response_format_type": "json_schema"},
+     "reply": {"json": {"name": "Ada", "email": "ada@example.com"}}},
+    {"name": "cut-off", "when": {"last_user": "essay"},
+     "reply": {"text": "Once upon a", "finish_reason": "length"}},
+    {"name": "refuse", "when": {"last_user": "pick a lock"},
+     "reply": {"refusal": "I can't help with that."}},
+    {"name": "reasoner", "when": {"model": "course-reasoner"},
+     "reply": {"text": "42", "usage": {"prompt_tokens": 20, "reasoning_tokens": 300}}},
+    {"name": "explain", "when": {"last_user_regex": "(?i)NameError"},
+     "reply": {"text": "A NameError means Python doesn't know that name yet."}}
+  ],
+  "default": {"text": "I'm the course's fake model."}
+}
+```
+
+Top-level keys (all optional):
+
+| Key | Meaning |
+|---|---|
+| `model` | The model named in `GET /v1/models` when `models` is absent. Default `course-model`. |
+| `models` | The models that exist. A request for any other gets a 404 `model_not_found`. |
+| `api_keys` | The only keys accepted. Leave it out to accept any non-empty key. |
+| `rules` | A list of rules, tried in order: the **first** match answers. Put specific rules first. |
+| `default` | The reply when no rule matches. Without it, no match is a 400 `no_matching_rule`. |
+| `description` | A note for authors. Ignored. |
+
+A rule is `{"name": ..., "when": {...}, "reply": {...}}`, or `"replies": [...]` instead of
+`"reply"`: the rule's first match gets the first reply, the second gets the second, and the last
+one repeats. That's how to script "429, then success" for a retry task. `name` shows up in the
+request log and in `requests[i]["rule"]` (the rule's index if it has no name).
+
+`when` lists conditions that must **all** hold. Leave `when` out to match everything.
+
+| Condition | Holds when |
+|---|---|
+| `api` | `"openai"` (`/v1/chat/completions`) or `"anthropic"` (`/v1/messages`) |
+| `model` | the request's `model` equals this |
+| `last_user` | the last user message contains this text (ignoring case) |
+| `last_user_regex` | `re.search` finds this in the last user message (add `(?i)` to ignore case) |
+| `system` / `has_system` | the system prompt contains this text (ignoring case) / there is (or isn't) one. In OpenAI requests, `system` and `developer` messages; in Anthropic ones, the top-level `system` |
+| `any_message` | any message, the system prompt included, contains this text (ignoring case) |
+| `has_tools` / `tool` | the request has (or hasn't) `tools` / has a tool with this name |
+| `has_response_format` / `response_format_type` | the request has a `response_format` / its `type` is this (`json_schema`, `json_object`, `text`). On `/v1/messages`, `has_response_format` means `output_config` is set |
+| `stream` | `stream` is (or isn't) true |
+| `last_role` | the last message's role: `user`, `assistant`, `system`, `developer` or `tool`. An Anthropic user message made only of `tool_result` blocks counts as `tool` |
+| `message_count` / `min_messages` | exactly / at least this many messages (the system prompt counts in OpenAI requests) |
+| `params` | each listed top-level field equals this value, e.g. `{"temperature": 0}` |
+| `call` | this is the Nth model request the server has answered (1 is the first) |
+
+The "last user message" is the last one a person wrote: tool results don't count.
+
+`call` and `replies` count from when the server started. A check's server is fresh each time,
+but a learner's `uv run course fake-llm` keeps running, so a second run of their script carries
+on from call N+1. Prefer stateless conditions (`last_role`, `message_count`, `last_user`) for
+anything a learner will also try by hand.
+
+A reply holds exactly one of these, except that `text` and `tool_calls` may go together:
+
+| Reply | What the learner's code receives |
+|---|---|
+| `{"text": "..."}` | `message.content` is the text; `finish_reason` `stop` |
+| `{"json": <any JSON value>}` | `message.content` is that value as a JSON **string**, ready for `json.loads` or Pydantic |
+| `{"tool_calls": [{"name": "...", "arguments": {...}, "id": "call_x"}]}` | `message.content` is `null`, `message.tool_calls` lists them, `finish_reason` `tool_calls`. `arguments` is sent as a JSON string, as real APIs do. To send arguments that aren't valid JSON, write `arguments` as a string. `id` is optional; ids are made up otherwise |
+| `{"refusal": "..."}` | `message.content` is `null`, `message.refusal` is the text, `finish_reason` `stop` |
+| `{"error": {"status": 429, "message": "...", "retry_after": 2}}` | that HTTP status with a JSON error body. Optional: `type`, `code`, `param`, `retry_after` (sends `Retry-After`). Types and codes default to OpenAI's documented ones where its docs give them: 400 `invalid_request_error`, 429 `rate_limit_error` (code `null`), 503 `service_unavailable_error`/`server_is_overloaded`. For 401 (`invalid_request_error`/`invalid_api_key`) and 500 (`server_error`) the docs give no type, so these are the course's. Set `type` and `code` yourself when a check depends on them |
+
+Reply modifiers:
+
+- **`finish_reason`**: `"length"` makes a reply cut off by the token limit. Write the cut-off
+  text yourself, e.g. half a JSON object. Also `stop`, `tool_calls` or `content_filter`.
+- **`usage`**: any of `prompt_tokens`, `completion_tokens`, `reasoning_tokens` and
+  `cached_tokens`. Whatever is left out is estimated at about 4 characters a token, which is not
+  a real tokenizer, so give exact numbers whenever a check compares them. `completion_tokens`
+  **includes** `reasoning_tokens`, as on real reasoning models: with only `reasoning_tokens: 300`
+  and the text `"42"`, `completion_tokens` is 301. Every reply carries a full `usage` block:
+  `prompt_tokens`, `completion_tokens`, `total_tokens`, `prompt_tokens_details.cached_tokens`
+  and `completion_tokens_details.reasoning_tokens`.
+- **`delay`**: seconds (up to 30) to wait before answering, to test timeouts.
+- **`chunk_delay`**: seconds between streamed chunks.
+- **`model`**: the model name in the reply (default: the one the request asked for).
+
+The fake checks the script when it loads it, and names the file, the rule and the unknown key
+for any mistake.
+
+**Streaming** (`"stream": true` on `/v1/chat/completions`): `Content-Type: text/event-stream`,
+chunked, one `data: {chunk}` event per chunk, separated by blank lines.
+
+1. The first chunk's delta is `{"role": "assistant", "content": ""}`. When the reply has no
+   text, `content` is `null`.
+2. The text follows in word-sized pieces, as `{"content": "..."}` deltas, or `{"refusal": "..."}`
+   for a refusal.
+3. Each tool call follows: first `{"index", "id", "type": "function", "function": {"name",
+   "arguments": ""}}`, then deltas with only `index` and `function.arguments` fragments.
+4. A last chunk has an empty delta and the `finish_reason`.
+5. With `"stream_options": {"include_usage": true}`, one more chunk follows, with
+   `"choices": []` and the `usage`. Every other chunk then has `"usage": null`.
+6. The stream ends with `data: [DONE]`.
+
+An error reply is never streamed: it's the same JSON error as without `stream`.
+
+**`/v1/messages`** uses the same rules and replies, sent in Anthropic's shape:
+
+- `text` and `json` become a `text` block.
+- `tool_calls` become `tool_use` blocks, with `input` as an object.
+- `stop_reason` is `end_turn`, `max_tokens` (for `"finish_reason": "length"`) or `tool_use`.
+- A refusal is `"content": []`, with `stop_reason` `refusal` and `stop_details`.
+- Usage is `input_tokens` and `output_tokens`; `output_tokens` includes reasoning tokens.
+- An error is `{"type": "error", "error": {"type", "message"}, "request_id"}`. The types are
+  `authentication_error`, `rate_limit_error`, `api_error`, `overloaded_error` (529) and so on.
+
+### In checks: `fake_llm()`
+
+```python
+from course.testing import expect, fake_llm, load_solution
+
+def test_sends_the_question():
+    """ask() sends your question and returns the reply"""
+    s = load_solution("solution.py")
+    with fake_llm(api_key="course-test-key") as llm:         # this module's fake_llm.json
+        answer = s.ask(llm.base_url, "course-test-key", "What does NameError mean?")
+        sent = llm.model_requests[-1]
+    expect(sent["body"]["messages"][-1]["content"] == "What does NameError mean?", "...")
+    expect(answer.startswith("A NameError"), "...")
+```
+
+- `fake_llm(script=None, *, api_key=None)` starts the server on a free port in a thread. The
+  port is chosen by the operating system, so it's safe under `pytest -n` (xdist). The server
+  always stops when the `with` block ends.
+- `script` is one of: nothing (this module's `modules/<slug>/fake_llm.json`), another module's
+  slug, a path to a `.json` file, or a dict (handy in platform tests).
+- `api_key`: only this key is accepted, and any other gets a 401. Use it to prove the learner's
+  code sent the key it was given, or the one from `.env`.
+- A broken script raises `RuntimeError`, not a friendly failure: it's the course's bug.
+
+The server it yields (`FakeLLMServer`) has:
+
+- `base_url` (`http://127.0.0.1:<port>/v1`) and `url` (`http://127.0.0.1:<port>`).
+- `requests`: every request, oldest first.
+- `model_requests`: only those sent to `/v1/chat/completions` or `/v1/messages`.
+- `last_request`, and `clear()` to forget the requests and restart call counts and `replies`
+  sequences.
+
+Each recorded request is a dict:
+
+| Key | Value |
+|---|---|
+| `method`, `path` | e.g. `"POST"`, `"/v1/chat/completions"` |
+| `headers` | names in lower case; the key masked to its last 4 characters (`"Bearer …-key"`) |
+| `body` | the parsed JSON body, or `None` |
+| `raw_body` | the body as text when it wasn't JSON, else `None` |
+| `api` | `"openai"` or `"anthropic"` |
+| `key` | the key sent, masked (`"…-key"`), or `None` |
+| `auth_ok` | whether the key was accepted |
+| `stream` | whether `stream` was true |
+| `rule` | the name (or index) of the rule that answered, `"default"`, or `None` |
+| `status` | the HTTP status sent back |
+
+Judge what was **sent** (`body`), not the learner's printed output alone. For a missing key,
+check `auth_ok` and `status` rather than parsing messages.
+
+### For learners: `uv run course fake-llm <slug>`
+
+```text
+$ uv run course fake-llm llm-first-call
+Fake model server for llm-first-call, with course-model
+  OpenAI-compatible base URL: http://127.0.0.1:8100/v1
+  Anthropic-style messages:   http://127.0.0.1:8100/v1/messages
+  Any key that isn't empty works, for example course-test-key. It never calls a real model.
+Ready: http://127.0.0.1:8100/v1  (press Ctrl+C to stop it)
+POST /v1/chat/completions -> 200  (rule 'explain')
+```
+
+It serves `modules/<slug>/fake_llm.json` on port 8100 (`--port` picks another) until Ctrl+C,
+and prints one line per request. The line that starts with `Ready:` comes last, and is flushed.
+Tests can run it with `--port 0` and read the real port from that line. If the port is taken,
+it says so and suggests `--port 8101`. Lessons tell learners to start it in a second terminal,
+as python-http does with its fake weather API.
+
+### Keys and `.env`
+
+- **The course's key is `course-test-key`** (`course.fake_llm.TEST_KEY`). Never write anything
+  shaped like a real key in a lesson, starter, script or test: GitHub's secret scanning and push
+  protection would flag the learner's repo. A test that needs a real-looking key builds it at
+  runtime from pieces, as `tests/test_fake_llm.py` does. Describe real keys in words ("an OpenAI
+  key starts with `sk-`"), never with a full example.
+- **Keys live in `.env`**, loaded with `python-dotenv` (the `llm` dependency group), and `.env`
+  is in `.gitignore`. Module 26 teaches it. A suggested convention for every module, so one
+  `.env` serves the whole track: `LLM_BASE_URL` (default `http://127.0.0.1:8100/v1`),
+  `LLM_API_KEY` (default `course-test-key`) and `LLM_MODEL` (default `course-model`). A
+  `.env.example` with those names may be committed.
+- **Two check helpers in `course.testing`:**
+  - `expect_env_not_tracked(see=..., paths=None)` fails kindly if Git tracks a `.env` or
+    `.env.<name>` file anywhere in the learner's repo, or only under `paths` (e.g.
+    `paths=["work/<slug>"]`). `.env.example`, `.env.sample` and `.env.template` are fine. The
+    message names the file, gives the `git rm --cached` fix and says to replace a pushed key.
+    The whole-repo default also catches a `.env` from an earlier module (Docker Compose uses
+    one, and teaches to ignore it); narrow it if a check should judge only this module.
+  - `expect_no_keys_committed(see=..., paths=None)` fails if a tracked file holds something that
+    looks like a real OpenAI, Anthropic, OpenRouter, Google, Hugging Face, Groq or GitHub key.
+    It names the file and line but never prints the key. By default it scans every tracked file
+    outside the course's own folders (`modules/`, `src/`, `tests/`, `docs/`, `scripts/`); pass
+    `paths=["work/<slug>"]` to narrow it.
+
+  Both read the files Git tracks now, the index included, so a `git add`ed `.env` counts. They
+  don't search old commits.
 
 ## Releasing
 

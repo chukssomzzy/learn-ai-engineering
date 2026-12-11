@@ -1,6 +1,6 @@
 """The `course` command.
 
-Learner commands:   init, status, start, check, upgrade
+Learner commands:   init, status, start, check, upgrade, fake-llm
 CI / maintainers:   ci, publish-progress, hash
 """
 
@@ -453,6 +453,24 @@ def cmd_upgrade(args) -> int:
     return 0
 
 
+# --------------------------------------------------------------------------- fake-llm
+
+
+def cmd_fake_llm(args) -> int:
+    """Serve a module's fake model (modules/<slug>/fake_llm.json) until Ctrl+C."""
+    from course import fake_llm
+
+    roots = _roots(args)
+    path = roots.module_dir(args.module) / "fake_llm.json"
+    if not path.is_file():
+        have = sorted(p.parent.name for p in (roots.course / "modules").glob("*/fake_llm.json"))
+        print(f"Module '{args.module}' has no fake model. "
+              + (f"Modules that have one: {', '.join(have)}." if have else
+                 "No module has one yet."), file=sys.stderr)
+        return 1
+    return fake_llm.serve(path, args.module, args.port)
+
+
 # --------------------------------------------------------------------------- maintainers
 
 
@@ -507,6 +525,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("upgrade", help="update lessons and tests to the latest course release")
     sp.add_argument("--to", help="a specific version, e.g. v0.2.0")
     sp.set_defaults(func=cmd_upgrade)
+
+    sp = sub.add_parser("fake-llm", help="run a module's fake model server, for trying your code by hand")
+    sp.add_argument("module", help="module name, e.g. llm-first-call")
+    sp.add_argument("--port", type=int, default=8100, help="port to listen on (default 8100)")
+    roots_args(sp)
+    sp.set_defaults(func=cmd_fake_llm)
 
     sp = sub.add_parser("ci", help=argparse.SUPPRESS)
     sp.add_argument("--progress-dir")

@@ -1,0 +1,687 @@
+"""The course's fake model server (src/course/fake_llm.py), its CLI, and the LLM check helpers.
+
+Every server here listens on a free port (port 0), so the tests are safe under pytest-xdist.
+Any string that looks like a real provider key is built at runtime from pieces, so this file
+never trips GitHub's secret scanning.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import httpx
+import pytest
+
+from course import fake_llm as fl
+from course.testing import (
+    KEY_PATTERNS,
+    FriendlyFailure,
+    expect_env_not_tracked,
+    expect_no_keys_committed,
+    fake_llm,
+    find_keys,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = fl.TEST_KEY
+AUTH = {"Authorization": f"Bearer {KEY}"}
+ANTHROPIC = {"x-api-key": KEY, "anthropic-version": "2026-10-21"}
+
+SCRIPT = {
+    "model": "course-model",
+    "models": ["course-model", "course-reasoner"],
+    "rules": [
+        {"name": "rate-limited", "when": {"last_user": "busy"},
+         "reply": {"error": {"status": 429, "message": "Slow down.", "retry_after": 2}}},
+        {"name": "broken", "when": {"last_user": "crash"}, "reply": {"error": {"status": 500}}},
+        {"name": "bad-request", "when": {"last_user": "invalid"},
+         "reply": {"error": {"status": 400, "message": "Invalid 'temperature'.", "param": "temperature",
+                             "code": "invalid_value"}}},
+        {"name": "denied", "when": {"last_user": "revoked"}, "reply": {"error": {"status": 401}}},
+        {"name": "weather-tool", "when": {"tool": "get_weather", "last_role": "user"},
+         "reply": {"tool_calls": [
+             {"name": "get_weather", "arguments": {"city": "Paris"}},
+             {"name": "get_weather", "arguments": {"city": "Lagos"}, "id": "call_lagos"}]}},
+        {"name": "after-tools", "when": {"last_role": "tool"}, "reply": {"text": "Paris 18C, Lagos 31C."}},
+        {"name": "extract", "when": {"response_format_type": "json_schema"},
+         "reply": {"json": {"name": "Ada", "email": "ada@example.com"}}},
+        {"name": "cut-off", "when": {"last_user": "essay"},
+         "reply": {"text": "Once upon a time, there", "finish_reason": "length",
+                   "usage": {"prompt_tokens": 12, "completion_tokens": 5}}},
+        {"name": "refuse", "when": {"last_user": "forbidden"},
+         "reply": {"refusal": "I can't help with that."}},
+        {"name": "thinker", "when": {"model": "course-reasoner"},
+         "reply": {"text": "42", "usage": {"prompt_tokens": 20, "reasoning_tokens": 300}}},
+        {"name": "cold", "when": {"params": {"temperature": 0}}, "reply": {"text": "Always the same."}},
+        {"name": "retry", "when": {"last_user": "flaky"},
+         "replies": [{"error": {"status": 503}}, {"text": "Worked the second time."}]},
+        {"name": "slow", "when": {"last_user": "slow"}, "reply": {"text": "late", "delay": 2}},
+        {"name": "hello", "when": {"last_user_regex": "(?i)^(hi|hello)\\b"}, "reply": {"text": "Hello! How can I help?"}},
+    ],
+}
+
+
+@pytest.fixture
+def llm():
+    with fake_llm(SCRIPT) as server:
+        yield server
+
+
+def chat(server, text, headers=AUTH, **extra):
+    body = {"model": "course-model", "messages": [{"role": "user", "content": text}], **extra}
+    return httpx.post(f"{server.base_url}/chat/completions", json=body, headers=headers, timeout=10)
+
+
+def messages(server, body, headers=ANTHROPIC):
+    return httpx.post(f"{server.url}/v1/messages", json=body, headers=headers, timeout=10)
+
+
+# --------------------------------------------------------------------------------- reply kinds
+
+
+def test_text_reply_has_the_openai_shape(llm):
+    r = chat(llm, "Hello there")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/json"
+    data = r.json()
+    assert set(data) == {"id", "object", "created", "model", "choices", "usage", "service_tier"}
+    assert data["object"] == "chat.completion" and data["id"].startswith("chatcmpl-")
+    assert data["model"] == "course-model" and isinstance(data["created"], int)
+    choice = data["choices"][0]
+    assert choice == {"index": 0, "logprobs": None, "finish_reason": "stop",
+                      "message": {"role": "assistant", "content": "Hello! How can I help?",
+                                  "refusal": None, "annotations": []}}
+    usage = data["usage"]
+    assert usage["total_tokens"] == usage["prompt_tokens"] + usage["completion_tokens"]
+    assert usage["prompt_tokens"] > 0 and usage["completion_tokens"] > 0
+    assert usage["prompt_tokens_details"] == {"cached_tokens": 0, "audio_tokens": 0}
+    assert usage["completion_tokens_details"]["reasoning_tokens"] == 0
+
+
+def test_json_reply_is_a_json_string_in_content(llm):
+    schema = {"type": "object", "properties": {"name": {"type": "string"}, "email": {"type": "string"}},
+              "required": ["name", "email"], "additionalProperties": False}
+    rf = {"type": "json_schema", "json_schema": {"name": "contact", "schema": schema, "strict": True}}
+    data = chat(llm, "Extract: Ada, ada@example.com", response_format=rf).json()
+    content = data["choices"][0]["message"]["content"]
+    assert isinstance(content, str)
+    assert json.loads(content) == {"name": "Ada", "email": "ada@example.com"}
+
+
+def test_tool_calls_reply(llm):
+    tools = [{"type": "function", "function": {"name": "get_weather", "parameters": {
+        "type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}]
+    data = chat(llm, "Weather in Paris and Lagos?", tools=tools).json()
+    choice = data["choices"][0]
+    assert choice["finish_reason"] == "tool_calls"
+    msg = choice["message"]
+    assert msg["content"] is None
+    first, second = msg["tool_calls"]
+    assert first["type"] == "function" and first["id"].startswith("call_")
+    assert first["function"] == {"name": "get_weather", "arguments": '{"city": "Paris"}'}
+    assert second["id"] == "call_lagos"
+    assert json.loads(second["function"]["arguments"]) == {"city": "Lagos"}
+
+    # Answering each call with a tool message gets the next reply.
+    history = [{"role": "user", "content": "Weather in Paris and Lagos?"}, msg,
+               {"role": "tool", "tool_call_id": first["id"], "content": "18C"},
+               {"role": "tool", "tool_call_id": "call_lagos", "content": "31C"}]
+    r = httpx.post(f"{llm.base_url}/chat/completions", headers=AUTH,
+                   json={"model": "course-model", "messages": history, "tools": tools})
+    assert r.status_code == 200, r.text
+    assert r.json()["choices"][0]["message"]["content"] == "Paris 18C, Lagos 31C."
+
+
+def test_missing_tool_answer_is_a_400_like_the_real_api(llm):
+    call = {"id": "call_1", "type": "function", "function": {"name": "get_weather", "arguments": "{}"}}
+    history = [{"role": "user", "content": "Weather?"},
+               {"role": "assistant", "content": None, "tool_calls": [call, {**call, "id": "call_2"}]},
+               {"role": "tool", "tool_call_id": "call_1", "content": "18C"}]
+    r = httpx.post(f"{llm.base_url}/chat/completions", headers=AUTH,
+                   json={"model": "course-model", "messages": history})
+    assert r.status_code == 400
+    assert "call_2" in r.json()["error"]["message"]
+    stray = [{"role": "user", "content": "Hi"}, {"role": "tool", "tool_call_id": "call_9", "content": "x"}]
+    r = httpx.post(f"{llm.base_url}/chat/completions", headers=AUTH,
+                   json={"model": "course-model", "messages": stray})
+    assert r.status_code == 400 and "role 'tool'" in r.json()["error"]["message"]
+
+
+def test_cut_off_reply_says_length(llm):
+    data = chat(llm, "Write me an essay").json()
+    assert data["choices"][0]["finish_reason"] == "length"
+    assert data["choices"][0]["message"]["content"] == "Once upon a time, there"
+    assert data["usage"]["prompt_tokens"] == 12 and data["usage"]["completion_tokens"] == 5
+
+
+def test_refusal_reply(llm):
+    msg = chat(llm, "Something forbidden").json()["choices"][0]["message"]
+    assert msg["content"] is None and msg["refusal"] == "I can't help with that."
+
+
+def test_reasoning_tokens_are_counted_in_completion_tokens(llm):
+    r = httpx.post(f"{llm.base_url}/chat/completions", headers=AUTH, json={
+        "model": "course-reasoner", "messages": [{"role": "user", "content": "Meaning of life?"}]})
+    usage = r.json()["usage"]
+    assert usage["completion_tokens_details"]["reasoning_tokens"] == 300
+    assert usage["completion_tokens"] == 301  # 300 hidden + 1 visible ("42")
+    assert usage["prompt_tokens"] == 20 and usage["total_tokens"] == 321
+
+
+@pytest.mark.parametrize("text,status,etype,code", [
+    ("invalid", 400, "invalid_request_error", "invalid_value"),
+    ("revoked", 401, "invalid_request_error", "invalid_api_key"),
+    ("busy", 429, "rate_limit_error", None),
+    ("crash", 500, "server_error", None),
+])
+def test_error_replies(llm, text, status, etype, code):
+    r = chat(llm, text)
+    assert r.status_code == status
+    error = r.json()["error"]
+    assert set(error) == {"message", "type", "param", "code"}
+    assert error["type"] == etype and error["code"] == code and error["message"]
+    assert ("retry-after" in r.headers) == (status == 429)
+    if status == 429:
+        assert r.headers["retry-after"] == "2"
+    if status == 400:
+        assert error["param"] == "temperature"
+
+
+def test_replies_in_sequence_and_matching_on_params(llm):
+    assert chat(llm, "flaky").status_code == 503
+    assert chat(llm, "flaky").json()["choices"][0]["message"]["content"] == "Worked the second time."
+    assert chat(llm, "flaky").status_code == 200  # the last reply repeats
+    cold = chat(llm, "Name a colour", temperature=0).json()
+    assert cold["choices"][0]["message"]["content"] == "Always the same."
+
+
+def test_call_order_and_message_count_matchers():
+    script = {"rules": [
+        {"when": {"call": 1}, "reply": {"text": "first"}},
+        {"when": {"message_count": 3}, "reply": {"text": "three messages"}},
+    ], "default": {"text": "anything else"}}
+    with fake_llm(script) as server:
+        assert chat(server, "a").json()["choices"][0]["message"]["content"] == "first"
+        assert chat(server, "a").json()["choices"][0]["message"]["content"] == "anything else"
+        three = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "a"},
+                 {"role": "user", "content": "b"}]
+        r = httpx.post(f"{server.base_url}/chat/completions", headers=AUTH,
+                       json={"model": "course-model", "messages": three})
+        assert r.json()["choices"][0]["message"]["content"] == "three messages"
+        server.clear()
+        assert chat(server, "a").json()["choices"][0]["message"]["content"] == "first"
+
+
+def test_no_matching_rule_explains_itself():
+    with fake_llm({"rules": [{"when": {"last_user": "zebra"}, "reply": {"text": "y"}}]}) as server:
+        r = chat(server, "something unexpected")
+    assert r.status_code == 400
+    error = r.json()["error"]
+    assert error["code"] == "no_matching_rule" and "something unexpected" in error["message"]
+
+
+def test_delay_makes_a_client_timeout_happen(llm):
+    with pytest.raises(httpx.ReadTimeout):
+        httpx.post(f"{llm.base_url}/chat/completions", headers=AUTH, timeout=0.3, json={
+            "model": "course-model", "messages": [{"role": "user", "content": "slow"}]})
+
+
+# --------------------------------------------------------------------------------- streaming
+
+
+def sse_events(text: str) -> list[str]:
+    """The data of each server-sent event, checking the framing exactly."""
+    assert text.endswith("\n\n")
+    events = text[:-2].split("\n\n")
+    assert all(e.startswith("data: ") and "\n" not in e for e in events), events
+    return [e[len("data: "):] for e in events]
+
+
+def test_streaming_text_in_openai_chunks(llm):
+    r = chat(llm, "Hello again", stream=True)
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    assert r.headers.get("transfer-encoding") == "chunked"
+    events = sse_events(r.text)
+    assert events[-1] == "[DONE]"
+    chunks = [json.loads(e) for e in events[:-1]]
+    assert len({c["id"] for c in chunks}) == 1
+    for c in chunks:
+        assert c["object"] == "chat.completion.chunk" and c["model"] == "course-model"
+        assert "usage" not in c  # only with stream_options.include_usage
+        assert len(c["choices"]) == 1 and c["choices"][0]["index"] == 0
+    assert chunks[0]["choices"][0]["delta"] == {"role": "assistant", "content": ""}
+    assert chunks[-1]["choices"][0] == {"index": 0, "delta": {}, "logprobs": None, "finish_reason": "stop"}
+    assert all(c["choices"][0]["finish_reason"] is None for c in chunks[:-1])
+    text = "".join(c["choices"][0]["delta"].get("content", "") for c in chunks)
+    assert text == "Hello! How can I help?"
+    assert len(chunks) > 4  # really in pieces
+
+
+def test_streaming_with_usage_and_a_cut_off(llm):
+    r = chat(llm, "an essay please", stream=True, stream_options={"include_usage": True})
+    chunks = [json.loads(e) for e in sse_events(r.text)[:-1]]
+    *body, last = chunks
+    assert last["choices"] == [] and last["usage"]["completion_tokens"] == 5
+    assert all(c["usage"] is None for c in body)
+    assert body[-1]["choices"][0]["finish_reason"] == "length"
+
+
+def test_streaming_tool_calls_rebuild_into_the_same_calls(llm):
+    tools = [{"type": "function", "function": {"name": "get_weather", "parameters": {}}}]
+    r = chat(llm, "Weather?", stream=True, tools=tools)
+    chunks = [json.loads(e) for e in sse_events(r.text)[:-1]]
+    assert chunks[0]["choices"][0]["delta"] == {"role": "assistant", "content": None}
+    calls: dict[int, dict] = {}
+    for c in chunks:
+        for tc in c["choices"][0]["delta"].get("tool_calls", []):
+            call = calls.setdefault(tc["index"], {"id": None, "name": None, "arguments": ""})
+            if "id" in tc:
+                assert call["id"] is None, "id comes once, in the first delta of a call"
+                call["id"], call["name"] = tc["id"], tc["function"]["name"]
+                assert tc["type"] == "function"
+            call["arguments"] += tc["function"]["arguments"]
+    assert [json.loads(calls[i]["arguments"]) for i in (0, 1)] == [{"city": "Paris"}, {"city": "Lagos"}]
+    assert calls[1]["id"] == "call_lagos" and calls[0]["name"] == "get_weather"
+    assert chunks[-1]["choices"][0]["finish_reason"] == "tool_calls"
+
+
+def test_streamed_error_is_plain_json(llm):
+    r = chat(llm, "busy", stream=True)
+    assert r.status_code == 429 and r.headers["content-type"] == "application/json"
+    assert r.json()["error"]["type"] == "rate_limit_error"
+
+
+def test_streaming_refusal(llm):
+    chunks = [json.loads(e) for e in sse_events(chat(llm, "forbidden", stream=True).text)[:-1]]
+    refusal = "".join(c["choices"][0]["delta"].get("refusal", "") for c in chunks)
+    assert refusal == "I can't help with that."
+
+
+# --------------------------------------------------------------------------------- keys and 401
+
+
+@pytest.mark.parametrize("headers,words", [
+    ({}, "didn't provide an API key"),
+    ({"Authorization": "Bearer"}, "Bearer YOUR_KEY"),
+    ({"Authorization": KEY}, "Bearer YOUR_KEY"),
+    ({"Authorization": f"Token {KEY}"}, "Bearer YOUR_KEY"),
+])
+def test_missing_or_malformed_key_is_a_401(llm, headers, words):
+    r = chat(llm, "Hello", headers=headers)
+    assert r.status_code == 401
+    assert words in r.json()["error"]["message"]
+    assert llm.last_request["auth_ok"] is False and llm.last_request["rule"] is None
+
+
+def test_any_non_empty_key_works_unless_one_is_required():
+    with fake_llm(SCRIPT) as server:
+        assert chat(server, "hello", headers={"Authorization": "Bearer anything"}).status_code == 200
+    with fake_llm(SCRIPT, api_key="my-own-test-key") as server:
+        wrong = chat(server, "hello")
+        assert wrong.status_code == 401 and wrong.json()["error"]["code"] == "invalid_api_key"
+        assert KEY not in wrong.text  # the key is masked in the message too
+        right = chat(server, "hello", headers={"Authorization": "Bearer my-own-test-key"})
+        assert right.status_code == 200
+        assert [r["auth_ok"] for r in server.requests] == [False, True]
+    script = {**SCRIPT, "api_keys": ["scripted-key"]}
+    with fake_llm(script) as server:
+        assert chat(server, "hello").status_code == 401
+        assert chat(server, "hello", headers={"Authorization": "Bearer scripted-key"}).status_code == 200
+
+
+def test_requests_are_recorded_with_the_key_masked(llm):
+    chat(llm, "Hello, recorder", temperature=0.2)
+    rec = llm.last_request
+    assert rec["method"] == "POST" and rec["path"] == "/v1/chat/completions"
+    assert rec["body"] == {"model": "course-model", "temperature": 0.2,
+                           "messages": [{"role": "user", "content": "Hello, recorder"}]}
+    assert rec["status"] == 200 and rec["rule"] == "hello" and rec["api"] == "openai"
+    assert rec["headers"]["authorization"] == "Bearer …-key"
+    assert rec["key"] == "…-key" and rec["auth_ok"] is True and rec["stream"] is False
+    assert KEY not in json.dumps(llm.requests)
+    assert llm.model_requests == [rec]
+
+    httpx.post(f"{llm.base_url}/chat/completions", headers={**AUTH, "Content-Type": "application/json"},
+               content=b"model=course-model")
+    bad = llm.last_request
+    assert bad["status"] == 400 and bad["body"] is None and bad["raw_body"] == "model=course-model"
+
+
+# --------------------------------------------------------------------------------- validation
+
+
+def test_strict_schema_rules_are_enforced(llm):
+    loose = {"type": "object", "properties": {"name": {"type": "string"}, "age": {"type": "integer"}},
+             "required": ["name"]}
+    rf = {"type": "json_schema", "json_schema": {"name": "person", "schema": loose, "strict": True}}
+    r = chat(llm, "Extract", response_format=rf)
+    assert r.status_code == 400 and "additionalProperties" in r.json()["error"]["message"]
+    rf["json_schema"]["schema"] = {**loose, "additionalProperties": False}
+    r = chat(llm, "Extract", response_format=rf)
+    assert r.status_code == 400 and "Missing 'age'" in r.json()["error"]["message"]
+    nested = {"type": "object", "additionalProperties": False, "required": ["who"],
+              "properties": {"who": {"type": "object", "properties": {"n": {"type": "string"}},
+                                     "required": ["n"]}}}
+    rf["json_schema"]["schema"] = nested
+    message = chat(llm, "Extract", response_format=rf).json()["error"]["message"]
+    assert "('properties', 'who')" in message
+
+
+@pytest.mark.parametrize("body,words", [
+    ({"messages": [{"role": "user", "content": "hi"}]}, "model"),
+    ({"model": "course-model"}, "messages"),
+    ({"model": "course-model", "messages": []}, "empty array"),
+    ({"model": "course-model", "messages": [{"role": "robot", "content": "hi"}]}, "'robot'"),
+    ({"model": "gpt-nope", "messages": [{"role": "user", "content": "hi"}]}, "course-model, course-reasoner"),
+])
+def test_bad_requests_get_real_looking_errors(llm, body, words):
+    r = httpx.post(f"{llm.base_url}/chat/completions", headers=AUTH, json=body)
+    assert r.status_code in (400, 404)
+    assert words in r.json()["error"]["message"]
+
+
+def test_wrong_urls_get_a_hint(llm):
+    r = httpx.post(f"{llm.url}/chat/completions", headers=AUTH, json={})
+    assert r.status_code == 404 and "/v1/chat/completions" in r.json()["error"]["message"]
+    r = httpx.post(f"{llm.base_url}/v1/chat/completions", headers=AUTH, json={})
+    assert "/v1 twice" in r.json()["error"]["message"]
+    assert httpx.get(f"{llm.base_url}/chat/completions", headers=AUTH).status_code == 405
+
+
+def test_models_endpoint(llm):
+    r = httpx.get(f"{llm.base_url}/models", headers=AUTH)
+    data = r.json()
+    assert data["object"] == "list"
+    assert [m["id"] for m in data["data"]] == ["course-model", "course-reasoner"]
+    assert all(set(m) == {"id", "object", "created", "owned_by"} and m["object"] == "model"
+               for m in data["data"])
+    assert httpx.get(f"{llm.base_url}/models/course-model", headers=AUTH).json()["id"] == "course-model"
+    assert httpx.get(f"{llm.base_url}/models/other", headers=AUTH).status_code == 404
+    assert httpx.get(f"{llm.base_url}/models").status_code == 401
+
+
+# --------------------------------------------------------------------------------- Anthropic-style
+
+
+def test_anthropic_text_reply(llm):
+    r = messages(llm, {"model": "course-model", "max_tokens": 100, "system": "Be kind.",
+                       "messages": [{"role": "user", "content": "hello"}]})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert set(data) == {"id", "type", "role", "model", "content", "stop_reason", "stop_sequence",
+                         "stop_details", "usage"}
+    assert data["type"] == "message" and data["role"] == "assistant" and data["id"].startswith("msg_")
+    assert data["content"] == [{"type": "text", "text": "Hello! How can I help?"}]
+    assert data["stop_reason"] == "end_turn" and data["stop_sequence"] is None
+    assert set(data["usage"]) == {"input_tokens", "output_tokens"}
+    assert llm.last_request["api"] == "anthropic" and llm.last_request["headers"]["x-api-key"] == "…-key"
+
+
+def test_anthropic_tool_use_round_trip(llm):
+    tools = [{"name": "get_weather", "description": "Weather in a city",
+              "input_schema": {"type": "object", "properties": {"city": {"type": "string"}}}}]
+    first = messages(llm, {"model": "course-model", "max_tokens": 100, "tools": tools,
+                           "messages": [{"role": "user", "content": "Weather?"}]}).json()
+    assert first["stop_reason"] == "tool_use"
+    uses = first["content"]
+    assert [u["type"] for u in uses] == ["tool_use", "tool_use"]
+    assert uses[0]["input"] == {"city": "Paris"} and uses[0]["id"].startswith("toolu_")
+    results = [{"type": "tool_result", "tool_use_id": u["id"], "content": "sunny"} for u in uses]
+    history = [{"role": "user", "content": "Weather?"}, {"role": "assistant", "content": uses},
+               {"role": "user", "content": results}]
+    second = messages(llm, {"model": "course-model", "max_tokens": 100, "tools": tools, "messages": history})
+    assert second.json()["content"] == [{"type": "text", "text": "Paris 18C, Lagos 31C."}]
+    missing = messages(llm, {"model": "course-model", "max_tokens": 100, "tools": tools,
+                             "messages": history[:2] + [{"role": "user", "content": results[:1]}]})
+    assert missing.status_code == 400 and "tool_result" in missing.json()["error"]["message"]
+
+
+def test_anthropic_cut_off_refusal_and_reasoning(llm):
+    def ask(text, model="course-model"):
+        return messages(llm, {"model": model, "max_tokens": 5,
+                              "messages": [{"role": "user", "content": text}]}).json()
+    assert ask("an essay")["stop_reason"] == "max_tokens"
+    refused = ask("forbidden")
+    assert refused["stop_reason"] == "refusal" and refused["content"] == []
+    assert refused["stop_details"]["type"] == "refusal"
+    assert ask("why", model="course-reasoner")["usage"] == {"input_tokens": 20, "output_tokens": 301}
+
+
+@pytest.mark.parametrize("text,status,etype", [
+    ("busy", 429, "rate_limit_error"), ("crash", 500, "api_error"),
+    ("invalid", 400, "invalid_request_error"), ("revoked", 401, "authentication_error"),
+])
+def test_anthropic_errors(llm, text, status, etype):
+    r = messages(llm, {"model": "course-model", "max_tokens": 5,
+                       "messages": [{"role": "user", "content": text}]})
+    assert r.status_code == status
+    data = r.json()
+    assert data["type"] == "error" and data["error"]["type"] == etype
+    assert data["request_id"].startswith("req_")
+
+
+def test_anthropic_auth_and_required_fields(llm):
+    body = {"model": "course-model", "max_tokens": 5, "messages": [{"role": "user", "content": "hi"}]}
+    r = messages(llm, body, headers={"anthropic-version": "2026-10-21", **AUTH})
+    assert r.status_code == 401 and "x-api-key" in r.json()["error"]["message"]
+    assert r.json()["error"]["type"] == "authentication_error"
+    assert messages(llm, body, headers={"x-api-key": KEY}).status_code == 400  # no anthropic-version
+    no_max = {k: v for k, v in body.items() if k != "max_tokens"}
+    assert "max_tokens" in messages(llm, no_max).json()["error"]["message"]
+    system_in_messages = {**body, "messages": [{"role": "system", "content": "x"}] + body["messages"]}
+    assert "top-level \"system\"" in messages(llm, system_in_messages).json()["error"]["message"]
+    assert messages(llm, {**body, "stream": True}).status_code == 400
+    unknown = messages(llm, {**body, "model": "claude-nope"})
+    assert unknown.status_code == 404 and unknown.json()["error"]["type"] == "not_found_error"
+
+
+def test_openai_503_has_the_documented_type_and_code(llm):
+    r = chat(llm, "flaky")
+    assert r.status_code == 503
+    assert r.json()["error"]["type"] == "service_unavailable_error"
+    assert r.json()["error"]["code"] == "server_is_overloaded"
+
+
+# --------------------------------------------------------------------------------- the script
+
+
+@pytest.mark.parametrize("script,words", [
+    ({"rules": [{"when": {"last_usr": "x"}, "reply": {"text": "y"}}]}, "'last_usr'"),
+    ({"rules": [{"reply": {"text": "y", "json": {}}}]}, "can't go together"),
+    ({"rules": [{"reply": {"txt": "y"}}]}, "'txt'"),
+    ({"rules": [{"when": {}}]}, "exactly one of"),
+    ({"rules": [{"reply": {"error": {"status": 200}}}]}, "400-599"),
+    ({"rules": [{"reply": {"text": "y", "finish_reason": "done"}}]}, "finish_reason"),
+    ({"rules": [{"reply": {"tool_calls": [{"arguments": {}}]}}]}, "needs a \"name\""),
+    ({"rule": []}, "'rule'"),
+    ({"api_keys": []}, "api_keys"),
+])
+def test_script_mistakes_are_named(script, words):
+    with pytest.raises(fl.ScriptError, match=None) as caught:
+        fl.load_script(script)
+    assert words in str(caught.value)
+
+
+def test_script_file_errors_name_the_file(tmp_path):
+    bad = tmp_path / "fake_llm.json"
+    bad.write_text("{not json")
+    with pytest.raises(fl.ScriptError, match="fake_llm.json: not valid JSON"):
+        fl.load_script(bad)
+    bad.write_text(json.dumps({"rules": [{"name": "greet", "reply": {}}]}))
+    with pytest.raises(fl.ScriptError, match=r"rules\[0\] \('greet'\)"):
+        fl.load_script(bad)
+
+
+# --------------------------------------------------------------------------------- the CLI
+
+
+def course_env() -> dict:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "COURSE_"))}
+    env["PYTHONPATH"] = str(ROOT / "src")
+    return env
+
+
+def make_course(tmp_path: Path, slug: str = "llm-demo", script: dict | None = None) -> Path:
+    course_root = tmp_path / "course"
+    (course_root / "modules" / slug).mkdir(parents=True)
+    (course_root / "curriculum.toml").write_text("")
+    (course_root / "modules" / slug / "fake_llm.json").write_text(json.dumps(script or SCRIPT))
+    return course_root
+
+
+def test_cli_serves_a_module_script_and_prints_a_ready_line(tmp_path):
+    course_root = make_course(tmp_path)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "course", "fake-llm", "llm-demo", "--port", "0",
+         "--course-root", str(course_root), "--work-root", str(course_root)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=course_env())
+    try:
+        lines = []
+        for line in proc.stdout:
+            lines.append(line)
+            if line.startswith(fl.READY):
+                break
+        ready = lines[-1]
+        assert ready.startswith(f"{fl.READY} http://127.0.0.1:"), "".join(lines)
+        base_url = ready.split()[1]
+        assert base_url.endswith("/v1") and not base_url.endswith(":0/v1")
+        assert any("Any key that isn't empty works, for example course-test-key" in l for l in lines)
+        r = chat(type("S", (), {"base_url": base_url})(), "hello")
+        assert r.json()["choices"][0]["message"]["content"] == "Hello! How can I help?"
+        assert proc.stdout.readline().strip() == "POST /v1/chat/completions -> 200  (rule 'hello')"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+        proc.stdout.close()
+        proc.stderr.close()
+
+
+def test_cli_explains_a_missing_or_broken_script(tmp_path):
+    course_root = make_course(tmp_path, script={"rules": [{"reply": {"txt": "x"}}]})
+    base = [sys.executable, "-m", "course", "fake-llm", "--course-root", str(course_root),
+            "--work-root", str(course_root), "--port", "0"]
+    r = subprocess.run(base + ["nope"], capture_output=True, text=True, env=course_env(), timeout=30)
+    assert r.returncode == 1 and "Modules that have one: llm-demo" in r.stderr
+    r = subprocess.run(base + ["llm-demo"], capture_output=True, text=True, env=course_env(), timeout=30)
+    assert r.returncode == 1 and "'txt'" in r.stderr
+
+
+def test_cli_port_in_use_says_what_to_do(tmp_path):
+    course_root = make_course(tmp_path)
+    with fake_llm(SCRIPT) as busy:
+        port = busy.server_address[1]
+        r = subprocess.run([sys.executable, "-m", "course", "fake-llm", "llm-demo", "--port", str(port),
+                            "--course-root", str(course_root), "--work-root", str(course_root)],
+                           capture_output=True, text=True, env=course_env(), timeout=30)
+    assert r.returncode == 1 and f"Port {port} is already in use" in r.stderr
+
+
+# --------------------------------------------------------------------------------- check helpers
+
+
+def test_fake_llm_helper_finds_a_module_script_by_slug(tmp_path, monkeypatch):
+    course_root = make_course(tmp_path, "llm-demo", {"rules": [], "default": {"text": "from the file"}})
+    other = course_root / "modules" / "llm-other"
+    other.mkdir()
+    monkeypatch.setenv("COURSE_MODULE_DIR", str(other))
+    with fake_llm("llm-demo") as server:
+        assert chat(server, "x").json()["choices"][0]["message"]["content"] == "from the file"
+    (other / "fake_llm.json").write_text(json.dumps({"default": {"text": "this module's own"}}))
+    with fake_llm() as server:
+        assert chat(server, "x").json()["choices"][0]["message"]["content"] == "this module's own"
+        url = server.base_url
+    with pytest.raises(httpx.ConnectError):  # stopped once the block ends
+        chat(type("S", (), {"base_url": url})(), "x")
+    with fake_llm(course_root / "modules" / "llm-demo" / "fake_llm.json") as server:
+        assert chat(server, "x").status_code == 200
+
+
+def test_fake_llm_helper_rejects_a_broken_script():
+    with pytest.raises(RuntimeError, match="Bad fake model script"):
+        with fake_llm({"rules": "nope"}):
+            pass
+
+
+def test_two_servers_at_once_get_their_own_ports():
+    with fake_llm(SCRIPT) as one, fake_llm(SCRIPT) as two:
+        assert one.base_url != two.base_url
+        chat(one, "hello")
+        assert len(one.requests) == 1 and two.requests == []
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *args], cwd=repo,
+                   check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    root = tmp_path / "learner"
+    (root / "work" / "llm-demo").mkdir(parents=True)
+    git(root, "init", "-q")
+    monkeypatch.setenv("COURSE_WORK_ROOT", str(root))
+    return root
+
+
+def test_env_file_tracked_anywhere_fails_kindly(repo):
+    (repo / "work/llm-demo/.env").write_text(f"LLM_API_KEY={KEY}\n")
+    (repo / ".env.example").write_text("LLM_API_KEY=\n")
+    git(repo, "add", ".env.example")
+    expect_env_not_tracked()  # an untracked .env and a tracked .env.example are fine
+    git(repo, "add", "work/llm-demo/.env")
+    with pytest.raises(FriendlyFailure) as caught:
+        expect_env_not_tracked(see="lesson.md#keep-your-key-out-of-git")
+    message = caught.value.friendly
+    assert "git rm --cached work/llm-demo/.env" in message and ".gitignore" in message
+    assert caught.value.see == "lesson.md#keep-your-key-out-of-git"
+    expect_env_not_tracked(paths=["work/other-module"])  # narrowed to elsewhere: fine
+    with pytest.raises(FriendlyFailure):
+        expect_env_not_tracked(paths=["work/llm-demo"])
+
+
+def real_looking_keys() -> dict[str, str]:
+    """Key-shaped strings, built at runtime so this file holds none of them."""
+    return {
+        "an OpenAI key": "sk-" + "proj-" + "Ab3" * 15,
+        "an Anthropic key": "sk-" + "ant-" + "api03-" + "Zx9" * 12,
+        "an OpenRouter key": "sk-" + "or-v1-" + "0a1b2c3d" * 8,
+        "a Google (Gemini) key": "AI" + "za" + "Sy" + "Q7" * 16 + "x",
+        "a Hugging Face token": "hf" + "_" + "AbCd" * 9,
+        "a GitHub token": "gh" + "p_" + "aB1" * 12,
+    }
+
+
+@pytest.mark.parametrize("what", list(real_looking_keys()))
+def test_a_key_in_a_tracked_file_fails(repo, what):
+    key = real_looking_keys()[what]
+    (repo / "work/llm-demo/client.py").write_text(f'import os\n\nAPI_KEY = "{key}"\n')
+    git(repo, "add", ".")
+    assert find_keys() == [("work/llm-demo/client.py", 3, what)]
+    with pytest.raises(FriendlyFailure) as caught:
+        expect_no_keys_committed()
+    assert "work/llm-demo/client.py, line 3" in caught.value.friendly and what in caught.value.friendly
+    assert key not in caught.value.friendly
+
+
+def test_course_files_test_keys_and_untracked_files_are_not_flagged(repo):
+    key = real_looking_keys()["an OpenAI key"]
+    (repo / "modules/llm-demo").mkdir(parents=True)
+    (repo / "modules/llm-demo/lesson.md").write_text(f"A real key looks like {key}\n")
+    (repo / "work/llm-demo/client.py").write_text(f'KEY = "{KEY}"  # sk-... goes in .env\n')
+    (repo / "work/llm-demo/.env").write_text(f"LLM_API_KEY={key}\n")  # untracked: fine
+    git(repo, "add", "modules", "work/llm-demo/client.py")
+    expect_no_keys_committed()
+    assert find_keys(paths=["modules"]) == [("modules/llm-demo/lesson.md", 1, "an OpenAI key")]
+
+
+def test_course_test_keys_match_no_real_key_pattern():
+    for fake in (KEY, "course-test-key-2", "my-own-test-key"):
+        assert not any(p.search(fake) for _, p in KEY_PATTERNS)
+    for own in ("src/course/fake_llm.py", "src/course/testing.py", "docs/AUTHORING.md",
+                "tests/test_fake_llm.py"):
+        text = (ROOT / own).read_text()
+        assert not any(p.search(text) for _, p in KEY_PATTERNS), own

@@ -1,0 +1,1037 @@
+"""The course's fake model server: a pretend LLM provider on 127.0.0.1, for the LLM track.
+
+Checks grade learners' code against it, free and offline, and learners can run it themselves:
+
+    uv run course fake-llm <slug>          # serves modules/<slug>/fake_llm.json on port 8100
+
+It answers like a real provider, from a per-module JSON "script" (format in docs/AUTHORING.md,
+section "LLM modules: the fake model server"):
+
+    POST /v1/chat/completions   OpenAI-compatible chat completions (stream: true gives SSE chunks)
+    GET  /v1/models             the models in the script (GET /v1/models/<id> for one)
+    POST /v1/messages           Anthropic-style Messages API, for the adapter task (no streaming)
+
+Standard library only. Course-owned: modules never copy it into starter/, so it can't go stale.
+
+Wire shapes, checked on 2026-12-11 against the providers' own docs:
+
+- OpenAI Chat Completions: https://developers.openai.com/api/reference/resources/chat
+  (markdown copy: .../resources/chat.md). Confirmed there, verbatim: the chat.completion object
+  (message.content/refusal/annotations/tool_calls, finish_reason stop|length|tool_calls|
+  content_filter, usage with prompt_tokens_details.cached_tokens and
+  completion_tokens_details.reasoning_tokens), the tool-call reply example (content null,
+  finish_reason "tool_calls", arguments as a JSON *string*), the streaming example
+  ("data: {chunk}" events, a last chunk with an empty delta and the finish_reason, then
+  "data: [DONE]"), and stream_options.include_usage (one more chunk with "choices": [] and the
+  usage, before [DONE]; usage is null on the other chunks).
+- Streaming chunks: https://developers.openai.com/api/reference/resources/chat/subresources/
+  completions/streaming-events (delta.tool_calls[] has index, optional id, type, function).
+  NOT shown verbatim in current docs: the order of tool-call deltas. We send what OpenAI's
+  Assistants stream example in https://github.com/openai/openai-openapi shows: the first delta
+  for each index carries id, type, function.name and arguments "", later ones only
+  index + function.arguments fragments.
+- Refusals: the reference types message.refusal as "string or null". Current docs don't show a
+  Chat Completions refusal in full; we send content null, refusal "<text>", finish_reason "stop".
+- Errors: the ErrorResponse schema in https://github.com/openai/openai-openapi (openapi.yaml):
+  {"error": {"message", "type", "param", "code"}}. From
+  https://developers.openai.com/api/docs/guides/error-codes (.md): Retry-After on 429 and 503;
+  400 invalid_request_error; 429 rate_limit_error; 503 service_unavailable_error with code
+  server_is_overloaded; the messages "Incorrect API key provided" (401) and "The server had an
+  error while processing your request" (500). NOT documented, so ours: the 401 and 500 types
+  (invalid_request_error / invalid_api_key, server_error), and the wording of every validation
+  error (missing fields, tool-call pairing, strict schemas, tool_result pairing, unknown URL,
+  model_not_found), modelled on what the real APIs are known to say.
+- Models: https://developers.openai.com/api/reference/resources/models/methods/list
+  ({"object": "list", "data": [{"id", "object": "model", "created", "owned_by"}]}).
+- Anthropic Messages: https://platform.claude.com/docs/en/build-with-claude/working-with-messages
+  (verbatim response JSON: id, type "message", role, content blocks, model, stop_reason,
+  stop_sequence, usage.input_tokens/output_tokens; headers x-api-key,
+  anthropic-version: 2026-10-21, content-type),
+  .../build-with-claude/handling-stop-reasons (stop_reason values),
+  .../build-with-claude/refusals-and-fallback (refusal: content [], stop_reason "refusal",
+  stop_details {type, category, explanation}), .../agents-and-tools/tool-use/overview
+  (tool_use block {type, id, name, input}; tool_result {type, tool_use_id, content}),
+  .../api/errors ({"type": "error", "error": {"type", "message"}, "request_id"}; 400
+  invalid_request_error, 401 authentication_error, 403 permission_error, 404 not_found_error,
+  413 request_too_large, 429 rate_limit_error, 500 api_error, 529 overloaded_error).
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import math
+import re
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable
+
+PORT = 8100
+DEFAULT_MODEL = "course-model"
+# The key the course's docs and lessons use. Deliberately unlike any real provider's key, so
+# GitHub's secret scanning and push protection never mistake it for one.
+TEST_KEY = "course-test-key"
+READY = "Ready:"  # the CLI's ready line starts with this, then the base URL
+MAX_DELAY = 30.0
+
+# ---------------------------------------------------------------------------------------------
+# The script: loading and checking it
+
+
+class ScriptError(ValueError):
+    """A fake_llm.json that the server can't use. The message names the file and the rule."""
+
+
+TOP_KEYS = {"model", "models", "api_keys", "rules", "default", "description"}
+RULE_KEYS = {"name", "when", "reply", "replies"}
+WHEN_KEYS = {
+    "api", "model", "last_user", "last_user_regex", "system", "has_system", "any_message",
+    "has_tools", "tool", "has_response_format", "response_format_type", "stream", "last_role",
+    "message_count", "min_messages", "call", "params",
+}
+REPLY_KINDS = ("text", "json", "tool_calls", "refusal", "error")
+REPLY_KEYS = set(REPLY_KINDS) | {"finish_reason", "usage", "delay", "chunk_delay", "model"}
+USAGE_KEYS = {"prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens"}
+ERROR_KEYS = {"status", "message", "type", "code", "param", "retry_after"}
+FINISH_REASONS = {"stop", "length", "content_filter", "tool_calls"}
+
+
+def load_script(source: str | Path | dict) -> dict:
+    """Read and check a script (a path to a fake_llm.json, or the dict itself)."""
+    if isinstance(source, dict):
+        where, script = "script", source
+    else:
+        where = str(source)
+        try:
+            script = json.loads(Path(source).read_text())
+        except FileNotFoundError:
+            raise ScriptError(f"{where}: no such file") from None
+        except json.JSONDecodeError as err:
+            raise ScriptError(f"{where}: not valid JSON ({err})") from None
+    check_script(script, where)
+    return script
+
+
+def check_script(script: Any, where: str = "script") -> None:
+    if not isinstance(script, dict):
+        raise ScriptError(f"{where}: the script must be a JSON object")
+    _unknown(script, TOP_KEYS, where)
+    if "model" in script and not isinstance(script["model"], str):
+        raise ScriptError(f"{where}: \"model\" must be a string")
+    if "models" in script and not (isinstance(script["models"], list)
+                                   and all(isinstance(m, str) for m in script["models"])):
+        raise ScriptError(f"{where}: \"models\" must be a list of model names")
+    keys = script.get("api_keys")
+    if keys is not None and not (isinstance(keys, list) and keys
+                                 and all(isinstance(k, str) and k for k in keys)):
+        raise ScriptError(f"{where}: \"api_keys\" must be a non-empty list of keys")
+    rules = script.get("rules", [])
+    if not isinstance(rules, list):
+        raise ScriptError(f"{where}: \"rules\" must be a list")
+    for i, rule in enumerate(rules):
+        here = f"{where}: rules[{i}]" + (f" ({rule.get('name')!r})" if isinstance(rule, dict)
+                                         and rule.get("name") else "")
+        if not isinstance(rule, dict):
+            raise ScriptError(f"{here}: each rule must be a JSON object")
+        _unknown(rule, RULE_KEYS, here)
+        if ("reply" in rule) == ("replies" in rule):
+            raise ScriptError(f"{here}: give exactly one of \"reply\" or \"replies\"")
+        when = rule.get("when", {})
+        if not isinstance(when, dict):
+            raise ScriptError(f"{here}: \"when\" must be a JSON object")
+        _unknown(when, WHEN_KEYS, f"{here}.when")
+        if "api" in when and when["api"] not in ("openai", "anthropic"):
+            raise ScriptError(f"{here}.when: \"api\" is \"openai\" or \"anthropic\"")
+        if "last_user_regex" in when:
+            try:
+                re.compile(when["last_user_regex"])
+            except re.error as err:
+                raise ScriptError(f"{here}.when: bad last_user_regex ({err})") from None
+        if "params" in when and not isinstance(when["params"], dict):
+            raise ScriptError(f"{here}.when: \"params\" must be a JSON object")
+        replies = [rule["reply"]] if "reply" in rule else rule["replies"]
+        if not isinstance(replies, list) or not replies:
+            raise ScriptError(f"{here}: \"replies\" must be a non-empty list")
+        for j, reply in enumerate(replies):
+            check_reply(reply, f"{here}.reply" if "reply" in rule else f"{here}.replies[{j}]")
+    if "default" in script:
+        check_reply(script["default"], f"{where}: default")
+
+
+def check_reply(reply: Any, here: str) -> None:
+    if not isinstance(reply, dict):
+        raise ScriptError(f"{here}: a reply must be a JSON object")
+    _unknown(reply, REPLY_KEYS, here)
+    kinds = [k for k in REPLY_KINDS if k in reply]
+    if not kinds:
+        raise ScriptError(f"{here}: say what to answer: one of {', '.join(REPLY_KINDS)}")
+    if len(kinds) > 1 and set(kinds) != {"text", "tool_calls"}:
+        raise ScriptError(f"{here}: {' and '.join(kinds)} can't go together (only text and "
+                          "tool_calls can)")
+    if "text" in reply and not isinstance(reply["text"], str):
+        raise ScriptError(f"{here}: \"text\" must be a string")
+    if "refusal" in reply and not isinstance(reply["refusal"], str):
+        raise ScriptError(f"{here}: \"refusal\" must be a string")
+    if "tool_calls" in reply:
+        calls = reply["tool_calls"]
+        if not isinstance(calls, list) or not calls:
+            raise ScriptError(f"{here}: \"tool_calls\" must be a non-empty list")
+        for k, call in enumerate(calls):
+            if not isinstance(call, dict) or not isinstance(call.get("name"), str):
+                raise ScriptError(f"{here}.tool_calls[{k}]: each call needs a \"name\"")
+            _unknown(call, {"name", "arguments", "id"}, f"{here}.tool_calls[{k}]")
+            if not isinstance(call.get("arguments", {}), (dict, str)):
+                raise ScriptError(f"{here}.tool_calls[{k}]: \"arguments\" is an object, or a "
+                                  "string (to send arguments that aren't valid JSON)")
+    if "error" in reply:
+        error = reply["error"]
+        if not isinstance(error, dict) or not isinstance(error.get("status"), int):
+            raise ScriptError(f"{here}: \"error\" needs a \"status\", like {{\"status\": 429}}")
+        _unknown(error, ERROR_KEYS, f"{here}.error")
+        if not 400 <= error["status"] <= 599:
+            raise ScriptError(f"{here}.error: \"status\" must be 400-599")
+    if "finish_reason" in reply and reply["finish_reason"] not in FINISH_REASONS:
+        raise ScriptError(f"{here}: \"finish_reason\" is one of {sorted(FINISH_REASONS)}")
+    if "usage" in reply:
+        if not isinstance(reply["usage"], dict):
+            raise ScriptError(f"{here}: \"usage\" must be a JSON object")
+        _unknown(reply["usage"], USAGE_KEYS, f"{here}.usage")
+    for key in ("delay", "chunk_delay"):
+        if key in reply and not (isinstance(reply[key], (int, float)) and 0 <= reply[key] <= MAX_DELAY):
+            raise ScriptError(f"{here}: \"{key}\" is a number of seconds, 0 to {MAX_DELAY:g}")
+
+
+def _unknown(obj: dict, allowed: set, here: str) -> None:
+    extra = sorted(set(obj) - allowed)
+    if extra:
+        raise ScriptError(f"{here}: unknown key(s) {', '.join(map(repr, extra))}; "
+                          f"allowed: {', '.join(sorted(allowed))}")
+
+
+# ---------------------------------------------------------------------------------------------
+# Reading a request: the text in it, for matching
+
+
+def _text_of(content: Any) -> str:
+    """The text in a message's content: a string, or a list of parts/blocks."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        out = []
+        for part in content:
+            if isinstance(part, dict):
+                if isinstance(part.get("text"), str):
+                    out.append(part["text"])
+                elif part.get("type") == "tool_result":
+                    out.append(_text_of(part.get("content")))
+        return "\n".join(out)
+    return ""
+
+
+def _is_tool_result_message(msg: dict) -> bool:
+    content = msg.get("content")
+    return (msg.get("role") == "user" and isinstance(content, list) and bool(content)
+            and all(isinstance(b, dict) and b.get("type") == "tool_result" for b in content))
+
+
+class Conversation:
+    """What the rules look at, the same for both APIs."""
+
+    def __init__(self, api: str, body: dict):
+        self.api = api
+        self.body = body
+        self.messages = [m for m in body.get("messages", []) if isinstance(m, dict)]
+        if api == "anthropic":
+            self.system = _text_of(body.get("system"))
+            self.has_response_format = "output_config" in body
+            self.response_format_type = None
+        else:
+            self.system = "\n".join(_text_of(m.get("content")) for m in self.messages
+                                    if m.get("role") in ("system", "developer"))
+            rf = body.get("response_format")
+            self.has_response_format = isinstance(rf, dict)
+            self.response_format_type = rf.get("type") if isinstance(rf, dict) else None
+        users = [m for m in self.messages if m.get("role") == "user"
+                 and not _is_tool_result_message(m)]
+        self.last_user = _text_of(users[-1].get("content")) if users else ""
+        last = self.messages[-1] if self.messages else {}
+        self.last_role = "tool" if _is_tool_result_message(last) else last.get("role")
+        self.tool_names = [_tool_name(t) for t in body.get("tools") or [] if isinstance(t, dict)]
+
+    def all_text(self) -> str:
+        return "\n".join([self.system] + [_text_of(m.get("content")) for m in self.messages])
+
+
+def _tool_name(tool: dict) -> str | None:
+    fn = tool.get("function")
+    return fn.get("name") if isinstance(fn, dict) else tool.get("name")
+
+
+def matches(when: dict, conv: Conversation, call: int) -> bool:
+    body = conv.body
+    for key, want in when.items():
+        if key == "api" and conv.api != want:
+            return False
+        if key == "model" and body.get("model") != want:
+            return False
+        if key == "last_user" and str(want).lower() not in conv.last_user.lower():
+            return False
+        if key == "last_user_regex" and not re.search(want, conv.last_user):
+            return False
+        if key == "system" and str(want).lower() not in conv.system.lower():
+            return False
+        if key == "has_system" and bool(conv.system) != bool(want):
+            return False
+        if key == "any_message" and str(want).lower() not in conv.all_text().lower():
+            return False
+        if key == "has_tools" and bool(conv.tool_names) != bool(want):
+            return False
+        if key == "tool" and want not in conv.tool_names:
+            return False
+        if key == "has_response_format" and conv.has_response_format != bool(want):
+            return False
+        if key == "response_format_type" and conv.response_format_type != want:
+            return False
+        if key == "stream" and bool(body.get("stream")) != bool(want):
+            return False
+        if key == "last_role" and conv.last_role != want:
+            return False
+        if key == "message_count" and len(conv.messages) != want:
+            return False
+        if key == "min_messages" and len(conv.messages) < want:
+            return False
+        if key == "call" and call != want:
+            return False
+        if key == "params" and any(body.get(k, _MISSING) != v for k, v in want.items()):
+            return False
+    return True
+
+
+_MISSING = object()
+
+# ---------------------------------------------------------------------------------------------
+# Building replies
+
+
+def estimate_tokens(text: str) -> int:
+    """A rough token count (about 4 characters a token). Scripts give exact numbers in "usage"."""
+    return math.ceil(len(text) / 4) if text else 0
+
+
+def _arguments_text(call: dict) -> str:
+    args = call.get("arguments", {})
+    return args if isinstance(args, str) else json.dumps(args)
+
+
+def _content_of(reply: dict) -> str | None:
+    if "json" in reply:
+        return json.dumps(reply["json"])
+    return reply.get("text")
+
+
+def _usage_numbers(reply: dict, conv: Conversation) -> dict:
+    """prompt, completion (visible + reasoning), reasoning and cached token counts."""
+    given = reply.get("usage", {})
+    visible = (estimate_tokens(_content_of(reply) or "") + estimate_tokens(reply.get("refusal", ""))
+               + sum(estimate_tokens(c["name"] + _arguments_text(c)) for c in reply.get("tool_calls", [])))
+    reasoning = given.get("reasoning_tokens", 0)
+    prompt = given.get("prompt_tokens")
+    if prompt is None:
+        prompt = estimate_tokens(conv.all_text()) + 3 * len(conv.messages) + 3
+    completion = given.get("completion_tokens")
+    if completion is None:
+        completion = max(visible, 1) + reasoning
+    return {"prompt": prompt, "completion": completion, "reasoning": reasoning,
+            "cached": given.get("cached_tokens", 0)}
+
+
+def openai_usage(n: dict) -> dict:
+    return {
+        "prompt_tokens": n["prompt"],
+        "completion_tokens": n["completion"],
+        "total_tokens": n["prompt"] + n["completion"],
+        "prompt_tokens_details": {"cached_tokens": n["cached"], "audio_tokens": 0},
+        "completion_tokens_details": {"reasoning_tokens": n["reasoning"], "audio_tokens": 0,
+                                      "accepted_prediction_tokens": 0,
+                                      "rejected_prediction_tokens": 0},
+    }
+
+
+def _finish_reason(reply: dict) -> str:
+    if "finish_reason" in reply:
+        return reply["finish_reason"]
+    return "tool_calls" if "tool_calls" in reply else "stop"
+
+
+def _tool_calls(reply: dict, ids: Callable[[], str]) -> list[dict]:
+    return [{"id": c.get("id") or ids(), "type": "function",
+             "function": {"name": c["name"], "arguments": _arguments_text(c)}}
+            for c in reply.get("tool_calls", [])]
+
+
+def openai_completion(reply: dict, conv: Conversation, model: str, cid: str,
+                      calls: list[dict]) -> dict:
+    message: dict[str, Any] = {"role": "assistant", "content": _content_of(reply),
+                               "refusal": reply.get("refusal"), "annotations": []}
+    if calls:
+        message["tool_calls"] = calls
+    return {
+        "id": cid, "object": "chat.completion", "created": int(time.time()), "model": model,
+        "choices": [{"index": 0, "message": message, "logprobs": None,
+                     "finish_reason": _finish_reason(reply)}],
+        "usage": openai_usage(_usage_numbers(reply, conv)),
+        "service_tier": "default",
+    }
+
+
+def _pieces(text: str) -> list[str]:
+    """Split text into word-sized pieces that join back into exactly the same text."""
+    pieces = re.findall(r"\s*\S+", text)
+    rest = text[len("".join(pieces)):]
+    return pieces + ([rest] if rest else [])
+
+
+def openai_chunks(reply: dict, conv: Conversation, model: str, cid: str,
+                  calls: list[dict]) -> list[dict]:
+    """The chunks of a streamed reply, in order (without the final [DONE])."""
+    created = int(time.time())
+    include_usage = bool((conv.body.get("stream_options") or {}).get("include_usage"))
+
+    def chunk(delta: dict, finish: str | None = None, choices: bool = True) -> dict:
+        c: dict[str, Any] = {"id": cid, "object": "chat.completion.chunk", "created": created,
+                             "model": model, "system_fingerprint": "fp_course_fake",
+                             "choices": [{"index": 0, "delta": delta, "logprobs": None,
+                                          "finish_reason": finish}] if choices else []}
+        if include_usage:
+            c["usage"] = None
+        return c
+
+    content = _content_of(reply)
+    out = [chunk({"role": "assistant", "content": "" if content is not None else None})]
+    out += [chunk({"content": p}) for p in _pieces(content or "")]
+    out += [chunk({"refusal": p}) for p in _pieces(reply.get("refusal", ""))]
+    for index, call in enumerate(calls):
+        args = call["function"]["arguments"]
+        out.append(chunk({"tool_calls": [{"index": index, "id": call["id"], "type": "function",
+                                          "function": {"name": call["function"]["name"],
+                                                       "arguments": ""}}]}))
+        for start in range(0, len(args), 8):
+            out.append(chunk({"tool_calls": [{"index": index,
+                                              "function": {"arguments": args[start:start + 8]}}]}))
+    out.append(chunk({}, _finish_reason(reply)))
+    if include_usage:
+        last = chunk({}, choices=False)
+        last["usage"] = openai_usage(_usage_numbers(reply, conv))
+        out.append(last)
+    return out
+
+
+ANTHROPIC_STOP = {"stop": "end_turn", "length": "max_tokens", "tool_calls": "tool_use",
+                  "content_filter": "refusal"}
+
+
+def anthropic_message(reply: dict, conv: Conversation, model: str, mid: str,
+                      ids: Callable[[], str]) -> dict:
+    n = _usage_numbers(reply, conv)
+    usage = {"input_tokens": n["prompt"], "output_tokens": n["completion"]}
+    if n["cached"]:
+        usage["cache_read_input_tokens"] = n["cached"]
+    base = {"id": mid, "type": "message", "role": "assistant", "model": model}
+    if "refusal" in reply:
+        return {**base, "content": [], "stop_reason": "refusal", "stop_sequence": None,
+                "stop_details": {"type": "refusal", "category": None,
+                                 "explanation": reply["refusal"]}, "usage": usage}
+    content: list[dict] = []
+    text = _content_of(reply)
+    if text is not None:
+        content.append({"type": "text", "text": text})
+    for call in reply.get("tool_calls", []):
+        args = call.get("arguments", {})
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except json.JSONDecodeError:
+                args = {}
+        content.append({"type": "tool_use", "id": call.get("id") or ids(), "name": call["name"],
+                        "input": args})
+    return {**base, "content": content, "stop_reason": ANTHROPIC_STOP[_finish_reason(reply)],
+            "stop_sequence": None, "stop_details": None, "usage": usage}
+
+
+# ---------------------------------------------------------------------------------------------
+# Errors, in each provider's shape
+
+OPENAI_ERROR_TYPES = {400: "invalid_request_error", 401: "invalid_request_error",
+                      403: "permission_error", 404: "invalid_request_error",
+                      429: "rate_limit_error", 500: "server_error",
+                      503: "service_unavailable_error"}
+OPENAI_ERROR_CODES = {401: "invalid_api_key", 503: "server_is_overloaded"}
+ANTHROPIC_ERROR_TYPES = {400: "invalid_request_error", 401: "authentication_error",
+                         403: "permission_error", 404: "not_found_error",
+                         413: "request_too_large", 429: "rate_limit_error", 500: "api_error",
+                         504: "timeout_error", 529: "overloaded_error"}
+DEFAULT_MESSAGES = {
+    400: "Bad request.", 401: "Incorrect API key provided.",
+    403: "You don't have access to this.", 404: "Not found.",
+    429: "Rate limit reached for requests.",
+    500: "The server had an error while processing your request.",
+    503: "Model temporarily overloaded.",
+    529: "Overloaded.",
+}
+
+
+class HTTPError(Exception):
+    """An error reply: status, message and optional type/code/param/Retry-After."""
+
+    def __init__(self, status: int, message: str | None = None, *, type: str | None = None,
+                 code: str | None = None, param: str | None = None,
+                 retry_after: float | None = None):
+        super().__init__(message)
+        self.status = status
+        self.message = message or DEFAULT_MESSAGES.get(status, "Error.")
+        self.type, self.code, self.param, self.retry_after = type, code, param, retry_after
+
+    @classmethod
+    def from_reply(cls, error: dict) -> "HTTPError":
+        return cls(error["status"], error.get("message"), type=error.get("type"),
+                   code=error.get("code"), param=error.get("param"),
+                   retry_after=error.get("retry_after"))
+
+    def body(self, api: str, request_id: str) -> dict:
+        if api == "anthropic":
+            return {"type": "error",
+                    "error": {"type": self.type or ANTHROPIC_ERROR_TYPES.get(
+                        self.status, "invalid_request_error" if self.status < 500 else "api_error"),
+                        "message": self.message},
+                    "request_id": request_id}
+        return {"error": {"message": self.message,
+                          "type": self.type or OPENAI_ERROR_TYPES.get(
+                              self.status, "invalid_request_error" if self.status < 500
+                              else "server_error"),
+                          "param": self.param,
+                          "code": self.code if self.code is not None
+                          else OPENAI_ERROR_CODES.get(self.status)}}
+
+
+# ---------------------------------------------------------------------------------------------
+# Checking a request like a real provider would
+
+
+def mask_key(key: str | None) -> str | None:
+    """A key with all but its last 4 characters hidden, as providers' dashboards show it."""
+    if key is None:
+        return None
+    return "…" + key[-4:] if len(key) > 8 else "*" * len(key)
+
+
+def check_openai_body(body: dict) -> None:
+    if not isinstance(body.get("model"), str) or not body["model"]:
+        raise HTTPError(400, "you must provide a model parameter", param="model")
+    messages = body.get("messages")
+    if not isinstance(messages, list):
+        raise HTTPError(400, "Missing required parameter: 'messages'.", param="messages",
+                        code="missing_required_parameter")
+    if not messages:
+        raise HTTPError(400, "Invalid 'messages': empty array. Expected an array with minimum "
+                        "length 1, but got an empty array instead.", param="messages",
+                        code="empty_array")
+    roles = {"system", "developer", "user", "assistant", "tool"}
+    pending: list[str] = []
+    for i, msg in enumerate(messages):
+        if not isinstance(msg, dict) or msg.get("role") not in roles:
+            got = msg.get("role") if isinstance(msg, dict) else msg
+            raise HTTPError(400, f"Invalid value: {got!r}. Supported values are: 'system', "
+                            "'assistant', 'user', 'tool', and 'developer'.",
+                            param=f"messages[{i}].role", code="invalid_value")
+        role = msg["role"]
+        if role == "tool":
+            tid = msg.get("tool_call_id")
+            if not isinstance(tid, str):
+                raise HTTPError(400, f"Missing required parameter: 'messages[{i}].tool_call_id'.",
+                                param=f"messages[{i}].tool_call_id",
+                                code="missing_required_parameter")
+            if tid not in pending:
+                raise HTTPError(400, "Invalid parameter: messages with role 'tool' must be a "
+                                "response to a preceding message with 'tool_calls'.",
+                                param=f"messages.[{i}].role")
+            pending.remove(tid)
+            continue
+        if pending:
+            raise HTTPError(400, "An assistant message with 'tool_calls' must be followed by "
+                            "tool messages responding to each 'tool_call_id'. The following "
+                            f"tool_call_ids did not have response messages: {', '.join(pending)}",
+                            param="messages")
+        if role == "assistant" and msg.get("tool_calls"):
+            pending = [c.get("id") for c in msg["tool_calls"] if isinstance(c, dict)]
+        elif role == "assistant" and "content" not in msg:
+            raise HTTPError(400, f"Missing required parameter: 'messages[{i}].content'.",
+                            param=f"messages[{i}].content", code="missing_required_parameter")
+    if pending:
+        raise HTTPError(400, "An assistant message with 'tool_calls' must be followed by tool "
+                        "messages responding to each 'tool_call_id'. The following "
+                        f"tool_call_ids did not have response messages: {', '.join(pending)}",
+                        param="messages")
+    for i, tool in enumerate(body.get("tools") or []):
+        fn = tool.get("function") if isinstance(tool, dict) else None
+        if not (isinstance(tool, dict) and tool.get("type") == "function" and isinstance(fn, dict)
+                and isinstance(fn.get("name"), str)):
+            raise HTTPError(400, f"Invalid tool at tools[{i}]: each tool is "
+                            "{\"type\": \"function\", \"function\": {\"name\": ..., "
+                            "\"parameters\": {...}}}.", param=f"tools[{i}]")
+    check_response_format(body.get("response_format"))
+
+
+def check_response_format(rf: Any) -> None:
+    if rf is None:
+        return
+    if not isinstance(rf, dict) or rf.get("type") not in ("text", "json_object", "json_schema"):
+        raise HTTPError(400, "Invalid 'response_format': its type must be 'text', 'json_object' "
+                        "or 'json_schema'.", param="response_format")
+    if rf["type"] != "json_schema":
+        return
+    js = rf.get("json_schema")
+    if not isinstance(js, dict):
+        raise HTTPError(400, "Missing required parameter: 'response_format.json_schema'.",
+                        param="response_format.json_schema", code="missing_required_parameter")
+    name = js.get("name")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+        raise HTTPError(400, "Invalid 'response_format.json_schema.name': use 1-64 letters, "
+                        "digits, underscores or dashes.", param="response_format.json_schema.name")
+    schema = js.get("schema")
+    if js.get("strict") is True:
+        if not isinstance(schema, dict):
+            raise HTTPError(400, "Missing required parameter: 'response_format.json_schema.schema'.",
+                            param="response_format.json_schema.schema")
+        problem = strict_schema_problem(schema)
+        if problem:
+            raise HTTPError(400, f"Invalid schema for response_format '{name}': {problem}",
+                            param="response_format", code="invalid_json_schema")
+
+
+def strict_schema_problem(node: Any, context: tuple = ()) -> str | None:
+    """The first rule of strict mode a schema breaks, or None: every object must set
+    additionalProperties to false and list every property in "required"."""
+    if isinstance(node, list):
+        for i, item in enumerate(node):
+            problem = strict_schema_problem(item, context + (i,))
+            if problem:
+                return problem
+        return None
+    if not isinstance(node, dict):
+        return None
+    if node.get("type") == "object" or "properties" in node:
+        if node.get("additionalProperties") is not False:
+            return (f"In context={context}, 'additionalProperties' is required to be supplied "
+                    "and to be false.")
+        props = node.get("properties") or {}
+        required = node.get("required")
+        missing = [k for k in props if not isinstance(required, list) or k not in required]
+        if missing:
+            return (f"In context={context}, 'required' is required to be supplied and to be an "
+                    f"array including every key in properties. Missing '{missing[0]}'.")
+    for key in ("properties", "$defs", "definitions"):
+        for name, sub in (node.get(key) or {}).items():
+            problem = strict_schema_problem(sub, context + (key, name))
+            if problem:
+                return problem
+    for key in ("items", "anyOf", "allOf"):
+        if key in node:
+            problem = strict_schema_problem(node[key], context + (key,))
+            if problem:
+                return problem
+    return None
+
+
+def check_anthropic_body(body: dict) -> None:
+    for field in ("model", "max_tokens", "messages"):
+        if field not in body:
+            raise HTTPError(400, f"{field}: Field required")
+    if not isinstance(body["max_tokens"], int) or isinstance(body["max_tokens"], bool):
+        raise HTTPError(400, "max_tokens: Input should be a valid integer")
+    messages = body["messages"]
+    if not isinstance(messages, list) or not messages:
+        raise HTTPError(400, "messages: at least one message is required")
+    if body.get("stream"):
+        raise HTTPError(400, "stream: the course's fake model server doesn't stream on "
+                        "/v1/messages. Leave stream out (streaming is practised on "
+                        "/v1/chat/completions).")
+    for i, msg in enumerate(messages):
+        if not isinstance(msg, dict) or msg.get("role") not in ("user", "assistant"):
+            raise HTTPError(400, f"messages.{i}.role: Input should be 'user' or 'assistant'. "
+                            "(The system prompt goes in the top-level \"system\" field, not in "
+                            "messages.)")
+        if "content" not in msg:
+            raise HTTPError(400, f"messages.{i}.content: Field required")
+        uses = [b.get("id") for b in msg["content"] if isinstance(b, dict)
+                and b.get("type") == "tool_use"] if isinstance(msg["content"], list) else []
+        if not uses:
+            continue
+        nxt = messages[i + 1] if i + 1 < len(messages) else None
+        results = ([b.get("tool_use_id") for b in nxt["content"] if isinstance(b, dict)
+                    and b.get("type") == "tool_result"]
+                   if isinstance(nxt, dict) and isinstance(nxt.get("content"), list) else [])
+        missing = [u for u in uses if u not in results]
+        if missing:
+            raise HTTPError(400, f"messages.{i + 1}: `tool_use` ids were found without "
+                            f"`tool_result` blocks immediately after: {', '.join(missing)}. Each "
+                            "`tool_use` block must have a corresponding `tool_result` block in "
+                            "the next message.")
+    for i, msg in enumerate(messages):
+        if not isinstance(msg.get("content"), list):
+            continue
+        for b in msg["content"]:
+            if isinstance(b, dict) and b.get("type") == "tool_result":
+                prev = messages[i - 1] if i > 0 else {}
+                ids = [x.get("id") for x in prev.get("content", []) if isinstance(x, dict)
+                       and x.get("type") == "tool_use"] if isinstance(prev.get("content"), list) else []
+                if b.get("tool_use_id") not in ids:
+                    raise HTTPError(400, f"messages.{i}.content: unexpected `tool_use_id` found "
+                                    f"in `tool_result` blocks: {b.get('tool_use_id')}. Each "
+                                    "`tool_result` block must have a corresponding `tool_use` "
+                                    "block in the previous message.")
+
+
+# ---------------------------------------------------------------------------------------------
+# The server
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    timeout = 30
+    server: "FakeLLMServer"
+
+    def do_GET(self):
+        self._handle("GET")
+
+    def do_POST(self):
+        self._handle("POST")
+
+    def do_PUT(self):
+        self._handle("PUT")
+
+    def do_DELETE(self):
+        self._handle("DELETE")
+
+    # -- one request
+
+    def _handle(self, method: str) -> None:
+        path = self.path.split("?", 1)[0]
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length > 0 else b""
+        api = "anthropic" if path.rstrip("/") == "/v1/messages" else "openai"
+        record = self.server.record(method, path, self.headers, raw, api)
+        self.record, self.api = record, api
+        try:
+            if path in ("/v1/chat/completions", "/v1/messages"):
+                if method != "POST":
+                    raise HTTPError(405, f"{path} takes POST requests, not {method}.")
+                self._model_request(path, record)
+            elif path == "/v1/models" or path.startswith("/v1/models/"):
+                if method != "GET":
+                    raise HTTPError(405, f"{path} takes GET requests, not {method}.")
+                self._authenticate(record)
+                self._models(path)
+            else:
+                raise HTTPError(404, unknown_url_message(method, path), code="unknown_url")
+        except HTTPError as err:
+            self._send_error(err)
+
+    def _authenticate(self, record: dict) -> None:
+        if self.api == "anthropic":
+            key = self.headers.get("x-api-key")
+            record["key"] = mask_key(key)
+            if not key:
+                hint = (" You sent an Authorization header: this API wants the key in an "
+                        "x-api-key header instead." if self.headers.get("Authorization") else "")
+                raise HTTPError(401, "x-api-key header is required." + hint)
+            if not self.server.key_ok(key):
+                raise HTTPError(401, "invalid x-api-key")
+        else:
+            auth = self.headers.get("Authorization")
+            key = auth[7:].strip() if auth and auth.startswith("Bearer ") else None
+            record["key"] = mask_key(key)
+            if auth is None:
+                raise HTTPError(401, "You didn't provide an API key. You need to provide your API "
+                                "key in an Authorization header using Bearer auth (i.e. "
+                                "Authorization: Bearer YOUR_KEY).")
+            if not key:
+                raise HTTPError(401, "Your Authorization header isn't 'Bearer YOUR_KEY'. Write the "
+                                "word Bearer, one space, then your key (and check the key isn't "
+                                "empty).")
+            if not self.server.key_ok(key):
+                raise HTTPError(401, f"Incorrect API key provided: {mask_key(key)}.")
+        record["auth_ok"] = True
+
+    def _model_request(self, path: str, record: dict) -> None:
+        self._authenticate(record)
+        if self.api == "anthropic" and not self.headers.get("anthropic-version"):
+            raise HTTPError(400, "anthropic-version: header is required (for example "
+                            "anthropic-version: 2026-10-21).")
+        body = record["body"]
+        if not isinstance(body, dict):
+            raise HTTPError(400, "We could not parse the JSON body of your request. The body "
+                            "must be one JSON object: send it with json=... (not data=...), "
+                            "and the Content-Type header application/json.")
+        record["stream"] = bool(body.get("stream"))
+        (check_anthropic_body if self.api == "anthropic" else check_openai_body)(body)
+        models = self.server.script.get("models")
+        if models and body["model"] not in models:
+            raise HTTPError(404, f"The model `{body['model']}` does not exist or you do not have "
+                            f"access to it. Models here: {', '.join(models)}.",
+                            code="model_not_found")
+        conv = Conversation(self.api, body)
+        reply, name = self.server.choose(conv)
+        record["rule"] = name
+        if reply is None:
+            raise HTTPError(400, no_rule_message(conv), code="no_matching_rule")
+        if reply.get("delay"):
+            if self.server.stopping.wait(reply["delay"]):
+                return
+        if "error" in reply:
+            raise HTTPError.from_reply(reply["error"])
+        model = reply.get("model") or body["model"]
+        if self.api == "anthropic":
+            msg = anthropic_message(reply, conv, model, self.server.new_id("msg_fake_"),
+                                    lambda: self.server.new_id("toolu_fake_"))
+            return self._send_json(200, msg)
+        cid = self.server.new_id("chatcmpl-fake")
+        calls = _tool_calls(reply, lambda: self.server.new_id("call_fake_"))
+        if body.get("stream"):
+            return self._send_stream(openai_chunks(reply, conv, model, cid, calls),
+                                     reply.get("chunk_delay", 0))
+        self._send_json(200, openai_completion(reply, conv, model, cid, calls))
+
+    def _models(self, path: str) -> None:
+        names = self.server.model_names()
+        objects = [{"id": n, "object": "model", "created": 1765411200, "owned_by": "course"}
+                   for n in names]
+        if path.rstrip("/") == "/v1/models":
+            return self._send_json(200, {"object": "list", "data": objects})
+        wanted = path[len("/v1/models/"):]
+        for obj in objects:
+            if obj["id"] == wanted:
+                return self._send_json(200, obj)
+        raise HTTPError(404, f"The model `{wanted}` does not exist or you do not have access to it.",
+                        code="model_not_found")
+
+    # -- sending
+
+    def _send_error(self, err: HTTPError) -> None:
+        headers = {}
+        if err.retry_after is not None:
+            headers["Retry-After"] = f"{err.retry_after:g}"
+        self._send_json(err.status, err.body(self.api, self.server.new_id("req_fake_")), headers)
+
+    def _send_json(self, status: int, data: dict, headers: dict | None = None) -> None:
+        body = json.dumps(data).encode()
+        self.record["status"] = status
+        self.server.log_line(self.record)
+        try:
+            self.send_response_only(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+        except OSError:
+            self.close_connection = True
+
+    def _send_stream(self, chunks: list[dict], delay: float) -> None:
+        self.record["status"] = 200
+        self.server.log_line(self.record)
+        events = [f"data: {json.dumps(c)}\n\n" for c in chunks] + ["data: [DONE]\n\n"]
+        try:
+            self.send_response_only(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+            for event in events:
+                data = event.encode()
+                self.wfile.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
+                self.wfile.flush()
+                if delay and self.server.stopping.wait(delay):
+                    break
+            self.wfile.write(b"0\r\n\r\n")
+        except OSError:
+            self.close_connection = True
+
+    def log_message(self, format, *args):
+        pass
+
+
+def unknown_url_message(method: str, path: str) -> str:
+    message = f"Unknown request URL: {method} {path}. Please check the URL for typos."
+    if path.rstrip("/") in ("/chat/completions", "/models", "/messages"):
+        message += (f" Did you mean /v1{path}? An OpenAI-compatible base URL ends in /v1, "
+                    "like http://127.0.0.1:8100/v1.")
+    elif path.startswith("/v1/v1/"):
+        message += (" The path has /v1 twice: your base URL already ends in /v1, so add only "
+                    "/chat/completions to it.")
+    return message
+
+
+def no_rule_message(conv: Conversation) -> str:
+    asked = conv.last_user if len(conv.last_user) <= 80 else conv.last_user[:77] + "..."
+    return ("The course's fake model has no reply for this request. It matches requests by what "
+            f"they contain; this one's last user message was {asked!r}, with "
+            f"{len(conv.messages)} message(s)" + (f" and tools {conv.tool_names}"
+                                                  if conv.tool_names else "")
+            + ". Check you are sending what the task asks for.")
+
+
+class FakeLLMServer(ThreadingHTTPServer):
+    """The fake model server, answering from `script`. Port 0 picks a free port.
+
+    `requests` lists every request it got, oldest first, each a dict:
+        method, path, headers (lower-case names, keys masked), body (parsed JSON or None),
+        raw_body (text, when the body wasn't JSON), api ("openai" | "anthropic"),
+        key (the key sent, masked to its last 4 characters), auth_ok, stream, rule (the name or
+        index of the rule that answered), status.
+    """
+
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, script: dict, port: int = 0, api_keys: list[str] | None = None,
+                 log: Callable[[str], None] | None = None):
+        super().__init__(("127.0.0.1", port), Handler)
+        self.script = script
+        self.api_keys = api_keys if api_keys is not None else script.get("api_keys")
+        self.log = log
+        self.lock = threading.Lock()
+        self.stopping = threading.Event()
+        self.requests: list[dict] = []
+        self.calls = 0
+        self.hits: dict[int, int] = {}
+        self._ids = itertools.count(1)
+
+    @property
+    def url(self) -> str:
+        """The server's root, e.g. http://127.0.0.1:8100 (Anthropic-style clients add /v1/messages)."""
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+    @property
+    def base_url(self) -> str:
+        """The OpenAI-compatible base URL, ending in /v1: add /chat/completions to it."""
+        return self.url + "/v1"
+
+    @property
+    def model_requests(self) -> list[dict]:
+        """Only the requests sent to a model (/v1/chat/completions or /v1/messages)."""
+        return [r for r in self.requests if r["path"] in ("/v1/chat/completions", "/v1/messages")]
+
+    @property
+    def last_request(self) -> dict | None:
+        return self.requests[-1] if self.requests else None
+
+    def clear(self) -> None:
+        """Forget the requests so far, and start call counts and reply sequences again."""
+        with self.lock:
+            self.requests.clear()
+            self.calls = 0
+            self.hits.clear()
+
+    def model_names(self) -> list[str]:
+        return list(self.script.get("models") or [self.script.get("model", DEFAULT_MODEL)])
+
+    def key_ok(self, key: str) -> bool:
+        return bool(key) and (self.api_keys is None or key in self.api_keys)
+
+    def new_id(self, prefix: str) -> str:
+        return f"{prefix}{next(self._ids):06d}"
+
+    def record(self, method: str, path: str, headers, raw: bytes, api: str) -> dict:
+        shown = {}
+        for name, value in headers.items():
+            low = name.lower()
+            if low == "authorization":
+                scheme, _, key = value.partition(" ")
+                value = f"{scheme} {mask_key(key)}" if key else mask_key(value)
+            elif low == "x-api-key":
+                value = mask_key(value)
+            shown[low] = value
+        text = raw.decode("utf-8", "replace")
+        try:
+            body = json.loads(text) if text else None
+        except json.JSONDecodeError:
+            body = None
+        rec = {"method": method, "path": path, "headers": shown, "body": body,
+               "raw_body": text if body is None and text else None, "api": api, "key": None,
+               "auth_ok": False, "stream": False, "rule": None, "status": None}
+        with self.lock:
+            self.requests.append(rec)
+        return rec
+
+    def choose(self, conv: Conversation) -> tuple[dict | None, str | int | None]:
+        """The reply for this request: the first rule that matches, else the default."""
+        with self.lock:
+            self.calls += 1
+            call = self.calls
+            for i, rule in enumerate(self.script.get("rules", [])):
+                if matches(rule.get("when", {}), conv, call):
+                    self.hits[i] = self.hits.get(i, 0) + 1
+                    replies = [rule["reply"]] if "reply" in rule else rule["replies"]
+                    return replies[min(self.hits[i], len(replies)) - 1], rule.get("name", i)
+        if "default" in self.script:
+            return self.script["default"], "default"
+        return None, None
+
+    def log_line(self, rec: dict) -> None:
+        if self.log:
+            rule = f"  (rule {rec['rule']!r})" if rec.get("rule") is not None else ""
+            self.log(f"{rec['method']} {rec['path']} -> {rec['status']}{rule}")
+
+    def handle_error(self, request, client_address):
+        pass  # a client hung up early: nothing to report
+
+    def stop(self) -> None:
+        self.stopping.set()
+        self.shutdown()
+        self.server_close()
+
+
+def start_in_thread(script: dict, port: int = 0, api_keys: list[str] | None = None) -> FakeLLMServer:
+    server = FakeLLMServer(script, port=port, api_keys=api_keys)
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05},
+                              daemon=True)
+    thread.start()
+    server.thread = thread
+    return server
+
+
+def serve(script_path: Path, slug: str, port: int = PORT) -> int:
+    """Run the server in the foreground for a learner (`uv run course fake-llm <slug>`)."""
+    try:
+        script = load_script(script_path)
+    except ScriptError as err:
+        print(f"The fake model's script is broken: {err}", file=sys.stderr)
+        return 1
+    try:
+        server = FakeLLMServer(script, port=port, log=lambda line: print(line, flush=True))
+    except OSError:
+        print(f"Port {port} is already in use. Is the fake model server already running in "
+              "another terminal? If so, use that one, or stop it with Ctrl+C there. Or pick "
+              f"another port: uv run course fake-llm {slug} --port {port + 1}", file=sys.stderr)
+        return 1
+    keys = script.get("api_keys")
+    key_line = (f"It accepts only the key {keys[0]}" if keys and len(keys) == 1 else
+                f"It accepts only these keys: {', '.join(keys)}" if keys else
+                f"Any key that isn't empty works, for example {TEST_KEY}")
+    print(f"Fake model server for {slug}, with {', '.join(server.model_names())}", flush=True)
+    print(f"  OpenAI-compatible base URL: {server.base_url}", flush=True)
+    print(f"  Anthropic-style messages:   {server.url}/v1/messages", flush=True)
+    print(f"  {key_line}. It never calls a real model.", flush=True)
+    print(f"{READY} {server.base_url}  (press Ctrl+C to stop it)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.", flush=True)
+    finally:
+        server.stopping.set()
+        server.server_close()
+    return 0
