@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.9.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.8.1...v0.9.0) (2026-12-11)
+
+
+### Features
+
+* **python-files:** generators, and an optional task to stream the entries ([#25](https://github.com/chukssomzzy/learn-ai-engineering/issues/25)) ([ce2d68f](https://github.com/chukssomzzy/learn-ai-engineering/commit/ce2d68f45ed85efec33611d617a04c3f3cfa1c61))
+
+
+### Bug Fixes
+
+* **git-commits:** a secret caught before the push, folder patterns and size limits in .gitignore, staging part of a file ([#22](https://github.com/chukssomzzy/learn-ai-engineering/issues/22)) ([b76586c](https://github.com/chukssomzzy/learn-ai-engineering/commit/b76586c57efef4d08a776fda5e958ef1afdf06cd))
+* **git-pull-requests:** how main is guarded at work, squash-merge teams, reviewing PRs opened by AI agents ([#23](https://github.com/chukssomzzy/learn-ai-engineering/issues/23)) ([a4f06f1](https://github.com/chukssomzzy/learn-ai-engineering/commit/a4f06f1333b47e3b4181b162510aa2ca442debb8))
+* **git-remotes:** Git on your own computer, and protected-branch rejections ([#24](https://github.com/chukssomzzy/learn-ai-engineering/issues/24)) ([09bad23](https://github.com/chukssomzzy/learn-ai-engineering/commit/09bad23fc702780cfbda08dbe00ce8ec207a8dc2))
+* **git-undo:** a secret or a too-big file in unpushed commits; revert keeps it in history ([#21](https://github.com/chukssomzzy/learn-ai-engineering/issues/21)) ([c088dc0](https://github.com/chukssomzzy/learn-ai-engineering/commit/c088dc0de0435c8b6de9ebc758839541d6261345))
+* **python-capstone:** the tests share a db fixture from conftest.py ([#31](https://github.com/chukssomzzy/learn-ai-engineering/issues/31)) ([7f07e09](https://github.com/chukssomzzy/learn-ai-engineering/commit/7f07e09add30f423c0225d73c64b34271fa446ea))
+* **python-testing:** writing your own fixtures and conftest.py; saving work before an AI assistant edits ([#30](https://github.com/chukssomzzy/learn-ai-engineering/issues/30)) ([261912c](https://github.com/chukssomzzy/learn-ai-engineering/commit/261912c190012f44e12d19097a2e6525e751db98))
+
 ## [0.8.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.8.0...v0.8.1) (2026-12-11)
 
 
