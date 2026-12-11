@@ -1170,6 +1170,49 @@ def check_bad_input() -> None:
                  "open the database once the Session is made.", see=TASK3)
 
 
+FUTURE_DAYS = [
+    # (label, argv, today, db, refused?)
+    ("future", ["log", "Python", "30", "--day", "2026-03-11"], "2026-03-10", "future.db", True),
+    ("today", ["log", "Python", "30", "--day", "2026-03-10"], "2026-03-10", "today.db", False),
+    ("past", ["log", "Python", "30", "--day", "2026-03-09"], "2026-03-10", "past.db", False),
+    # "future" is after the today main was given, not after the real date
+    ("later_future", ["log", "Python", "30", "--day", "2099-01-03"], "2099-01-02", "later_future.db", True),
+    ("later_ok", ["log", "Python", "30", "--day", "2099-01-01"], "2099-01-02", "later_ok.db", False),
+]
+
+
+def check_future_day() -> None:
+    check_task1_files()
+    steps = [(label, main_call(argv, today=today, db=db)) for label, argv, today, db, _ in FUTURE_DAYS]
+    result = get_steps(steps, {})
+    for label, argv, today, db, refused in FUTURE_DAYS:
+        r = ran(result.steps[label].value)
+        explain_main_problem(r)
+        day = argv[argv.index("--day") + 1]
+        rows = read_rows(result.folder / db)
+        if not refused:
+            if r.code != 0 or rows != [("Python", 30, day, None)]:
+                real = ("" if today == "2026-03-10" else " (Whether a day is in the future depends on "
+                        "the today that main was given, not on the real date: compare with "
+                        "`today`, never date.today().)")
+                fail(f"`{r.shown}`, with today = {today}, printed:\n{r.shown_output()}\n(and returned "
+                     f"{r.code}, saving {rows!r}), but {day} is not in the future: today and earlier "
+                     f"days are fine. Only a day after today is refused.{real}", see=TASK3)
+            continue
+        if r.code != 1 or rows:
+            fail(f"`{r.shown}`, with today = {today}, returned {r.code} (it saved {rows!r}). {day} is "
+                 "after today, so it hasn't happened yet: refuse it. Print an error line, like "
+                 f"`error: day: {day} is in the future`, return 1, and save nothing. Compare the day "
+                 "with the `today` main was given (not date.today()), so a test can choose it.",
+                 see=TASK3)
+        lines = [ln.strip() for ln in r.text.splitlines() if ln.strip()]
+        if not lines or not all(ln.startswith("error:") for ln in lines) \
+                or day not in r.text or "future" not in r.text.lower():
+            fail(f"`{r.shown}` printed:\n{r.shown_output()}\nA day after today is refused with a "
+                 f"line that starts with \"error:\", names the date and says it's in the future, "
+                 f"like: error: day: {day} is in the future", see=TASK3)
+
+
 # ---------------------------------------------------------------- Tasks 4 and 5: reports
 
 
@@ -1365,6 +1408,9 @@ def _command_runs() -> tuple[dict[str, Ran], Path]:
         ("week_empty", main_call(["report", "--week"], today=EMPTY_WEEK_TODAY, db="data.db")),
         ("empty", main_call(["report"], today=t, db="empty.db")),
         ("odd", main_call(["report", "--month"], today=t, db="data.db")),
+        ("report_extra", main_call(["report", "weekly"], today=t, db="data.db")),
+        ("week_extra", main_call(["report", "--week", "now"], today=t, db="data.db")),
+        ("streak_extra", main_call(["streak", "now"], today=t, db="data.db")),
         ("streak", main_call(["streak"], today=t, db="data.db")),
         ("streak_next", main_call(["streak"], today="2026-03-11", db="data.db")),
         ("streak_gone", main_call(["streak"], today="2026-03-12", db="data.db")),
@@ -1448,6 +1494,13 @@ def check_report_command() -> None:
     if r.code != 1 or "usage" not in r.text.lower():
         fail(f"`study report --month` printed:\n{r.shown_output()}\nand returned {r.code}. report "
              "only knows --week: anything else prints the usage line and returns 1.", see=TASK5)
+    for label, how in [("report_extra", "study report weekly"), ("week_extra", "study report --week now")]:
+        r = runs[label]
+        explain_main_problem(r, see=TASK5)
+        if r.code != 1 or "usage" not in r.text.lower():
+            fail(f"`{how}` printed:\n{r.shown_output()}\nand returned {r.code}. Extra words after "
+                 "report (or report --week) are a mistake, like an unknown option: print the usage "
+                 "line and return 1, and don't print a report.", see=TASK5)
 
 
 def check_streak_command() -> None:
@@ -1466,6 +1519,12 @@ def check_streak_command() -> None:
                  f"{r.code}), but it should print {want!r} and return 0.{why} The checks' "
                  "database has sessions on " + ", ".join(sorted({d for _, _, d in SESSIONS})) + ".",
                  see=TASK5)
+    r = runs["streak_extra"]
+    explain_main_problem(r, see=TASK5)
+    if r.code != 1 or "usage" not in r.text.lower():
+        fail(f"`study streak now` printed:\n{r.shown_output()}\nand returned {r.code}. streak takes "
+             "no more words: extra words after it are a mistake, like an unknown option. Print the "
+             "usage line and return 1, and don't print a streak.", see=TASK5)
 
 
 # ---------------------------------------------------------------- Task 6: the learner's tests

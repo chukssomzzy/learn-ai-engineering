@@ -1,6 +1,6 @@
 """Save and log"""
 
-from _checks import check_bad_input, check_db_functions, check_log, check_today_parameter
+from _checks import check_bad_input, check_db_functions, check_future_day, check_log, check_today_parameter
 
 OPTIONAL = False
 
@@ -23,3 +23,8 @@ def test_today_can_be_chosen():
 def test_bad_input_is_explained():
     """bad input prints readable reasons, saves nothing, and returns 1"""
     check_bad_input()
+
+
+def test_a_day_in_the_future_is_refused():
+    """a --day after today is refused with an error line, and nothing is saved (today itself is fine)"""
+    check_future_day()

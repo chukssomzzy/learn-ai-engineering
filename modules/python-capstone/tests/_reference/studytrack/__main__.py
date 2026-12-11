@@ -60,6 +60,9 @@ def log(args, today):
             where = ".".join([str(part) for part in problem["loc"]])
             print(f"error: {where}: {problem['msg']}", file=sys.stderr)
         return 1
+    if session.day > today:
+        print(f"error: day: {session.day.isoformat()} is in the future", file=sys.stderr)
+        return 1
     conn = connect(database())
     add_session(conn, session)
     conn.close()
