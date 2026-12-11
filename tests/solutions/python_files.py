@@ -1,4 +1,4 @@
-"""Reference solution for python-files: a journal analyser built in 5 tasks.
+"""Reference solution for python-files: a journal analyser built in 6 tasks.
 
 Written the way the lesson teaches, so tests can swap in a single mistaken
 function with `write(learner, name=code)`.
@@ -70,13 +70,33 @@ def summarise_folder(folder):
         result[path.name] = summary(path)
     return result
 ''',
+    "iter_entries": '''
+def iter_entries(path):
+    title = None
+    body = []
+    for line in read_journal(path).splitlines():
+        if line.startswith("## "):
+            if title is not None:
+                yield (title, "\\n".join(body).strip())
+            title = line[3:].strip()
+            body = []
+        elif title is not None:
+            body.append(line)
+    if title is not None:
+        yield (title, "\\n".join(body).strip())
+''',
 }
 
-# What the optional task looks like before it's written (as in the starter).
+# What the optional tasks look like before they're written (as in the starter).
 STUBS = {
     "summarise_folder": '''
 def summarise_folder(folder):
     """Return {file name: summary} for every .md file in folder."""
+    raise NotImplementedError
+''',
+    "iter_entries": '''
+def iter_entries(path):
+    """Yield the journal's (title, body) pairs one at a time."""
     raise NotImplementedError
 ''',
 }
@@ -96,7 +116,7 @@ def solve(learner: Path) -> None:
 
 
 def solve_required(learner: Path) -> None:
-    """Only the required tasks; the optional one is still the starter stub."""
+    """Only the required tasks; the optional ones are still the starter stubs."""
     write(learner, **STUBS)
 
 

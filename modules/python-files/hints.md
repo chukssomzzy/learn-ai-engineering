@@ -52,3 +52,9 @@
 <details><summary>Hint 2: "'str' object has no attribute 'read_text'"?</summary>A file's name is a string, not a <code>Path</code>. Give <code>summary</code> the whole <code>path</code> from <code>glob</code>, and only use <code>path.name</code> for the key.</details>
 <details><summary>Hint 3: the wrong files came back?</summary><code>"*.md"</code> only matches names ending in <code>.md</code>, directly in the folder. <code>"*"</code> matches every file, and <code>"**/*.md"</code> or <code>rglob</code> look inside folders in the folder too.</details>
 <details><summary>Hint 4: the keys are whole paths, or have no .md?</summary>The key is <code>path.name</code>, like <code>"week1.md"</code>. <code>path.stem</code> drops the <code>.md</code>, and <code>str(path)</code> is the whole path.</details>
+
+## Task 6: Stream the entries one at a time
+
+<details><summary>Hint 1</summary>Start from your <code>entries</code> function. Remove <code>found = []</code> and <code>return found</code>, and change each <code>found.append(...)</code> to <code>yield ...</code>. Keep the one after the loop: without it the last entry is missing.</details>
+<details><summary>Hint 2: "gave back a list"?</summary>A function is only a generator if it has <code>yield</code> in it. Building a list and returning it makes a list. <code>yield (title, "\n".join(body).strip())</code> gives out one pair at a time instead.</details>
+<details><summary>Hint 3: the second time it gives nothing?</summary>That's how a generator works: it's used up after one pass. Call <code>iter_entries(path)</code> again to get a fresh one, or wrap the first one in <code>list(...)</code> to keep the pairs.</details>

@@ -294,6 +294,102 @@ Three details make it work:
 - Forget the `if` after the loop, and the **last** group goes missing: nothing
   comes after it to save it.
 
+## Generators: one item at a time
+
+A function that builds a **list** makes every item first, and only then gives
+you the list. For a huge file, or a reply that arrives word by word, that's too
+slow and too big. A **generator** gives its items out **one at a time**, as you
+ask for them.
+
+You make one by writing a function with `yield` in it, where you'd have used
+`append` and `return`:
+
+```python
+def squares(numbers):
+    for n in numbers:
+        yield n * n
+```
+
+`yield` hands one item to whoever is asking, then **waits**, right there, until
+it's asked for the next one. Calling `squares([1, 2, 3])` doesn't run the body
+at all. It gives back a generator, and the body runs as you ask for items.
+`next()` asks for one:
+
+```python
+>>> gen = squares([1, 2, 3])
+>>> next(gen)
+1
+>>> next(gen)
+4
+```
+
+A `for` loop calls `next()` for you until the items run out, and so does
+`list()`, which collects what's left into a list:
+
+```python
+>>> list(gen)
+[9]
+```
+
+Look at that: `gen` had already given out `1` and `4`, so only `9` was left. A
+generator is **used up after one pass**. Ask again and there's nothing:
+
+```python
+>>> list(gen)
+[]
+```
+
+No error, just an empty list. If you need the items twice, call the function
+again to get a fresh generator, or keep them with `list()` the first time:
+
+```python
+>>> list(squares([1, 2, 3]))
+[1, 4, 9]
+>>> list(squares([1, 2, 3]))
+[1, 4, 9]
+```
+
+Two mistakes to watch for. `return` in a generator function doesn't hand out
+an item: use `yield` for each one. And printing a generator shows something
+like `<generator object squares at 0x...>`, not the items: loop over it, or
+wrap it in `list()`, to see them.
+
+**With a file.** Here is *Reading line by line* as a generator. It gives out the
+lines that aren't blank, one at a time, without ever holding the whole file:
+
+```python
+def text_lines(path):
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                yield line.rstrip("\n")
+```
+
+```python
+>>> lines = text_lines("work/python-files/journal.md")
+>>> next(lines)
+'# My Git journal'
+>>> next(lines)
+'Write your entries below this line, one commit per entry.'
+```
+
+The file stays open while the generator waits, and is closed when the loop
+over it finishes (that's the `with` block ending).
+
+**In batches.** Some jobs want the items a few at a time, like sending 100
+documents to a service at once. `itertools.batched(items, size)` gives tuples of
+up to `size` items, and works on generators too. The last tuple can be shorter:
+
+```python
+>>> from itertools import batched
+>>> list(batched(["a", "b", "c", "d", "e"], 2))
+[('a', 'b'), ('c', 'd'), ('e',)]
+```
+
+Generators are everywhere in real AI code: a model's answer arrives as a
+stream of small pieces, and a program that cleans a big dataset handles one
+item at a time. The same `yield` is behind both.
+
 ## Finding files with glob
 
 `folder.glob(pattern)` finds the files in a folder whose names match a
@@ -845,5 +941,43 @@ in folders inside it, are left out.
    ```bash
    git add -A
    git commit -m "python-files: summarise a whole folder"
+   git push
+   ```
+
+### Task 6: Stream the entries one at a time
+
+This task is **optional** too: the module is complete without it, and finishing
+it earns a ⭐ on your progress page.
+
+`entries(path)` builds the whole list before it gives anything back.
+`iter_entries(path)` is the same job as a **generator** (see *Generators: one
+item at a time*): it gives out the `(title, body)` pairs one at a time. It must
+give the **same pairs, in the same order**, as `entries(path)`:
+
+```python
+>>> pairs = iter_entries(SAMPLE)
+>>> next(pairs)
+('Day 1', 'Today I learned what the staging area is for. I staged one file at a time\nand ran git status after every step.')
+>>> [title for title, body in pairs]
+['Day 2', 'Day 3', 'Day 4']
+```
+
+The second line shows the generator being used up: the loop only got the
+entries after the first, because `next(pairs)` had already taken one.
+
+1. Find `def iter_entries(path):`. Copy the steps of `entries` into it: the
+   same loop over `read_journal(path).splitlines()`, with `title` and `body`
+   kept as before.
+2. Where `entries` does `found.append((title, ...))`, do
+   `yield (title, "\n".join(body).strip())` instead. Do it in both places: in
+   the loop, and after the loop for the last entry.
+3. Delete `found = []` and `return found`. A generator has no list to build and
+   no `return` to write: the `yield` lines are how the pairs come out.
+4. Try it: `next(iter_entries(SAMPLE))` and `list(iter_entries(SAMPLE))`. The
+   second should equal `entries(SAMPLE)`. Check, then commit and push:
+
+   ```bash
+   git add -A
+   git commit -m "python-files: stream the entries"
    git push
    ```
