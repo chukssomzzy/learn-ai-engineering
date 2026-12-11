@@ -158,9 +158,43 @@ output, evals in CI, injection defence, tracing, deployed) stays.
   you.
 - **Retrieval tuning** is a new module (35), straight after Evals 1. Chunking (size, overlap, by
   heading or sentence, parent/child, contextual headers), query rewriting, hybrid search and
-  reranking are each measured with recall@k on a fixed test set. Hybrid search and reranking
+  reranking are each measured with recall@k on a dev set and checked against the noise of a
+  small set (a change that doesn't beat the noise is recorded as "no real change"), and
+  held-out recall@k is reported once at the end. Hybrid search and reranking
   move there from RAG (33). Every later module shifts up by one, so the track is now 26
   modules (25–50), and the course is 51 modules.
+
+## Changes after the depth review (2026-12-10)
+
+From `depth-review-outline.md`, groups A (plan notes), B (plan notes) and D. No module is added
+and no module number changes.
+
+- **Module 25 (D7):** a reasoning-models section, with cost read from `usage`, because hidden
+  thinking tokens are billed as output and a visible-token estimate can be several times too low.
+- **Module 26 (A2):** keys are kept in `.env` and ignored with
+  `.gitignore` in the module itself, because Docker Compose (24) is optional.
+- **Module 28 (D2):** the schema is sent as `response_format`, with cut-off and refused replies
+  detected, because providers now enforce schemas and retrying is only the fallback.
+- **Module 29 (D1):** several tool calls in one turn and tool failures returned as errors,
+  because a loop that answers only the first call gets a 400 on the next request.
+- **Module 34 (D3):** a dev/held-out split and the noise of a small set, because on a 20-example
+  set one example moves the score 5 points.
+- **Module 35 (D3):** each step is measured on the dev set and checked against the noise, with
+  held-out recall reported once, replacing "graded on recall@k improving on a fixed test set".
+- **Module 37 (D5):** an agent eval set (10-15 tasks, outcome checks, several runs each), because
+  agents vary between runs and the claim is not the result. Module 39 reuses it.
+- **Modules 40, 41, 43 (A4):** a starter `.gitignore` for model output, and weights go to the
+  Hub, Git LFS or an artifact store, because GitHub refuses files over 100 MiB.
+- **Module 42 (D8):** the data is saved in one training format, checked by the grader.
+- **Module 43 (D8):** loss on the completion only, and the eval uses the training format,
+  because a format mismatch quietly wrecks results.
+- **Module 45 (B1):** logging with levels, then tracing on top, because tracing assumes logs exist.
+- **Module 47 (D4):** measure the injection attack success rate, add a tool-result injection,
+  and teach least privilege (OWASP LLM01 and LLM06), because no filter fully blocks injection.
+- **Module 48 (B1, B3, D6):** request logs to stdout, async generators and `async for`, a required
+  API key, and stopping when the client disconnects, because a public endpoint on your own key
+  gets abused (OWASP LLM10).
+- **Module 50 (D6):** the smoke test also checks that a request without a key is refused.
 
 ## Sources
 
