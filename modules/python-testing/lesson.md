@@ -367,6 +367,91 @@ def test_reading_scores(tmp_path):
 You won't need `tmp_path` in this module's project, but remember it for any
 function that works with files.
 
+## Your own fixtures
+
+`tmp_path` is a fixture somebody else wrote. You can write your own: a
+function that sets something up, so each test that needs it doesn't repeat the
+setup. Add this to `test_grades.py`, below your other tests:
+
+```python
+@pytest.fixture
+def scores():
+    return [95, 90, 89, 70, 69]
+
+
+def test_average_of_the_scores(scores):
+    assert average(scores) == 82.6
+
+
+def test_a_test_may_change_its_scores(scores):
+    scores.append(0)
+    assert len(scores) == 6
+
+
+def test_each_test_gets_a_fresh_list(scores):
+    assert len(scores) == 5
+```
+
+- **`@pytest.fixture`** goes directly above a `def`, like `parametrize`. It
+  marks the function as a fixture, not a test.
+- **A test asks for it by name**, in its brackets, as with `tmp_path`. pytest
+  calls the fixture and hands the test whatever it **returns**.
+- **Every test gets a fresh value.** pytest calls `scores()` again for each
+  test that asks for it. The second test adds a `0` to its list, and the
+  third test still sees five scores. A change in one test can't leak into
+  another.
+
+Run them (`-v` shows each test):
+
+```bash
+uv run pytest work/python-testing/test_grades.py -v
+```
+
+**conftest.py.** What if tests in **two files** need `scores`? Put the fixture
+in a file called `conftest.py`, in the same folder as the tests. pytest reads
+that file by itself: there is nothing to import, and every test file next to
+it can use what's in it. Make `work/python-testing/conftest.py` with just this:
+
+```python
+import pytest
+
+
+@pytest.fixture
+def scores():
+    return [95, 90, 89, 70, 69]
+```
+
+Then **delete** the `scores` fixture from `test_grades.py`, and run the tests
+again. They pass: the three tests now find `scores` in `conftest.py`. (Keep
+`import pytest` in `test_grades.py`: other tests there still use it.)
+
+**Clean up with `yield`.** Some setups need tidying afterwards, like closing a
+file. Write `yield` instead of `return`. The code **before** `yield` is the
+setup, the value after it goes to the test, and the code **after** `yield` runs
+when the test is over, even if the test failed. A fixture may ask for other
+fixtures too, the same way a test does. Add this to `test_grades.py`:
+
+```python
+@pytest.fixture
+def scores_file(tmp_path):
+    path = tmp_path / "scores.txt"
+    path.write_text("80\n90\n")
+    f = path.open()
+    yield f
+    f.close()
+
+
+def test_reading_the_scores_file(scores_file):
+    assert scores_file.read().splitlines() == ["80", "90"]
+```
+
+Here `scores_file` asks for `tmp_path`, writes a file, opens it, and hands the
+open file to the test. When the test ends, `f.close()` runs.
+
+Use a fixture when two or more tests start with the same setup lines. Don't
+use one for a single value used once: write it in the test, where you can see
+it.
+
 ## Red, green, refactor
 
 When you find a bug, don't fix it straight away. Write a test first:
@@ -411,6 +496,12 @@ So use them the way you'd use a quick helper whose work you check:
 - **When a test fails, decide from the spec which side is wrong.** Don't let
   the assistant "fix" a failing test by changing the expected value to match
   the code.
+- **Save your work before the assistant edits.** Commit it, or make a branch
+  for the experiment (`git switch -c try-assistant`). If the assistant changes
+  more than you asked, you can go back to the commit or drop the branch.
+- **Read `git diff` before you stage.** An assistant may touch files you
+  never mentioned, or "tidy" code that was fine. `git diff` shows every line
+  it changed. Stage only what you've read and understood.
 - **Never accept code you can't explain.** If you can't say what each line
   does and why it's right, you can't tell when it's wrong. Ask the assistant to
   explain it, look it up, or write it in a simpler way you do understand.
