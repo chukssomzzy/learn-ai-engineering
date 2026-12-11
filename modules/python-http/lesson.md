@@ -99,8 +99,9 @@ go wrong:
 
 An HTTP **request** says:
 
-- a **method**: what you want to do. `GET` means "give me something". (There
-  are others, like `POST` to send data, that you'll meet later in the course.)
+- a **method**: what you want to do. `GET` means "give me something", and
+  `POST` means "here's some data" (see *Sending data and credentials: POST,
+  json= and headers*).
 - a **URL**: what you want, and from where.
 - optionally, **headers** (extra information, like "I'd like JSON") and a
   **body** (data you send along).
@@ -287,6 +288,139 @@ The space became `+` and the `&` became `%26`, so the city arrived whole.
 like `indent=2` in `json.dumps(data, indent=2)`. The rule: **put the path in
 the URL, and every query parameter in `params=`.**
 
+## Sending data and credentials: POST, `json=` and headers
+
+So far you've only **asked** for things, with `GET`. To **send** data, like a
+new weather report, you use `POST`, and the data goes in the request's
+**body**. This matters later in the course: every call to a large language
+model is a `POST` with JSON in its body and a key in its headers.
+
+The fake API takes reports at `/reports`. Send one with `httpx.post()`, and
+give the data with `json=`. httpx turns your dictionary into JSON text, puts
+it in the body, and adds the header `Content-Type: application/json` for you:
+
+```python
+>>> report = {"city": "Paris", "temp_c": 19.5, "conditions": "sunny"}
+>>> response = httpx.post("http://127.0.0.1:8000/reports", json=report)
+>>> response
+<Response [401 Unauthorized]>
+>>> response.json()
+{'error': 'no API key: send the header Authorization: Bearer <your key>'}
+```
+
+`401` means the API doesn't know who you are. Most real APIs want a **key**:
+a long secret text that says who's asking, and who pays. You send it in a
+**header**. The usual one is `Authorization: Bearer <key>`. (Some APIs use a
+header of their own, like `x-api-key: <key>`: their docs say which.) Give
+headers as a dictionary, with `headers=`. The fake API's key is
+`practice-key`:
+
+```python
+>>> key = "practice-key"
+>>> headers = {"Authorization": f"Bearer {key}"}
+>>> response = httpx.post("http://127.0.0.1:8000/reports", json=report, headers=headers)
+>>> response
+<Response [200 OK]>
+>>> response.json()
+{'city': 'Paris', 'temp_c': 19.5, 'conditions': 'sunny'}
+```
+
+The fake API sends the report back, to show what it got. Its terminal shows
+`POST /reports -> 401`, then `POST /reports -> 200`. (If you get
+`501 Unsupported method ('POST')` instead of `401`, your copy of the fake API
+is older than this section. Stop it with Ctrl+C, run
+`cp modules/python-http/starter/fake_api.py work/python-http/fake_api.py`
+in the course folder, and start it again.)
+
+Now send a report with a field missing:
+
+```python
+>>> response = httpx.post("http://127.0.0.1:8000/reports", json={"city": "Paris"}, headers=headers)
+>>> response
+<Response [422 Unprocessable Content]>
+>>> response.text
+'{"error": "missing field \'temp_c\'"}'
+```
+
+`422` means the API could read your request, but what's in it isn't what it
+expects. The status tells you **what kind** of problem it is. The body tells
+you **exactly what**, so don't throw it away. `raise_for_status()` raises an
+error with the status in its message, but not the body. Reach the body through
+the error's `response`:
+
+```python
+>>> try:
+...     response.raise_for_status()
+... except httpx.HTTPStatusError as err:
+...     print(err.response.status_code, err.response.text)
+...
+422 {"error": "missing field 'temp_c'"}
+```
+
+Real APIs do the same. A model API tells you a wrong key, a message that's
+too long, or a model name that doesn't exist, all in the body. When you raise
+your own error for a failed request, put `err.response.text` in its message.
+You'll do that in Task 6.
+
+### Keeping a key safe
+
+`practice-key` only works on your own computer, so typing it at the prompt is
+fine. A real key is like a password: anyone who has it can use the API, and you
+pay. So:
+
+- **Never write a real key in your code**, and never commit it. Read it from
+  an **environment variable**: a named setting the terminal hands to every
+  program it starts. In Python, `os.environ.get("NAME")` gives its value, or
+  `None` if it isn't set. (*Containers with Docker* has more, in
+  *Environment variables: -e*.)
+- **Never print or log a key**, and keep it out of error messages and
+  out of URLs (a URL is often logged by the server and by the tools in
+  between). Output and logs get copied into chats and bug reports.
+- Don't print a whole request's headers, either: they hold the key.
+
+Set up the key once, and send it with **every** request, by giving the
+headers to the client. Headers set on `httpx.Client(...)` go with every
+request that client sends (see *One client for many requests*). Save this as
+`send_report.py`. It's a program to run, not to paste:
+
+```python
+import os
+import sys
+
+import httpx
+
+key = os.environ.get("WEATHER_API_KEY")
+if key is None:
+    sys.exit("Set WEATHER_API_KEY first, in the terminal: export WEATHER_API_KEY=...")
+
+report = {"city": "Oslo", "temp_c": -2.0, "conditions": "snow"}
+with httpx.Client(base_url="http://127.0.0.1:8000", headers={"Authorization": f"Bearer {key}"}) as client:
+    response = client.post("/reports", json=report)
+    response.raise_for_status()
+    print(response.json())
+```
+
+In the terminal, with the fake API running:
+
+```bash
+export WEATHER_API_KEY=practice-key
+uv run python send_report.py
+```
+
+```
+{'city': 'Oslo', 'temp_c': -2.0, 'conditions': 'snow'}
+```
+
+`export` sets the variable for every program you start from **that terminal**
+afterwards. `sys.exit("...")` shows the text and stops the program with exit
+code 1. Run the program without the `export` and you'll see the message
+instead. `client.post(path, json=...)` works like `client.get(...)`.
+
+The rule: **query parameters in `params=`, data in `json=`, and keys in
+`headers=`.** The same three lines are how you'll call a model API later: a
+`POST` to its address, your messages in `json=`, and the key in the headers
+of one client.
+
 ## Status codes
 
 Every response has a status code. The first digit says what kind:
@@ -295,11 +429,21 @@ Every response has a status code. The first digit says what kind:
 |---|---|---|
 | `200` | OK | It worked: the body is the answer. |
 | `400` | Bad Request | Your request was wrong, like a missing parameter. |
+| `401` | Unauthorized | No key, or a wrong one: the API doesn't know who you are. |
+| `403` | Forbidden | The API knows your key, but it isn't allowed to do this. |
 | `404` | Not Found | What you asked for isn't there: no such page, or no such city. |
+| `422` | Unprocessable Content | The body arrived, but it isn't what the API expects, like a missing field. |
+| `429` | Too Many Requests | You sent too many requests too fast. Wait, then try again (*Async Python* shows how). |
 | `500` | Internal Server Error | The server broke. Not your fault, and maybe fine if you try later. |
 
 `2xx` means success, `4xx` means **you** asked for something wrong, and `5xx`
 means the **server** went wrong.
+
+The status says what kind of problem it is, and the body says what exactly:
+`{"error": "wrong API key"}`, or, from a model API, something like "context
+length exceeded". Don't throw the body away (see *Sending data and
+credentials*). For the weather in Task 2, the status is enough, because a
+`404` can only mean one thing there.
 
 httpx does **not** raise an error for a `404` or a `500`. It gives you the
 response, and checking the status is your job:
@@ -567,6 +711,76 @@ Two rules for caching API answers:
 Real weather changes, so real caches also forget answers after a while. The
 fake API's weather never changes, so the project's cache can keep them.
 
+## Log, don't print
+
+In Task 4, `get_many` notes each city that failed and carries on. A real
+program should also **tell someone** it happened, and the tool for that is
+Python's `logging` module, not `print()`. You met it in
+[Messages, data and logs](../python-packages/lesson.md#messages-data-and-logs)
+in *Modules, packages and uv*. In short:
+
+- Make a **logger** once, at the top of the file, under the imports:
+  `log = logging.getLogger(__name__)`. Each line it writes says which module
+  it came from.
+- Each message has a **level**: `log.debug(...)` for details while you hunt
+  a bug, `log.info(...)` for normal events, `log.warning(...)` for something
+  that went wrong but the program carries on, and `log.error(...)` for
+  something that failed.
+- Give the values after the message, with `%s` where each one goes:
+  `log.warning("city %s failed: %s", city, err)`.
+- Only the program's entry point (its `main`, or the
+  `if __name__ == "__main__":` part) turns logging on, **once**:
+  `logging.basicConfig(level=logging.INFO)` shows INFO and above. Functions
+  like yours never call it.
+
+Save this as `log_demo.py`, and run `uv run python log_demo.py`:
+
+```python
+import logging
+
+log = logging.getLogger(__name__)
+
+TEMPS = {"Paris": 18.5, "Oslo": -3.5}
+
+
+def temps_for(cities):
+    found = {}
+    for city in cities:
+        if city not in TEMPS:
+            log.warning("no temperature for %s", city)
+            continue
+        log.debug("found %s", city)
+        found[city] = TEMPS[city]
+    return found
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    print(temps_for(["Paris", "Atlantis", "Oslo"]))
+```
+
+```
+WARNING:__main__:no temperature for Atlantis
+{'Paris': 18.5, 'Oslo': -3.5}
+```
+
+The `debug` lines are hidden, because the level is INFO. Log lines go to
+**stderr**, and `print` goes to **stdout**, so they don't mix. Run
+`uv run python log_demo.py > temps.txt`: the warning still shows in the
+terminal, and `temps.txt` holds only the result. (If nobody calls
+`basicConfig`, Python still shows warnings and errors on stderr, but as bare
+text, with no level in front.)
+
+httpx logs through the same module. With the level at INFO, you also get a
+line for every request it sends, like
+`INFO:httpx:HTTP Request: GET http://127.0.0.1:8000/weather?city=Paris "HTTP/1.1 200 OK"`.
+That's the quickest way to see what a program really sent, when something
+goes wrong.
+
+One rule matters more than the rest: **never log a key**, an
+`Authorization` header, or a whole prompt someone typed. Logs are kept for a
+long time, and many people can read them.
+
 ## Testing without a server: MockTransport
 
 Tests shouldn't need a server running, or the internet: they'd be slow, and
@@ -719,8 +933,9 @@ class Weather:
 ```
 
 Each task adds to the same file: first fetching one city, then coping with
-errors, slow answers and a missing server, then fetching many cities at once,
-and last, remembering what you've fetched. When you're done:
+errors, slow answers and a missing server, then fetching many cities at once.
+Three optional tasks come after: remembering what you've fetched, sending a
+report with a key, and logging the cities that fail. When you're done:
 
 ```
 >>> get_weather(client, "Atlantis")
@@ -932,5 +1147,101 @@ The fake API's terminal shows only **one** request for Paris.
    ```bash
    git add -A
    git commit -m "python-http: cache the weather"
+   git push
+   ```
+
+### Task 6: Send a report with a key
+
+This task is **optional**: the module is complete without it, and finishing it
+earns a ⭐ on your progress page.
+
+Two functions, to send a weather report the way you'll call model APIs later
+(see *Sending data and credentials: POST, json= and headers*).
+
+`report_client(base_url, key)` makes a client that sends the key with
+**every** request. `post_report(client, report)` sends a report through it:
+
+```python
+>>> client = report_client(API, "practice-key")
+>>> post_report(client, {"city": "Paris", "temp_c": 19.5, "conditions": "sunny"})
+{'city': 'Paris', 'temp_c': 19.5, 'conditions': 'sunny'}
+>>> post_report(client, {"city": "Paris"})
+Traceback (most recent call last):
+  ...
+WeatherError: the weather API refused the report with status 422: {"error": "missing field 'temp_c'"}
+```
+
+If your `solution.py` has no `report_client` and `post_report` (you started
+the module before this task existed), add them at the bottom of the file, at
+the left edge:
+
+```python
+def report_client(base_url, key):
+    raise NotImplementedError
+
+
+def post_report(client, report):
+    raise NotImplementedError
+```
+
+1. In `report_client`, replace `raise NotImplementedError` with a client made
+   with the base URL **and** the key, in the headers:
+   `return httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {key}"})`.
+2. In `post_report`, send the report with `json=`:
+   `response = client.post("/reports", json=report)`, then
+   `response.raise_for_status()`. Put both in a `try`. Don't pass `headers=`
+   here: the client already has them.
+3. `except httpx.HTTPStatusError as err:`, then
+   `status = err.response.status_code` and
+   `raise WeatherError(f"the weather API refused the report with status {status}: {err.response.text}") from err`.
+   The reason the API gives is in the **body**, so put `err.response.text` in
+   the message.
+4. After the `try` / `except`, lined up with `try`: `return response.json()`.
+5. Never put the key in a message, a `print` or a log line (the checks look
+   for it in all three). The checks send
+   a wrong key to see that your error doesn't repeat it. Try it with the
+   fake API running (see *Try your function*): a good key, a wrong one
+   (`report_client(API, "oops")`), and a report with a field missing. If
+   `/reports` answers 404 or `501`, your copy of the fake API is older than
+   this task: update it as the lesson says in *Sending data and credentials*.
+   Check, then commit and push:
+
+   ```bash
+   git add -A
+   git commit -m "python-http: send a report"
+   git push
+   ```
+
+### Task 7: Log the cities that fail
+
+This task is **optional**: the module is complete without it, and finishing it
+earns a ⭐ on your progress page.
+
+`get_many` already notes each failed city in `failed`. Now make it **log** it
+too, so whoever runs the program sees it as it happens (see *Log, don't
+print*). It still gives back exactly what it gave back before.
+
+```python
+>>> import logging
+>>> logging.basicConfig()
+>>> found, failed = get_many(API, ["Paris", "Atlantis"])
+WARNING:__main__:couldn't get the weather for Atlantis: unknown city 'Atlantis'
+```
+
+1. Under the imports at the top of the file (not inside a function), add
+   `import logging` and, a blank line later, `log = logging.getLogger(__name__)`.
+2. In `get_many`, in the `except WeatherError as err:`, before
+   `failed[city] = str(err)`, add
+   `log.warning("couldn't get the weather for %s: %s", city, err)`.
+3. Don't call `logging.basicConfig` in your file: the program that starts
+   yours does that. And don't use `print` for this.
+4. Try the example above at the `python -i` prompt. The line shows because
+   you called `basicConfig` there. The check reads the log lines itself,
+   so your file never needs `basicConfig`. Check, then commit and
+   push:
+
+   ```bash
+   git add -A
+   git commit -m "python-http: log failed cities"
    git push
    ```

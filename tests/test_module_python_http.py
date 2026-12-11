@@ -11,15 +11,23 @@ import httpx
 import pytest
 from helpers import ROOT, course, load_checks, start
 from solutions import python_http
-from solutions.python_http import GET_WEATHER_TASK1, GET_WEATHER_TASK2, PARTS
+from solutions.python_http import GET_MANY_TASK4, GET_WEATHER_TASK1, GET_WEATHER_TASK2, PARTS
 
 MODULE = ROOT / "modules/python-http"
 FAKE_API = MODULE / "starter/fake_api.py"
 
 ERRORS = PARTS["errors"]
 GET = PARTS["get_weather"]
-MANY = PARTS["get_many"]
+MANY = GET_MANY_TASK4  # Task 4 as the lesson leaves it; Task 7 adds the logging
+LOGGED_MANY = PARTS["get_many"]
 CACHE = PARTS["WeatherCache"]
+REPORT = PARTS["post_report"]
+LOGGER = PARTS["logger"]
+OPTIONAL_TASK_FILES = [
+    "test_task5_remember_cities_youve_already_fetched.py",
+    "test_task6_send_a_report_with_a_key.py",
+    "test_task7_log_the_cities_that_fail.py",
+]
 
 
 def check(learner):
@@ -47,13 +55,13 @@ def reference():
 def test_task_titles_match_the_lesson():
     headings = set(re.findall(r"^### Task (\d+): (.+)$", (MODULE / "lesson.md").read_text(), re.MULTILINE))
     files = sorted((MODULE / "tests").glob("test_task*.py"))
-    assert len(files) == 5
+    assert len(files) == 7
     for f in files:
         number = re.match(r"test_task(\d+)_", f.name).group(1)
         title = ast.get_docstring(ast.parse(f.read_text())).strip()
         assert (number, title) in headings, f"{f.name}: no '### Task {number}: {title}' in lesson.md"
     optional = [f.name for f in files if "OPTIONAL = True" in f.read_text()]
-    assert optional == ["test_task5_remember_cities_youve_already_fetched.py"]
+    assert optional == OPTIONAL_TASK_FILES
 
 
 def test_module_tests_never_skip():
@@ -65,7 +73,8 @@ def test_module_tests_never_skip():
 def test_starter_matches_the_reference():
     starter = (MODULE / "starter/solution.py").read_text()
     tree = ast.parse(starter)
-    assert [n.name for n in tree.body if isinstance(n, ast.FunctionDef)] == ["get_weather", "get_many"]
+    assert [n.name for n in tree.body if isinstance(n, ast.FunctionDef)] == [
+        "get_weather", "get_many", "report_client", "post_report"]
     assert [n.name for n in tree.body if isinstance(n, ast.ClassDef)] == ["Weather", "WeatherCache"]
     # The given parts are word for word the reference's.
     given = python_http.HEADER.split('"""\n', 2)[2]
@@ -74,6 +83,8 @@ def test_starter_matches_the_reference():
     assert "def get_many(base_url, cities):" in starter
     assert "# Task 2: write the WeatherError and CityNotFoundError classes here." in starter
     assert python_http.STUBS["WeatherCache"].strip() in starter
+    assert python_http.STUBS["post_report"].strip() in starter
+    assert "logging" not in starter  # Task 7 is the learner's to write
 
 
 def test_lesson_headings_that_course_testing_links_to_exist():
@@ -100,6 +111,82 @@ def test_lesson_project_examples_are_what_the_reference_gives(checks):
         assert repr((found, failed)) in lesson
         found, failed = g["get_many"](server.url, ["Paris", "Atlantis", "Glitchville", "Oslo"])
         assert f"\n{found!r}\n" in lesson and f"\n{failed!r}\n" in lesson
+        # Task 6: the report examples
+        report = {"city": "Paris", "temp_c": 19.5, "conditions": "sunny"}
+        with g["report_client"](server.url, "practice-key") as keyed:
+            assert repr(g["post_report"](keyed, report)) in lesson
+            with pytest.raises(g["WeatherError"]) as info:
+                g["post_report"](keyed, {"city": "Paris"})
+            assert f"WeatherError: {info.value}" in lesson
+
+
+def test_lesson_post_examples_are_what_the_fake_api_answers(checks):
+    """The prompt and program examples in 'Sending data and credentials' are word for word true."""
+    lesson = (MODULE / "lesson.md").read_text()
+    report = {"city": "Paris", "temp_c": 19.5, "conditions": "sunny"}
+    with checks.running_api(path=FAKE_API) as server:
+        url = f"{server.url}/reports"
+        response = httpx.post(url, json=report)
+        assert repr(response) == "<Response [401 Unauthorized]>"
+        assert f"<Response [401 Unauthorized]>\n>>> response.json()\n{response.json()!r}\n" in lesson
+        headers = {"Authorization": "Bearer practice-key"}
+        response = httpx.post(url, json=report, headers=headers)
+        assert f"{repr(response)}\n>>> response.json()\n{response.json()!r}\n" in lesson
+        response = httpx.post(url, json={"city": "Paris"}, headers=headers)
+        assert f"{repr(response)}\n>>> response.text\n{response.text!r}\n" in lesson
+        with pytest.raises(httpx.HTTPStatusError) as info:
+            response.raise_for_status()
+        shown = f"{info.value.response.status_code} {info.value.response.text}"
+        assert f"...     print(err.response.status_code, err.response.text)\n...\n{shown}\n" in lesson
+        # the program in the lesson: a client with the key in its default headers
+        with httpx.Client(base_url=server.url, headers=headers) as client:
+            response = client.post("/reports", json={"city": "Oslo", "temp_c": -2.0, "conditions": "snow"})
+        assert f"\n{response.json()}\n" in lesson
+    requests = server.requests
+    assert [r["status"] for r in requests] == [401, 200, 422, 200]
+    assert requests[1]["auth"] == "Bearer practice-key" and "json" in requests[1]["content_type"]
+    # the log line promised in Task 7
+    reference_logs = []
+    import logging
+
+    class Catch(logging.Handler):
+        def emit(self, record):
+            reference_logs.append(record.getMessage())
+
+    handler, logger = Catch(), logging.getLogger("solution")
+    namespace = {"__name__": "solution"}
+    exec(python_http.SOLUTION, namespace)  # noqa: S102 - our own reference code
+    logger.addHandler(handler)
+    try:
+        with checks.running_api(path=FAKE_API) as server:
+            namespace["get_many"](server.url, ["Paris", "Atlantis"])
+    finally:
+        logger.removeHandler(handler)
+    assert f"WARNING:__main__:{reference_logs[0]}\n" in lesson
+
+
+def test_fake_api_post_reports(checks):
+    """POST /reports: JSON 401 without the key, 401 with a wrong one, 422 for a bad report."""
+    good = {"Authorization": "Bearer practice-key"}
+    full = {"city": "Paris", "temp_c": 19.5, "conditions": "sunny"}
+    with checks.running_api(path=FAKE_API) as server, httpx.Client(base_url=server.url) as client:
+        no_key = client.post("/reports", json=full)
+        wrong = client.post("/reports", json=full, headers={"Authorization": "Bearer nope"})
+        not_object = client.post("/reports", json=["Paris"], headers=good)
+        not_json = client.post("/reports", content=b"hello", headers=good)
+        missing = client.post("/reports", json={"city": "Paris", "conditions": "sunny"}, headers=good)
+        fine = client.post("/reports", json=full, headers=good)
+        elsewhere = client.post("/weather", json=full, headers=good)
+        after = client.get("/weather", params={"city": "Oslo"})  # same connection, still in step
+    assert (no_key.status_code, wrong.status_code) == (401, 401)
+    assert no_key.headers["content-type"] == "application/json" and "key" in no_key.json()["error"]
+    assert wrong.json() == {"error": "wrong API key"}
+    assert [r.status_code for r in (not_object, not_json, missing)] == [422, 422, 422]
+    assert missing.json() == {"error": "missing field 'temp_c'"}
+    assert fine.status_code == 200 and fine.json() == full
+    assert elsewhere.status_code == 404 and after.status_code == 200
+    assert server.connections == 1
+    assert [r["method"] for r in server.requests] == ["POST"] * 7 + ["GET"]
 
 
 def test_fake_api_keeps_connections_open_and_counts_them(checks):
@@ -140,6 +227,8 @@ def test_reference_solution_passes_every_task(learner):
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "✗" not in r.stdout and "Task 5 (optional): Remember cities you've already fetched" in r.stdout
+    assert "Task 6 (optional): Send a report with a key" in r.stdout
+    assert "Task 7 (optional): Log the cities that fail" in r.stdout
 
 
 def test_optional_task_does_not_block_completion(learner):
@@ -149,6 +238,17 @@ def test_optional_task_does_not_block_completion(learner):
     assert r.returncode == 0, r.stdout
     assert "4/4 tasks done" in r.stdout
     assert "✗ Task 5 (optional)" in r.stdout and "WeatherCache.__init__() isn't written yet" in r.stdout
+    assert "· Task 6 (optional)" in r.stdout and "· Task 7 (optional)" in r.stdout  # not reached yet
+    # With Task 5 done, the next optional task is the one that's explained.
+    python_http.write(learner, **{**python_http.STUBS, "WeatherCache": CACHE}, get_many=GET_MANY_TASK4)
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "✗ Task 6 (optional)" in r.stdout and "report_client() isn't written yet" in r.stdout
+    python_http.write(learner, get_many=GET_MANY_TASK4)
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "✓ Task 6 (optional)" in r.stdout
+    assert "✗ Task 7 (optional)" in r.stdout and "didn't log anything" in r.stdout
 
 
 def test_wrong_required_task_blocks_completion(learner):
@@ -356,10 +456,13 @@ def get_many(base_url, cities):
                                 ("It should give back two things",)),
     "many_not_returned": (dict(get_many=swap(MANY, "    return found, failed\n", "")),
                           ("no `return` line ran",)),
+    # Task 7 half done: the log line is in, the logger isn't. get_many crashes, and Task 4 says why.
+    "many_log_without_a_logger": (dict(get_many=LOGGED_MANY, logger=""),
+                                  ("There's no logger called log yet", "log = logging.getLogger(__name__)")),
 }
 
 # Optional Task 5: explained, but the module still passes.
-OPTIONAL_MISTAKES = {
+OPTIONAL_MISTAKES = {  # name: (parts to replace, messages), plus the task number if it isn't 5
     "cache_never_remembers": (dict(WeatherCache=swap(CACHE, '''        if city not in self.saved:
             self.saved[city] = get_weather(self.client, city)
         return self.saved[city]''', "        return get_weather(self.client, city)")),
@@ -379,6 +482,51 @@ OPTIONAL_MISTAKES = {
     "cache_get_outside_class": (dict(WeatherCache=swap(CACHE, "    def get(self, city):\n        if",
                                                        "def get(self, city):\n        if")),
                                 ("A WeatherCache has no get() method",)),
+    # Optional Task 6
+    "report_no_key": (dict(post_report=swap(REPORT, 'headers={"Authorization": f"Bearer {key}"}', "")),
+                      ("sent the report without the key",), 6),
+    "report_key_format": (dict(post_report=swap(REPORT, 'f"Bearer {key}"', "key")),
+                          ("but the API wants \"Bearer \" and then the key",), 6),
+    "report_data_not_json": (dict(post_report=swap(REPORT, "json=report", "data=report")),
+                             ("not as JSON",), 6),
+    "report_no_status_check": (dict(post_report=swap(REPORT, "        response.raise_for_status()\n", "")),
+                               ("but it should raise a WeatherError that says why the API refused",
+                                "gave back {'error': 'wrong API key'}"), 6),
+    "report_http_error_escapes": (dict(post_report=swap(REPORT, "except httpx.HTTPStatusError as err:",
+                                                        "except httpx.ProtocolError as err:")),
+                                  ("crashed with httpx's own error",), 6),
+    "report_no_reason": (dict(post_report=swap(REPORT, ": {err.response.text}", "")),
+                         ("but not the API's reason", "put err.response.text in the message"), 6),
+    "report_no_status": (dict(post_report=swap(REPORT, "with status {status}: ", "")),
+                         ("with no status in it",), 6),
+    "report_without_from": (dict(post_report=swap(REPORT, "{err.response.text}\") from err",
+                                                  "{err.response.text}\")")),
+                            ("without httpx's error as its cause",), 6),
+    "report_leaks_the_key": (dict(post_report=swap(REPORT, "{err.response.text}\")",
+                                                   "{err.response.text} ({client.headers['Authorization']})\")")),
+                             ("repeats the key",), 6),
+    "report_logs_the_key": (dict(post_report=swap(REPORT, '        response = client.post("/reports", json=report)',
+                                                  '        log.info("sending with %s", client.headers["Authorization"])\n'
+                                                  '        response = client.post("/reports", json=report)')),
+                            ("logged the key",), 6),
+    "report_returns_response": (dict(post_report=swap(REPORT, "return response.json()", "return response")),
+                                ("post_report should give back that JSON",), 6),
+    "report_client_wrong_url": (dict(post_report=swap(REPORT, '"/reports"', '"/report"')),
+                                ("sent POST /report",), 6),
+    # Optional Task 7
+    "log_print_instead": (dict(get_many=swap(LOGGED_MANY, '                log.warning("couldn\'t get the weather for %s: %s", city, err)',
+                                             '                print("couldn\'t get the weather for", city, err)')),
+                          ("print() isn't logging",), 7),
+    "log_root_logger": (dict(get_many=swap(LOGGED_MANY, "log.warning(", "logging.warning(")),
+                        ("uses the root logger",), 7),
+    "log_info_level": (dict(get_many=swap(LOGGED_MANY, "log.warning(", "log.info(")),
+                       ("logged at level INFO",), 7),
+    "log_without_the_city": (dict(get_many=swap(LOGGED_MANY, '"couldn\'t get the weather for %s: %s", city, err',
+                                                '"a city failed"')),
+                             ("didn't log Atlantis",), 7),
+    "log_every_city": (dict(get_many=swap(LOGGED_MANY, "            try:\n",
+                                          '            log.warning("looking at %s", city)\n            try:\n')),
+                       ("mentions Paris",), 7),
 }
 
 
@@ -395,14 +543,23 @@ def test_likely_mistake_gets_its_own_message(learner, name):
         assert w not in r.stdout, r.stdout
 
 
+def test_older_work_file_without_task_6_functions_is_explained(learner):
+    """A learner who started before Task 6 existed has no report_client: say what to add."""
+    start(learner, "python-http")
+    python_http.write(learner, post_report="")
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+    assert "If you started the module before Task 6 existed" in r.stdout, r.stdout
+
+
 @pytest.mark.parametrize("name", OPTIONAL_MISTAKES)
 def test_optional_task_mistakes_are_explained_without_failing_the_module(learner, name):
-    replace, messages = OPTIONAL_MISTAKES[name]
+    replace, messages, *task = OPTIONAL_MISTAKES[name]
     start(learner, "python-http")
     python_http.write(learner, **replace)
     r = check(learner)
     assert r.returncode == 0, r.stdout
-    assert "✗ Task 5 (optional)" in r.stdout
+    assert f"✗ Task {task[0] if task else 5} (optional)" in r.stdout
     for message in messages:
         assert message in r.stdout, r.stdout
 
@@ -433,6 +590,7 @@ def get_many(base_url, cities):
         try:
             weather = get_weather(client, city)
         except WeatherError as err:
+            log.warning("no weather for %s: %s", city, err)
             failed[city] = f"{err}"
         else:
             found.append(weather)

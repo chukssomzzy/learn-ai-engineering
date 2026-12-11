@@ -51,6 +51,29 @@
 <details><summary>Hint 3: "two caches share ONE dictionary"?</summary>You wrote <code>saved = {}</code> straight under <code>class WeatherCache:</code>. That dictionary belongs to the class, shared by every cache. Make it in <code>__init__</code>: <code>self.saved = {}</code>.</details>
 <details><summary>Hint 4: "Don't remember failures"?</summary>Don't catch errors in <code>get</code>. When <code>get_weather</code> raises, the line that saves never runs, so nothing is remembered and the next call asks the API again.</details>
 
+## Task 6 (optional): Send a report with a key
+
+<details><summary>Hint 1</summary>Two small functions. <code>report_client</code> only makes a client; <code>post_report</code> only sends one report through the client it is given.</details>
+<details><summary>Hint 2: report_client</summary><code>return httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {key}"})</code>. The headers on a client go with every request it sends, so <code>post_report</code> doesn't need to know the key.</details>
+<details><summary>Hint 3: post_report</summary><code>try:</code> <code>response = client.post("/reports", json=report)</code> and <code>response.raise_for_status()</code>. <code>except httpx.HTTPStatusError as err:</code> and <code>raise WeatherError(...) from err</code>. After the <code>try</code>/<code>except</code>, lined up with <code>try</code>: <code>return response.json()</code>.</details>
+<details><summary>Hint 4: "sent the report without the key"?</summary>The key goes in a header, <code>Authorization: Bearer &lt;key&gt;</code>, and you give it to the client in <code>report_client</code>: <code>httpx.Client(base_url=base_url, headers={"Authorization": f"Bearer {key}"})</code>.</details>
+<details><summary>Hint 5: "not as JSON"?</summary>Send the report with <code>json=report</code>. <code>data=report</code> sends it as a web form, which this API doesn't read.</details>
+<details><summary>Hint 6: "but not the API's reason"?</summary>The reason is in the body of the answer. <code>raise_for_status()</code> doesn't put it in its error, but you can reach it: <code>err.response.text</code>. Make the message <code>f"the weather API refused the report with status {status}: {err.response.text}"</code>.</details>
+<details><summary>Hint 7: "repeats the key"?</summary>Keep the key out of every message. Say the status and the API's reason, nothing else. A key in a message ends up in logs and bug reports.</details>
+<details><summary>Hint 8: "crashed with httpx's own error"?</summary>Catch it: <code>except httpx.HTTPStatusError as err:</code>, lined up with <code>try</code>, and raise your <code>WeatherError</code> from it.</details>
+<details><summary>Hint 9: "404" or "501" from the fake API when you try it yourself?</summary>Your copy of the fake API is older than this task. Stop it with Ctrl+C, run <code>cp modules/python-http/starter/fake_api.py work/python-http/fake_api.py</code> in the course folder, and start it again. The checks use their own copy, so they aren't affected.</details>
+
+## Task 7 (optional): Log the cities that fail
+
+<details><summary>Hint 1</summary>Two places. Near the top of the file, under the imports: <code>import logging</code> and <code>log = logging.getLogger(__name__)</code>. In <code>get_many</code>, in the <code>except</code>: one <code>log.warning(...)</code> line.</details>
+<details><summary>Hint 2</summary>In the <code>except WeatherError as err:</code>, before <code>failed[city] = str(err)</code>: <code>log.warning("couldn't get the weather for %s: %s", city, err)</code>. The <code>%s</code> marks are filled in with <code>city</code> and <code>err</code>.</details>
+<details><summary>Hint 3: "didn't log anything"?</summary>Check that the <code>log.warning(...)</code> line is inside the <code>except</code>, indented under it, and that you saved the file.</details>
+<details><summary>Hint 4: "printed ... but wrote nothing to the log"?</summary><code>print</code> isn't logging. Use <code>log.warning(...)</code>.</details>
+<details><summary>Hint 5: "uses the root logger"?</summary>You wrote <code>logging.warning(...)</code>. Call it on your own logger instead: <code>log.warning(...)</code>, with <code>log = logging.getLogger(__name__)</code> near the top.</details>
+<details><summary>Hint 6: "logged at level INFO"?</summary>A city that couldn't be fetched is a problem the program carries on from: <code>log.warning(...)</code>, not <code>log.info(...)</code>.</details>
+<details><summary>Hint 7: "mentions Paris"?</summary>Log only the cities that failed, so the line belongs in the <code>except</code>, not before the <code>try</code>.</details>
+<details><summary>Hint 8: "There's no logger called log yet"?</summary>Add <code>import logging</code> and <code>log = logging.getLogger(__name__)</code> under the imports at the top of the file, at the left edge, not inside a function.</details>
+
 ## "crashed with ..." or every check fails
 
 <details><summary>Hint 1</summary>Start the fake API, run <code>python -i work/python-http/solution.py</code>, paste <code>client = httpx.Client(base_url=API)</code>, make the same call, and read the traceback from the bottom up. The lesson's <em>Reading an error</em> has the usual ones.</details>
