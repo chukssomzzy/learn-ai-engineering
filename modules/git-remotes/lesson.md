@@ -237,6 +237,12 @@ fast-forward). Yours wouldn't, so Git refuses. The rejection protects Sam.
 Nothing is broken, and your commit is safe. Get Sam's commit, put yours on
 top, push again.
 
+(One more rejection looks different. If the message says `protected branch` or
+`Repository rule violations`, usually with `Changes must be made through a pull
+request`, nobody is allowed to push to that branch at all. Pulling won't fix
+that. Push your commits to a new branch and open a pull request instead: see
+[How main is guarded at work](../git-pull-requests/lesson.md#how-main-is-guarded-at-work).)
+
 ### Fix it: pull, then push
 
 ```bash
@@ -341,6 +347,105 @@ Sam's commit isn't in your history, so it disappears from the shared branch.
 Anyone who pulls now gets your version without his work, and Sam finds out
 the hard way. **Never force-push a branch other people use**, like `main`. If
 your push is rejected, pull first, then push.
+
+## Git on your own computer
+
+*Reading only: nothing to do in this module.* In your Codespace, Git already
+knows who you are and is already signed in to GitHub. On a new laptop, say on
+your first day at work, you set both up yourself, once.
+
+### Who you are
+
+Every commit records a name and an email. Tell Git yours:
+
+```bash
+git config --global user.name "Ada Lovelace"
+git config --global user.email "ada@example.com"
+```
+
+`--global` means "for every repo on this computer". `git config user.email`
+shows what's set now.
+
+GitHub links a commit to your account **by its email**. Use an email that's on
+your GitHub account (**Settings**, then **Emails**), or the private `noreply`
+address shown on that page. It looks like
+`12345678+ada@users.noreply.github.com`. With any other email, your commits show
+a plain name that links to nobody, and it's hard to fix later. If you chose
+**Keep my email addresses private**, use the `noreply` address.
+
+Some teams also require **signed commits**. A signature proves a commit really
+came from you. You set it up once with a key. GitHub's guide *About commit
+signature verification* has the steps.
+
+### Signing in to GitHub
+
+The green **Code** button on a repo gives you two kinds of address:
+
+- **HTTPS**: `https://github.com/ada/project.git`
+- **SSH**: `git@github.com:ada/project.git`
+
+Either way, GitHub has to know who is pushing. **Your GitHub password doesn't
+work for this.** GitHub stopped accepting it for Git in 2021. Pick one way:
+
+**Option 1: HTTPS with the GitHub CLI (the easiest).** Install `gh`, then run:
+
+```bash
+gh auth login
+```
+
+It asks a few questions. Choose **GitHub.com**, then **HTTPS**, say yes to
+authenticating Git with your GitHub credentials, and choose **Login with a web
+browser**. After that, `git clone` and `git push` over HTTPS just work.
+
+**Option 2: SSH with a key.** You make a pair of key files: a private one that
+stays on your computer, and a public one that you give to GitHub.
+
+```bash
+ssh-keygen -t ed25519 -C "ada@example.com"   # press Enter to accept the defaults
+cat ~/.ssh/id_ed25519.pub                    # the PUBLIC key: this one is safe to share
+```
+
+Copy the line `cat` prints. In GitHub, open **Settings**, then **SSH and GPG
+keys**, then **New SSH key**, and paste it. Test it:
+
+```bash
+ssh -T git@github.com
+```
+
+```
+Hi ada! You've successfully authenticated, but GitHub does not provide shell access.
+```
+
+**Never share or commit the private key** (the file without `.pub`). It's your
+password.
+
+### The two sign-in errors
+
+```
+remote: Support for password authentication was removed on August 13, 2021.
+...
+fatal: Authentication failed for 'https://github.com/ada/project.git/'
+```
+
+You used an HTTPS address, and Git asked for a password. Run `gh auth login`,
+then push again.
+
+```
+git@github.com: Permission denied (publickey).
+fatal: Could not read from remote repository.
+```
+
+You used an SSH address, but GitHub doesn't know a key from this computer. Add
+your public key as in Option 2. Or switch this repo to HTTPS (and use
+`gh auth login`):
+
+```bash
+git remote -v                                                  # see the address now
+git remote set-url origin https://github.com/ada/project.git   # change it
+```
+
+`git remote set-url` changes the address a remote points at. Your commits and
+branches don't change.
 
 ## Handing in your work: git bundle
 
