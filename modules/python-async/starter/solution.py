@@ -59,7 +59,8 @@ async def fetch_safely(client, urls, limit):
 
 
 async def fetch_with_retry(client, url, attempts=3, delay=0.1):
-    """Task 6 (optional): fetch_one, trying again when the server answers 500 or more.
+    """Task 6 (optional): fetch_one, trying again when the server answers 429 (too many requests)
+    or 500 or more.
 
     Try at most `attempts` times. Wait `delay` seconds before the 2nd try, twice as
     long before the 3rd, and so on. If the last try fails too, raise its error.

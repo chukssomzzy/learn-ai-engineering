@@ -16,6 +16,15 @@ def fetch_items():
     return module, func
 
 
+def sent_nothing(what, server):
+    """The check's own fake API got no request at all: the addresses didn't come from base_url."""
+    expect(server.total > 0,
+           f"{what} sent no requests to the fake API this check started (at {server.url}). Build "
+           "each address from the `base_url` you were given: f\"{base_url}/items/{item_id}\". "
+           "An address typed in yourself, or built from API, goes to the fake API you started in "
+           "your own terminal (or nowhere) instead.", see=TASK3)
+
+
 def check_items(module, func, ids, delay=0.2):
     with fake_api(delay=delay) as server:
         what = f"fetch_items(base_url, {ids!r})"
@@ -34,6 +43,7 @@ def test_fetch_items_gives_back_the_items():
     expect(got is not None,
            f"{what} gave back None. It needs a `return`: `return await fetch_all(client, urls)`, "
            "inside the `async with` block.", see=TASK3)
+    sent_nothing(what, server)
     paths = sorted(e["path"] for e in server.log)
     expect(paths == ["/items/1", "/items/2", "/items/3"],
            f"{what} asked the fake API for {paths}, but it should ask for /items/3, /items/1 and "
@@ -57,6 +67,7 @@ def test_fetch_items_opens_one_client_and_closes_it():
            f"{what} never closed its client. Open it with `async with httpx.AsyncClient(timeout=10) "
            "as client:`: the `async with` closes it for you when the block ends, even after an "
            "error.", see=CLIENT)
+    sent_nothing(what, server)
     expect(server.max_in_flight > 1,
            f"{what} fetched the items one at a time. Fetch them all at once with "
            "`await fetch_all(client, urls)` (Task 2).", see=GATHER)
@@ -69,6 +80,8 @@ def test_fetch_items_takes_any_ids():
     want = [item(n) for n in range(1, 6)]
     if isinstance(got, tuple):
         got = list(got)
+    if got is not None:
+        sent_nothing(what, server)
     if got != want:
         fail(f"fetch_items(base_url, range(1, 6)) should give back {want!r} but gave back {got!r}. "
              "Loop over ids with `for item_id in ids:`, so any list or range works.", see=TASK3)

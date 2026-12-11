@@ -66,7 +66,7 @@ the port the server listens on. It answers these addresses:
 | `/items/7` | `{"id": 7, "name": "item 7"}`, after waiting half a second |
 | `/items/7?delay=2` | the same, after waiting 2 seconds |
 | `/broken/7` | always fails, with status 500 |
-| `/flaky/7` | fails twice with status 503, then works |
+| `/flaky/7` | fails twice with status 503, then works (`/flaky/7?fails=5` fails five times) |
 | `/limited/7` | fails once with status 429 "too many requests", then works |
 | anything else | status 404, "not found" |
 
@@ -294,6 +294,12 @@ waits. Inside async code, never use `time.sleep()`. The same goes for
 anything else that waits without `await`, such as `httpx.get()`: in async
 code, use the async version (see *An async client: httpx.AsyncClient*).
 
+Many libraries have an async version, so look for one first. If a library
+only has the normal, blocking kind, don't call it straight from async code.
+Hand it to a separate worker thread instead, and await that:
+`result = await asyncio.to_thread(blocking_function, argument)`. The event
+loop carries on with other jobs while the thread waits.
+
 ## Many at once: asyncio.gather
 
 `asyncio.gather()` takes several coroutines, runs them **at the same time**,
@@ -355,7 +361,8 @@ The loop only **makes** the jobs: `cook(dish, seconds)` with no `await` gives
 back a coroutine that hasn't started, and `jobs.append` keeps it. Nothing runs
 until `gather` gets them. A list comprehension (from the lists module) does
 the same in one line:
-`jobs = [cook(dish, seconds) for dish, seconds in menu]`.
+`jobs = [cook(dish, seconds) for dish, seconds in menu]`, if
+`menu = [("tea", 3), ("toast", 2), ("eggs", 1)]`.
 
 Forget the star, `asyncio.gather(jobs)`, and you get a `TypeError` that ends
 with `unhashable type: 'list'`.
@@ -457,9 +464,9 @@ second, three places still let you send about thirty requests a second. An API
 that says "at most 10 requests per second" is a rate limit, which needs a
 different tool (and a later lesson).
 
-A **semaphore** is a counter of free places. Picture a small café with three
+A **semaphore** is a counter of free places. Picture a small café with two
 tables and a queue at the door: a guest takes a free table, or waits in the
-queue until someone leaves. `asyncio.Semaphore(3)` has three places:
+queue until someone leaves. `asyncio.Semaphore(2)` has two places:
 
 ```python
 >>> async def cook_limited(dish, seconds, semaphore):
@@ -846,6 +853,9 @@ everything with `fetch_all`:
    ```bash
    python work/python-async/solution.py
    ```
+
+   (If it says `No module named 'httpx'`, run
+   `uv run python work/python-async/solution.py` instead.)
 
    It prints ten items and `Fetched 10 items in 0.5 seconds` (or close).
    Read `main()` at the bottom of your file: it's normal code, so it starts

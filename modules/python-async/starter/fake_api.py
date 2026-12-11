@@ -19,6 +19,7 @@ answered) at the moment it arrived.
 """
 
 import json
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +28,7 @@ from urllib.parse import parse_qs, urlsplit
 PORT = 8765
 DELAY = 0.5  # seconds every answer takes, unless the address says ?delay=...
 MAX_DELAY = 10
+PRINT_LOCK = threading.Lock()
 
 
 class FakeAPI(ThreadingHTTPServer):
@@ -84,7 +86,11 @@ class Handler(BaseHTTPRequestHandler):
             entry["status"] = status
         if api.verbose:
             shown = self.path if len(self.path) < 24 else self.path[:21] + "..."
-            print(f"GET {shown:<24} -> {status}   ({entry['in_flight']} in flight)", flush=True)
+            # One write, newline included, under a lock: lines from requests that finish
+            # together can't run into each other.
+            with PRINT_LOCK:
+                sys.stdout.write(f"GET {shown:<24} -> {status}   ({entry['in_flight']} in flight)\n")
+                sys.stdout.flush()
         try:
             self.send_response(status)
             self.send_header("Content-Type", "application/json")

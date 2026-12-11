@@ -369,6 +369,21 @@ async def fetch_safely(client, urls, limit):
     # Waiting far too long is as wrong as not waiting: the schedule is delay, then twice delay.
     "retry_waits_too_long": (dict(fetch_with_retry=RETRY.replace("await asyncio.sleep(delay)", "await asyncio.sleep(delay * 4)")),
                              "The first wait should be `delay` (0.2 seconds)"),
+    # Wrong schedules that the first, looser check let through: all are still "backing off".
+    "retry_doubles_before_sleeping": (dict(fetch_with_retry=swap(
+        RETRY, "        await asyncio.sleep(delay)\n        delay = delay * 2\n",
+        "        delay = delay * 2\n        await asyncio.sleep(delay)\n")),
+                                      "The first wait should be `delay` (0.2 seconds)"),
+    "retry_sleeps_before_the_first_request": (dict(fetch_with_retry=swap(
+        swap(RETRY, "        await asyncio.sleep(delay)\n        delay = delay * 2\n", ""),
+        "        try:\n", "        await asyncio.sleep(delay)\n        delay = delay * 2\n        try:\n")),
+                                              "before its first request"),
+    "retry_linear_waits": (dict(fetch_with_retry=swap(
+        RETRY, "        await asyncio.sleep(delay)\n        delay = delay * 2\n",
+        "        await asyncio.sleep(delay * attempt)\n")),
+                           "The wait should double each time"),
+    "retry_triples_the_wait": (dict(fetch_with_retry=swap(RETRY, "delay = delay * 2", "delay = delay * 3")),
+                               "Each wait should be twice the one before"),
     "retry_aliased_sleep": (dict(fetch_with_retry=RETRY.replace("await asyncio.sleep(delay)", "pause(delay)"),
                                  extra="\n\nfrom time import sleep as pause\n"),
                             "fetch_with_retry calls time.sleep()"),
@@ -398,6 +413,19 @@ def test_likely_mistake_gets_its_own_message(learner, name):
     assert message in r.stdout, r.stdout
     for w in wrong:
         assert w not in r.stdout, r.stdout
+
+
+def test_task3_addresses_not_built_from_base_url_are_explained(learner):
+    """An address that goes elsewhere (like API, while the learner's own fake API runs) is named."""
+    checks = load_checks(MODULE)
+    start(learner, "python-async")
+    with checks.fake_api(delay=0) as elsewhere:   # stands in for the fake API the learner started
+        python_async.write(learner, fetch_items=ITEMS.replace(
+            'f"{base_url}/items/{item_id}"', f'"{elsewhere.url}/items/" + str(item_id)'))
+        r = check(learner)
+    assert r.returncode == 1, r.stdout
+    assert "sent no requests to the fake API this check started" in r.stdout, r.stdout
+    assert "one at a time" not in r.stdout, r.stdout
 
 
 @pytest.mark.parametrize("code", [
