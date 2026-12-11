@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.2](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.1...v0.11.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **python-capstone:** errors to stderr as python-packages teaches; right commands in messages; a time estimate; report bugs planted ([#42](https://github.com/chukssomzzy/learn-ai-engineering/issues/42)) ([5112f58](https://github.com/chukssomzzy/learn-ai-engineering/commit/5112f58da9ccad49afb3dd1be8d8ef9cc429a34f))
+
 ## [0.11.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.0...v0.11.1) (2026-12-11)
 
 
