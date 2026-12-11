@@ -803,6 +803,11 @@ def check_report_command() -> None:
     if cmd.crashed:
         explain_command_crash(cmd)
     if cmd.code != 0 and not cmd.lines:
+        # Usage and error lines belong on stderr (see Messages, data and logs): explain them
+        # the same way as when they were printed to stdout.
+        said = [ln.rstrip() for ln in cmd.err.splitlines() if ln.strip()]
+        if said and re.search(r"usage|can.?t find|cannot find|not found", said[0], re.IGNORECASE):
+            compare_report(said, f"`{cmd.shown}`")
         fail(f"`{cmd.shown}` failed with exit code {cmd.code} and printed: "
              f"{cmd.both.strip()[:300]!r}", see=READING)
     if not cmd.lines:
@@ -847,7 +852,10 @@ def check_main_function() -> None:
 
 
 def check_problem_command(args, must_mention, should, see):
-    """`python -m reportcard <args>` must explain the problem and fail, without a traceback."""
+    """`python -m reportcard <args>` must explain the problem and fail, without a traceback.
+
+    The lesson sends the message to stderr, but it's read from either stream (`cmd.both`), so work
+    that printed it to stdout, before the lesson said stderr, still passes."""
     cmd = run_command(*args)
     if cmd.crashed:
         last = cmd.last_error()
@@ -859,7 +867,7 @@ def check_problem_command(args, must_mention, should, see):
             fail(f"`{cmd.shown}` stopped with {last}\nA user who mistypes a file name should see "
                  "a short message, not a traceback. Put the with block in a try:, then\n"
                  "    except FileNotFoundError:\n"
-                 "        print(f\"error: can't find {argv[0]}\")\n"
+                 "        print(f\"error: can't find {argv[0]}\", file=sys.stderr)\n"
                  "        return 1", see=TASK4)
         explain_command_crash(cmd, see=see)
     text = cmd.both.strip()

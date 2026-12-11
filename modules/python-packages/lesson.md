@@ -344,7 +344,7 @@ import sys
 
 def main(argv):
     if not argv:
-        print("usage: python -m hello <name>")
+        print("usage: python -m hello <name>", file=sys.stderr)
         return 1
     print(f"Hello, {argv[0]}!")
     return 0
@@ -368,6 +368,106 @@ if __name__ == "__main__":
   user should see `usage: ...` or `error: can't find nope.csv`, not a
   traceback. Check `if not argv:` before you use `argv[0]`, and catch the one
   error you expect, as in *Errors and exceptions*.
+- **`file=sys.stderr`** sends the usage line to a different place from the
+  greeting. The next section says why.
+
+## Messages, data and logs
+
+A program has two places to print to:
+
+- **stdout** ("standard output") is for what the program **produces**: the
+  report, the data, the answer.
+- **stderr** ("standard error") is for **messages** about the run: usage
+  lines, errors, progress.
+
+In the terminal you see both, so they look the same. The difference shows when
+the output goes somewhere else. `>` sends a command's stdout into a file (or
+into another program, with `|`), and `2>` does the same for stderr. Here
+`/dev/null` is a place that throws away whatever it's given:
+
+```bash
+python -c "import sys; print('the data'); print('a message', file=sys.stderr)" > /dev/null
+```
+
+It prints `a message`: only stdout was thrown away. Swap `>` for `2>`:
+
+```bash
+python -c "import sys; print('the data'); print('a message', file=sys.stderr)" 2> /dev/null
+```
+
+Now it prints `the data`. Say a program writes its report to a file with `>`,
+and then can't find the input. If it printed `error: can't find nope.csv` to
+stdout, the error would be hidden inside the report file, and the next program
+that reads the file would take it for a line of data. On stderr, you still see
+the error on screen, and the file holds only real data.
+
+`print` writes to stdout unless you say otherwise. `file=sys.stderr` sends one
+line to stderr (`import sys` first, as in the `hello` example above). The rule:
+**data to stdout, messages to stderr.**
+
+**Logging.** Bigger programs, like a web service or a tool that calls an AI
+model, write many more messages: what they're doing, how long it took, what
+went wrong. You want lots of detail while you hunt a bug, and very little when
+the program runs for real. With `print`, that means editing every line. Python's
+built-in `logging` module does it for you. Try it at the Python prompt (run
+`python` in the terminal):
+
+```python
+>>> import logging
+>>> logging.basicConfig(level=logging.INFO)
+>>> logger = logging.getLogger(__name__)
+>>> logger.debug("not shown: DEBUG is below INFO")
+>>> logger.info("read 5 rows")
+INFO:__main__:read 5 rows
+>>> logger.warning("one score is missing")
+WARNING:__main__:one score is missing
+>>> logger.error("can't read marks.csv")
+ERROR:__main__:can't read marks.csv
+```
+
+Type `exit()` when you're done. Each line starts with the **level**, then the
+logger's name, then your message.
+
+- **Every message has a level**, how serious it is, from low to high:
+  `logger.debug(...)` for details you only want while hunting a bug,
+  `logger.info(...)` for normal progress, `logger.warning(...)` for something
+  odd that the program can carry on after, and `logger.error(...)` for
+  something that failed.
+- **`logger = logging.getLogger(__name__)`** goes at the top of a file, under
+  the imports. `__name__` is the module's name, like `reportcard.report`, so
+  each line says where it came from. (At the prompt it's `__main__`.)
+- **`logging.basicConfig(level=logging.INFO)`** turns logging on, and sets the
+  lowest level to show. Here INFO and above, so the `debug` line was hidden.
+  Change it to `logging.DEBUG` and you see everything. Call it **once**, at the
+  start of `main`, never in a module that only defines functions. It sends the
+  lines to **stderr**, so logs never get mixed into your data.
+
+**Logging an error with its traceback.** Inside an `except` block,
+`logger.exception(...)` logs at the ERROR level and adds the traceback, so you
+lose nothing. **Read, don't type:**
+
+```python
+try:
+    score = int("abc")
+except ValueError:
+    logger.exception("bad score")
+```
+
+It prints `ERROR:__main__:bad score`, then the traceback, ending in
+`ValueError: invalid literal for int() with base 10: 'abc'`.
+
+**Never log secrets.** Log lines get copied into files, chat messages and
+dashboards. Don't write an API key into one, and don't log a whole prompt or a
+user's message either. Log what helps you debug: which model, how many
+messages, how long it took.
+
+Libraries log through this same module. Later in the course you'll use `httpx`
+to call web APIs and AI models. At `logging.INFO` it logs a line for every
+request it sends, and at `logging.DEBUG` more detail about each connection. The
+one `basicConfig` line in your `main` turns those on too.
+
+Your `reportcard` is small, so it doesn't log. Its usage and `error:` lines are
+plain `print(..., file=sys.stderr)`.
 
 ## Project layouts: flat and src
 
@@ -601,7 +701,8 @@ environment. Task 6 says more.)
 You may see `pip install rich` in tutorials. pip installs into whichever
 Python runs it, and doesn't write anything in `pyproject.toml`, so the next
 person to get your project doesn't know they need `rich`. `uv add` records it
-and installs it in one step.
+and installs it in one step. (You'll still meet pip in other projects: see
+*Without uv: venv, pip and requirements.txt*, below.)
 
 ### uv.lock
 
@@ -630,14 +731,73 @@ still the course's Python, which doesn't have `rich`. `uv run` always uses
 the environment of the project you're in.
 
 Open `~/hello-uv/pyproject.toml` (File, Open File...): `rich` is in its
-`dependencies` now, and `uv.lock` is next to it. Close that terminal when
-you're done.
+`dependencies` now, and `uv.lock` is next to it. Keep that terminal open for
+*Without uv: venv, pip and requirements.txt*, below.
 
 You may see a warning like ``warning: `VIRTUAL_ENV=...` does not match the
 project environment path `.venv` and will be ignored``. It is harmless. Your
 Codespace has the course's `.venv` switched on, and uv is telling you it will
 use the project's own `.venv` instead, which is what you want. Nothing is
 broken.
+
+### Without uv: venv, pip and requirements.txt
+
+Many projects you'll meet don't use uv. They come with a file called
+**`requirements.txt`**: a plain list of the packages the project needs, one per
+line, like `rich>=13`. You make the environment yourself and install with
+**pip**, Python's own installer. Online notebooks like Colab only have pip too.
+
+**Try it** in the same terminal, in a new folder next to `hello-uv` (it needs
+internet, and none of this is graded):
+
+```bash
+cd ~
+mkdir hello-pip
+cd hello-pip
+python -m venv .venv
+source .venv/bin/activate
+which python
+echo "rich>=13" > requirements.txt
+python -m pip install -r requirements.txt
+python -c "import rich; rich.print('[bold green]Hello from pip![/bold green]')"
+deactivate
+python -c "import rich"
+```
+
+- `python -m venv .venv` makes a virtual environment in a folder called
+  `.venv`, the same kind of folder uv makes.
+- `source .venv/bin/activate` **switches it on** for this terminal. The prompt
+  starts with `(.venv)`, and `python` now means the Python inside `.venv`.
+- `which python` shows which Python runs when you type `python`. Here the path
+  ends in `hello-pip/.venv/bin/python`.
+- `echo "rich>=13" > requirements.txt` makes the file, with one line in it.
+- `python -m pip install -r requirements.txt` installs every package the file
+  lists. Write `python -m pip`, not just `pip`: it uses the Python you're
+  running, so the packages land in the right place. pip may print a notice that
+  a newer pip exists. It's harmless.
+- `deactivate` switches the environment off. Now `python` is the course's
+  Python again, and the last line stops with this error:
+
+  ```
+  ModuleNotFoundError: No module named 'rich'
+  ```
+
+  `rich` is installed, but in a different environment from the one running
+  your code.
+
+That is the classic error: "I installed it, but Python can't find it." The
+package and the Python must belong to the same environment, and `which python`
+tells you which Python you have.
+
+**Moving between pip and uv.** `pip freeze > requirements.txt` writes down
+every installed package with its exact version. That helps, but it is **not** a
+lock file like `uv.lock`: it doesn't record the Python version, or check that
+each download is the same file. In a uv project, `uv add -r requirements.txt`
+adds every package in the file to `pyproject.toml`, as if you'd run `uv add`
+for each one. `uv pip install -r requirements.txt` only installs them into
+`.venv`, like pip, and doesn't write anything down.
+
+Close that terminal when you're done.
 
 ## When an import fails
 
@@ -659,6 +819,10 @@ folder on `sys.path` and found no `names.py` (and no `names` package). Check:
   `grades`.
 - **Someone else's package that isn't installed.** `No module named 'rich'`
   in a uv project means it isn't in the project's environment: `uv add rich`.
+- **Installed, but still not found?** It went into a different environment
+  from the one running your code. Run `which python` to see which Python you
+  have, then install with `python -m pip install ...` or `uv add ...`. See
+  *Without uv: venv, pip and requirements.txt*.
 
 A related error names the module but not the function:
 `ImportError: cannot import name 'initial' from 'reportcard.names'` means the
@@ -1023,13 +1187,17 @@ the CSV file it's given.
 Right now, a missing file name crashes `main` with a traceback. Make it tell
 the user what went wrong instead (see *A main function*).
 
+Both messages are about the run, not the report, so they go to stderr: print
+them with `file=sys.stderr` (see *Messages, data and logs*).
+
 1. At the start of `main`: `if not argv:`, print
-   `usage: python -m reportcard <scores.csv>` and `return 1`.
+   `usage: python -m reportcard <scores.csv>` to stderr, and `return 1`.
 2. Put the `with` block, loop and all, inside a `try:`. Add
-   `except FileNotFoundError:` that prints `error: can't find nope.csv`, with
-   the file name the user gave (`argv[0]`) in place of `nope.csv`, and
-   `return 1`. Catch only `FileNotFoundError`, as in *Errors and exceptions*:
-   anything else is a bug that should still show its traceback.
+   `except FileNotFoundError:` that prints `error: can't find nope.csv` to
+   stderr, with the file name the user gave (`argv[0]`) in place of
+   `nope.csv`, and `return 1`. Catch only `FileNotFoundError`, as in *Errors
+   and exceptions*: anything else is a bug that should still show its
+   traceback.
 3. Try both, then look at each exit code with `echo $?`:
 
    ```bash
@@ -1042,7 +1210,17 @@ the user what went wrong instead (see *A main function*).
    Each prints its message, and `echo $?` prints `1`. Run it with
    `scores.csv` again: the report, and `0`.
 
-4. Check.
+4. Throw stdout away, to see the two streams apart:
+
+   ```bash
+   (cd work/python-packages && python -m reportcard nope.csv > /dev/null)
+   (cd work/python-packages && python -m reportcard scores.csv > /dev/null)
+   ```
+
+   The first still shows the error: it went to stderr. The second shows
+   nothing: the report is data, on stdout, and it was thrown away.
+
+5. Check.
 
 ### Task 5: Describe the project in pyproject.toml
 

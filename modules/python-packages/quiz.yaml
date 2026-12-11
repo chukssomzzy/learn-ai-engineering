@@ -70,3 +70,29 @@ questions:
   salt: 5f5f6838
   answers:
   - 09152b9991c3892249fe79a2e1390e745ac1eaedae87f81eda36bdc661c866e3
+- id: q7
+  type: choice
+  prompt: 'You run `python -m reportcard nope.csv > report.txt`, and the file doesn''t exist. How should the
+    line `error: can''t find nope.csv` be printed, so you see it on screen and `report.txt` holds only report lines?'
+  options:
+    a: With a plain `print(...)`, to stdout
+    b: With `print(..., file=sys.stderr)`, to stderr
+    c: With `return 0`, so the program says it worked
+    d: With `logging.basicConfig(...)`, inside the module that defines the functions
+  see: lesson.md#messages-data-and-logs
+  salt: ad3e0937
+  answers:
+  - 63a22e1482651798f4992929e5dc89d3688ab9e2db00650104928ae19f33927d
+- id: q8
+  type: choice
+  prompt: 'You ran `pip install rich`, but your program still stops with `ModuleNotFoundError: No module named
+    ''rich''`. What is the most likely cause?'
+  options:
+    a: '`rich` is too new for Python to find'
+    b: You need to delete `uv.lock` and run it again
+    c: 'pip installed `rich` into a different Python from the one running your program, so check `which python`'
+    d: Python only finds packages that are in the same folder as your program
+  see: lesson.md#without-uv-venv-pip-and-requirementstxt
+  salt: c86c8122
+  answers:
+  - 0245dc3dce8621e9e9531a67fb19862db4f26e5af7159e1be7c7441e765ff5a4
