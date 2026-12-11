@@ -1488,8 +1488,9 @@ SLIPPED = {
                              "counts it."),
     "log_saves_wrong_minutes": ("study log saves the wrong number of minutes",
                                 "Call main([\"log\", \"Python\", \"45\"], today=date(2026, 3, 10)) with "
-                                "STUDY_DB set (monkeypatch.setenv) to a file in tmp_path. Then check what "
-                                "was saved: totals(connect(that file)) == [(\"Python\", 45)]."),
+                                "STUDY_DB set to a file in tmp_path (the db fixture does it, or "
+                                "monkeypatch.setenv). Then check what was saved: "
+                                "totals(connect(that file)) == [(\"Python\", 45)]."),
     "log_ignores_day": ("study log ignores --day and saves the session on today's date",
                         "Call main([\"log\", \"Python\", \"45\", \"--day\", \"2026-03-01\"], "
                         "today=date(2026, 3, 10)), then check the session was saved on 1 March: "
@@ -1674,7 +1675,7 @@ def test_files() -> list[Path]:
              "as Task 6 shows.", see=TASK6)
     files = find_test_files(folder)
     if not files:
-        others = [p.name for p in folder.glob("*.py")]
+        others = [p.name for p in folder.glob("*.py") if p.name != "conftest.py"]
         if others:
             fail(f"pytest only reads files whose names start with test_ (or end with _test.py), and "
                  f"{TESTS_REL} has {', '.join(others)}. Rename it: test_studytrack.py.", see=TESTING)
@@ -1717,11 +1718,15 @@ def skip_message(path: Path, line: int, name: str) -> str:
 def preflight() -> None:
     check_task1_files()
     found = 0
-    for path in test_files():
+    # conftest.py holds fixtures, not tests, but a skip inside one would switch tests off too, and
+    # its imports run on every version of studytrack, so it's read the same way.
+    conftest = work_dir() / TESTS / "conftest.py"
+    for path in [*test_files(), *([conftest] if conftest.is_file() else [])]:
         tree = parse_file(path)
         tests = [n for n in ast.walk(tree)
                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")]
-        found += len(tests)
+        if path != conftest:
+            found += len(tests)
         marks = skip_marks(tree)
         if marks:
             fail(skip_message(path, *marks[0]), see=PROMISES)
@@ -1765,6 +1770,13 @@ def check_tests_pass_on_your_code() -> None:
     if run.load_failed and not any(c.outcome in ("passed", "failed") for c in run.cases):
         explain_load_error(run, "yours")
     wrong = [c for c in run.cases if c.outcome in ("failed", "error")]
+    for c in wrong:
+        lost = re.search(r"fixture '(\w+)' not found", c.message + c.details)
+        if lost:
+            fail(f"{c.name} asks for a fixture called {lost.group(1)}, but pytest can't find one. A "
+                 f"fixture you write yourself goes in {TESTS_REL}/conftest.py, next to your tests, "
+                 f"with @pytest.fixture directly above its def. The name in the test's brackets "
+                 f"must match the def's name exactly.", see=MAIN_TESTS)
     if wrong:
         lines = "\n".join(f"  {c.name}: {(c.message.splitlines() or [last_error_line(c.details)])[0]}"
                           for c in wrong[:4])

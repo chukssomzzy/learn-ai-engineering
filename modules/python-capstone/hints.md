@@ -79,8 +79,8 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 
 ## Task 6: Test it
 
-<details><summary>Hint 1</summary>Make <code>work/python-capstone/tests/test_studytrack.py</code>, add the <code>[tool.pytest.ini_options]</code> lines from Task 6 to <code>pyproject.toml</code>, and run <code>uv run pytest work/python-capstone/tests</code> until they pass.</details>
-<details><summary>Hint 2</summary>Write one small test per rule in the brief. For the database, make a fresh one with the <code>tmp_path</code> fixture: <code>conn = connect(tmp_path / "test.db")</code>, save a few <code>Session</code>s with <code>add_session</code>, and compare <code>totals(conn)</code> with the list you expect.</details>
+<details><summary>Hint 1</summary>Make <code>work/python-capstone/tests/test_studytrack.py</code> and <code>work/python-capstone/tests/conftest.py</code> (it holds the <code>db</code> fixture from <em>Testing the command</em>), add the <code>[tool.pytest.ini_options]</code> lines from Task 6 to <code>pyproject.toml</code>, and run <code>uv run pytest work/python-capstone/tests</code> until they pass.</details>
+<details><summary>Hint 2</summary>Write one small test per rule in the brief. For the database, ask for the <code>db</code> fixture: it is a fresh, empty database. Save a few <code>Session</code>s with <code>add_session(db, ...)</code>, and compare <code>totals(db)</code> with the list you expect.</details>
 <details><summary>Hint 3</summary>The message after "Your tests still pass on" says which bug slipped past, and how to write a test that catches it. Add that test, run your tests, check again.</details>
 
 ### "pass on your code but fail on the checks' own"
@@ -90,7 +90,8 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 ### "study log saves the wrong number of minutes", "ignores --day" or "returns 0 when the input is bad"
 
 <details><summary>Hint 1</summary>These bugs are in the <code>log</code> command, not in a piece like <code>totals</code>, so only a test that calls <code>main</code> can catch them. Read <em>Testing the command: main, monkeypatch and capsys</em>: it has both tests, ready to copy.</details>
-<details><summary>Hint 2</summary>Start with <code>monkeypatch.setenv("STUDY_DB", str(tmp_path / "test.db"))</code>, so <code>main</code> saves in a file of its own. Call <code>main([...], today=date(2026, 3, 10))</code> and keep what it returns. Then read back what was saved: <code>conn = connect(tmp_path / "test.db")</code>, then <code>totals(conn)</code> or <code>study_days(conn)</code>. For a bad input, check the returned code is <code>1</code>.</details>
+<details><summary>Hint 2</summary>Put the <code>db</code> fixture from the lesson in <code>tests/conftest.py</code>, and ask for it in the test: <code>def test_log_saves_the_session(db, capsys):</code>. It sets <code>STUDY_DB</code> to a file of its own, so <code>main</code> saves there. Call <code>main([...], today=date(2026, 3, 10))</code> and keep what it returns. Then read back what was saved with <code>totals(db)</code> or <code>study_days(db)</code>. For a bad input, check the returned code is <code>1</code>.</details>
+<details><summary>Hint 3: "pytest can't find one" (a fixture)?</summary>The fixture must be in a file called exactly <code>conftest.py</code>, inside the <code>tests</code> folder, next to <code>test_studytrack.py</code>, and marked with <code>@pytest.fixture</code> directly above its <code>def</code>.</details>
 
 ### "uses skipif", "skips tests" or "marks a test xfail"
 

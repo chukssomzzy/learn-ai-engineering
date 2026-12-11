@@ -103,19 +103,17 @@ import pytest
 from pydantic import ValidationError
 
 from studytrack.__main__ import main
-from studytrack.db import add_session, connect, study_days, totals
+from studytrack.db import add_session, study_days, totals
 from studytrack.models import Session
 from studytrack.reports import report_lines, streak, week_start
 
 TODAY = date(2026, 3, 10)
 
 
-def make_db(tmp_path, sessions):
-    """A database in a fresh folder, with (subject, minutes, day) sessions saved in it."""
-    conn = connect(tmp_path / "test.db")
+def save_all(db, sessions):
+    """Save (subject, minutes, day) sessions in the database."""
     for subject, minutes, day in sessions:
-        add_session(conn, Session(subject=subject, minutes=minutes, day=day))
-    return conn
+        add_session(db, Session(subject=subject, minutes=minutes, day=day))
 
 
 def test_subject_is_stripped():
@@ -148,10 +146,9 @@ def test_minutes_at_the_edges_are_accepted(minutes):
     assert Session(subject="Python", minutes=minutes).minutes == minutes
 
 
-def test_totals_add_up_minutes_biggest_first_ties_by_name(tmp_path):
-    conn = make_db(tmp_path, [("SQL", 45, TODAY), ("Python", 60, TODAY),
-                              ("Git", 45, TODAY), ("Python", 60, TODAY)])
-    assert totals(conn) == [("Python", 120), ("Git", 45), ("SQL", 45)]
+def test_totals_add_up_minutes_biggest_first_ties_by_name(db):
+    save_all(db, [("SQL", 45, TODAY), ("Python", 60, TODAY), ("Git", 45, TODAY), ("Python", 60, TODAY)])
+    assert totals(db) == [("Python", 120), ("Git", 45), ("SQL", 45)]
 
 
 def test_report_lines():
@@ -166,9 +163,9 @@ def test_week_starts_six_days_before_today():
     assert week_start(TODAY) == date(2026, 3, 4)
 
 
-def test_the_first_day_of_the_week_counts(tmp_path):
-    conn = make_db(tmp_path, [("Python", 30, date(2026, 3, 4)), ("Python", 99, date(2026, 3, 3))])
-    assert totals(conn, date(2026, 3, 4)) == [("Python", 30)]
+def test_the_first_day_of_the_week_counts(db):
+    save_all(db, [("Python", 30, date(2026, 3, 4)), ("Python", 99, date(2026, 3, 3))])
+    assert totals(db, date(2026, 3, 4)) == [("Python", 30)]
 
 
 def test_streak_ending_today_stops_at_a_gap():
@@ -181,29 +178,40 @@ def test_streak_ending_yesterday_when_nothing_today_yet():
     assert streak(days, TODAY) == 2
 
 
-def test_study_days(tmp_path):
-    conn = make_db(tmp_path, [("Python", 30, TODAY), ("Git", 10, TODAY)])
-    assert study_days(conn) == {TODAY}
+def test_study_days(db):
+    save_all(db, [("Python", 30, TODAY), ("Git", 10, TODAY)])
+    assert study_days(db) == {TODAY}
 
 
-def test_log_saves_the_session(monkeypatch, tmp_path, capsys):
-    db = tmp_path / "test.db"
-    monkeypatch.setenv("STUDY_DB", str(db))
+def test_log_saves_the_session(db, capsys):
     code = main(["log", "Python", "45", "--day", "2026-03-01"], today=TODAY)
     assert code == 0
     assert capsys.readouterr().out == "Logged 45 min of Python on 2026-03-01.\\n"
-    conn = connect(db)
-    assert totals(conn) == [("Python", 45)]
-    assert study_days(conn) == {date(2026, 3, 1)}
+    assert totals(db) == [("Python", 45)]
+    assert study_days(db) == {date(2026, 3, 1)}
 
 
-def test_log_refuses_bad_input_and_saves_nothing(monkeypatch, tmp_path, capsys):
-    db = tmp_path / "test.db"
-    monkeypatch.setenv("STUDY_DB", str(db))
+def test_log_refuses_bad_input_and_saves_nothing(db, capsys):
     code = main(["log", "Python", "0"], today=TODAY)
     assert code == 1
     assert capsys.readouterr().out.startswith("error:")
-    assert totals(connect(db)) == []
+    assert totals(db) == []
+'''
+
+CONFTEST = '''\
+import pytest
+
+from studytrack.db import connect
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    """A new, empty database for one test. STUDY_DB points at it, so main() saves there too."""
+    path = tmp_path / "test.db"
+    monkeypatch.setenv("STUDY_DB", str(path))
+    conn = connect(path)
+    yield conn
+    conn.close()
 '''
 
 CHANGELOG = f"""\
@@ -333,7 +341,8 @@ STAGES = {
     3: {"studytrack/db.py": DB_SAVE, "studytrack/__main__.py": MAIN_LOG},
     4: {"studytrack/db.py": reference_text("db.py"), "studytrack/reports.py": reference_text("reports.py")},
     5: {"studytrack/__main__.py": _MAIN},
-    6: {"tests/test_studytrack.py": TESTS, "pyproject.toml": PYPROJECT + PYTEST_SETTINGS},
+    6: {"tests/test_studytrack.py": TESTS, "tests/conftest.py": CONFTEST,
+        "pyproject.toml": PYPROJECT + PYTEST_SETTINGS},
     7: {"pyproject.toml": CI_PYPROJECT, "uv.lock": LOCK_0_1_0},
     8: {"pyproject.toml": FINAL_PYPROJECT, "CHANGELOG.md": CHANGELOG, "uv.lock": LOCK},
     9: {"Dockerfile": DOCKERFILE, ".dockerignore": DOCKERIGNORE},
