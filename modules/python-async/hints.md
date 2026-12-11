@@ -38,6 +38,8 @@
 <details><summary>Hint 6: "fetch_items is written with plain `def`"?</summary>Write <code>async def fetch_items(base_url, ids):</code>. The <code>asyncio.run</code> is already in <code>main()</code>: <code>fetch_items</code> doesn't need its own.</details>
 <details><summary>Hint 7: "the client has been closed"?</summary>The <code>async with httpx.AsyncClient(timeout=10) as client:</code> block closes the client when it ends. Your <code>return await fetch_all(client, urls)</code> line is after the block, so the client is already closed. Indent it one step more, so it sits under the <code>async with</code> line.</details>
 
+<details><summary>Hint 8: "sent no requests to the fake API this check started"?</summary>Your addresses don't come from the <code>base_url</code> you were given. Perhaps you wrote <code>API + "/items/..."</code> (or typed the address in), as in Task 2: that goes to the fake API in your own terminal, which works by hand but is not the one the check watches. Use the parameter: <code>urls.append(f"{base_url}/items/{item_id}")</code>. (<code>main()</code> passes <code>API</code> as <code>base_url</code>, so it still works when you run the file.)</details>
+
 ## Task 4: Limit how many run at once
 
 <details><summary>Hint 1</summary>Read <code>cook_limited</code> in <em>Not too many at once: asyncio.Semaphore</em>: <code>fetch_one_limited</code> is the same with <code>fetch_one(client, url)</code> inside.</details>
@@ -65,11 +67,12 @@
 <details><summary>Hint 2</summary><code>for attempt in range(1, attempts + 1):</code>. Inside: <code>try:</code> <code>return await fetch_one(client, url)</code>. <code>except httpx.HTTPStatusError as err:</code> and inside it <code>status = err.response.status_code</code>, then <code>if (status != 429 and status &lt; 500) or attempt == attempts: raise</code>. After the <code>try</code>/<code>except</code>, in the loop: <code>await asyncio.sleep(delay)</code> and <code>delay = delay * 2</code>.</details>
 <details><summary>Hint 3: "calls time.sleep()"?</summary><code>time.sleep</code> stops every other request too. Use <code>await asyncio.sleep(delay)</code>.</details>
 <details><summary>Hint 4: "Python warned: coroutine 'sleep' was never awaited"?</summary><code>asyncio.sleep(delay)</code> on its own only makes the waiting job; nothing waits. Write <code>await asyncio.sleep(delay)</code>.</details>
-<details><summary>Hint 5: "The wait should double each time"?</summary>After the sleep: <code>delay = delay * 2</code>.</details>
+<details><summary>Hint 5: "The wait should double each time"?</summary>After the sleep: <code>delay = delay * 2</code>. Each wait is twice the one before: <code>delay</code>, then <code>2 * delay</code>, then <code>4 * delay</code> on a 4th try. Adding a little each time (<code>delay + 0.1</code>, or <code>delay * attempt</code>) isn't doubling.</details>
 <details><summary>Hint 6: "attempts=3 means 3 tries in total"?</summary><code>range(1, attempts + 1)</code> gives 1, 2, 3 for <code>attempts=3</code>. <code>range(attempts + 1)</code> gives four numbers.</details>
 <details><summary>Hint 7: "after its last try failed"?</summary>When <code>attempt == attempts</code>, <code>raise</code> inside the <code>except</code>. Otherwise the loop ends and the function gives back <code>None</code>.</details>
 <details><summary>Hint 8: "The first wait should be `delay`" or "The second wait should be twice `delay`"?</summary>Wait exactly <code>delay</code> seconds first: <code>await asyncio.sleep(delay)</code>. Only after that, <code>delay = delay * 2</code>, so the next wait is twice as long. Don't multiply by anything bigger.</details>
 <details><summary>Hint 9: "raised straight away when the server answered 429"?</summary>429 "too many requests" means you asked too fast: waiting and asking again is exactly right. Raise straight away only for a status that is under 500 and isn't 429: <code>if (status != 429 and status &lt; 500) or attempt == attempts: raise</code>.</details>
+<details><summary>Hint 10: "waited ... seconds before its first request"?</summary>Wait only <em>after</em> a try has failed. The first request goes out straight away, so <code>await asyncio.sleep(delay)</code> belongs at the end of the loop, after the <code>try</code>/<code>except</code>, not at the top.</details>
 
 ## "crashed with ..." or every check fails
 
