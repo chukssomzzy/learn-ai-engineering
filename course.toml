@@ -5,7 +5,7 @@
 upstream = "https://github.com/chukssomzzy/learn-ai-engineering.git"
 
 # Which release of the course you are on. "unreleased" means: use local files.
-version = "v0.10.0"  # x-release-please-version
+version = "v0.11.0"  # x-release-please-version
 
 # Your GitHub repo, as "your-username/your-repo". Set by `uv run course init`.
 repo = ""
