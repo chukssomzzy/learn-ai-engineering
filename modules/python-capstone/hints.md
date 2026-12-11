@@ -45,6 +45,10 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 
 <details><summary>Hint 1</summary>In the loop that takes the options out, a word that starts with <code>--</code> is an option. Only <code>--day</code> and <code>--note</code> are real ones, and each needs a word after it. Before you read <code>args[i + 1]</code>, check <code>i + 1 &lt; len(args)</code>. For a missing value, or for any other word that starts with <code>--</code> (like <code>--days</code>), print an <code>error:</code> line and return 1, before the database is opened. See <em>Recap: reading the command line</em>.</details>
 
+### "is in the future" or "is not in the future"
+
+<details><summary>Hint 1</summary>After <code>Session.model_validate(...)</code> works, compare the day with <code>today</code>: <code>if session.day &gt; today:</code>, print <code>f"error: day: {session.day.isoformat()} is in the future"</code> with <code>file=sys.stderr</code>, and <code>return 1</code>, before you open the database. Use the <code>today</code> that <code>main</code> was given, never <code>date.today()</code>: a test chooses it. And use <code>&gt;</code>, not <code>&gt;=</code>: today itself is fine.</details>
+
 ### "if today is None"
 
 <details><summary>Hint 1</summary>Use <code>date.today()</code> in one place only: at the top of <code>main</code>, <code>if today is None: today = date.today()</code>. Don't write it as a default (<code>today=date.today()</code>) or in a constant (<code>TODAY = date.today()</code>): Python works those out once, when the file loads. Everything else (the default day of <code>log</code>, and later the week and the streak) uses the <code>today</code> that <code>main</code> passes on.</details>
@@ -72,6 +76,10 @@ open the next. If a check's message quotes a phrase, look for that phrase in the
 <details><summary>Hint 1</summary>Each command is a few lines: open the database the same way <code>log</code> does, call the function from Task 4, print what it gives back, and <code>return 0</code>. Add them to <code>main</code> next to <code>log</code>.</details>
 <details><summary>Hint 2</summary><code>report</code> takes only <code>--week</code> (or nothing). <code>--week</code> means <code>since=week_start(today)</code>. Anything else prints the usage line and returns 1. Print <code>report_lines(rows)</code>, one per line, or <code>No sessions yet.</code> when <code>rows</code> is empty.</details>
 <details><summary>Hint 3</summary><code>streak</code> prints <code>Streak: 1 day</code> for 1 and <code>Streak: N days</code> for anything else, <code>Streak: 0 days</code> too.</details>
+
+### "Extra words after report" or "streak takes no more words"
+
+<details><summary>Hint 1</summary>Only <code>report</code> and <code>report --week</code> are commands, and <code>streak</code> alone. Check the whole list of words after the command: <code>if args == ["--week"]</code> / <code>elif args == []</code> for report, and <code>if args:</code> for streak. Anything else prints the usage line (<code>file=sys.stderr</code>) and returns 1.</details>
 
 ### "study streak with today"
 

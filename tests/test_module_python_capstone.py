@@ -535,6 +535,16 @@ MISTAKES = {
     "bad_input_returns_0": (2, [*STAGE3, ("edit", M1, "            print(f\"error: {where}: {problem['msg']}\", file=sys.stderr)\n        return 1",
                                           "            print(f\"error: {where}: {problem['msg']}\", file=sys.stderr)\n        return 0")],
                             "returns 1"),
+    "accepts_a_future_day": (2, [*STAGE3, ("edit", M1, "    if session.day > today:\n"
+                                           "        print(f\"error: day: {session.day.isoformat()} is in the future\", file=sys.stderr)\n"
+                                           "        return 1\n", "")],
+                             "it hasn't happened yet"),
+    "refuses_today": (2, [*STAGE3, ("edit", M1, "if session.day > today:", "if session.day >= today:")],
+                      "is not in the future"),
+    "future_by_the_real_date": (2, [*STAGE3, ("edit", M1, "if session.day > today:", "if session.day > date.today():")],
+                                "not date.today()"),
+    "future_day_without_its_reason": (2, [*STAGE3, ("edit", M1, "is in the future\"", "is wrong\"")],
+                                      "says it's in the future"),
     "note_without_a_value_crashes": (2, [*STAGE3, ("edit", M1, "            if i + 1 == len(args):",
                                                    '            if i + 1 == len(args) and args[i] == "--day":')],
                                      "crashed with IndexError"),
@@ -580,6 +590,11 @@ MISTAKES = {
                       "Streak: 1 day"),
     "report_takes_anything": (4, [*STAGE5, ("edit", M1, '    if args == ["--week"]:', '    if "--week" in args:'),
                                   ("edit", M1, "    elif args == []:", "    elif True:")], "--month"),
+    "report_week_takes_extra_words": (4, [*STAGE5, ("edit", M1, '    if args == ["--week"]:', '    if args[:1] == ["--week"]:')],
+                                      "Extra words after report"),
+    "streak_takes_extra_words": (4, [*STAGE5, ("edit", M1, "    if args:\n        print(USAGE, file=sys.stderr)\n"
+                                               "        return 1\n    conn = connect", "    conn = connect")],
+                                 "streak takes no more words"),
     # Task 6: your tests
     "no_tests_folder": (5, [("write", "pyproject.toml", ref.PYPROJECT + ref.PYTEST_SETTINGS)],
                         "There's no work/python-capstone/tests folder yet"),
