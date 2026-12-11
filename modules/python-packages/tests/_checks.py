@@ -703,7 +703,7 @@ def check_main_imports_quietly() -> None:
                  "edge of the line.", see=FUNCTIONS)
         fail(f"I can't find def main in {rel(path)}. Write def main(argv): there.", see=TASK3)
     step = probe([("import", "import reportcard.__main__ as m\nvalue = callable(getattr(m, 'main', None))")])["import"]
-    doing = "Importing reportcard.__main__ (as the report command will, in Task 5)"
+    doing = "Importing reportcard.__main__ (the way a test or the report command will)"
     explain_import(step, doing)
     calls = [ast.unparse(n).strip() for n in top_level_calls(tree)]
     if not step.ok or step.printed.strip():
@@ -854,8 +854,8 @@ def check_main_function() -> None:
 def check_problem_command(args, must_mention, should, see):
     """`python -m reportcard <args>` must explain the problem and fail, without a traceback.
 
-    The lesson sends the message to stderr, but it's read from either stream (`cmd.both`), so work
-    that printed it to stdout, before the lesson said stderr, still passes."""
+    The lesson sends the message to stderr, but it's read from either stream (`cmd.both`) on
+    purpose, so work that printed it to stdout, before the lesson said stderr, still passes."""
     cmd = run_command(*args)
     if cmd.crashed:
         last = cmd.last_error()
@@ -887,9 +887,40 @@ BAD_ROW_CSV = "bad-marks.csv"
 BAD_ROW_TEXT = "name,score\nAda Lovelace,abc\n"
 
 
+BROAD_ERRORS = {"Exception", "BaseException"}
+
+
+def broad_handlers(tree: ast.Module) -> list[tuple[int, str]]:
+    """The `except` lines that catch every error: a bare `except:`, or Exception/BaseException
+    (alone, in a tuple, or written builtins.Exception). Other handlers are left alone."""
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ExceptHandler):
+            continue
+        if node.type is None:
+            found.append((node.lineno, "except:"))
+            continue
+        kinds = node.type.elts if isinstance(node.type, ast.Tuple) else [node.type]
+        for kind in kinds:
+            name = kind.id if isinstance(kind, ast.Name) else getattr(kind, "attr", "")
+            if name in BROAD_ERRORS:
+                found.append((node.lineno, f"except {name}:"))
+                break
+    return found
+
+
 def check_only_missing_files_are_caught() -> None:
     """A file that's there, but has a score that isn't a number, is a bug in the data: it must not
     be reported as a missing file (catch FileNotFoundError only), and must not be hidden."""
+    broad = broad_handlers(parse(main_file()))
+    if broad:
+        line, text = broad[0]
+        fail(f"Your except catches too much: `{text}` on line {line} of __main__.py catches every "
+             "kind of error, not only a missing file. Wanting to handle errors is the right "
+             "instinct, so keep the message and the return 1, but name the one error you expect: "
+             "except FileNotFoundError:\nThen a different problem, like a score that isn't a "
+             "number, still stops with a traceback that tells you what went wrong, instead of "
+             "being swallowed (or called a missing file).", see=TASK4)
     cmd = run_command(BAD_ROW_CSV, files={BAD_ROW_CSV: BAD_ROW_TEXT})
     said = (cmd.out + cmd.last_error()).lower()
     expect(not re.search(r"can.?t find|cannot find|not found|no such file", said),

@@ -34,6 +34,9 @@ As in earlier modules, there are three kinds of code block:
   type them in the **terminal**. If you see `>>>`, type `exit()` first.
 - Other code blocks: Python code for a file.
 
+In a few examples, a line starts with `$ `. That marks a command, in a block
+that also shows what it prints. Don't type the `$`.
+
 A few examples need files you haven't built yet (the `reportcard` package, and
 `pyproject.toml`). They're marked **Read, don't type yet**, with the task
 where you'll run them. Skip those until then: they'd stop with an error now.
@@ -765,7 +768,10 @@ python -c "import rich"
 ```
 
 - `python -m venv .venv` makes a virtual environment in a folder called
-  `.venv`, the same kind of folder uv makes.
+  `.venv`, the same kind of folder uv makes. One difference: `python -m venv`
+  puts **pip** in it, and uv doesn't. That's why `python -m pip` works in
+  this walkthrough, but not in a uv project's `.venv` (use `uv pip install`
+  there).
 - `source .venv/bin/activate` **switches it on** for this terminal. The prompt
   starts with `(.venv)`, and `python` now means the Python inside `.venv`.
 - `which python` shows which Python runs when you type `python`. Here the path
@@ -821,8 +827,19 @@ folder on `sys.path` and found no `names.py` (and no `names` package). Check:
   in a uv project means it isn't in the project's environment: `uv add rich`.
 - **Installed, but still not found?** It went into a different environment
   from the one running your code. Run `which python` to see which Python you
-  have, then install with `python -m pip install ...` or `uv add ...`. See
-  *Without uv: venv, pip and requirements.txt*.
+  have, then install into **that** environment, with the tool that made it:
+  - In a uv project, like `hello-uv` from *uv.lock*, use `uv add rich` (it
+    also writes `rich` into `pyproject.toml`) or `uv pip install rich` (it
+    only installs). uv made that `.venv`, and **a venv made by uv has no
+    pip**: `python -m pip` there stops with `No module named pip`. The
+    course's own `.venv` is one of these.
+  - In a venv you made yourself with `python -m venv`, use
+    `python -m pip install rich`.
+
+  Don't install into the course's `.venv` to try something out, and don't run
+  `uv add` in the course folder: that changes the course's own
+  `pyproject.toml`. Try it in a project of your own. See *Without uv: venv,
+  pip and requirements.txt*.
 
 A related error names the module but not the function:
 `ImportError: cannot import name 'initial' from 'reportcard.names'` means the
@@ -1057,7 +1074,10 @@ Start small: move one function into a module of its own, and import it back.
 
 1. In `work/python-packages`, make a new file called `names.py`.
 2. In `report_tools.py`, **cut** the whole `def initials` function, docstring
-   included, and paste it into `names.py`, at the left edge.
+   included, and paste it into `names.py`, at the left edge. (The new file
+   may start with a one-line docstring of its own, like
+   `"""Names: initials()."""`. It's a good habit, but the check doesn't need
+   one.)
 3. Back in `report_tools.py`, below the docstring at the top, write
    `from names import initials`. `report_line` calls `initials(name)` just as
    before: now it's the function from `names.py`.
@@ -1095,7 +1115,8 @@ Now all three functions move into a package, one module each.
 
    (Or make `reportcard/names.py` and move the code.)
 3. Make `reportcard/grades.py`, and move `def grade` from `report_tools.py`
-   into it.
+   into it. Like `names.py`, it may start with a one-line docstring, but the
+   check doesn't need one.
 4. Make `reportcard/report.py`, and move `def report_line` into it.
    `report_line` uses `initials` and `grade`, so at the top of `report.py`,
    import them, with relative imports (see *Imports inside a package*):
@@ -1197,7 +1218,27 @@ them with `file=sys.stderr` (see *Messages, data and logs*).
    stderr, with the file name the user gave (`argv[0]`) in place of
    `nope.csv`, and `return 1`. Catch only `FileNotFoundError`, as in *Errors
    and exceptions*: anything else is a bug that should still show its
-   traceback.
+   traceback. Don't write a bare `except:` or `except Exception:`. They catch
+   every error, so a bug like a score that isn't a number would be hidden
+   behind your message, and the check refuses them.
+
+   **Read, don't type.** Here's the shape of `main`. The `...` stand for the
+   lines you already have, or write in this task. The whole `with` block
+   moves in **one more level** (4 more spaces), loop included. `try:` and
+   `except` line up with each other, and `return 0` stays at the left of
+   them, after both:
+
+   ```python
+   def main(argv):
+       if not argv:
+           ...
+       try:
+           with open(argv[0], newline="", encoding="utf-8") as f:
+               ...
+       except FileNotFoundError:
+           ...
+       return 0
+   ```
 3. Try both, then look at each exit code with `echo $?`:
 
    ```bash
@@ -1295,7 +1336,10 @@ Make the package a project, with a `report` command (see *pyproject.toml* and
    You may see the same harmless `VIRTUAL_ENV ... will be ignored` warning
    as in *uv.lock*. The report still prints.
 
-That's every required task. Commit and push your work:
+That's every required task. Commit and push your work. If you did step 5,
+`git add -A` also adds the new `uv.lock`. That's fine: it's meant to be
+committed (see *uv.lock*). `.venv` stays out, because `.gitignore` leaves it
+out.
 
 ```bash
 git add -A
