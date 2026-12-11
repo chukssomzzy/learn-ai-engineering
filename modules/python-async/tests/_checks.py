@@ -328,14 +328,20 @@ def run(what, make, calling, client=True):
         got = outcome.get("value")
         check_not_unfinished(what, got)
         gc.collect()
-    never = sorted({str(w.message).split("'")[1] for w in caught
-                    if "was never awaited" in str(w.message) and "'" in str(w.message)})
+    never = sorted({name for name in (str(w.message).split("'")[1] for w in caught
+                    if "was never awaited" in str(w.message) and "'" in str(w.message))
+                    if not name.startswith(LIBRARY_COROUTINES)})
     if never:
         call = "asyncio.sleep" if never[0] == "sleep" else never[0]
         fail(f"{what} ran, but Python warned: coroutine '{never[0]}' was never awaited. Somewhere "
              f"you called {call}(...) without `await` (or without giving it to "
              "asyncio.gather), so that job never ran.", see=COROUTINES)
     return got
+
+
+# Coroutines inside httpx's network library. When a learner's gather is cancelled part-way,
+# one of these can be dropped un-awaited by the library itself: not the learner's mistake.
+LIBRARY_COROUTINES = ("connect_tcp.",)
 
 
 def check_not_unfinished(what, got):

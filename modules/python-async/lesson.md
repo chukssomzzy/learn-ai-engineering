@@ -67,6 +67,7 @@ the port the server listens on. It answers these addresses:
 | `/items/7?delay=2` | the same, after waiting 2 seconds |
 | `/broken/7` | always fails, with status 500 |
 | `/flaky/7` | fails twice with status 503, then works |
+| `/limited/7` | fails once with status 429 "too many requests", then works |
 | anything else | status 404, "not found" |
 
 Each request prints a line in the server's terminal, like
@@ -579,19 +580,20 @@ Some failures go away on their own: the server was busy for a moment (status
 503), or crashed and restarted (500 and up). For those, it's worth **trying
 again** a few times. Status 429 "too many requests" is another one: you
 asked too fast, so wait and ask again. Others won't change however often you
-ask: 404 "not found" means the address is wrong. In Task 6 you'll retry only
-errors with a status of 500 or more, to keep it simple.
+ask: 404 "not found" means the address is wrong. In Task 6 you'll retry a 429
+and any status of 500 or more, and nothing else.
 
 Don't retry straight away: a busy server needs a moment. Wait a little, and
 wait **twice as long** after each failure (half a second, then 1, then 2...).
 That's called **backoff**, and it gives the server room to recover. Wait with
 `await asyncio.sleep(delay)`, so other requests carry on meanwhile.
 
-Real code goes a little further, and you can add it later. A 429 answer often
-has a `Retry-After` header that says how many seconds to wait. Network errors
-such as `httpx.ConnectError` and `httpx.ReadTimeout` are worth retrying too.
-And adding a small random extra wait to each delay, called **jitter**, stops
-many clients from all retrying at the same moment.
+Real code goes a little further, and you'll add it later in the course. A 429 answer often has a `Retry-After`
+header that says how many seconds to wait (the fake API's `/limited/7` sends
+`Retry-After: 1`). Network errors such as `httpx.ConnectError` and
+`httpx.ReadTimeout` are worth retrying too. And adding a small random extra
+wait to each delay, called **jitter**, stops many clients from all retrying
+at the same moment.
 
 Here's the idea with the fake API's flaky address, which fails twice before
 it works:
@@ -602,7 +604,7 @@ it works:
 ...     for attempt in range(1, 4):
 ...         response = await client.get("http://127.0.0.1:8765/flaky/1")
 ...         print(attempt, response.status_code)
-...         if response.status_code < 500:
+...         if response.status_code != 429 and response.status_code < 500:
 ...             break
 ...         await asyncio.sleep(delay)
 ...         delay = delay * 2
@@ -920,10 +922,10 @@ This task is **optional**: the module is complete without it, and finishing it
 earns a ⭐ on your progress page.
 
 `fetch_with_retry(client, url, attempts=3, delay=0.1)` is `fetch_one` that
-tries again when the server answers 500 or more. It tries at most `attempts`
-times, waits `delay` seconds before the 2nd try, twice that before the 3rd,
-and so on. If the last try fails too, it raises that error. A 404 raises
-straight away:
+tries again when the server answers 429 "too many requests", or 500 or more.
+It tries at most `attempts` times, waits `delay` seconds before the 2nd try,
+twice that before the 3rd, and so on. If the last try fails too, it raises
+that error. Any other error status, like a 404, raises straight away:
 
 ```python
 >>> await fetch_with_retry(client, API + "/flaky/5")
@@ -935,17 +937,23 @@ The fake API's terminal shows `503`, `503`, then `200` for `/flaky/5`.
 1. Loop over the tries: `for attempt in range(1, attempts + 1):`.
 2. Inside, `try:` `return await fetch_one(client, url)`. If it works, the
    `return` ends the function, and the loop with it.
-3. `except httpx.HTTPStatusError as err:`. Inside it, if
-   `err.response.status_code < 500 or attempt == attempts:`, `raise` (on its
-   own: it raises the same error again). A status under 500 won't change, and
-   after the last try there's nothing left to do.
+3. `except httpx.HTTPStatusError as err:`. Inside it, first
+   `status = err.response.status_code`. Then, if
+   `(status != 429 and status < 500) or attempt == attempts:`, `raise` (on its
+   own: it raises the same error again). A 429 or a 500 and up may work next
+   time. Other 4xx statuses, like 404, won't change however often you ask.
+   And after the last try there's nothing left to do.
 4. After the `try`/`except`, still inside the loop, lined up with `try`:
    `await asyncio.sleep(delay)`, then `delay = delay * 2` (see *Trying again:
    retries and backoff*). Never `time.sleep()`: it would stop every other
    request too.
-5. Try it on a new flaky number each time (`/flaky/6`, `/flaky/7`...), and
-   on `/flaky/8?fails=5`, which fails five times: it should raise after 3
-   tries. Check, then commit and push:
+5. Try it on a new flaky number each time (`/flaky/6`, `/flaky/7`...), on
+   `/limited/9`, which answers 429 once and then works, and on
+   `/flaky/8?fails=5`, which fails five times: it should raise after 3
+   tries. If `/limited/9` answers 404, your copy of the fake API is older
+   than this step: stop it with Ctrl+C, run
+   `cp modules/python-async/starter/fake_api.py work/python-async/fake_api.py`,
+   and start it again. Check, then commit and push:
 
    ```bash
    git add -A

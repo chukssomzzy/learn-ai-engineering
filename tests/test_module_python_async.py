@@ -27,6 +27,12 @@ def check(learner):
     return course(learner, "check", "python-async")
 
 
+def swap(code, old, new):
+    """code with old replaced by new; fails loudly if old isn't there, so a mistake can't go stale."""
+    assert old in code, old
+    return code.replace(old, new)
+
+
 def test_task_titles_match_the_lesson():
     headings = set(re.findall(r"^### Task (\d+): (.+)$", (MODULE / "lesson.md").read_text(), re.MULTILINE))
     files = sorted((MODULE / "tests").glob("test_task*.py"))
@@ -75,6 +81,19 @@ def test_fake_api_counts_what_the_checks_need():
     assert items == [{"id": n, "name": f"item {n}"} for n in range(4)]
     assert (flaky, broken, missing) == ([503, 200], 500, 404)
     assert server.max_in_flight >= 2 and server.total == 8 and server.in_flight == 0
+
+
+def test_fake_api_limited_answers_429_once_with_retry_after():
+    """/limited/N is the rate-limit practice: 429 with Retry-After and a JSON reason, then 200."""
+    import httpx
+
+    checks = load_checks(MODULE)
+    with checks.fake_api(delay=0) as server, httpx.Client(base_url=server.url) as client:
+        first = client.get("/limited/4")
+        second = client.get("/limited/4")
+    assert first.status_code == 429 and first.headers["retry-after"] == "1"
+    assert "too many requests" in first.json()["error"]
+    assert second.status_code == 200 and second.json() == {"id": 4, "name": "item 4"}
 
 
 def test_lesson_project_examples_match_the_reference():
@@ -356,8 +375,16 @@ async def fetch_safely(client, urls, limit):
     "retry_module_alias_sleep": (dict(fetch_with_retry=RETRY.replace("await asyncio.sleep(delay)", "t.sleep(delay)"),
                                       extra="\n\nimport time as t\n"),
                                  "fetch_with_retry calls time.sleep()"),
-    "retry_retries_404": (dict(fetch_with_retry=RETRY.replace("err.response.status_code < 500 or ", "")),
+    "retry_retries_404": (dict(fetch_with_retry=swap(RETRY, "(status != 429 and status < 500) or ", "")),
                           "for a page that doesn't exist"),
+    # The old rule, "raise for anything under 500", gives up on a 429 that would work next time.
+    "retry_gives_up_on_429": (dict(fetch_with_retry=swap(RETRY, "(status != 429 and status < 500)",
+                                                         "status < 500")),
+                              "raised straight away when the server answered 429"),
+    # Retrying every 4xx is the opposite mistake: a 404 is asked for three times.
+    "retry_retries_every_4xx": (dict(fetch_with_retry=swap(RETRY, "(status != 429 and status < 500) or ",
+                                                           "status < 400 or ")),
+                                "for a page that doesn't exist"),
 }
 
 
@@ -452,7 +479,7 @@ async def fetch_with_retry(client, url, attempts=3, delay=0.1):
         try:
             return await fetch_one(client, url)
         except httpx.HTTPStatusError as err:
-            if err.response.status_code < 500 or tries >= attempts:
+            if err.response.status_code not in (429, 500, 502, 503, 504) or tries >= attempts:
                 raise
         await asyncio.sleep(delay * 2 ** (tries - 1))
 '''),

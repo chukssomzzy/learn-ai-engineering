@@ -90,6 +90,24 @@ def test_retry_does_not_retry_a_missing_page():
     expect(error is not None and error.response.status_code == 404,
            f"{what} should raise the 404 error, but gave back {got!r}.", see=RETRIES)
     expect(tries == 1,
-           f"{what} sent {tries} requests for a page that doesn't exist. A status under 500 won't "
-           "change if you ask again: raise straight away when "
-           "`err.response.status_code < 500`.", see=RETRIES)
+           f"{what} sent {tries} requests for a page that doesn't exist. A 404 won't change "
+           "however often you ask: raise straight away for any status under 500 that isn't 429: "
+           "`if (status != 429 and status < 500) or attempt == attempts: raise`.", see=RETRIES)
+
+
+def test_retry_waits_out_too_many_requests():
+    """fetch_with_retry tries again after a 429 (too many requests), as for a 500"""
+    func = load()
+    what, got, error, tries, gaps = retry(func, "/limited/5", 3, 0.01)
+    if error is not None and getattr(getattr(error, "response", None), "status_code", None) == 429:
+        fail(f"{what} raised straight away when the server answered 429 \"too many requests\", "
+             "on the first try. That's a fair first guess, but a 429 isn't a dead end: it "
+             "means \"you asked too fast, wait a moment\", so the 2nd try will work. Only a status "
+             "under 500 that isn't 429 (a 404, say) should raise straight away: "
+             "`if (status != 429 and status < 500) or attempt == attempts: raise`.", see=RETRIES)
+    expect(error is None,
+           f"{what} raised {type(error).__name__}: {error}. /limited/5 answers 429 once, then works, "
+           "so the 2nd try should succeed.", see=RETRIES)
+    expect(got == item(5), f"{what} should give back {item(5)!r} but gave back {got!r}.", see=TASK6)
+    expect(tries == 2,
+           f"{what} sent {tries} requests: the 2nd one works, so it should send 2.", see=RETRIES)
