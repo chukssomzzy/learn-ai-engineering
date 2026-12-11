@@ -215,17 +215,41 @@ def prompt_output(source: str, namespace: dict) -> str:
     return out.getvalue()
 
 
-def run_lesson_tests(code: str, namespace: dict, tmp_path, capsys) -> int:
-    """Run each `def test_...` an example defines, giving it the fixtures it asks for."""
+BUILT_IN_FIXTURES = {"tmp_path", "monkeypatch", "capsys"}
+
+
+def run_lesson_tests(code: str, namespace: dict, tmp_path, capsys, conftest: str | None = None) -> int:
+    """Run each `def test_...` an example defines, giving it the fixtures it asks for.
+
+    A test that asks only for pytest's own fixtures runs at the shared prompt. A test that asks
+    for one the lesson writes in a conftest.py (the `db` fixture) runs for real: pytest, in a
+    folder holding that conftest.py and the example, on the reference studytrack."""
     names = re.findall(r"^def (test_\w+)\(", code, re.MULTILINE)
+    own = []
     for name in names:
+        wanted = inspect.signature(namespace[name]).parameters
+        if set(wanted) - BUILT_IN_FIXTURES:
+            own.append(name)
+            continue
         folder = tmp_path / name
         folder.mkdir()
         with pytest.MonkeyPatch.context() as patch:
             fixtures = {"tmp_path": folder, "monkeypatch": patch, "capsys": capsys}
-            wanted = inspect.signature(namespace[name]).parameters
             capsys.readouterr()
             namespace[name](**{k: fixtures[k] for k in wanted})
+    if own:
+        assert conftest is not None, f"{own} ask for a fixture, but no conftest.py block came before them"
+        folder = tmp_path / "lesson-tests-with-conftest"
+        (folder / "tests").mkdir(parents=True)
+        (folder / "tests" / "conftest.py").write_text(conftest)
+        (folder / "tests" / "test_lesson.py").write_text(code)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("STUDY_", "PYTEST_"))}
+        env.update(PYTHONPATH=str(MODULE / "tests" / "_reference"), PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+        r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir", str(folder),
+                            str(folder / "tests")], cwd=folder, env=env, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=120)
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert f"{len(own)} passed" in r.stdout, r.stdout
     return len(names)
 
 
@@ -237,17 +261,21 @@ def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path, capsys):
     namespace = {"__name__": "__main__"}
     checker = doctest.OutputChecker()
     ran = lessons_tests = 0
+    conftest = None
     for lang, code, after, line in recap_blocks(LESSON.read_text()):
         if lang != "python":
             continue
         ran += 1
+        if "@pytest.fixture" in code:  # the lesson's tests/conftest.py: used by the tests after it
+            conftest = code
+            continue
         if not code.lstrip().startswith(">>>"):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 exec(compile(code, f"lesson.md:{line}", "exec"), namespace)  # noqa: S102
             if after is not None:
                 assert out.getvalue() == after, f"lesson.md line {line}:\n{out.getvalue()}"
-            lessons_tests += run_lesson_tests(code, namespace, tmp_path, capsys)
+            lessons_tests += run_lesson_tests(code, namespace, tmp_path, capsys, conftest)
             continue
         for example in doctest.DocTestParser().get_examples(code):
             got = prompt_output(example.source, namespace)
@@ -255,7 +283,8 @@ def test_lesson_examples_run_exactly_as_shown(monkeypatch, tmp_path, capsys):
                 f"lesson.md line {line + example.lineno + 1}:\n{example.source}"
                 f"--- the lesson shows:\n{example.want}--- Python shows:\n{got}")
     assert ran >= 10
-    assert lessons_tests == 3  # the database test, and the two main tests
+    assert conftest is not None
+    assert lessons_tests == 3  # the database test (tmp_path), and the two main tests (the db fixture)
 
 
 def blocks_of(text: str) -> list[str]:
@@ -270,10 +299,20 @@ def blocks_of(text: str) -> list[str]:
 def test_lesson_project_files_are_the_reference():
     blocks = blocks_of(LESSON.read_text())
     checks = load_checks(MODULE)
-    for text in (ref.PYPROJECT, ref.PYTEST_SETTINGS.lstrip("\n"), ref.CI_WORKFLOW,
+    for text in (ref.CONFTEST, ref.PYPROJECT, ref.PYTEST_SETTINGS.lstrip("\n"), ref.CI_WORKFLOW,
                  ref.RELEASE_WORKFLOW, ref.DOCKERFILE, ref.DOCKERIGNORE, checks.CREATE + "\n",
                  ref.CHANGELOG.replace(ref.TODAY, "2026-03-10"), checks.USAGE_HINT + "\n"):
         assert text in blocks, text
+
+
+def test_lesson_log_tests_are_the_reference_tests():
+    """The two tests of the command that the lesson shows are the ones in the reference solution."""
+    shown = LESSON.read_text()
+    for name in ("test_log_saves_the_session", "test_log_refuses_bad_input_and_saves_nothing"):
+        start = ref.TESTS.index(f"def {name}(")
+        end = ref.TESTS.find("\n\n\n", start)
+        body = ref.TESTS[start:end if end != -1 else None].replace("TODAY", "date(2026, 3, 10)").rstrip()
+        assert body in shown, name
 
 
 def run_reference(argvs: list[list[str]], today: date, db: Path) -> str:
@@ -530,17 +569,35 @@ MISTAKES = {
     "tests_in_test_folder": (5, [("write", "test/test_studytrack.py", ref.TESTS)], "rename it"),
     "test_file_misnamed": (5, [("write", "tests/studytrack_tests.py", ref.TESTS)],
                           "start with test_ (or end with _test.py)"),
-    "test_fails_on_own_code": (5, [("write", "tests/test_studytrack.py",
+    "test_fails_on_own_code": (5, [("write", "tests/conftest.py", ref.CONFTEST),
+                                   ("write", "tests/test_studytrack.py",
                                     ref.TESTS.replace("== date(2026, 3, 4)\n", "== date(2026, 3, 3)\n"))],
                                "test_week_starts_six_days_before_today"),
     "test_relies_on_a_helper": (5, [("edit", M1, "\n\ndef main(", "\n\ndef words_of(args):\n    return list(args)\n\n\ndef main("),
+                                    ("write", "tests/conftest.py", ref.CONFTEST),
                                     ("write", "tests/test_studytrack.py", ref.TESTS.replace(
                                         "TODAY = date(2026, 3, 10)\n", "TODAY = date(2026, 3, 10)\n\n\ndef test_words():\n"
                                         "    from studytrack.__main__ import words_of\n    assert words_of([\"x\"]) == [\"x\"]\n"))],
                                 "the brief doesn't promise words_of"),
+    # the db fixture lives in conftest.py: a missing one, or one that breaks the rules, is explained
+    "no_conftest": (5, [("write", "tests/test_studytrack.py", ref.TESTS)],
+                    "asks for a fixture called db, but pytest can't find one"),
+    "conftest_with_a_syntax_error": (5, [("write", "tests/test_studytrack.py", ref.TESTS),
+                                         ("write", "tests/conftest.py", ref.CONFTEST.replace("(tmp_path, ", "(tmp_path "))],
+                                     "tests/conftest.py: there's a syntax error"),
+    "conftest_skips": (5, [("write", "tests/test_studytrack.py", ref.TESTS),
+                           ("write", "tests/conftest.py", ref.CONFTEST.replace(
+                               "    yield conn", '    pytest.skip("later")\n    yield conn'))],
+                       "conftest.py, line"),
+    "conftest_imports_a_bare_module": (5, [("write", "tests/test_studytrack.py", ref.TESTS),
+                                           ("write", "tests/conftest.py", ref.CONFTEST.replace(
+                                               "from studytrack.db import", "from db import"))],
+                                       "Import from the package: from studytrack.db import"),
+    "conftest_but_no_tests": (5, [("write", "tests/conftest.py", ref.CONFTEST)],
+                              "has no test files yet"),
     # skipped tests can't catch bugs (skip, skipif and xfail: each says why)
     "test_skips_itself": (5, [("write", "tests/test_studytrack.py", ref.TESTS.replace(
-        "def test_study_days(tmp_path):\n", "def test_study_days(tmp_path):\n    pytest.skip(\"later\")\n"))],
+        "def test_study_days(db):\n", "def test_study_days(db):\n    pytest.skip(\"later\")\n"))],
                           "skips tests (pytest.skip)"),
     "test_marked_skip": (5, [("write", "tests/test_studytrack.py", ref.TESTS.replace(
         "def test_study_days(", "@pytest.mark.skip(reason=\"later\")\ndef test_study_days("))],
@@ -726,7 +783,7 @@ def replace_function(text: str, name: str, new: str) -> str:
 
 
 @pytest.mark.parametrize("variant", ["options", "report_lines", "streak", "totals", "model", "model_constraints",
-                                     "tests_package", "tests_suffix", "skip_words_in_comments"])
+                                     "tests_package", "tests_suffix", "skip_words_in_comments", "fixture_in_the_test_file"])
 def test_other_correct_solutions_pass(learner, tmp_path, variant):
     at(learner, 6)
     w = ref.work(learner)
@@ -743,14 +800,20 @@ def test_other_correct_solutions_pass(learner, tmp_path, variant):
     elif variant == "model_constraints":
         (w / "studytrack/models.py").write_text(ALT_MODEL_CONSTRAINTS)
     elif variant == "tests_package":  # tests as a package, with a helper of their own
-        (w / "tests/test_studytrack.py").write_text(ref.TESTS.replace("make_db(", "_db("))
+        (w / "tests/test_studytrack.py").write_text(ref.TESTS.replace("save_all(", "_save("))
         (w / "tests/__init__.py").write_text("")
+    elif variant == "fixture_in_the_test_file":  # no conftest.py: the db fixture is in the test file
+        (w / "tests/conftest.py").unlink()
+        fixture = "@pytest.fixture" + ref.CONFTEST.split("@pytest.fixture", 1)[1]
+        (w / "tests/test_studytrack.py").write_text(
+            ref.TESTS.replace("from studytrack.db import add_session,", "from studytrack.db import add_session, connect,")
+            + "\n\n" + fixture)
     elif variant == "tests_suffix":  # pytest reads studytrack_test.py too
         (w / "tests/test_studytrack.py").rename(w / "tests/studytrack_test.py")
     else:  # the words skip and skipif in a comment and a string are not a skip
         (w / "tests/test_studytrack.py").write_text(
             "# never use pytest.skip or @pytest.mark.skipif here\n" + ref.TESTS.replace(
-                "def test_study_days(tmp_path):\n", "def test_study_days(tmp_path):\n    \"pytest.mark.xfail\"\n"))
+                "def test_study_days(db):\n", "def test_study_days(db):\n    \"pytest.mark.xfail\"\n"))
     got = tasks(learner, tmp_path)
     assert all(got[n] for n in range(1, 7)), (variant, run_course(learner, "check", SLUG, "--verbose").stdout)
 

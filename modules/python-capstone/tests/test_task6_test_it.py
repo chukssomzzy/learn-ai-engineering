@@ -36,5 +36,5 @@ def test_they_catch_streak_bugs():
 
 
 def test_they_catch_log_bugs():
-    """they catch planted bugs in the log command (they call main, with STUDY_DB set to a file of their own)"""
+    """they catch planted bugs in the log command (they call main, with STUDY_DB set to a file of their own, as the db fixture does)"""
     check_catches("log")

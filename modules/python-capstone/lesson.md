@@ -598,6 +598,10 @@ From *Testing with pytest*:
 - The `tmp_path` fixture gives each test its own empty folder: a fresh
   database is `connect(tmp_path / "test.db")`
   ([Temporary files: the tmp_path fixture](../python-testing/lesson.md#temporary-files-the-tmp_path-fixture)).
+- A fixture of your own is a function marked `@pytest.fixture`. A test asks
+  for it by name and gets a fresh value. Fixtures shared by many tests go in
+  `conftest.py`, and `yield` lets a fixture clean up afterwards
+  ([Your own fixtures](../python-testing/lesson.md#your-own-fixtures)).
 - Good test values sit right at the edges: 1 and 600 are fine, 0 and 601
   aren't. Bugs live at the edges
   ([Edge cases](../python-testing/lesson.md#edge-cases)).
@@ -639,41 +643,76 @@ a fixture by putting its name in the test's brackets:
   `capsys.readouterr().out` is all of it, as one string, with a `\n` at the
   end of each line.
 
+Every test of `main` also needs the same setup: point `STUDY_DB` at a new file,
+and open that database to see what was saved. Writing those lines in each test
+repeats them again and again. Put them in a **fixture of your own** instead, in a
+file called `conftest.py` in your `tests` folder. pytest reads `conftest.py` by
+itself, and every test next to it can ask for what it holds.
+
+```python
+import pytest
+
+from studytrack.db import connect
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    """A new, empty database for one test. STUDY_DB points at it, so main() saves there too."""
+    path = tmp_path / "test.db"
+    monkeypatch.setenv("STUDY_DB", str(path))
+    conn = connect(path)
+    yield conn
+    conn.close()
+```
+
+(Read, don't run yet: this is the whole of `tests/conftest.py`, a file of its
+own, for Task 6.)
+
+- `db` asks for `tmp_path` and `monkeypatch` in its brackets, as a test would.
+- It sets `STUDY_DB` to a file in this test's own folder, and opens that file
+  with `connect`, which makes the empty database.
+- `yield conn` hands the connection to the test. The line after it,
+  `conn.close()`, runs when the test is over.
+
+Now a test only asks for `db` (see
+[Your own fixtures](../python-testing/lesson.md#your-own-fixtures)):
+
 ```python
 from datetime import date
 
 from studytrack.__main__ import main
-from studytrack.db import connect, study_days, totals
+from studytrack.db import study_days, totals
 
 
-def test_log_saves_the_session(monkeypatch, tmp_path, capsys):
-    db = tmp_path / "test.db"
-    monkeypatch.setenv("STUDY_DB", str(db))
+def test_log_saves_the_session(db, capsys):
     code = main(["log", "Python", "45", "--day", "2026-03-01"], today=date(2026, 3, 10))
     assert code == 0
     assert capsys.readouterr().out == "Logged 45 min of Python on 2026-03-01.\n"
-    conn = connect(db)
-    assert totals(conn) == [("Python", 45)]
-    assert study_days(conn) == {date(2026, 3, 1)}
+    assert totals(db) == [("Python", 45)]
+    assert study_days(db) == {date(2026, 3, 1)}
 
 
-def test_log_refuses_bad_input_and_saves_nothing(monkeypatch, tmp_path, capsys):
-    db = tmp_path / "test.db"
-    monkeypatch.setenv("STUDY_DB", str(db))
+def test_log_refuses_bad_input_and_saves_nothing(db, capsys):
     code = main(["log", "Python", "0"], today=date(2026, 3, 10))
     assert code == 1
     assert capsys.readouterr().out.startswith("error:")
-    assert totals(connect(db)) == []
+    assert totals(db) == []
 ```
 
 (Read, don't run yet: put it in the same file as the other tests, with the
 `import` lines at the top.)
 
+Each test gets its own new `db`, so the second test can't see the session the
+first one saved. `main` saves in the file `STUDY_DB` names, which the fixture
+set. `db` is a connection to that same file, so `totals(db)` reads back what
+`main` saved.
+
 The first test uses `--day`, so it checks that the day is the one asked for,
 not today. It reads back what was saved with `totals` and `study_days`: the
 functions the brief promises. The second test checks the code, the `error:`
 start and that nothing was saved. (`connect` makes an empty database, so
-`totals` gives `[]`.)
+`totals` gives `[]`.) Your tests of `totals`, `study_days` and the week can
+ask for `db` too, and save their sessions with `add_session(db, ...)`.
 
 ### Test only what the brief promises
 
@@ -917,8 +956,9 @@ yourself (see *Trying it out*), and read any error from the bottom up.
 
 ### Task 6: Test it
 
-1. Make the folder `work/python-capstone/tests`, with a file
-   `test_studytrack.py` in it.
+1. Make the folder `work/python-capstone/tests`, with two files in it:
+   `test_studytrack.py` for your tests, and `conftest.py` with the `db`
+   fixture from *Testing the command: main, monkeypatch and capsys*.
 2. Add this to `work/python-capstone/pyproject.toml`, at the end. It tells
    pytest to import `studytrack` from `work/python-capstone`:
 
@@ -939,9 +979,10 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    - **the week:** it starts 6 days before today, and `totals(conn, since)`
      counts a session saved on the `since` day;
    - **the streak:** it may end yesterday, and it stops at a missing day;
-   - **the `log` command:** call `main(["log", ...], today=...)` with
-     `STUDY_DB` set to a file in `tmp_path` (see *Testing the command: main,
-     monkeypatch and capsys*). A good `log` returns 0, prints the `Logged`
+   - **the `log` command:** call `main(["log", ...], today=...)` in a test
+     that asks for the `db` fixture, which sets `STUDY_DB` to a file in
+     `tmp_path` (see *Testing the command: main, monkeypatch and capsys*). A
+     good `log` returns 0, prints the `Logged`
      line, and saves the right minutes on the day from `--day`. A bad one
      returns 1 and saves nothing.
 
