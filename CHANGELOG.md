@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.0...v0.11.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **python-async:** Task 6 docstring says 429, plainer Task 3 failure, stricter backoff check ([#40](https://github.com/chukssomzzy/learn-ai-engineering/issues/40)) ([358f6e7](https://github.com/chukssomzzy/learn-ai-engineering/commit/358f6e7668441cc044b9a0b87dd7fbf8191a62e4))
+* **python-http:** sending a report with a key is now required Task 5; demo files in work/; quiz on auth ([#41](https://github.com/chukssomzzy/learn-ai-engineering/issues/41)) ([16ecaae](https://github.com/chukssomzzy/learn-ai-engineering/commit/16ecaaee9de637f6d10d5be45d5fae242c17be6a))
+* **python-packages:** Task 4 refuses a catch-all except; pip advice that works in a uv venv ([#39](https://github.com/chukssomzzy/learn-ai-engineering/issues/39)) ([7d8bd07](https://github.com/chukssomzzy/learn-ai-engineering/commit/7d8bd07263fa22f63c4b052cab9a8ede562aa75e))
+
 ## [0.11.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.10.0...v0.11.0) (2026-12-11)
 
 
