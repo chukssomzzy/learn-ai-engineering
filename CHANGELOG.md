@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.10.0...v0.11.0) (2026-12-11)
+
+
+### Features
+
+* **python-text:** real regular expressions, and an optional citation-markers task in place of phone_digits ([#26](https://github.com/chukssomzzy/learn-ai-engineering/issues/26)) ([7bf7391](https://github.com/chukssomzzy/learn-ai-engineering/commit/7bf739136b77a4e25261f9f1586d6a126d973739))
+
+
+### Bug Fixes
+
+* **git-branches:** put unfinished changes aside with git stash ([#20](https://github.com/chukssomzzy/learn-ai-engineering/issues/20)) ([863532b](https://github.com/chukssomzzy/learn-ai-engineering/commit/863532bf5a875f17f5da83ee4cdded67524f5506))
+* **python-async:** Task 6 retries a 429 too, as the lesson says ([#27](https://github.com/chukssomzzy/learn-ai-engineering/issues/27)) ([b18612b](https://github.com/chukssomzzy/learn-ai-engineering/commit/b18612bf4db6a4f91a57f569909950591bdef25c))
+
 ## [0.10.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.9.0...v0.10.0) (2026-12-11)
 
 
