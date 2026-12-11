@@ -134,9 +134,48 @@ command:
 | Fix the message or add a forgotten file to your **last** commit (not yet pushed) | `git commit --amend` |
 | Undo the last commit but keep its changes staged | `git reset --soft HEAD~1` |
 | Undo a commit that's **already pushed**, safely | `git revert <hash>` (adds a new commit that reverses it) |
+| Take a secret or a too-big file out of commits you **haven't pushed yet** | `git reset --soft origin/main`, then unstage the file, ignore it and commit again ([below](#a-secret-or-a-too-big-file-in-unpushed-commits)) |
 
 Rule of thumb: never rewrite history (amend, reset) on commits you've already
 pushed and shared. Use `revert` instead.
+
+But `revert` only **hides** a change. It adds a new commit that undoes the old
+one, and the old commit stays in history, along with anything that was in it.
+So `revert` does not remove a password, an API key or a huge file. Once one has
+been pushed, treat a secret as leaked and replace it.
+
+### A secret or a too-big file in unpushed commits
+
+GitHub can refuse a push for two reasons you can fix here: a commit holds a
+secret such as an API key (`Push cannot contain secrets`), or a file over
+100 MiB (`GH001: Large files detected`). Deleting the file and committing again
+does **not** help. Your push still carries the earlier commit that has the file
+in it. You need to rewrite your commits that haven't been pushed yet, so the
+file was never in them.
+
+Say the file is `.env`, and you are on `main`. `git status` says
+`Your branch is ahead of 'origin/main' by 2 commits`: those 2 commits are the
+unpushed ones. Run:
+
+```bash
+git reset --soft origin/main   # undo all your unpushed commits; their changes stay staged
+git restore --staged .env      # unstage the file (it stays on your disk)
+echo ".env" >> .gitignore      # ignore it from now on
+git add .gitignore
+git commit -m "app: add the feature"
+git push
+```
+
+Your unpushed commits become one new commit, without the file. On a branch you
+have pushed before, use that branch's GitHub copy in the first command instead,
+like `origin/add-faq`. (To keep your commits separate, you can edit or drop
+just the bad one with an interactive rebase: see Module 14.)
+
+Two warnings:
+
+- GitHub's refusal message has a link to push the secret anyway. Don't use it.
+- If the secret was ever in a pushed commit, or anywhere public, this does not
+  make it safe. Delete the key and make a new one.
 
 ## Sending history as a file: git bundle
 
