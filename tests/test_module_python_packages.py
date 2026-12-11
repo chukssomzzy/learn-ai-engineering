@@ -230,6 +230,19 @@ MISTAKES = {
         "except FileNotFoundError:", "except:")}, [], 4, "Your except catches too much"),
     "except_exception_with_stderr_messages": (3, {"reportcard/__main__.py": STDERR_MAIN.replace(
         "except FileNotFoundError:", "except Exception:")}, [], 4, "Your except catches too much"),
+    # A broad handler is refused even when its message is worded so it can't be mistaken for
+    # "can't find" (the old check only caught the ones that sounded like a missing file).
+    "except_exception_other_wording": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "except FileNotFoundError:", "except Exception as e:").replace(
+        'print(f"error: can\'t find {argv[0]}")', 'print(f"error: {argv[0]}: {e}", file=sys.stderr)')},
+        [], 4, "`except Exception:` on line"),
+    "bare_except_other_wording": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "except FileNotFoundError:", "except:").replace(
+        'print(f"error: can\'t find {argv[0]}")', 'print(f"error: problem with {argv[0]}")')},
+        [], 4, "`except:` on line"),
+    "except_exception_in_a_tuple": (3, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "except FileNotFoundError:", "except (FileNotFoundError, Exception):")}, [], 4,
+        "`except Exception:` on line"),
     "missing_file_traceback_with_usage_on_stderr": (3, {"reportcard/__main__.py": MAIN_TASK3.replace(
         "def main(argv):\n", STDERR_USAGE)}, [], 4, "Put the with block in a try:"),
     # the same mistakes as for Task 3 and 5, when the usage and error lines are on stderr
@@ -320,6 +333,16 @@ def test_messages_may_go_to_either_stream(learner, which):
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "5/5 tasks done" in r.stdout and "✓ Task 4" in r.stdout, r.stdout
+
+
+def test_a_separate_handler_for_another_specific_error_is_left_alone(learner):
+    """Only the catch-everything handlers are refused: naming ValueError is a choice, not a trap."""
+    start(learner, "python-packages")
+    pk.stage(learner, 4)
+    pk.write(learner, {"reportcard/__main__.py": pk.MAIN_TASK4.replace(
+        "    return 0\n", "    except ValueError:\n        print(\"error: a score isn't a number\")\n"
+        "        return 1\n    return 0\n")})
+    assert f"✓ Task 4: {TITLES[4]}" in check(learner).stdout
 
 
 def test_reference_task4_prints_to_stdout_and_stays_green(learner):
