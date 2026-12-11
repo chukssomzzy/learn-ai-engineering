@@ -110,7 +110,30 @@ Please commit your changes or stash them before you switch branches.
 ```
 
 Nothing has happened yet. Commit your changes (or go back and finish them),
-then switch.
+then switch. Not ready to commit? Git's other suggestion, **stash**, is next.
+
+### Put unfinished changes aside: git stash
+
+`git stash` takes your uncommitted changes, saves them in a hidden shelf (the
+**stash**) and gives you a clean folder again. You can then switch branches, and
+get your changes back later:
+
+```bash
+git stash          # put your changes on the shelf; git status is clean again
+git switch main    # now it's safe to switch, and do other work
+git switch -       # come back to the branch you were on (- means "the one before")
+git stash pop      # take your changes off the shelf and put them back in your files
+```
+
+- `git stash list` shows what's on the shelf. It prints lines like
+  `stash@{0}: WIP on add-about: 3f9a2c1 site: add the about page`. The newest
+  is `stash@{0}`.
+- `git stash pop` brings back the newest stash and removes it from the shelf.
+  Run it on the branch where the changes belong.
+- A plain `git stash` skips brand-new files that Git doesn't track yet.
+  `git stash -u` saves those too.
+- A stash doesn't belong to any branch, and it's easy to forget. Pop it soon.
+  If `git stash list` isn't empty, something is still waiting for you.
 
 ## Committing on a branch
 
