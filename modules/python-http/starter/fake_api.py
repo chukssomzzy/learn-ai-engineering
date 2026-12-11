@@ -138,7 +138,8 @@ class Handler(BaseHTTPRequestHandler):
         self.record["status"] = status
         try:
             self.log_request(status)
-            self.send_response_only(status)
+            # Python 3.13 renamed 422's reason; send one wording on every version.
+            self.send_response_only(status, "Unprocessable Content" if status == 422 else None)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

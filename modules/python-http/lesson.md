@@ -337,7 +337,7 @@ Now send a report with a field missing:
 ```python
 >>> response = httpx.post("http://127.0.0.1:8000/reports", json={"city": "Paris"}, headers=headers)
 >>> response
-<Response [422 Unprocessable Entity]>
+<Response [422 Unprocessable Content]>
 >>> response.text
 '{"error": "missing field \'temp_c\'"}'
 ```
@@ -432,7 +432,7 @@ Every response has a status code. The first digit says what kind:
 | `401` | Unauthorized | No key, or a wrong one: the API doesn't know who you are. |
 | `403` | Forbidden | The API knows your key, but it isn't allowed to do this. |
 | `404` | Not Found | What you asked for isn't there: no such page, or no such city. |
-| `422` | Unprocessable Entity | The body arrived, but it isn't what the API expects, like a missing field. |
+| `422` | Unprocessable Content | The body arrived, but it isn't what the API expects, like a missing field. |
 | `429` | Too Many Requests | You sent too many requests too fast. Wait, then try again (*Async Python* shows how). |
 | `500` | Internal Server Error | The server broke. Not your fault, and maybe fine if you try later. |
 
