@@ -85,9 +85,10 @@ project is built and measured, and fine-tuning really trains a model. The track 
 Engineering* (the review is in `docs/llm-track-review.md`).
 
 - **Grading stays free and offline:** checks use a fake model client and recorded responses.
-- **Live models are optional, with your own key:** one OpenAI-compatible client, pointed at
-  Gemini's free tier, OpenRouter's free models or a local Ollama. (GitHub Models, the old plan,
-  was retired in July 2026.)
+- **Every module runs on a real model too:** its last required task runs your own code against a
+  real model with your own free key (Gemini's free tier or OpenRouter's free models; a local
+  Ollama if you can't get one), through `uv run course live <module>`. The run's record is
+  committed and checked. (GitHub Models, the old plan, was retired in July 2026.)
 - **Every project measures something:** from module 27 on, each one ends with numbers on a small
   eval set.
 - **Fine-tuning is graded on what it produces:** the dataset, the training config, the loss log
@@ -145,7 +146,7 @@ workflow (`.claude/workflows/evaluate-module.js`) and released before the next.
 ### Open questions
 
 - [x] HTTP modules (19, 26 onwards): **decided:** tests start a tiny local HTTP server (standard library) serving fixed JSON; learners use real `httpx` against localhost, and grading stays offline.
-- [x] Live models (25 onwards): **decided:** GitHub Models was retired in July 2026. Graded checks use a fake client; live calls are optional, through one OpenAI-compatible client with the learner's own key (Gemini free tier, OpenRouter free models, or a local Ollama).
+- [x] Live models (25 onwards): **decided:** GitHub Models was retired in July 2026. Graded checks use a fake client. **Changed 2026-12-11:** every module also has a required live run, through one OpenAI-compatible client with the learner's own free key (Gemini free tier or OpenRouter free models; a local Ollama as the fallback), recorded by `course live` and checked from the committed record.
 - [x] Model client (26 onwards): **decided:** learners call the HTTP APIs directly with `httpx` (taught in module 19), not through a provider SDK, so they see the requests, streaming, errors and retries an SDK hides. Module 26 also adapts a second, differently shaped API and shows what an SDK does for you. No `openai` dependency.
 - [x] Retrieval tuning (35): **decided:** a module of its own, after Evals 1, so every chunking and retrieval change is measured with recall@k.
 - [x] Module 19 onwards: **decided:** per-track uv dependency groups (e.g. `python-extras`, `llm`). **Changed when building 19:** uv installs every group by default (`default-groups = "all"`), because a plain `uv sync` removes groups it wasn't asked for and would silently take packages away from a learner. The groups still record which track needs what.
