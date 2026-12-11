@@ -75,3 +75,16 @@ questions:
   salt: 750b2002
   answers:
   - e4697f18c64cc16248b86135fc142b985077df63b5ce2807139f7a158dced329
+- id: q7
+  type: choice
+  prompt: 'You push to main at work and Git says `remote: error: GH006: Protected branch update failed
+    for refs/heads/main.` What do you do?'
+  options:
+    a: Run `git pull`, then push again
+    b: Run `git push --force`
+    c: Delete the repo and clone it again
+    d: Push your commits to a new branch and open a pull request
+  see: lesson.md#how-main-is-guarded-at-work
+  salt: b4c1d353
+  answers:
+  - 2d50e67382d9a3df1db48d55f8139e864f88a7f16691cd0d3787d72ad92bf2b8

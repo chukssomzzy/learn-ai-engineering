@@ -33,7 +33,8 @@ pushing commits to the branch, and the pull request updates itself.
   before it reaches `main`.
 - **`main` stays working.** Everyone builds on `main`, so it should always be in
   a good state. On many teams nobody pushes to `main` directly: every change
-  goes through a pull request.
+  goes through a pull request. ([How main is guarded at work](#how-main-is-guarded-at-work)
+  shows how that's enforced.)
 
 In this module your pull requests are in **your own repo**: you open them, you
 review them, and you merge them. That's normal for solo projects too, and it's
@@ -122,6 +123,10 @@ request or **requests changes**. (GitHub doesn't let you approve your own pull
 request, but you can comment on it.) You answer a comment by replying, or by
 fixing the code.
 
+Some pull requests are opened by AI coding agents, not by people. Review them
+exactly like a teammate's: read every line in **Files changed**, and don't
+approve code you can't explain.
+
 ## Updating a pull request
 
 A pull request follows its **branch**, not a fixed set of commits. To change it,
@@ -158,8 +163,22 @@ The green button has a small arrow next to it that offers three ways to merge:
   on `main`.
 - **Rebase and merge**: copies each commit onto `main`, with no merge commit.
 
-Choose **Create a merge commit**, click **Merge pull request**, then **Confirm
-merge**. The pull request turns purple: **Merged**.
+Many teams use **Squash and merge**, and some repos allow nothing else. Then
+`main` gets exactly **one** commit for each pull request, which is easy to read
+and easy to undo. Two things change:
+
+- The pull request's **title** (and description) becomes that commit's message
+  on `main`. So write the title like a good commit message: short, and about what
+  changed.
+- The branch's own commits never reach `main`. Only the new squashed commit
+  does. Git can't tell that your branch's work is already there, so it calls the
+  branch "not fully merged". Once the pull request says **Merged**, delete the
+  local branch with `git branch -D` (capital D). See
+  [Cleaning up branches](#cleaning-up-branches).
+
+In this module, use **Create a merge commit**, because the check reads those
+merge commits. Click **Merge pull request**, then **Confirm merge**. The pull
+request turns purple: **Merged**.
 
 The merge commit GitHub makes has a message like this:
 
@@ -193,6 +212,66 @@ merge commit** always makes one.
 
 From now on, when a branch is ready, merge it with a pull request, not with
 `git merge`.
+
+### How main is guarded at work
+
+*Reading only: nothing to do here.* In your own repo you can push straight to
+`main`. On a team you usually can't. `main` is **protected**: an admin sets
+rules for it (GitHub calls them *rulesets*, or the older *branch protection
+rules*), and GitHub enforces them for everyone. The usual rules:
+
+- **Changes must come through a pull request.** A direct push to `main` is
+  refused.
+- **Approvals.** One or more teammates must approve the pull request first. A
+  file called `CODEOWNERS` in the repo can say who must review which files, for
+  example the team that owns the `billing/` folder.
+- **Status checks.** Chosen checks, such as the tests, must pass on the branch.
+- **Conversations resolved.** Every review comment must be marked resolved (each
+  comment has a **Resolve conversation** button).
+
+The merge box at the bottom of the **Conversation** tab lists what's still
+missing, and the Merge button stays grey until it's all done:
+
+- **Review required**: nobody has approved yet. Ask a teammate to review.
+- **Changes requested**: a reviewer wants changes. Push fixes to the same
+  branch, then ask them to look again.
+- A check with a red ❌: open it, read why it failed, and fix the branch.
+- A required check that says **Expected — Waiting for status to be reported**:
+  the check never started for this pull request. Usually its workflow isn't set
+  to run for pull requests like yours. Ask whoever owns the workflow.
+
+If you forget, and push to a protected `main`, the push is refused. Depending on
+how the repo is set up, you'll see one of these (the `...` marks lines left out):
+
+```
+remote: error: GH006: Protected branch update failed for refs/heads/main.
+...
+```
+
+```
+remote: error: GH013: Repository rule violations found for refs/heads/main.
+...
+remote: - Changes must be made through a pull request.
+```
+
+This is **not** the "someone pushed first" rejection from
+[Module 5](../git-remotes/lesson.md#when-a-push-is-rejected). `git pull` and
+pushing again won't help, because nobody may push to `main` at all. Nothing is
+lost. Put your commits on a branch and open a pull request:
+
+```bash
+git switch -c fix-typo          # a new branch that carries your new commits
+git push -u origin fix-typo     # then open a pull request for it
+```
+
+Your local `main` still has those commits too. After the pull request is merged,
+run `git switch main` and `git pull`. (On a team that squash-merges, that
+`git pull` may say your branches have diverged, because your `main` still holds
+the old copies of your commits. If the pull request says **Merged**, make your
+`main` match GitHub's with `git reset --hard origin/main`. It throws away any
+commit on your `main` that isn't on GitHub, so run `git status` first and be
+sure everything is in the merged pull request. [Module 8](../git-undo/lesson.md#git-reset---hard-moves-the-pointer)
+explains `reset --hard`.)
 
 ## Bringing the merge home: git pull
 
@@ -268,16 +347,26 @@ that they're **merged**. Two messages you may meet:
 - `warning: deleting branch 'add-faq' that has been merged to
   'refs/remotes/origin/add-faq', but not yet merged to HEAD`, followed by
   `Deleted branch add-faq`. The branch *is* deleted, but your `main` doesn't
-  have its commits: you skipped `git pull`, or the pull request isn't merged.
-  Nothing is lost, the commits are still on GitHub. Check on GitHub that the
-  pull request says **Merged**, then run `git pull` on `main`. (Not merged after
-  all? `git switch add-faq` brings the branch back from GitHub.)
+  have its commits. Nothing is lost, the commits are still on GitHub. Check on
+  GitHub that the pull request says **Merged**, then run `git pull` on `main`.
+  (Not merged after all? `git switch add-faq` brings the branch back from
+  GitHub.) On a team that squash-merges, you'll see this warning even after
+  `git pull`: the squashed commit isn't the branch's own commits, so Git can't
+  match them up. The pull request says **Merged**? Then ignore the warning.
 - `error: the branch 'add-faq' is not fully merged`. Nothing was deleted: the
   branch has commits that aren't in the place Git checked (its GitHub copy, or
   your `main` if there's no GitHub copy any more).
-  Run `git switch main` and `git pull`, then try again. Still refused? The
-  branch has commits you never pushed: push them and merge them through a pull
-  request first.
+  Run `git switch main` and `git pull`, then try again. Still refused? Look
+  at the pull request on GitHub:
+  - It says **Merged**, but it was merged with **Squash and merge** (or
+    **Rebase and merge**). Its commits on `main` are new copies, so Git can't
+    tell your branch's work is there. The work **is** safe on `main`: check
+    `git log --oneline main`. Delete the branch with a capital D:
+    `git branch -D add-faq`. (`-D` skips the safety check, so use it only
+    after the pull request says **Merged**.)
+  - It isn't merged, or there's no pull request. The branch has commits you
+    never pushed (or never merged). Push them and merge them through a pull
+    request first.
 
 **Your Codespace's memory of GitHub's branches.** `git branch -a` lists your
 branches **and** `remotes/origin/...` entries. Those are *remote-tracking
@@ -390,7 +479,8 @@ Task 1 on, every change goes through a pull request.
    request until the whole module is done. That's expected here, and it doesn't
    block the merge. On a real project a red ❌ means *stop*: open the check,
    read why it failed, and fix the branch first. Many repos even grey out the
-   Merge button until every required check passes.
+   Merge button until every required check passes (see
+   [How main is guarded at work](#how-main-is-guarded-at-work)).
 
 3. **Merge it.** Back on the **Conversation** tab, make sure the green button
    says **Merge pull request** (if it says *Squash and merge* or *Rebase and
