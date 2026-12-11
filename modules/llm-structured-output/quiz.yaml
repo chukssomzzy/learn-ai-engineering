@@ -1,0 +1,100 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: '`reply = post_chat(client, body)` gave back a Chat Completions reply. Where is the text the
+    model wrote?'
+  options:
+    a: '`reply["content"]`'
+    b: '`reply["choices"][0]["message"]["content"]`'
+    c: '`reply["choices"]["message"]["content"]`'
+    d: '`reply["message"]`'
+  see: lesson.md#asking-for-json-in-the-prompt
+  salt: 39cc8de9
+  answers:
+  - 3808f2ad8960c663db25ccaee8391a087979e07a9bda8248159d3f663e9e7f7c
+- id: q2
+  type: multi
+  prompt: Which of these must a schema follow, for strict mode to accept it? (Pick every one that
+    does, e.g. `a,b`.)
+  options:
+    a: 'Every object has `"additionalProperties": false`'
+    b: Every property of an object is listed in its `"required"`
+    c: A field that may be missing has a default, like `= None`
+    d: The top of the schema is an object
+  see: lesson.md#strict-compatible-schemas
+  salt: a4acdfe4
+  answers:
+  - 133d38f32c7d514e1e9d66da2280a84d17ac6f7df6720feb399e505772432740
+- id: q3
+  type: choice
+  prompt: 'A model with `model_config = ConfigDict(extra="forbid")` has the field `order_id: str | None`,
+    with nothing after it. What does its JSON Schema say about `order_id`?'
+  options:
+    a: It may be left out, because it can be None
+    b: It must be a string, never null
+    c: It must be there, and its value is a string or null
+    d: Nothing, because Pydantic leaves fields that can be None out of the schema
+  see: lesson.md#from-a-pydantic-model-to-a-schema-and-back
+  salt: c62a1a40
+  answers:
+  - 582936666d13ebdf2b68f3b695760cef0f5ffc272ea3781363ce89dc2bc1ae7d
+- id: q4
+  type: token
+  prompt: 'Which `finish_reason` says that the reply stopped because it reached the token limit, so it
+    may be cut off half way? `choice["finish_reason"] == "____"`'
+  see: lesson.md#replies-cut-off-by-the-token-limit
+  salt: '41019544'
+  answers:
+  - a6d9d870dc7553c63cb555992953b3ffe9dea5ce5bef9e3590db64ed9890c550
+- id: q5
+  type: choice
+  prompt: The model refused to answer a Chat Completions request. What does the reply's message look
+    like?
+  options:
+    a: The request fails with a `400` status
+    b: '`"content"` holds the refusal, and `"refusal"` is null'
+    c: '`"finish_reason"` is `"refusal"`, and the content is an empty string'
+    d: '`"content"` is null, and `"refusal"` holds the model''s explanation'
+  see: lesson.md#refusals
+  salt: 3b466fbe
+  answers:
+  - 434d1ff69232320da259ea5926b8e835739e1ea399a347e82cae4f77695fc814
+- id: q6
+  type: multi
+  prompt: '`course-basic` has no schema support, and its reply failed `EmailFields.model_validate_json`.
+    Before you ask it again, what do you add to the messages? (Pick every one that you add, e.g.
+    `a,b`.)'
+  options:
+    a: Its bad reply, as an `"assistant"` message, exactly as it came
+    b: '`"response_format"`, so that it follows the schema this time'
+    c: A `"user"` message that says what was wrong, with the `ValidationError` in it
+    d: Nothing new, because sending the same messages again gives a fresh answer
+  see: lesson.md#retrying-invalid-output-the-fallback
+  salt: c098b8e2
+  answers:
+  - 7503065a1e044a1d1c2612e42247a3bce35f91596da6a25a9aa53eb2c692565f
+- id: q7
+  type: choice
+  prompt: What does `model_config = ConfigDict(extra="forbid")` in a Pydantic model do?
+  options:
+    a: Turns strict mode on in the request
+    b: 'Refuses keys the model doesn''t have, and makes its schema say `"additionalProperties": false`'
+    c: Makes every field optional
+    d: Quietly drops keys the model doesn't have
+  see: lesson.md#from-a-pydantic-model-to-a-schema-and-back
+  salt: 0d9bb072
+  answers:
+  - f96991e5a39233449ef832cb4a610d5a12099d392156c63287127f821b79a5f2
+- id: q8
+  type: choice
+  prompt: 'What does `"response_format": {"type": "json_object"}` (JSON mode) promise about the reply?'
+  options:
+    a: That it's valid JSON, but not that it has your keys
+    b: That it fits the schema you sent
+    c: That it's a Pydantic model
+    d: That it's never cut off by the token limit
+  see: lesson.md#schema-enforced-output-response_format
+  salt: db617457
+  answers:
+  - a382ebb0d50053b45c40a7f90ccf664b8a566cff482ac5d8ff2fca819bf088f8
