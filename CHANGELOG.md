@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.3](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.2...v0.11.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **python-capstone:** refuse a future --day, and extra words after report or streak ([#46](https://github.com/chukssomzzy/learn-ai-engineering/issues/46)) ([7dfc7fc](https://github.com/chukssomzzy/learn-ai-engineering/commit/7dfc7fca63d4f6b7506605d6696110953502988d))
+
 ## [0.11.2](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.1...v0.11.2) (2026-12-11)
 
 
