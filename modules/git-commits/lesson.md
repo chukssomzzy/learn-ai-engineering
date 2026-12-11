@@ -76,6 +76,58 @@ edit it again afterwards, `git status` lists it twice: once under "Changes to be
 committed" (the copy you staged) and once under "Changes not staged" (your newer
 edits). Run `git add` again to stage the newer edits too.
 
+### Staging only part of a file
+
+`git add <file>` stages the **whole** file. Sometimes one file holds two ideas:
+a typo fix at the top and a new section at the bottom. To stage only one of
+them, add `-p` (short for "patch"):
+
+```bash
+git add -p work/git-commits/journal.md
+```
+
+Git splits your edits into **hunks**. A hunk is one block of changes, the same
+blocks that start with an `@@` line in `git diff`. It shows you one hunk at a
+time and asks a question like this (the letters in the brackets change from
+hunk to hunk):
+
+```
+(1/2) Stage this hunk [y,n,q,a,d,j,J,g,/,e,p,?]?
+```
+
+Answer with one letter:
+
+- `y`: stage this hunk.
+- `n`: skip it, so it stays unstaged.
+- `s`: split it into smaller hunks (only offered when it can be split).
+- `q`: quit. Hunks you already answered keep their answer.
+- `?`: show what every letter does.
+
+Then run `git diff --staged` to see exactly what the next commit will hold,
+commit, and stage the rest in a second commit. (`-p` only works on files Git
+already tracks. A brand-new file has no earlier version to compare with, so
+stage it with a plain `git add`.)
+
+VS Code does the same. Open the file from the **Source Control** panel, select
+the lines you want, right-click, and choose **Stage Selected Ranges**.
+
+The same `-p` works the other way, to **throw away** only some of your edits:
+
+```bash
+git restore -p work/git-commits/journal.md
+```
+
+It asks the same question for each hunk, but `y` now means "discard this hunk".
+Be careful: edits you throw away this way were never committed, so Git can't
+bring them back. Plain `git restore <file>` throws away **all** the unstaged
+edits in that file.
+
+This is also your safety net when a tool, such as an AI coding assistant,
+changes many files at once. Read `git diff` first, stage only what you
+meant to keep, and discard the rest.
+
+### What a commit records
+
 A commit records:
 - a snapshot of your whole project as it is in the staging area: every tracked
   file (a file Git already knows about), including the ones you didn't change,
@@ -177,6 +229,42 @@ literally named that, and ignore nothing.
 A `.gitignore` applies to its own folder and every folder below it. Ignored
 files don't show up in `git status`, and `git add -A` skips them.
 
+Three more kinds of pattern, which you'll meet in real projects:
+
+```
+# A name ending in / ignores a whole folder and everything in it:
+build/
+# Ignore everything inside data/ ...
+data/*
+# ... except this one file. A line starting with ! is an exception:
+!data/README.md
+```
+
+Why `data/*` and not `data/`? With `data/`, Git skips the whole folder and
+never looks inside, so the `!data/README.md` exception does nothing. With
+`data/*`, Git still sees the folder and can make the exception.
+
+Not sure why a file is ignored, or why it isn't? Ask Git. `git check-ignore -v`
+prints the file, the line number and the rule that matched:
+
+```bash
+git check-ignore -v data/big.csv
+```
+
+```
+.gitignore:4:data/*	data/big.csv
+```
+
+(`4` is the line in the example file above; yours depends on your file.) If it
+prints nothing, no rule matches that file.
+
+Keep big files out of Git. GitHub warns you about a file over 50 MiB, and
+refuses a push that has a file over 100 MiB (`remote: error: GH001: Large files
+detected.`). Datasets and model files are often that big, so you ignore their
+folders and keep them somewhere else. A big file that is already in a commit is
+awkward to remove: see the last row of the table in
+[Everyday undos](../git-undo/lesson.md#everyday-undos).
+
 `.gitignore` only affects files Git isn't already tracking. If you've already
 committed a file, stop tracking it (without deleting it from disk) with:
 
@@ -191,6 +279,23 @@ git rm --cached path/to/file
 > straight away. (Cleaning it out of history is possible but hard; see GitHub's
 > guide *Removing sensitive data from a repository*.) The best defence is to add
 > secret files to `.gitignore` **before** your first commit.
+
+### A secret caught before the push
+
+On many repos, GitHub scans every push for keys and tokens. If it finds one, it
+refuses the push and says so (the `...` marks lines left out):
+
+```
+remote: error: GH013: Repository rule violations found for refs/heads/main.
+...
+remote: - Push cannot contain secrets
+```
+
+The message also has a link that lets you push the secret anyway. **Don't click
+it.** Take the key out of your commits that aren't pushed yet, then push again.
+[Everyday undos](../git-undo/lesson.md#a-secret-or-a-too-big-file-in-unpushed-commits)
+shows how. If the key was ever public (in a pushed commit, a chat or a
+screenshot), treat it as leaked: delete it and make a new one.
 
 
 ## Your project
@@ -345,7 +450,9 @@ Now make two unrelated changes at once, and commit them separately.
    git commit -m "journal: add day 4"
    ```
 
-This is what the staging area is for: one commit per idea. Check:
+This is what the staging area is for: one commit per idea. (Two ideas in the
+**same** file? You can stage just one of them: see
+[Staging only part of a file](#staging-only-part-of-a-file).) Check:
 `uv run course check git-commits`.
 
 **Committed both together by mistake?** That's fine: you don't need to undo it.
