@@ -73,3 +73,15 @@ questions:
   - 6ae9823bfc62c7429e9db52eafc0f2cdf64f13be42854cd7a922da332f033721
   - 95ec04d3f5f3b19dda881fe3f5278e04fe0444f17582875e7bb2b591957b18f8
   - a2c113babe00834553127db32e04dfd67cd978a60b42e108068187d6eb77cf56
+- id: q7
+  type: choice
+  prompt: 'You push over SSH and get `git@github.com: Permission denied (publickey).` What does it mean?'
+  options:
+    a: Your GitHub password is wrong
+    b: GitHub doesn't have an SSH key from this computer
+    c: A teammate pushed to the branch first
+    d: The branch is protected
+  see: lesson.md#the-two-sign-in-errors
+  salt: 59d56b3a
+  answers:
+  - 8153e1e70357b407af3a6da81dc176393332e81d7832b3fec87adca18261526c
