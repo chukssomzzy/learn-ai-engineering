@@ -373,6 +373,13 @@ count_tokens("Hello, world!")               # 4 (no special tokens added)
   `.env`: they set the three themselves, pointing at the fake (`llm.base_url`,
   `course-test-key`, the script's model). A `.env.example` with the three names and no values
   may be committed.
+- **Each module also has its own `work/<slug>/.env`**, copied from `starter/.env.example`, that
+  points at the fake (`http://127.0.0.1:8100/v1`, `course-test-key`). Learner code loads the
+  module `.env` first and the root one second. `load_dotenv` never overrides a variable that is
+  already set, so a plain run hits the fake (and the lesson's printed outputs stay true) even
+  when the root `.env` holds a real key, while `uv run course live` sets its own three variables
+  first, so the live run reaches the real provider through the proxy. Both files are ignored by
+  the root `.gitignore` line `.env`.
 - **Two check helpers in `course.testing`:**
   - `expect_env_not_tracked(see=..., paths=None)` fails kindly if Git tracks a `.env` or
     `.env.<name>` file anywhere in the learner's repo, or only under `paths` (e.g.
