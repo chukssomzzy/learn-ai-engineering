@@ -75,7 +75,10 @@ one session. Without `--day`, the day is today. The input is checked first:
   subject of 40 letters with a space on each side is fine, and a subject of
   only spaces is refused;
 - the minutes are a whole number from 1 to 600;
-- the day is a real date, written like `2026-03-10`.
+- the day is a real date, written like `2026-03-10`, and not in the future:
+  today is fine, but a day after **today** is refused (see the example
+  below). "Today" is the day `main` was given, as *Recap: dates and today*
+  explains.
 
 If anything is wrong, nothing is saved. `study` prints one line per problem,
 starting with `error:` and naming the field, and the command returns 1.
@@ -136,12 +139,16 @@ And some bad input:
 study log Python 0
 study log "" lots
 study
+study log Python 30 --day 2026-03-11
+study report weekly
 ```
 
 ```text
 error: minutes: Input should be greater than or equal to 1
 error: subject: Value error, subject must be 1 to 40 characters
 error: minutes: Input should be a valid integer, unable to parse string as an integer
+usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | study report [--week] | study streak
+error: day: 2026-03-11 is in the future
 usage: study log <subject> <minutes> [--day YYYY-MM-DD] [--note TEXT] | study report [--week] | study streak
 ```
 
@@ -192,8 +199,9 @@ anything else (`Streak: 0 days` too).
 Bad input and a wrong command print their lines (to stderr) and return 1.
 With no words at all, `study` prints the usage line, which starts with
 `usage: study`. A word that isn't a command prints
-`error: unknown command <word>`, then the usage line. Every good command
-returns 0.
+`error: unknown command <word>`, then the usage line. Extra words after
+`report` (or `report --week`) or after `streak`, like `study report weekly`,
+are a mistake too: the usage line, and 1. Every good command returns 0.
 
 The rest is yours: helper functions, how `main` reads the options, the
 wording of the errors.
@@ -982,6 +990,11 @@ yourself (see *Trying it out*), and read any error from the bottom up.
    - on `ValidationError`, print one `error:` line per problem, as in
      *Recap: a Pydantic model*, and return 1, **before** opening the
      database;
+   - the day must not be after `today` (the `today` your `main` was given,
+     not `date.today()`: `Session` can't know it, so check it in `log`, once
+     the `Session` is made). If it is, print
+     `error: day: 2026-03-11 is in the future` (with that day) and return 1,
+     before opening the database. Today itself is fine;
    - every `error:` line and the usage line goes to stderr:
      `print(..., file=sys.stderr)` (`import sys` at the top);
    - otherwise open the database at `os.environ.get("STUDY_DB", "study.db")`,
@@ -1019,11 +1032,13 @@ yourself (see *Trying it out*), and read any error from the bottom up.
 
 1. In `__main__.py`, add the commands:
    - `report`: with no more words, every session; with `--week`,
-     `since=week_start(today)`; anything else prints the usage line (to
-     stderr) and returns 1. Print `report_lines(...)`, one per line, or
+     `since=week_start(today)`; anything else (`--month`, or an extra word
+     like `study report weekly`) prints the usage line (to stderr) and
+     returns 1. Print `report_lines(...)`, one per line, or
      `No sessions yet.` when there are no rows. (This is the command's
      output, so a plain `print`: stdout.)
-   - `streak`: print `Streak: 1 day` or `Streak: N days`.
+   - `streak`: print `Streak: 1 day` or `Streak: N days`. It takes no more
+     words: `study streak now` prints the usage line (to stderr) and returns 1.
    - Everything else is still `error: unknown command ...`.
 2. Try it on a throwaway database with a few sessions on different days.
    Try `main(["streak"], today=date(...))` with a few different todays.
