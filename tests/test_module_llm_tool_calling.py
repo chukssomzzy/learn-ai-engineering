@@ -463,6 +463,12 @@ MISTAKES = {
                      ("never 3 IN A ROW",)),
     "constant_failures": (dict(sol.TASK5, ask=swap(A5, "if failures >= max_failures:", "if failures >= MAX_FAILURES:")),
                           ("sent 3 request(s) to the model, but it should send 2",)),
+    "globals_lookup": (dict(sol.TASK5, run_tool=swap(swap(R5, "if name not in FUNCTIONS:", "if name not in globals():"),
+                                                     "FUNCTIONS[name](", "globals()[name](")),
+                       ("a name in your file that isn't a tool", "never with globals()")),
+    "raw_args_after_check": (dict(sol.TASK5, run_tool=swap(R5, "FUNCTIONS[name](**args.model_dump())",
+                                                           'FUNCTIONS[name](**json.loads(call["function"]["arguments"]))')),
+                             ("Run the tool with the checked arguments",)),
     "never_gives_up": (dict(sol.TASK5, ask=swap(A5, "        if failures >= max_failures:\n            raise PlannerError(f\"gave up after {failures} failed tool calls in a row\")\n", "")),
                        ("but it should send 3",)),
 }
@@ -472,6 +478,7 @@ OPTIONAL_MISTAKES = {
     "runs_anyway": (dict(sol.PARTS, ask=swap(sol.ASK, "            if name in allowed:", "            if True:")),
                     ("You never offered add_session",)),
     "no_limits": (dict(sol.PARTS, models=sol.MODELS_TASK5), ("added 12 hours of python in one day",)),
+    "hours_below_8": (dict(sol.PARTS, models=swap(sol.MODELS, "le=8", "lt=8")), ("8 hours is allowed",)),
     "offers_everything": (dict(sol.PARTS, ask=swap(sol.ASK, "tools = [EXAM_DATE_TOOL] if read_only else TOOLS", "tools = TOOLS")),
                           ("In read-only mode, offer only",)),
 }

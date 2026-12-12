@@ -22,7 +22,8 @@ Everything runs on your own computer. The course gives you a **fake model**:
 a small server that answers like a real model API, with replies recorded in
 advance. No key to buy, no internet, and the same answers every time, so what
 you see is what this lesson shows. In the last required task, you run the same
-code on a real model, with a free key of your own.
+code on a real model: you'll need a free key of your own, or Ollama, which runs
+a small model with no key (see Task 6).
 
 This module builds on *HTTP and JSON APIs* (httpx, `json=`, keys in headers)
 and *Type hints and Pydantic* (models, `model_validate_json`,
@@ -97,8 +98,21 @@ would. Any other question gets a friendly hello. For each request it prints a
 line, like `POST /v1/chat/completions -> 200  (rule 'git-exam')`: the rule is
 the recorded reply it chose.
 
-To stop it, click in its terminal and press **Ctrl+C**. If it says the port is
-already in use, it's already running in another terminal: use that one.
+To stop it, click in its terminal and press **Ctrl+C**.
+
+If it says `Port 8100 is already in use`, a fake model is already running in
+another terminal, maybe one you started for an earlier module. The message
+says which module it serves, and so does the first line in that terminal:
+
+- **`llm-tool-calling`**: it's this module's. Use that one.
+- **Another module** (like `llm-structured-output`): its recorded replies are
+  for that module, so this lesson's examples would get the wrong answers. Click
+  in its terminal, press **Ctrl+C**, and run the command above again.
+- If you can't find it, run this one on another port:
+  `uv run course fake-llm llm-tool-calling --port 8101`. Then use `8101` in
+  place of `8100` everywhere: in `LLM_BASE_URL` in
+  `work/llm-tool-calling/.env`, and in the `client = ...` line in *Sending
+  tools with a request*.
 
 ## Your .env file
 
@@ -135,7 +149,8 @@ git check-ignore -v work/llm-tool-calling/.env
 The line names the rule that ignores the file. If the command prints nothing,
 Git would commit your `.env`: put a line `.env` back in the `.gitignore` at the
 top of the course folder. The checks fail if Git tracks a `.env` file, and if
-any file you commit looks like a real key.
+a file in `work/llm-tool-calling/` looks like it holds a real key. Keep keys
+out of every other file you commit too.
 
 In Task 6 you'll put a real model's settings in a second `.env`, at the top of
 the course folder. Your code reads the one in `work/llm-tool-calling/` first,
@@ -233,6 +248,13 @@ Try a whole round by hand. With the fake model running in your second terminal,
 start the Python prompt in your first: `uv run python`. These examples build on
 each other, so type them at **one** prompt, in order.
 
+**Lost your session?** If you leave the prompt by mistake, what you typed is
+gone. Start `uv run python` again and paste the first block below (the
+imports, the client and the tool). Then type again from the `messages = ...`
+line in this section: the examples up to *Answer every call, or get a 400*
+follow on from it. *Several tool calls in one turn* only needs the first
+block.
+
 First a client, like the one `connect()` makes, and the tool's definition
 (paste the whole `EXAM_DATE_TOOL = {...}` block from *Defining a tool*):
 
@@ -287,7 +309,16 @@ calls (often just one). Each call has:
 - `"function"`: which tool (`"name"`), and the arguments (`"arguments"`).
 
 Look closely at the arguments: `'{"course": "git"}'`, in quotes. It's **JSON
-text**, a string, not a dictionary. Every provider sends it that way.
+text**, a string, not a dictionary. Every OpenAI-compatible provider sends it
+that way.
+
+Some providers have a native API of their own, with another shape. Anthropic's
+Messages API (you wrote an adapter for it in *Your first model call*) describes
+a tool with `"input_schema"` in place of `"parameters"`. The model's call is a
+`tool_use` block whose `input` is already a dictionary, and your result goes
+back in a `tool_result` block, with `"is_error": true` for an error. The loop
+you'll write is the same: ask, run what it asks for, send the result back,
+ask again. Only the shapes differ, so check the provider's docs.
 
 ## Running the tool
 
@@ -323,9 +354,11 @@ FUNCTIONS = {"get_exam_date": get_exam_date, "add_session": add_session}
 ```
 
 Then `FUNCTIONS[name](**args)` runs the right one. Never turn the name into
-code some other way (like `eval(name)` or `globals()[name]`): the model chose
-that name, and your dictionary is the list of things it's allowed to run (see
-*Safety: allowlist and validate*).
+code some other way, like `eval(name)` (which runs a string as Python code) or
+`globals()[name]` (`globals()` is a dictionary of every name in your file,
+`connect` and `PLAN` included): the model chose that name, and your dictionary
+is the list of things it's allowed to run, your **allowlist** (see *Safety:
+allowlist and validate*).
 
 The model doesn't always write valid JSON, and it can get an argument wrong.
 OpenAI's API reference says so, and tells you to check the arguments in your
@@ -340,7 +373,8 @@ this order:
 1. **The model's own message**, exactly as it came, with its `tool_calls`.
    Without it, the API sees an answer to a question nobody asked. Append the
    dictionary you got; don't build a new one. Some providers put extra fields
-   in it that they need to see again (Gemini can add a "thought signature").
+   in it that they need to see again (Gemini can add a "thought signature", a
+   field of its own that it wants back on the next request).
 2. **A tool message** with the result: `"role": "tool"`, the call's id in
    `"tool_call_id"`, and the result in `"content"`. The content must be
    **text**, so turn the result into JSON text with `json.dumps`.
@@ -452,7 +486,8 @@ raise PlannerError(f"no answer after {max_steps} model calls")
 ## Several tool calls in one turn
 
 A model may ask for **several** tools at once, in one message, when the calls
-don't depend on each other. In your first terminal's prompt:
+don't depend on each other. At the same prompt (or a new one, with the first
+block from *Sending tools with a request* pasted in):
 
 ```python
 >>> messages = [{"role": "user", "content": "When are my git and SQL exams?"}]
@@ -524,6 +559,12 @@ call:
    you don't have.
 4. **The tool doesn't exist**: the model asks for `get_weather`, which you
    never had.
+
+Cut-off arguments, like the first, often mean the reply ran out of room: its
+`finish_reason` is `'length'`, because it hit the token limit (see *Replies cut
+off by the token limit* in *Structured output*). While you build, it helps to
+print each call's name, its arguments and your result, so you can see which
+of the four it was.
 
 Your program must not crash: the model made the mistake, and it can fix it if
 it hears about it. And the call can't go unanswered either (that's a 400).
@@ -633,7 +674,9 @@ model recovered in the middle, so it's still making progress: never more than 2
 in a row. Only a model that fails `max_failures` times **in a row** is stuck.
 
 How does your loop know a call failed? Its tool message's content is JSON text,
-and an error result has an `"error"` key:
+and an error result has an `"error"` key. That works because this course
+writes every error result that way (see *When a tool call fails*): it's a
+convention of this project, not a rule of the API. So the test is:
 
 ```python
 if "error" in json.loads(reply["content"]):
@@ -651,14 +694,20 @@ So your code checks every call before it runs it:
   looked up in your own dictionary. A model sometimes calls a tool you didn't
   offer: one from earlier in the conversation, or one it made up. Refuse it
   with an error result. And never turn a name into code with `eval`,
-  `globals()` or `getattr`.
+  `globals()` or `getattr`. In Task 5, `FUNCTIONS` is the allowlist: every
+  request offers both tools, so a name that isn't in it gets an error result.
+  In Task 7, some requests offer fewer tools, so `ask` also checks each name
+  against the tools that request offered.
 - **Validate the arguments**: not just their types, their values too. A day
   must be a day, and nobody studies 12 hours in one day. With Pydantic:
   `hours: int = Field(gt=0, le=8)`, more than 0 and at most 8. A refused call
   never runs.
 
 Tools that **change** things deserve the most care: adding, deleting, sending,
-paying. A tool that only reads is safer to offer. In optional Task 7 you'll add
+paying. A tool that only reads is safer to offer, so offer only the tools a
+request needs. For a tool that does something hard to undo, like sending an
+email or paying, real programs also ask the person first: they show what the
+model wants to do, and run it only after a yes. In optional Task 7 you'll add
 a read-only mode that offers only `get_exam_date`, and refuses anything else.
 
 ## Real models and their tools
@@ -671,21 +720,26 @@ settings change, never your code:
 |---|---|---|
 | Google Gemini (free key) | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.5-flash-lite` |
 | OpenRouter (free models end in `:free`) | `https://openrouter.ai/api/v1` | `google/gemma-4-31b-it:free` |
-| Ollama, on your computer | `http://localhost:11434/v1` | `llama3.2:3b` |
+| Ollama, on the machine your code runs on | `http://localhost:11434/v1` | `llama3.2:3b` |
 
 `LLM_MODEL` is the model's name, exactly as the provider's model list writes
 it. Not every model supports tools: a model without them ignores your `tools`,
 or the provider answers 400 or 404. OpenRouter's free models change often: its
 [models page, filtered for free models with tools](https://openrouter.ai/models?supported_parameters=tools&max_price=0)
 shows today's. Ollama marks the models that can use tools with a **tools**
-label.
+label. Model names change over time: if you get a 404, ask the provider for
+its list, `GET` on `/models` under your `LLM_BASE_URL` with your key, and copy
+a name from it.
 
 A real model words its answers differently from the fake, and differently
 each time, and it may choose other tools. That's normal, and it's why the
 course grades your code with recorded replies. Task 6 walks you through a run.
 
 A real key is a secret: it stays in `.env`, which Git ignores. Never paste it
-into `planner.py`, a commit, or a chat.
+into `planner.py`, a commit, or a chat. If a key ever gets committed, delete it
+from the file and commit, and treat the key as leaked even if you never pushed:
+the old commit still holds it, in your Git history. Delete it on the
+provider's website, and make a new one.
 
 ## Functions
 
@@ -757,13 +811,15 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | Last line | What it usually means |
 |---|---|
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The `Errno` number varies: 61 on a Mac.) |
+| `PlannerError: the model API answered 502: ... couldn't reach localhost:11434: [Errno 111] Connection refused` | In Task 6, with Ollama: Ollama isn't running on the machine your code runs on. Start it (`ollama serve` in another terminal), and in a Codespace, install it there (see Task 6). |
+| An answer about another module, like `I'm the course's fake model. I only know the sample emails in work/llm-structured-output/...` | The fake model on port 8100 is another module's. Stop it and start this one (see *Start the fake model*). |
 | `PlannerError: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL isn't set...` | There's no `.env` in `work/llm-tool-calling/`: copy `.env.example` to `.env`. |
 | `PlannerError: the model API answered 401: ...` | No key, or a wrong one: check `LLM_API_KEY` in `.env`. |
 | `PlannerError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute. Wait a minute, then try again. |
 | `PlannerError: the model API answered 400: ... did not have response messages: call_...` | A tool call has no answer. Append a tool message for every call, straight after the model's message. |
 | `PlannerError: the model API answered 400: ... must be a response to a preceding message with 'tool_calls'` | A tool message with no call before it: append the model's message first, and use `call["id"]` as the `tool_call_id`. |
-| `TypeError: ... argument after ** must be a mapping, not str` | The arguments are JSON text: `json.loads(...)` them first. |
-| `KeyError: 'tool_calls'` | The model answered with text: check `message.get("tool_calls")` first. |
+| `TypeError: ... argument after ** must be a mapping, not str` | `**` needs a dictionary (a "mapping"), and the arguments are JSON text: `json.loads(...)` them first. |
+| `KeyError: 'tool_calls'` | The model answered with text: check `message.get("tool_calls")` first. In the walkthrough, where the fake should ask for a tool, it means the fake on port 8100 is another module's (see *Start the fake model*). |
 | `TypeError: list indices must be integers or slices, not str` | `message["tool_calls"]` is a list: take one call, or loop over them. |
 | `ToolError: no course called 'chemistry'...` | A tool failed, and your code let it crash. Catch it and send an error result (Task 5). |
 | `pydantic_core._pydantic_core.ValidationError: ...` | Bad arguments, not caught. Catch `ValidationError` and send an error result (Task 5). |
@@ -794,6 +850,13 @@ Traceback (most recent call last):
   ...
 PlannerError: gave up after 3 failed tool calls in a row
 ```
+
+**Before you start: the last required task needs a real model.** Tasks 1 to 5
+run on the fake model, but Task 6 runs your planner on a real one, and the
+module isn't complete without it. For that you need either a free API key
+(Google Gemini or OpenRouter: a sign-up in the browser, no card) or Ollama,
+which runs a small model on the machine your code runs on, with no key (a
+download of about 2 GB). Task 6 walks you through both.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start llm-tool-calling` now.)
@@ -864,11 +927,13 @@ back, and returns the model's answer:
 8. Make your `.env` and check Git ignores it (see *Your .env file*), if you
    haven't yet. Try both examples above, then check.
 
-Commit and push your work so far. `git status` should list `planner.py`,
-`quiz.yaml` and `.env.example`, but **not** `.env`:
+Commit and push your work so far. The first time, `git status` lists only the
+new folder, `work/llm-tool-calling/`. To see the files in it, run
+`git status -uall` (`-u` for untracked, `all` for every file): it should list
+`planner.py`, `quiz.yaml` and `.env.example`, but **not** `.env`:
 
 ```bash
-git status
+git status -uall
 git add work/llm-tool-calling
 git commit -m "llm-tool-calling: answer with one tool"
 git push
@@ -876,7 +941,9 @@ git push
 
 ### Task 2: Let the model pick between two tools
 
-Now the model gets both tools, and the one it picks is the one your code runs:
+Now the model gets both tools, and the one it picks is the one your code runs.
+`PLAN` starts empty each time you start `python -i`, so this is what a fresh
+start shows:
 
 ```python
 >>> ask(client, model, "Add 2 hours of SQL on Friday.")
@@ -1043,20 +1110,13 @@ the reply. It never records your key, or the messages you sent.
      supports tools (see *Real models and their tools*).
 
    No key, or don't want one? Use Ollama: see the end of this task.
-2. **Fill in `.env` at the top of the course folder** (not the one in
-   `work/llm-tool-calling/`: that one stays on the fake model). Make the file,
-   with your own key in place of `paste-your-key-here`. For Gemini:
-
-   ```
-   LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-   LLM_API_KEY=paste-your-key-here
-   LLM_MODEL=gemini-3.5-flash-lite
-   ```
-
-   For OpenRouter, `LLM_BASE_URL=https://openrouter.ai/api/v1` and a free model
-   with tools as `LLM_MODEL`. Then make sure Git ignores this file too:
+2. **Fill in `.env` at the top of the course folder**, next to
+   `pyproject.toml` (not the one in `work/llm-tool-calling/`: that one stays on
+   the fake model). Make it by copying the example, and check that Git ignores
+   it **before** your key goes in. In the course folder:
 
    ```bash
+   cp work/llm-tool-calling/.env.example .env
    git check-ignore -v .env
    ```
 
@@ -1067,6 +1127,19 @@ the reply. It never records your key, or the messages you sent.
    If it prints nothing, put the line `.env` back in the `.gitignore` at the
    top of the course folder, and run it again. The checks fail if Git tracks
    any `.env` file.
+
+   Now open the new `.env` in the editor and replace its three lines with your
+   provider's, with your own key in place of `paste-your-key-here`. For
+   Gemini:
+
+   ```
+   LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+   LLM_API_KEY=paste-your-key-here
+   LLM_MODEL=gemini-3.5-flash-lite
+   ```
+
+   For OpenRouter, `LLM_BASE_URL=https://openrouter.ai/api/v1` and a free model
+   with tools as `LLM_MODEL`.
 3. **Run it**, in the course folder:
 
    ```bash
@@ -1090,9 +1163,17 @@ the reply. It never records your key, or the messages you sent.
    git push
    ```
 
-   The check wants at least two answered requests, and at least one reply in
-   which the model asked for a tool. If the model never asked, run it again,
-   or try another model: some small ones ignore tools.
+   The check wants at least two answered requests (`"status": 200` in the
+   record), one reply in which the model asked for a tool, and an answered
+   request after that one, so the model got the tool's result. If the model
+   never asked, run it again, or try another model: some small ones ignore
+   tools.
+
+   If your planner stops with `PlannerError` (the model kept making bad calls,
+   or ran out of steps), `course live` says your program exited with an error.
+   That's your stop rules working, not a bug in your code, and the record is
+   still saved. Open `live_run.json`: if it has what the check wants, commit
+   it. If not, run it again.
 
 If the run stops with 429, the free tier's limit on requests per minute was
 hit: wait a minute and run it again. 401 or 403 means the key is wrong. Any
@@ -1108,7 +1189,8 @@ other status: read the message the provider sent, which the run prints.
 - **It's sometimes wrong.** A real model may call the wrong tool, skip one, or
   get the day before 15 January wrong: `get_exam_date` gives only a date, and
   the model works out the weekday itself. Your error results let it correct
-  some mistakes. A better tool would give back the weekday too. Small models
+  some mistakes. A better tool would give back the weekday too (but leave the
+  starter's tools as they are: the checks expect their results). Small models
   slip most: a 3B model on Ollama may skip a tool, or call one with the wrong
   arguments. That's part of what this task shows, not a bug in your code.
 - **The loop needs its stop rule.** A real model can keep calling tools, or
@@ -1120,13 +1202,23 @@ other status: read the message the provider sent, which the run prints.
 - **Rate limits are real.** Free tiers allow only so many requests a minute,
   and a loop makes several for one question.
 
-**No key? Run a model on your own computer with Ollama.** It needs a few GB of
-disk, and runs slower than a hosted model.
+**No key? Run a model with Ollama.** Ollama runs small open models, with an
+OpenAI-compatible API and no account. It needs a few GB of disk, and runs
+slower than a hosted model. `localhost` in `LLM_BASE_URL` means the machine
+your code runs on, so Ollama must run **there**:
 
-1. Install it from [ollama.com/download](https://ollama.com/download).
+1. Install it and start it.
+   - **In a GitHub Codespace**, install it inside the Codespace. In a
+     terminal: `curl -fsSL https://ollama.com/install.sh | sh`. Then open
+     another terminal (the `+`), run `ollama serve` in it, and leave it
+     running, like the fake model.
+   - **On your own computer** (Mac, Windows or Linux), use the normal
+     installer from [ollama.com/download](https://ollama.com/download). It
+     starts Ollama for you.
 2. Pull a small model that supports tools: `ollama pull llama3.2:3b` (about
    2.0 GB).
-3. In the `.env` at the top of the course folder:
+3. In the `.env` at the top of the course folder (make it and check Git
+   ignores it as in step 2, if you haven't yet):
 
    ```
    LLM_BASE_URL=http://localhost:11434/v1
@@ -1137,7 +1229,9 @@ disk, and runs slower than a hosted model.
    Ollama ignores the key, but it can't be empty.
 4. Run `uv run course live llm-tool-calling`, and carry on from step 4 above.
    A 3B model calls tools less reliably than a hosted one: if it never asks
-   for a tool, run it again.
+   for a tool, run it again. If the run says it `couldn't reach
+   localhost:11434` (`Connection refused`), Ollama isn't running on this
+   machine: go back to step 1.
 
 ### Task 7: Refuse unsafe tool calls
 
@@ -1163,14 +1257,16 @@ silly hours, in any mode (see *Safety: allowlist and validate*):
 2. At the top of `ask`, choose the tools: `tools = [EXAM_DATE_TOOL] if read_only else TOOLS`,
    and the names you allow: `allowed = [tool["function"]["name"] for tool in tools]`.
    Send `tools`, not `TOOLS`, in the `chat(...)` line.
-3. In the `for call` loop, run a call only if its name is in `allowed`. If it
-   isn't, don't run it: answer with an error result instead, like
-   `{"error": f"{name} isn't allowed here"}`, in a tool message for that call's
-   id. It counts as a failure, like any other.
+3. In the `for call` loop, take the call's name first,
+   `name = call["function"]["name"]`, as `run_tool` does. Run the call only if
+   its name is in `allowed`. If it isn't, don't run it: answer with an error
+   result instead, like `{"error": f"{name} isn't allowed here"}`, in a tool
+   message for that call's id. It counts as a failure, like any other.
 4. In `AddSessionArgs`, give hours their limits:
    `hours: int = Field(gt=0, le=8)`.
-5. Try both examples, and the first one again without `read_only=True` (it
-   adds the session). Check, then commit and push:
+5. Try both examples, in a fresh `python -i`: `PLAN` stays `[]`. Then try the
+   first one again without `read_only=True`: this time it adds the session.
+   Check, then commit and push:
 
    ```bash
    git add work/llm-tool-calling
