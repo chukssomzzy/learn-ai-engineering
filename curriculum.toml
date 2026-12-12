@@ -189,3 +189,10 @@ title = "Prompt engineering"
 track = "LLM application engineering"
 requires = ["llm-first-call"]
 live = "uv run python work/llm-prompting/run_eval.py"
+
+[[module]]
+slug = "llm-structured-output"
+title = "Structured output"
+track = "LLM application engineering"
+requires = ["llm-prompting", "python-pydantic"]
+live = "uv run python work/llm-structured-output/live.py"

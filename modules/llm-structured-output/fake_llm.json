@@ -1,0 +1,43 @@
+{
+  "description": "Email field extractor (llm-structured-output). Each sample email has a marker the rules look for: A-1042 Ada, B-2001 Grace, yesterday's update Linus, out of office (no name, no order), charged twice Joan (the model makes up an order number), C-3050 Margaret (cut off by the token limit), neighbour's house Mallory (refused). course-basic is a model without schema support: it answers 400 to response_format json_schema, and gets Ada's and Grace's emails wrong on the first try. Keep every marker out of the starter's prompts.",
+  "models": ["course-model", "course-basic"],
+  "rules": [
+    {"name": "basic-has-no-schema-support",
+     "when": {"model": "course-basic", "response_format_type": "json_schema"},
+     "reply": {"error": {"status": 400, "message": "Invalid parameter: 'response_format' of type 'json_schema' is not supported with this model.", "param": "response_format"}}},
+    {"name": "refused", "when": {"last_user": "neighbour's house"},
+     "reply": {"refusal": "I'm sorry, but I can't help with that request."}},
+    {"name": "cut-off", "when": {"last_user": "C-3050"},
+     "reply": {"text": "{\"sender_name\": \"Margaret Hamilton\", \"order_id\": \"C-3050\", \"category\": \"deli", "finish_reason": "length", "usage": {"completion_tokens": 20}}},
+
+    {"name": "order-id-ada", "when": {"system": "find the order number", "last_user": "A-1042"},
+     "reply": {"json": {"order_id": "A-1042"}}},
+    {"name": "order-id-grace", "when": {"system": "find the order number", "last_user": "B-2001"},
+     "reply": {"json": {"order_id": "B-2001"}}},
+    {"name": "order-id-none", "when": {"system": "find the order number"},
+     "reply": {"json": {"order_id": null}}},
+
+    {"name": "basic-ada-retry", "when": {"model": "course-basic", "any_message": "A-1042", "min_messages": 3},
+     "reply": {"json": {"sender_name": "Ada Lovelace", "order_id": "A-1042", "category": "refund", "urgent": false}}},
+    {"name": "basic-ada-in-a-code-fence", "when": {"model": "course-basic", "any_message": "A-1042"},
+     "reply": {"text": "```json\n{\"sender_name\": \"Ada Lovelace\", \"order_id\": \"A-1042\", \"category\": \"refund\", \"urgent\": false}\n```"}},
+    {"name": "basic-grace-retry", "when": {"model": "course-basic", "any_message": "B-2001", "min_messages": 3},
+     "reply": {"json": {"sender_name": "Grace Hopper", "order_id": "B-2001", "category": "delivery", "urgent": true}}},
+    {"name": "basic-grace-not-a-bool", "when": {"model": "course-basic", "any_message": "B-2001"},
+     "reply": {"json": {"sender_name": "Grace Hopper", "order_id": "B-2001", "category": "delivery", "urgent": "very"}}},
+    {"name": "basic-away-never-json", "when": {"model": "course-basic", "any_message": "out of office"},
+     "reply": {"text": "This is an automatic out-of-office reply, so there are no fields to extract."}},
+
+    {"name": "fields-ada", "when": {"last_user": "A-1042"},
+     "reply": {"json": {"sender_name": "Ada Lovelace", "order_id": "A-1042", "category": "refund", "urgent": false}}},
+    {"name": "fields-grace", "when": {"last_user": "B-2001"},
+     "reply": {"json": {"sender_name": "Grace Hopper", "order_id": "B-2001", "category": "delivery", "urgent": true}}},
+    {"name": "fields-linus", "when": {"last_user": "yesterday's update"},
+     "reply": {"json": {"sender_name": "Linus", "order_id": null, "category": "account", "urgent": false}}},
+    {"name": "fields-away", "when": {"last_user": "out of office"},
+     "reply": {"json": {"sender_name": null, "order_id": null, "category": "other", "urgent": false}}},
+    {"name": "fields-joan-made-up-order-id", "when": {"last_user": "charged twice"},
+     "reply": {"json": {"sender_name": "Joan Clarke", "order_id": "A-1000", "category": "refund", "urgent": true}}}
+  ],
+  "default": {"text": "I'm the course's fake model. I only know the sample emails in work/llm-structured-output/solution.py: ADA, GRACE, LINUS, AWAY, JOAN, MARGARET and MALLORY."}
+}
