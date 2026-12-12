@@ -117,6 +117,12 @@ def test_no_key_no_request():
         what = "send(...) with no LLM_API_KEY in .env"
         value, error, printed = attempt(what, send, [{"role": "user", "content": ERROR}])
         sent = model_requests(llm)
+        if sent and sent[-1]["key"] == mask("None") and re.search(r"getenv\(|environ\.get\(",
+                                                                    source()):
+            fail(f"{what} still sent a request, with the key None: os.getenv(...) and "
+                 "os.environ.get(...) give back None when the setting is missing, and "
+                 "f\"Bearer {key}\" turned that into the text None. Use os.environ[\"LLM_API_KEY\"], "
+                 "which stops with KeyError: 'LLM_API_KEY' when it's missing.", see=KEYS)
         if sent and sent[-1]["key"]:
             fail(f"{what} still sent a key (one ending in {sent[-1]['key']!r}), so it's written in "
                  "your code, maybe as a default: os.environ.get(\"LLM_API_KEY\", \"...\"). A key "

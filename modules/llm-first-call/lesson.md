@@ -26,7 +26,8 @@ computer. It answers like a real provider, but from a short list of prepared
 answers, so it's free, it needs no internet and no sign-up, and it always
 says exactly what this lesson shows. The checks use it too. Then, in Task 6,
 you run your finished helper on a **real model**, with a free key of your
-own, and see how a real one differs.
+own (or with Ollama, which runs a model without a key), and see how a real
+one differs.
 
 Start the module now, so your files are ready while you read:
 
@@ -104,9 +105,18 @@ like `POST /v1/chat/completions -> 200  (rule 'hello')`. The rule's name says
 which of its prepared answers it picked. Glance at it now and then: it shows
 what your code sent, and what went wrong when a request fails.
 
-To stop it, click in its terminal and press **Ctrl+C**. If it says
-`Port 8100 is already in use`, it's already running in another terminal: use
-that one.
+To stop it, click in its terminal and press **Ctrl+C**.
+
+If it says `Port 8100 is already in use`, a fake model is already running in
+another terminal, maybe one you started for another module. The message says
+which module it's for, if it can tell. Find that terminal: its first line is
+`Fake model server for ...`. If it names `llm-first-call`, use that one. If it
+names another module, its answers won't fit this lesson: press Ctrl+C there,
+and start this one again. (If you can't stop it, start this one on another
+port, `uv run course fake-llm llm-first-call --port 8101`, and write `8101`
+wherever this lesson says `8100`: in the curl command, in `first_call.py`, in
+`work/llm-first-call/.env` once you've made it, and in `BASE_URL` in
+`solution.py`.)
 
 The fake model knows two models, `course-model` and `course-small`, and takes
 any key that isn't empty. Its key in this lesson is `course-test-key`. It only
@@ -144,6 +154,11 @@ programs scan every public commit for keys within minutes. So:
 
 - **Never write a key in your code**, or in any file Git tracks.
 - **Never print it or log it**, or put it in an error message.
+- **Never paste it anywhere else** either: not in a chat, an issue, a question
+  online, or a screenshot.
+- **Set a spending limit** on your provider's website if it has one, so a
+  stolen key can't cost you much. (While your account has no payment card or
+  credit on it, there's no money a stolen key could spend.)
 
 In *HTTP and JSON APIs* you read a key from an **environment variable** with
 `os.environ` (see *Keeping a key safe*). Typing `export ...` in every new
@@ -266,9 +281,12 @@ secrets and should be committed, so others know which settings to make.
 | `.gitignore` | the `.env` line (and the course's own lines) | yes |
 
 If you ever commit a real key by mistake, deleting it in a later commit is
-not enough: it stays in the history. Delete the key on the provider's
-website, make a new one, and stop tracking the file with
-`git rm --cached .env`.
+not enough: it stays in Git's history, in every copy of the repository. So
+treat the key as leaked, even if you never pushed it: delete it on the
+provider's website, make a new one, and put the new one only in `.env`. If it
+was the `.env` file you committed, stop tracking it with
+`git rm --cached .env` (that takes the file out of Git, and leaves it on your
+disk), then commit.
 
 When you push, GitHub runs the course's checks, and GitHub has no `.env` (it
 isn't committed). The checks don't need yours: they write `.env` files of
@@ -397,11 +415,13 @@ A message has one of these **roles**:
 | `assistant` | the model | its earlier answers |
 
 A **system prompt** is a system message at the very start of the list. The
-model takes it as standing instructions, more seriously than anything a user
-says. (OpenAI's own API also accepts the role `developer` for the same thing,
-but other providers don't, so use `system`.)
+model takes it as standing instructions, and usually gives it more weight than
+what a user says. Usually, not always: a model can still be talked out of it,
+so it's no security guard. (OpenAI's own API also accepts the role `developer`
+for the same thing, but other providers don't, so use `system`.)
 
-Edit `first_call.py` so its messages are:
+Edit `first_call.py` so its messages are these (put the lines just above
+`response = httpx.post(`):
 
 ```python
 system = (
@@ -415,7 +435,8 @@ messages = [
 ]
 ```
 
-and send `"messages": messages`. Run it again:
+Then, in the `json=` line, replace the list after `"messages":` with the new
+one, and send `"messages": messages`. Run it again:
 
 ```
 A NameError means Python found a name it doesn't know. Here it's prnt: Python has no prnt, but it does have print, so it's most likely a typo. Change prnt to print and run your program again.
@@ -439,9 +460,13 @@ how the model writes. The two you'll see most:
   tokens count towards the cap too. So if a reply comes back empty, or cut off,
   raise the number.
 - **`temperature`**: how random the choice of each next word is, from `0` to
-  `2` on OpenAI-compatible APIs, `1` by default. Lower means more predictable
-  answers, higher means more varied ones. (A cousin, `top_p`, limits the
-  choice to the likeliest words. Change one or the other, not both.)
+  `2` on OpenAI-compatible APIs. The default differs from one provider to the
+  next, and is often `1`. Lower means more predictable answers, higher means
+  more varied ones. (A cousin, `top_p`, limits the choice to the likeliest
+  words. Change one or the other, not both.)
+
+In a request, both go in the body, next to `model` and `messages`. For
+example (just to read: `first_call.py` doesn't need it):
 
 ```python
 json={"model": "course-model", "messages": messages, "max_tokens": 1000, "temperature": 0.2}
@@ -513,8 +538,16 @@ in *HTTP and JSON APIs*), and the body always says why:
 | `429` | Too many requests too fast, or no credit left. Wait, then try again (the `Retry-After` header may say how long) |
 | `500`, `503` | The provider broke or is overloaded. Not your fault, and worth trying later |
 
-The fake model answers the same way. Ask it for a model it doesn't have, and
-look at the body:
+The fake model answers the same way. Ask it for a model it doesn't have:
+
+```bash
+curl http://127.0.0.1:8100/v1/chat/completions \
+  -H "Authorization: Bearer course-test-key" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gpt-9", "messages": [{"role": "user", "content": "hello"}]}'
+```
+
+curl prints the body of the answer:
 
 ```
 {"error": {"message": "The model `gpt-9` does not exist or you do not have access to it. Models here: course-model, course-small.", "type": "invalid_request_error", "param": null, "code": "model_not_found"}}
@@ -731,11 +764,13 @@ example, adds:
 
 - **Retries**: it tries a failed request again, twice by default, after a
   short wait that grows each time. It does that for connection errors and
-  for `408`, `409`, `429` and `5xx` answers.
+  for `408`, `409`, `429` and `5xx` answers (`5xx`: any status from `500` to
+  `599`).
 - **Timeouts** chosen for models: 10 minutes by default.
 - **Types**: the request's parameters are described for your editor, which
-  can then spot a misspelt one, and the reply comes back as objects (Pydantic
-  models), so you write `response.choices[0].message.content`, with dots.
+  can then spot a misspelt one, and the reply comes back as objects (made with
+  a package called Pydantic) instead of dictionaries, so you write
+  `response.choices[0].message.content`, with dots.
 - **Streaming**: you loop over the chunks, already parsed from the
   server-sent events.
 - **Settings**: it reads the key from an environment variable
@@ -792,10 +827,30 @@ Pick one of these two. Both have a free tier:
   Free models allow 20 requests a minute and 50 a day, or 1,000 a day once
   you've bought at least 10 credits.
 
-**If you can't get a key**, run a model on your own computer with
-[Ollama](https://ollama.com). It needs a fairly powerful computer and a few
-gigabytes of disk, so it may not work in a Codespace. Install it, download a
-small model with `ollama pull llama3.2:3b` (about 2 GB), and use:
+**What you send leaves your computer.** A provider stores what you send it,
+at least for a while, and free tiers often allow more: Google's terms for its
+free tier let it use what you send to improve its products, with people
+reading some of it, and OpenRouter's free models are run by other companies,
+which may keep what you send. So send a free model only text you'd be happy
+to show anyone. Take paths, names, keys and anything private out of an error
+before you paste it in. (Task 6 sends only the made-up NameError from this
+lesson.)
+
+**If you can't get a key**, run a model with [Ollama](https://ollama.com)
+instead. It runs the model itself, so there's no account and nothing leaves
+the machine. `localhost` in a URL means "the machine this code runs on", so
+Ollama must run on the same machine as your code:
+
+- **In a Codespace**, your code runs in the Codespace, so install Ollama
+  there, in a terminal: `curl -fsSL https://ollama.com/install.sh | sh`. Then
+  open another terminal (the `+`) and run `ollama serve` in it. Leave it
+  running, like the fake model.
+- **On your own computer** (Mac, Windows or Linux), use the installer from
+  [ollama.com](https://ollama.com/download). It starts Ollama for you.
+
+Then, in a terminal, download a small model, about 2.0 GB:
+`ollama pull llama3.2:3b`. A small model on a computer without a big graphics
+card is slow, but fine for two calls. Its settings:
 
 ```
 LLM_BASE_URL=http://localhost:11434/v1
@@ -803,7 +858,11 @@ LLM_API_KEY=ollama
 LLM_MODEL=llama3.2:3b
 ```
 
-(Ollama ignores the key, but your code sends one, so any text will do.)
+(Ollama ignores the key, but your code sends one, so any text will do.) If
+an error then says `Connection refused` and names port `11434` (under
+`uv run course live`, it's an `LLMError` with `502` and `couldn't reach
+localhost:11434`), Ollama isn't running on the machine your code runs on:
+start it (`ollama serve`, in a Codespace), and run your code again.
 
 Your `send_anthropic` from Task 5 could run on Anthropic's own API too, with
 `LLM_BASE_URL=https://api.anthropic.com/v1` and an Anthropic key. That's
@@ -931,9 +990,10 @@ at the bottom, for Task 6, doesn't run under `-i`.) Then call your functions:
 >>> exit()
 ```
 
-The prompt loads your file **once**, when it starts. After you edit and save
-`solution.py`, type `exit()` and run the same command again (the Up arrow key
-brings it back).
+The prompt loads your file **once**, when it starts, and reads the `.env`
+files then, once. After you edit and save `solution.py`, or a `.env` file,
+type `exit()` and run the same command again (the Up arrow key brings it
+back). Otherwise the prompt still has the old code and the old settings.
 
 If every call crashes with `httpx.ConnectError`, the fake model isn't
 running: start it in your second terminal (see *Start the fake model*). If it
@@ -956,6 +1016,8 @@ here:
 |---|---|
 | `KeyError: 'LLM_API_KEY'` | The setting isn't in the environment: no `work/llm-first-call/.env`, a typo in its name, or your file doesn't load it with `load_dotenv(HERE / ".env")`. |
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake model running? (The number is 61 on a Mac.) |
+| `Connection refused`, with port `11434` | Ollama isn't running on the machine your code runs on. In a Codespace, run `ollama serve` in another terminal (see *Getting a free key*). |
+| `httpx.ReadTimeout: timed out` | The model took longer to answer than your code waits. Did you pass `timeout=TIMEOUT`? httpx's own default is 5 seconds. |
 | `httpx.HTTPStatusError: Client error '401 Unauthorized' ...` | No key, or not `Bearer <key>`. The fake model's terminal and the body say which. |
 | `httpx.HTTPStatusError: Client error '404 Not Found' ...` | A wrong URL (look for `/v1` twice, or missing), or a model name the provider doesn't have. |
 | `httpx.HTTPStatusError: Client error '400 Bad Request' ...` | The body is wrong. `err.response.text` says exactly what. |
@@ -984,6 +1046,13 @@ Each task adds to the same file: first one message, then a system prompt,
 then a whole conversation, then settings that work for any provider, then an
 adapter for Anthropic's API. Then you run it on a real model. An optional
 last task streams the reply.
+
+**Plan for Task 6 now.** Tasks 1 to 5 need only the fake model. Task 6, the
+last required task, runs your helper on a real model, so it needs either a
+free key (from Google AI Studio or OpenRouter, which needs an account and a
+web browser) or Ollama running on the machine your code runs on (a download
+of about 2 GB). The module isn't complete without it. See *Getting a free
+key* for both.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start llm-first-call` now.)
@@ -1052,11 +1121,13 @@ module's `.env`, and gives back the text of the model's reply:
    with `"hello"`. Then check. The checks also look at your Git setup: they
    want both `.env` files ignored, and no `.env` tracked anywhere.
 
-Then commit and push your work. Run `git status` first: `solution.py` should
-be in the list, and no `.env` may be.
+Then commit and push your work. Check what you're about to commit first.
+While nothing in `work/llm-first-call/` has been committed yet, plain
+`git status` lists only the folder, not the files in it, so add `-uall` to
+see each file: `solution.py` should be in the list, and no `.env` may be.
 
 ```bash
-git status
+git status -uall
 git add -A
 git commit -m "llm-first-call: send one message"
 git push
@@ -1074,7 +1145,8 @@ model's explanation:
 
 1. Write your system prompt in `SYSTEM_PROMPT`, between the quotes (see
    *Roles and the system prompt*). Say who it's helping, what to do, and how
-   long to make it. To spread it over several lines, put it in brackets, one
+   long to make it: a sentence or two, not a few words (the check wants at
+   least eight words). To spread it over several lines, put it in brackets, one
    piece of text per line, as in that section.
 2. In `explain`, build the list: first
    `{"role": "system", "content": SYSTEM_PROMPT}`, then
@@ -1135,8 +1207,10 @@ providers*), and make its errors say why (see *When the API says no*):
    and turn `httpx.HTTPStatusError` into an `LLMError` with the status and
    `err.response.text`, `from err`.
 4. Try it: in `work/llm-first-call/.env`, change `LLM_MODEL` to
-   `course-small` and ask again (the fake model's terminal shows the
-   request); then to `course-giant`, which doesn't exist:
+   `course-small`, save it, and ask again (the fake model's terminal shows the
+   request); then to `course-giant`, which doesn't exist. The prompt reads
+   `.env` only when it starts, so after each change to `.env`, type `exit()`
+   and start the prompt again before you ask:
 
    ```
    >>> send([{"role": "user", "content": "hello"}])
@@ -1245,7 +1319,10 @@ lesson shows.
 ### Task 7: Stream the reply
 
 This task is **optional**: the module is complete without it, and finishing
-it earns a ⭐ on your progress page.
+it earns a ⭐ on your progress page. `uv run course check` shows what's wrong
+with it only once every required task, Task 6 included, is done. Until then,
+if it doesn't pass yet, it shows only `☆ Task 7 (optional)`. You can still
+try it at the prompt.
 
 `stream(messages)` is like `send`, but it **yields** the reply's text piece by
 piece, as the model writes it (see *Streaming: server-sent events*):
@@ -1262,9 +1339,9 @@ line after each piece, and `flush=True` shows each piece straight away.)
 
 1. Start with `base_url, key, model = settings()`, and a body like `send`'s,
    plus `"stream": True`.
-2. `with httpx.stream("POST", f"{base_url}/chat/completions", headers=...,
-   json=body, timeout=TIMEOUT) as response:`, then, inside it,
-   `response.raise_for_status()`.
+2. `with httpx.stream("POST", f"{base_url}/chat/completions",
+   headers={"Authorization": f"Bearer {key}"}, json=body, timeout=TIMEOUT)
+   as response:`, then, inside it, `response.raise_for_status()`.
 3. Loop over `response.iter_lines()`. Skip every line that doesn't start with
    `"data:"` (the blank lines between events). Take the rest of the line:
    `data = line.removeprefix("data:").strip()`.

@@ -542,6 +542,10 @@ MISTAKES = {
                             ("is a LIST of choices",)),
     "wrong_path": (dict(send=swap(SEND, '/chat/completions"', '/chat/completion"')),
                    ("sent POST /v1/chat/completion, which isn't the model's address",)),
+    "no_timeout": (dict(send=swap(SEND, "            timeout=TIMEOUT,\n", "")),
+                   ("waited at most 5 seconds for the answer", "Add timeout=TIMEOUT")),
+    "key_from_getenv": (dict(settings=swap(SETTINGS, 'os.environ["LLM_API_KEY"]', 'os.getenv("LLM_API_KEY")')),
+                        ("with the key None",)),
     "sends_its_own_messages": (dict(send=swap(SEND, '"messages": messages', '"messages": [messages[-1]]'),
                                     explain=EXPLAIN), ("Send the list it was given, as it is",)),
     # Task 2
@@ -594,7 +598,8 @@ def chat_turn(history, text):
     return reply
 '''), ("append it BEFORE you send",)),
     # Task 4
-    "still_uses_the_constants": (dict(send=SEND_TASK2), ("still sent its request to BASE_URL",)),
+    "still_uses_the_constants": (dict(send=SEND_TASK2), ("still sent its request to BASE_URL",
+                                                         "(same problem as above)")),
     "no_rstrip": (dict(settings=swap(SETTINGS, '.rstrip("/")', "")), ("with two slashes",)),
     "model_default": (dict(settings=swap(SETTINGS, 'os.environ["LLM_MODEL"]',
                                          'os.environ.get("LLM_MODEL", "course-model")')),
@@ -643,6 +648,18 @@ def settings():
                                        ("the OpenAI-compatible address",)),
     "anthropic_no_system_field": (dict(anthropic=swap(ANTHROPIC, '    if system:\n        body["system"] = system\n', "")),
                                   ("sent no top-level \"system\" field",)),
+    "anthropic_system_from_the_first_message": (
+        dict(anthropic=swap(ANTHROPIC, '"\\n\\n".join(m["content"] for m in messages if m["role"] == "system")',
+                            'messages[0]["content"]')),
+        ("but there was no system message",)),
+    "anthropic_other_version": (dict(anthropic=swap(ANTHROPIC, '"anthropic-version": ANTHROPIC_VERSION',
+                                                    '"anthropic-version": "2023-06-01"')),
+                                ("sent the header anthropic-version: 2023-06-01",)),
+    "anthropic_temperature": (dict(anthropic=swap(ANTHROPIC, '"max_tokens": MAX_TOKENS,\n',
+                                                  '"max_tokens": MAX_TOKENS,\n        "temperature": 0.2,\n')),
+                              ("sent a temperature",)),
+    "anthropic_no_timeout": (dict(anthropic=swap(ANTHROPIC, "            timeout=TIMEOUT,\n", "")),
+                             ("waited at most 5 seconds for the answer",)),
     "anthropic_error_escapes": (dict(anthropic=swap(ANTHROPIC, "except httpx.HTTPStatusError as err:", "except httpx.ConnectError as err:")),
                                 ("crashed with httpx's own error",)),
 }
@@ -654,6 +671,8 @@ OPTIONAL_MISTAKES = {
                            ("Not every line of the stream is JSON",)),
     "stream_parses_blank_lines": (dict(stream=swap(STREAM, '            if not line.startswith("data:"):\n                continue\n', "")),
                                   ("Not every line of the stream is JSON",)),
+    "stream_without_a_timeout": (dict(stream=swap(STREAM, "        timeout=TIMEOUT,\n", "")),
+                                 ("waited at most 5 seconds for the answer",)),
     "stream_yields_none": (dict(stream=swap(STREAM, "            if piece:\n                yield piece", "            yield piece")),
                            ("yielded None",)),
     "stream_waits_for_everything": (dict(stream='''
@@ -785,6 +804,29 @@ def chat_turn(history, text):
     answer = send(history)
     history.append({"role": "assistant", "content": answer})
     return answer
+''', stream='''
+
+def pieces_of(response):
+    try:
+        for line in response.iter_lines():
+            if line.startswith("data: ") and line != "data: [DONE]":
+                chunk = json.loads(line[6:])
+                if chunk["choices"] and chunk["choices"][0]["delta"].get("content"):
+                    yield chunk["choices"][0]["delta"]["content"]
+    finally:
+        response.close()
+
+
+def stream(messages):
+    # Not a generator itself: it gives back the generator a helper makes.
+    base_url, key, model = settings()
+    body = {"model": model, "messages": messages, "max_tokens": MAX_TOKENS, "stream": True}
+    client = httpx.Client(timeout=httpx.Timeout(TIMEOUT))
+    request = client.build_request("POST", f"{base_url}/chat/completions", json=body,
+                                   headers={"Authorization": f"Bearer {key}"})
+    response = client.send(request, stream=True)
+    response.raise_for_status()
+    return pieces_of(response)
 '''),
 ])
 def test_other_correct_solutions_pass(learner, code):

@@ -5,8 +5,8 @@ import json
 import time
 
 from _checks import (
-    CHECK_KEY, ERROR, EXPLAINED, STREAMING, TASK7, check_openai_request, env_for, explain_crash,
-    fake_llm, get_function, learner,
+    CHECK_KEY, ERROR, EXPLAINED, STREAMING, TASK7, check_openai_request, env_for, expect_timeout,
+    explain_crash, fake_llm, get_function, learner, read_timeouts,
 )
 
 from course.testing import FriendlyFailure, expect, fail
@@ -24,12 +24,15 @@ def collect(module, llm):
     before = len(llm.model_requests)
     pieces, error = [], None
     try:
-        result = stream(MESSAGES)
-        if isinstance(result, (str, list)) or result is None:
-            fail(f"{WHAT} gave back {str(result)[:120]!r} all at once. stream() should hand over "
-                 "each piece as it arrives, with yield piece, instead of return.", see=STREAMING)
-        for piece in result:
-            pieces.append((time.monotonic(), piece))
+        with read_timeouts() as timeouts:
+            result = stream(MESSAGES)
+            if not inspect.isgenerator(result):
+                fail(f"{WHAT} gave back {str(result)[:120]!r} all at once: stream() has no yield "
+                     "in it, so it can't hand over pieces as they arrive. Write yield piece for "
+                     "each piece of text, instead of collecting them and returning them.",
+                     see=STREAMING)
+            for piece in result:
+                pieces.append((time.monotonic(), piece))
     except NotImplementedError:
         fail("stream() isn't written yet. Replace its `raise NotImplementedError` line with your "
              "code (Task 7).", see=TASK7)
@@ -58,18 +61,13 @@ def collect(module, llm):
                  "None there. Yield a piece only if it holds text: if piece: yield piece.",
                  see=STREAMING)
         explain_crash(WHAT, error, STREAMING)
+    expect_timeout(WHAT, timeouts, see=TASK7)
     return pieces, body
 
 
 def test_stream_yields_the_reply_in_pieces():
     """stream() asks for a stream, and yields pieces of text that make up the whole reply"""
     with fake_llm(api_key=CHECK_KEY) as llm, learner(env_for(llm)) as module:
-        if not inspect.isgeneratorfunction(get_function(module, "stream")):
-            source = inspect.getsource(module.stream) if hasattr(module, "stream") else ""
-            if "NotImplementedError" not in source:
-                fail("stream() has no yield in it, so it can't hand over pieces as they arrive. "
-                     "Write yield piece for each piece of text, instead of collecting them and "
-                     "returning them.", see=STREAMING)
         pieces, body = collect(module, llm)
         texts = [p for _, p in pieces]
         if not texts:

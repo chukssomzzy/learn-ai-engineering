@@ -2,13 +2,25 @@
 
 from _checks import (
     CHECK_KEY, DEAD_URL, ERROR, ERRORS, KEYS, PROVIDERS, TASK4, WRONG_KEY, attempt,
-    check_openai_request, env_for, error_class, explain_crash, fake_llm, get_function, httpx,
-    learner, model_requests,
+    check_openai_request, env_for, error_class, expect_timeout, explain_crash, fake_llm,
+    get_function, httpx, learner, model_requests, read_timeouts,
 )
 
 from course.testing import expect, fail
 
 MESSAGES = [{"role": "user", "content": ERROR}]
+DOTENV_DEAD_URL = "http://127.0.0.1:9/from-dotenv/v1"  # nothing listens there either
+STILL_BASE_URL = ("send(...) still sent its request to BASE_URL, the address written in your file. "
+                  "From now on the address comes only from .env: use base_url, key, model = "
+                  "settings() in send().")
+
+
+def still_uses_base_url(error):
+    """Whether send() crashed trying to reach the starter's BASE_URL (DEAD_URL in the checks)."""
+    if httpx is None or not isinstance(error, httpx.ConnectError):
+        return False
+    request = getattr(error, "_request", None)
+    return request is not None and str(request.url).startswith(DEAD_URL + "/")
 
 
 def test_settings_come_from_env():
@@ -44,7 +56,8 @@ def test_send_takes_everything_from_env():
         send = get_function(module, "send")
         what = "send(...) with LLM_BASE_URL ending in / and LLM_MODEL=course-small"
         before = len(llm.model_requests)
-        value, error, printed = attempt(what, send, MESSAGES)
+        with read_timeouts() as timeouts:
+            value, error, printed = attempt(what, send, MESSAGES)
         doubled = [r for r in llm.requests if "//" in r["path"]]
         if doubled:
             fail(f"{what} sent its request to {doubled[-1]['path']}, with two slashes: the base URL "
@@ -53,12 +66,8 @@ def test_send_takes_everything_from_env():
                  "os.environ[\"LLM_BASE_URL\"].rstrip(\"/\").", see=PROVIDERS)
         body = check_openai_request(llm, what, before, model="course-small", see=PROVIDERS)
         if body is None:
-            if httpx is not None and isinstance(error, httpx.ConnectError):
-                url = str(getattr(error, "request", None) and error.request.url)
-                if url.startswith(DEAD_URL):
-                    fail(f"{what} still sent its request to BASE_URL, the address written in your "
-                         "file. From now on the address comes only from .env: use "
-                         "base_url, key, model = settings() in send().", see=PROVIDERS)
+            if still_uses_base_url(error):
+                fail(STILL_BASE_URL, see=PROVIDERS)
             if error is not None:
                 explain_crash(what, error, TASK4)
             fail(f"{what} didn't send anything to the model the checks started, at the address "
@@ -66,17 +75,21 @@ def test_send_takes_everything_from_env():
         if error is not None:
             explain_crash(what, error, TASK4)
         expect(value is not None, f"{what} gave back None: return the reply's text.", see=TASK4)
+        expect_timeout(what, timeouts)
 
 
 def test_a_setting_already_in_the_environment_wins():
     """a setting already in the environment wins over .env, as `uv run course live` needs"""
     with fake_llm(api_key=CHECK_KEY) as llm, learner(
-            env_for(llm, LLM_BASE_URL=DEAD_URL), environ={"LLM_BASE_URL": llm.base_url}) as module:
+            env_for(llm, LLM_BASE_URL=DOTENV_DEAD_URL),
+            environ={"LLM_BASE_URL": llm.base_url}) as module:
         send = get_function(module, "send")
         what = "send(...) with LLM_BASE_URL already set in the environment"
         before = len(llm.model_requests)
         value, error, printed = attempt(what, send, MESSAGES)
         if len(llm.model_requests) == before:
+            if still_uses_base_url(error):
+                fail(STILL_BASE_URL, see=PROVIDERS)
             if httpx is not None and isinstance(error, httpx.ConnectError):
                 fail(f"{what} sent its request to the LLM_BASE_URL in .env instead. `uv run course "
                      "live` puts its own LLM_BASE_URL in the environment, and a setting already "

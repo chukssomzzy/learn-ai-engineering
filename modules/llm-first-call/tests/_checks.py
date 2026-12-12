@@ -211,6 +211,38 @@ def raised_in(exc):
     return name
 
 
+@contextlib.contextmanager
+def read_timeouts():
+    """The read timeout (in seconds, or None for none) of every request httpx sends in the block."""
+    seen = []
+    if httpx is None:
+        yield seen
+        return
+    original = httpx.Client._send_single_request
+
+    def send_single_request(client, request):
+        seen.append((request.extensions.get("timeout") or {}).get("read"))
+        return original(client, request)
+
+    httpx.Client._send_single_request = send_single_request
+    try:
+        yield seen
+    finally:
+        httpx.Client._send_single_request = original
+
+
+DEFAULT_TIMEOUT = 5.0  # httpx's own: too short for many real models
+
+
+def expect_timeout(what, seen, see=FIRST_CALL):
+    """The learner's request waited longer than httpx's default 5 seconds for the answer."""
+    if DEFAULT_TIMEOUT in seen:
+        fail(f"{what} waited at most 5 seconds for the answer: httpx's default, because the "
+             "request has no timeout=. The fake model answers at once, but a real model can take "
+             "longer to write its answer, and then your code stops with httpx.ReadTimeout. Add "
+             "timeout=TIMEOUT to the request.", see=see)
+
+
 def attempt(what, func, *args):
     """Call func(*args). Returns (value, error, printed): at most one of value/error is set."""
     out = io.StringIO()
@@ -432,12 +464,14 @@ def call_and_check(module, llm, func_name, args, what, see, model="course-model"
     """Call one of the learner's functions; check the request it sent. Returns (value, body)."""
     func = get_function(module, func_name)
     before = len(llm.model_requests)
-    value, error, printed = attempt(what, func, *args)
+    with read_timeouts() as timeouts:
+        value, error, printed = attempt(what, func, *args)
     body = check_openai_request(llm, what, before, model, see)
     if body is None:
         nothing_sent(what, error)
     if error is not None:
         explain_crash(what, error, see)
+    expect_timeout(what, timeouts)
     return value, printed, body
 
 

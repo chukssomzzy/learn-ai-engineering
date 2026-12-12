@@ -20,12 +20,14 @@ questions:
     a: Keep it in `.env`, and list `.env` in `.gitignore`
     b: 'Write it in your code as a default: `os.environ.get("LLM_API_KEY", "<your key>")`'
     c: Commit a `.env.example` that holds the setting names with placeholder values, never a real key
-    d: If a key was pushed to GitHub, delete it on the provider's website and make a new one
-    e: Put the line `.env*` in `.gitignore`, so every file starting with .env is ignored
-  see: lesson.md#keeping-the-key-out-of-your-code-env
-  salt: e44d1a22
+    d: If a key was ever committed, even in a commit you never pushed, delete it on the provider's
+      website and make a new one
+    e: If you commit a key by mistake, delete it from the file and commit again, which takes it out
+      of Git
+  see: lesson.md#keeping-env-out-of-git-gitignore
+  salt: 66969a1e
   answers:
-  - 5711a22a824437c3d04296ddceb48092ab8d36153d208daeac85626509db5893
+  - acca3c98c8d24ca4a44abe67338993462b8478c3ce1f88b18c26fc2a3519f5b8
 - id: q3
   type: choice
   prompt: After the model explained your NameError, you send a new request whose only message is "How

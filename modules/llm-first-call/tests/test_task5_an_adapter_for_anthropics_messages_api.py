@@ -1,9 +1,10 @@
 """An adapter for Anthropic's Messages API"""
 
 from _checks import (
-    ANTHROPIC, CHECK_KEY, ERROR, ERRORS, EXPLAINED, FIXED, FOLLOW_UP, TASK5, WRONG_KEY, attempt,
-    check_body, env_for, error_class, expect_text, explain_crash, fake_llm, get_function, httpx,
-    learner, mask, model_requests,
+    ANTHROPIC, CHECK_KEY, ERROR, ERRORS, EXPLAINED, FIXED, FOLLOW_UP, PARAMS, TASK5, WRONG_KEY,
+    attempt,
+    check_body, env_for, error_class, expect_text, expect_timeout, explain_crash, fake_llm,
+    get_function, httpx, learner, mask, model_requests, read_timeouts,
 )
 
 from course.testing import expect, fail
@@ -24,7 +25,8 @@ def adapted(module, llm, messages, what):
     """Call send_anthropic(messages); check the request's headers and shape. Returns (value, body)."""
     send_anthropic = get_function(module, "send_anthropic")
     before = len(llm.model_requests)
-    value, error, printed = attempt(what, send_anthropic, messages)
+    with read_timeouts() as timeouts:
+        value, error, printed = attempt(what, send_anthropic, messages)
     sent = model_requests(llm, before)
     if not sent:
         wrong = [r for r in llm.requests if r["path"] != PATH]
@@ -59,6 +61,10 @@ def adapted(module, llm, messages, what):
         fail(f"{what} sent no anthropic-version header, and Anthropic's API refuses a request "
              "without one. Add \"anthropic-version\": ANTHROPIC_VERSION to the headers.",
              see=ANTHROPIC)
+    if headers["anthropic-version"] != module.ANTHROPIC_VERSION:
+        fail(f"{what} sent the header anthropic-version: {headers['anthropic-version']}. Send "
+             f"ANTHROPIC_VERSION from the top of the file ({module.ANTHROPIC_VERSION}): the "
+             "version your code is written for.", see=ANTHROPIC)
     body = check_body(what, req, see=ANTHROPIC)
     roles = [m.get("role") if isinstance(m, dict) else m for m in body["messages"]]
     if "system" in roles:
@@ -73,6 +79,9 @@ def adapted(module, llm, messages, what):
     if body["model"] != "course-model":
         fail(f"{what} asked for the model {body['model']!r}, but LLM_MODEL in .env is "
              "course-model. Take it from settings().", see=ANTHROPIC)
+    if "temperature" in body:
+        fail(f"{what} sent a temperature. Anthropic's API (since its version 2026-10-21) refuses "
+             "temperature with a 400: leave it out of the body.", see=PARAMS)
     if "stream" in body and body["stream"]:
         fail(f"{what} sent \"stream\": true. send_anthropic() waits for the whole reply: leave "
              "stream out.", see=ANTHROPIC)
@@ -88,6 +97,7 @@ def adapted(module, llm, messages, what):
         fail(f"{what} gave back the list of content blocks ({str(value)[:120]}). Give back their "
              "text, joined into one string: \"\".join(block[\"text\"] for block in blocks if "
              "block[\"type\"] == \"text\").", see=ANTHROPIC)
+    expect_timeout(what, timeouts, see=TASK5)
     return value, printed, body
 
 
@@ -128,10 +138,20 @@ def test_works_for_a_whole_conversation():
 
 
 def test_no_system_message_no_system_field():
-    """with no system message, send_anthropic() still works"""
+    """with no system message, send_anthropic() sends no system field, and only the user message"""
     with fake_llm(api_key=CHECK_KEY) as llm, learner(env_for(llm)) as module:
         what = "send_anthropic([user message])"
-        value, printed, body = adapted(module, llm, [{"role": "user", "content": "hello"}], what)
+        message = {"role": "user", "content": "hello"}
+        value, printed, body = adapted(module, llm, [dict(message)], what)
+        if system_text(body.get("system")):
+            fail(f"{what} sent the system field {str(body['system'])[:160]!r}, but there was no "
+                 "system message. Take the system text only from the messages whose role is "
+                 "\"system\" (not from messages[0]), and add body[\"system\"] only if there is "
+                 "some: if system: body[\"system\"] = system.", see=TASK5)
+        if body["messages"] != [message] and body["messages"] != [
+                {"role": "user", "content": [{"type": "text", "text": "hello"}]}]:
+            fail(f"{what} sent the messages {str(body['messages'])[:200]}. With no system message, "
+                 "send every message as it is: here, the one user message.", see=TASK5)
         expect_text(what, value, printed, "Hello! Paste a Python error message and I'll explain it.",
                     ANTHROPIC)
 
