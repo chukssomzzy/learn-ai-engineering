@@ -95,6 +95,28 @@ def test_greet():
 - Git checks read **committed** state (`git show HEAD:...`, `git log`).
 - Scenario and bundle checks assert on content and messages, never on hashes.
 
+### Platform tests in CI
+
+`.github/workflows/platform.yml` runs the platform's own tests (`tests/`) in
+four shards per Python version, each its own job, so a run takes minutes
+rather than half an hour. [pytest-split](https://jerry-git.github.io/pytest-split/)
+picks the shards so they take about the same time, using each test's time in
+`.test_durations`. A new test that isn't in the file yet counts as the average
+test, so the file only needs refreshing when one shard gets noticeably slower
+than the others.
+
+Every CI job uploads the times it measured as an artifact
+(`durations-<python>-<group>`). To refresh, take them from a recent green run
+on `main` rather than running the whole suite yourself:
+
+```bash
+gh run list --workflow platform.yml --branch main --status success --limit 1
+gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
+jq -s 'add' /tmp/durations/*/.test_durations > .test_durations
+```
+
+Commit `.test_durations` in a `ci:` pull request.
+
 ## Releasing
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please).
@@ -105,7 +127,8 @@ Nobody pushes to `main` or creates tags by hand.
    - `feat: add the branches-and-PRs module` (new module or feature → minor bump)
    - `fix: clarify the git-undo bundle step` (fix → patch bump)
    - `docs:`, `test:`, `ci:`, `chore:` (no release on their own)
-2. CI runs the course check and the platform tests (`uv run pytest`) on the PR.
+2. CI runs the course check and the platform tests (`uv run pytest`, in four
+   shards: see [Platform tests in CI](#platform-tests-in-ci)) on the PR.
 3. **Squash-merge** it, so the PR title becomes the one commit on `main`.
 4. release-please opens (or updates) a **release PR** that bumps the version in
    `pyproject.toml` and `course.toml` and updates `CHANGELOG.md`.
