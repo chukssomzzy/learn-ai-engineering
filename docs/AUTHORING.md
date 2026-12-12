@@ -377,8 +377,9 @@ How this compares with the real providers (their docs, checked 2026-12-12):
 - **OpenAI** ([prompt caching guide](https://developers.openai.com/api/docs/guides/prompt-caching)):
   caching is automatic. For GPT-5.6 and later the minimum cacheable prefix is 1,024 tokens and
   `cached_tokens` is the exact boundary; for earlier models the minimum "varies by request
-  settings" and `cached_tokens` is rounded down to a multiple of 128. The defaults here, 1,024
-  and 128, are the long-standing combination; set `"block": 1` for the newer exact reporting.
+  settings" and `cached_tokens` is rounded down to a multiple of 128. No current model is
+  documented with both, so the defaults here (1,024 and 128) are a simplification that mixes
+  the two: set `"block": 1` to mimic GPT-5.6's exact reporting.
   The guide now shows `usage.input_tokens_details.cached_tokens` (the Responses API); Chat
   Completions reports `usage.prompt_tokens_details.cached_tokens`.
 - **Gemini** ([context caching](https://aistudio.google.com/docs/caching)): implicit
@@ -694,12 +695,16 @@ vectors = embed(texts)          # np.ndarray, shape (len(texts), 384), float32, 
   characters: loading the model (importing sentence-transformers and torch, then reading the
   weights) about 8 to 16 seconds; embedding all 256 chunks 8.8 seconds with 2 threads, 12.5
   seconds with 1 (a 2-core Codespace gets 1), 6.6 with 8; the same texts again, under 0.01
-  seconds. A check that embeds the corpus fits in the default 120-second `check_timeout`, but
-  embed it once per check process, not once per test file's subprocess.
+  seconds. These weren't measured on a 2-core Linux machine (a Codespace, GitHub's runner),
+  which will be slower: a module whose checks embed the corpus should set `check_timeout`
+  above the default 120 seconds (300 is a safe start), and embed the corpus once per check
+  process (one pytest run), relying on `embed()`'s cache for the rest.
 - **The packages**: `sentence-transformers`, `torch` (from PyTorch's CPU-only index on Linux and
   Windows; PyPI's wheels on macOS), `psycopg[binary]` and `pgvector`, all in the `llm` group, so
-  every learner installs them with `uv sync` from module 0: about 305 MB of downloads and 1.1 GB
-  installed on Linux x86_64 (torch's CPU wheel alone is 210 MB), against 7 MB and 44 MB before.
+  every learner installs them with `uv sync` from module 0. Downloads, from the lock: about
+  305 MB on Linux x86_64 (torch's CPU wheel alone is 210 MB), 270 MB on Linux aarch64, 225 MB on
+  Windows and macOS arm64, against about 7 MB before. Installed: 1.1 GB on Linux aarch64
+  (measured in Docker) and 876 MB on macOS arm64, against 44 MB before (macOS).
   There is no torch for Intel Macs (x86_64 macOS) any more, so `uv sync` fails there.
 
 ### CI

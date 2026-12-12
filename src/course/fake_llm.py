@@ -1260,17 +1260,17 @@ def serve(script_path: Path, slug: str, port: int = PORT) -> int:
         print(_port_in_use(port, slug), file=sys.stderr)
         return 1
     server.slug = slug
-    if script.get("embedding_models"):
-        print("Loading the embedding model...", flush=True)
-        server.preload()
-        if server.model_error:
-            print(f"Warning: {getattr(server.model_error, 'friendly', server.model_error)}",
-                  file=sys.stderr, flush=True)
     keys = script.get("api_keys")
     key_line = (f"It accepts only the key {keys[0]}" if keys and len(keys) == 1 else
                 f"It accepts only these keys: {', '.join(keys)}" if keys else
                 f"Any key that isn't empty works, for example {TEST_KEY}")
     print(f"Fake model server for {slug}, with {', '.join(server.model_names())}", flush=True)
+    if script.get("embedding_models"):  # before Ready:, so the first request never waits for it
+        print("  Loading the embedding model...", flush=True)
+        server.preload()
+        if server.model_error:
+            print(f"Warning: {getattr(server.model_error, 'friendly', server.model_error)}",
+                  file=sys.stderr, flush=True)
     print(f"  OpenAI-compatible base URL: {server.base_url}", flush=True)
     print(f"  Anthropic-style messages:   {server.url}/v1/messages", flush=True)
     if script.get("embedding_models"):
