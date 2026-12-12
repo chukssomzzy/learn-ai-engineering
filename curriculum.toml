@@ -182,3 +182,10 @@ title = "Your first model call"
 track = "LLM application engineering"
 requires = ["llm-basics", "python-http"]
 live = "uv run python work/llm-first-call/solution.py"
+
+[[module]]
+slug = "llm-prompting"
+title = "Prompt engineering"
+track = "LLM application engineering"
+requires = ["llm-first-call"]
+live = "uv run python work/llm-prompting/run_eval.py"

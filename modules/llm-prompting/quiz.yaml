@@ -1,0 +1,101 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Your prompt lists the four labels, but the model answers "This looks like a billing ticket
+    to me." instead of "billing". What should you add to the prompt?
+  options:
+    a: Few-shot examples
+    b: An instruction to answer with the label only
+    c: A higher temperature
+    d: The model's name
+  see: lesson.md#clear-instructions
+  salt: 5286b660
+  answers:
+  - f568712a9fbdbd9e9fbeb3bc17c9ec6f1858b154ac2147db355934cd393748f8
+- id: q2
+  type: choice
+  prompt: What are few-shot examples?
+  options:
+    a: A few tickets the model gets wrong, listed after the score
+    b: Example inputs with their right answers, put in the prompt to show the model what you want
+    c: The tickets in the eval set
+    d: Short prompts of a few words
+  see: lesson.md#few-shot-examples
+  salt: f6dd2e65
+  answers:
+  - 21e64903b27b6f921f9ab5bf10dbb84d9d4a4fe6d02834f48c2a2494efd73472
+- id: q3
+  type: choice
+  prompt: Why does the prompt put the ticket between `<ticket>` and `</ticket>`?
+  options:
+    a: The API refuses a prompt without tags
+    b: So the model can tell where the ticket starts and stops, apart from your instructions
+    c: Tags make the request cheaper
+    d: So that Git ignores the ticket
+  see: lesson.md#delimiters
+  salt: fe98ad70
+  answers:
+  - 02ccae33bb6deb5f23a5cbad00df1a08def974b2980263d2b6061ae4da9f9f6a
+- id: q4
+  type: multi
+  prompt: Which of these help against prompt injection, a ticket that tries to give the model orders?
+    (Pick every one that does, e.g. `a,b`.)
+  options:
+    a: Putting the ticket between delimiters
+    b: Saying in your instructions that the text between them is data, not instructions
+    c: Checking the answer is one of your labels before your code acts on it
+    d: Using eval set tickets as your few-shot examples
+    e: Raising the temperature
+  see: lesson.md#defensive-prompting
+  salt: c8c74e9e
+  answers:
+  - fec01e905d5f99d48cbb1c0bf9bc5d1ddaa9c7bf748dc99922ed202f9f63e1c9
+- id: q5
+  type: token
+  prompt: 'Which word goes in the gap, to fill in a template''s variables by name?  `template.____(labels=labels,
+    ticket=ticket)`'
+  see: lesson.md#prompt-templates
+  salt: e11936fe
+  answers:
+  - 97f3f26cf8e53a349a54e575f59fe1d02e9941662ebc8c1c3f1f780d84c0996d
+  - f0271e8aa4980051c8434532fdc0378e7e5f7dfcfd7db8cd978966f9ade51b5d
+  - 805d6d521723d9dfeb9205aa49f818f2207735c91af779cf8deeb8957f6c9bbf
+  - e8474f5883c9b9baae9d92fda7ad788ada700579a7bc209d450fcbd763dd1f92
+- id: q6
+  type: choice
+  prompt: On your 20-ticket eval set, prompt A scores 0.80 and prompt B scores 0.85. What is the honest
+    conclusion?
+  options:
+    a: B is better, by 5 points
+    b: The difference is one ticket, which could be noise; look at which tickets changed, and use
+      more tickets before deciding
+    c: A is better, because it is simpler
+    d: Both prompts are the same, since 20 tickets can't measure anything
+  see: lesson.md#a-small-eval-set-is-a-rough-measure
+  salt: 25a00298
+  answers:
+  - 53b6aee7ca7b6d8743b610a0fa39c15fb0c00c2a0177116060e4aed7ffb10ab0
+- id: q7
+  type: choice
+  prompt: Why must your few-shot examples never be tickets from the eval set?
+  options:
+    a: The model refuses to read the same ticket twice
+    b: It makes the prompt too long for the model
+    c: The score goes up for those tickets without telling you how the prompt does on tickets it
+      hasn't seen
+    d: The eval set file can't be read twice
+  see: lesson.md#never-test-on-your-examples
+  salt: 62b3e3fd
+  answers:
+  - ee190c9744d9be85641fe2d6d96e03c36889588e5903e1f9ef179901b8ca3d8b
+- id: q8
+  type: token
+  prompt: Your prompt gets 18 of the 20 eval tickets right. What is its accuracy, as a decimal number
+    between 0 and 1, the way score() gives it back?
+  see: lesson.md#accuracy-and-misses
+  salt: 3b95c808
+  answers:
+  - b93bd29a310252e1b77b2151eddc641a4dc63dc808c9273f13b25933992c5097
+  - 148c2b96ed1a97f25e6c461350fb793cbc3e929271edc9be4388452f7dc898aa
+  - a98093a005b9904fd99526664978087149a5b4750cedd00d64b4bd7c09edb07c
