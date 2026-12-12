@@ -154,8 +154,10 @@ What happens when you go over:
   so. A few cut the input down for you, which can silently drop the part you
   cared about.
 - **The output runs out of room**, or reaches the limit on output tokens you
-  set: the reply stops mid-sentence. The reply says why it stopped; module 28
-  shows how to spot it.
+  set: the reply stops mid-sentence. You set that limit with a parameter in
+  the request: `max_tokens` in most chat APIs (OpenAI's newer name for it is
+  `max_completion_tokens`). The reply says why it stopped; module 28,
+  *Structured output*, shows how to spot it.
 
 A long chat fills the window turn after turn (see the next section). Keeping
 the history inside it is your program's job: see *Fitting a long chat into
@@ -200,6 +202,11 @@ cut-off**. It knows nothing that happened after it. Ask about a library
 released last month, a price that changed, or this week's news, and it may
 answer confidently with something that was true once, or invent something
 that never was.
+
+Making things up like this is called **hallucination**, and it isn't only
+about recent events. A model can state a wrong fact, a function that doesn't
+exist or a source nobody wrote, in the same confident tone as a right answer.
+Sounding sure is not evidence: check anything that matters.
 
 What this means for you as a builder:
 
@@ -291,8 +298,8 @@ True
 
 ## Temperature
 
-**Temperature** changes how sure of itself the model sounds. Divide every
-score by the temperature **before** `math.exp`:
+**Temperature** changes how strongly the pick favours the top-scoring
+tokens. Divide every score by the temperature **before** `math.exp`:
 
 ```python
 >>> def softmax_at(scores, temperature):
@@ -321,7 +328,9 @@ score by the temperature **before** `math.exp`:
 APIs take a temperature from 0 to 1 or from 0 to 2, depending on the
 provider, and most use 1 when you don't send one. Low values suit tasks with one
 right answer (pulling facts out of text, classifying); higher values suit
-brainstorming and writing.
+brainstorming and writing. A low temperature makes the output more
+**repeatable**, not more **correct**: if the top-scoring token is wrong, the
+model now picks it nearly every time.
 
 ## Top-p
 
@@ -430,6 +439,39 @@ So don't send a temperature to a reasoning model unless its docs say it takes
 one. If your program talks to several models, leave it out for those that
 don't.
 
+## The KV cache
+
+Inside the model, a step called **attention** lets each token look back at
+the tokens before it, to work out which of them matter. For that, every token
+the model has processed gets two lists of numbers, its **keys** and
+**values**. While it writes a reply, the model keeps the keys and values of
+every token so far in memory: the **KV cache**. So each new token needs work
+only for itself; the earlier ones are read from the cache, not worked out
+again.
+
+That explains a pattern you'll see in every reply. Before the first output
+token, the model processes your whole prompt at once, a step often called
+**prefill**: the longer the prompt, the longer the wait. After that, the
+output streams out one token at a time.
+
+Providers use the same idea between calls. When a request starts with
+exactly the same tokens as one they processed recently, they can keep the
+processed form of that start, the **prefix**, and reuse it instead of working
+it out again. Those reused input tokens are what
+`prompt_tokens_details.cached_tokens` counts, and providers bill them for
+less than ordinary input. The prefix must match **exactly, from the very
+first token**: change one word near the start, and everything after it is
+processed, and billed, in full again.
+
+What it means for you as a builder: put the parts that don't change first
+(the system prompt, instructions, examples) and the parts that change last
+(the newest question, the user's data). You still send the whole prompt with
+every call, as in *The model remembers nothing between calls*; caching only
+makes the repeated start cheaper and faster.
+
+Module 30, *Context engineering and memory*, uses providers' prompt caching
+to make a long chat cheaper.
+
 ## Reading usage
 
 Every reply from a chat API comes with a `usage` block: the provider's own
@@ -459,15 +501,22 @@ Completions API looks like, shortened. Many providers use the same shape.
 - `completion_tokens_details.reasoning_tokens`: how many of the output tokens
   were hidden reasoning. Here, 1,536 of the 1,576. Only 40 tokens are the
   answer you can read.
-- `prompt_tokens_details.cached_tokens`: input the provider had seen recently
-  and may bill for less. Module 30 covers it.
+- `prompt_tokens_details.cached_tokens`: how many of the input tokens were a
+  prefix the provider had processed recently, and may bill for less (see
+  *The KV cache*).
 
 So the cost is `prompt_tokens` at the input price plus `completion_tokens` at
 the output price. **Don't add `reasoning_tokens` on top**: they're already
-inside `completion_tokens`. The `..._details` parts are optional: some models
-and providers leave them out, or send `null`. Other APIs name these fields
-differently (Anthropic's, for example, has `input_tokens`, `output_tokens` and
-`output_tokens_details.thinking_tokens`), so check the docs of the API you use.
+inside `completion_tokens`. That's how OpenAI's Chat Completions API counts,
+and many providers copy it, but not all: some have been seen to leave the
+thinking out of `completion_tokens` and count it only in `total_tokens`
+(Gemini's OpenAI-compatible API is one). So make a habit of it: if
+`total_tokens` is more than `prompt_tokens` + `completion_tokens`, the gap is
+usually hidden thinking, and it's billed too. The `..._details` parts are
+optional: some models and providers leave them out, or send `null`. Other
+APIs name these fields differently (Anthropic's, for example, calls the two
+counts `input_tokens` and `output_tokens`), so check the docs of the API you
+use.
 
 `usage` is data from outside your program, so read it with a Pydantic model,
 as in *Type hints and Pydantic*. Pydantic ignores fields you don't list, so
@@ -539,8 +588,9 @@ the simplest fix is to drop the **oldest** messages:
 Remember that the window holds the reply too: if the window is 8,000 tokens
 and you allow up to 1,000 tokens of output, the history must fit in 7,000.
 
-Dropping old turns means the model forgets them. Module 30 does better: it
-summarises old turns instead of dropping them.
+Dropping old turns means the model forgets them. Module 30, *Context
+engineering and memory*, does better: it summarises old turns instead of
+dropping them.
 
 ## Calling a real model
 
@@ -568,9 +618,17 @@ course folder, and leave it running:
 uv run course fake-llm llm-basics
 ```
 
-It listens at `http://127.0.0.1:8100/v1` and accepts the key
-`course-test-key`, a practice key that only the fake accepts. Stop it with
-Ctrl+C when you're done.
+Its first line says `Fake model server for llm-basics`. It listens at
+`http://127.0.0.1:8100/v1` and accepts the key `course-test-key`, a practice
+key that only the fake accepts. Stop it with Ctrl+C when you're done.
+
+If it says `Port 8100 is already in use`, a fake model is already running in
+another terminal. Look at that terminal's first line. If it names
+`llm-basics`, use that one. If it names another module, its replies won't
+fit this lesson: stop it with Ctrl+C there, and start this one again. (Or
+start this one on another port, `uv run course fake-llm llm-basics --port
+8101`, and change the port in `work/llm-basics/.env` to match:
+`LLM_BASE_URL=http://127.0.0.1:8101/v1`.)
 
 ### Two .env files
 
@@ -607,12 +665,20 @@ git check-ignore -v .env
 It must print a line (the `.gitignore` line that ignores `.env`). If it
 prints nothing, add a line that says just `.env` to the `.gitignore` at the
 top of the course folder, and commit that. Never paste a key into a chat, an
-issue or a screenshot. If a key ever ends up on GitHub, delete it on the
-provider's site and make a new one.
+issue or a screenshot.
+
+If a key is ever **committed**, treat it as leaked, even if you never pushed
+it: deleting it from the file in a new commit doesn't remove it from Git's
+history. Delete the key from the file and commit, then delete the key on the
+provider's site, make a new one, and put the new one only in `.env`.
 
 ### Get a free key
 
-Pick one. Free tiers have limits, and providers change them.
+Pick one. Free tiers have limits, and providers change them. Read the terms
+when you sign up: some free tiers are not offered in every country or to
+people under 18, and some may use what you send to improve their models, so
+send only made-up or public text. If one provider asks for a card or a phone
+number you can't give, try the other, or Ollama.
 
 **Gemini** (Google): go to
 [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in with
@@ -624,11 +690,16 @@ LLM_API_KEY=paste-your-key-here
 LLM_MODEL=gemini-3.5-flash-lite
 ```
 
+`gemini-3.5-flash-lite` is a current Flash-Lite model at the time of writing.
+Google renames and retires models often: if you get a `404`, or AI Studio says
+this one has no free tier, copy another name exactly from
+[Google's list of models](https://ai.google.dev/gemini-api/docs/models).
+
 **OpenRouter** (one key, models from many companies): sign up at
 [openrouter.ai](https://openrouter.ai) and create a key in your account
 settings. On [openrouter.ai/models](https://openrouter.ai/models), pick any
-model whose name ends in `:free` (limited to 20 requests a minute and 50 a
-day). Your top `.env`:
+model whose name ends in `:free` (at the time of writing, limited to 20
+requests a minute and 50 a day). Your top `.env`:
 
 ```
 LLM_BASE_URL=https://openrouter.ai/api/v1
@@ -636,15 +707,33 @@ LLM_API_KEY=paste-your-key-here
 LLM_MODEL=the-model-name-you-picked:free
 ```
 
-**No key?** Run a model on your own computer with **Ollama**. Install it from
-[ollama.com](https://ollama.com), then download a model (about 2.0 GB):
+**No key?** Run a model yourself with **Ollama**. Your code reaches it at
+`localhost`, and `localhost` means the machine your code runs on, so Ollama
+must run **there**:
+
+- **In a GitHub Codespace**, install it inside the Codespace, from its
+  terminal: `curl -fsSL https://ollama.com/install.sh | sh`. Then start it in
+  a second terminal with `ollama serve`, and leave it running. (Ollama on
+  your laptop can't be reached from a Codespace.) A small Codespace runs a
+  model slowly, but it works.
+- **On your own computer** (Mac, Windows or Linux), use the normal installer
+  from [ollama.com](https://ollama.com). It starts Ollama for you.
+
+Then download a model (about 2.0 GB):
 
 ```bash
 ollama pull llama3.2:3b
 ```
 
-Your top `.env`: `LLM_BASE_URL=http://localhost:11434/v1`, any key that isn't
-empty (`LLM_API_KEY=ollama`) and `LLM_MODEL=llama3.2:3b`. Ollama must be
+Your top `.env`:
+
+```
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_API_KEY=ollama
+LLM_MODEL=llama3.2:3b
+```
+
+Ollama needs no real key, but the setting can't be empty. Ollama must be
 running while you use it. It's slower than a provider on most computers, but
 its `usage` is real. It answers without thinking first, so it never reports
 reasoning tokens.
@@ -716,10 +805,21 @@ the ones you'll meet in this module:
 | `ValidationError: ... Field required` | The usage has no such field. Give it `\| None = None` if a provider may leave it out. |
 | `ValidationError: ... Input should be a valid integer ... input_value=None` | The usage sent `null` for that field. Write it `\| None = None` (for example `reasoning_tokens: int \| None = None`), and count `None` as 0. |
 | `NameError: name 'Usage' is not defined` | Write the `Usage` model (Task 5) above the functions that use it. |
-| `httpx.ConnectError: [Errno 61] Connection refused` | Nothing is listening at the base URL. Start the fake model (`uv run course fake-llm llm-basics`) in a second terminal, or Ollama if you use it. (The `Errno` number varies.) |
+| `NameError: name 'record' is not defined` (or `'reasoner'`, `'records'`) | You restarted the prompt, so the names you typed earlier are gone. Type the lines that make them again: `records = load_recorded()`, `record = records[1]`, `reasoner = record["response"]`. |
+| `httpx.ConnectError: [Errno 61] Connection refused` | Nothing is listening at the base URL. On a plain run, that's the fake model: start it (`uv run course fake-llm llm-basics`) in a second terminal. If the base URL you ran with uses port `11434`, that's Ollama, and it isn't running on the machine your code runs on (see the next row). (The `Errno` number varies.) |
+| `httpx.HTTPStatusError: Server error '502 Bad Gateway' ...` during `uv run course live` | `course live` couldn't reach your provider (`reply_preview` in `work/llm-basics/live_run.json` says `couldn't reach ...`). If `LLM_BASE_URL` is Ollama's (`localhost:11434`) and it says `Connection refused`, Ollama isn't running on the machine your code runs on: in a Codespace, start `ollama serve` in another Codespace terminal (see *Get a free key*). Otherwise, check `LLM_BASE_URL` and your internet connection. |
+| `httpx.HTTPStatusError: Client error '400 Bad Request' ...` or `'403 Forbidden'` | The provider refused the request. Some providers, Gemini among them, answer a wrong key with 400 rather than 401; 403 can also mean the key may not use that model, or the free tier isn't offered where you are. Read the provider's own message (see below the table), then check `LLM_API_KEY` and `LLM_MODEL` in the top `.env`. |
 | `httpx.HTTPStatusError: Client error '401 Unauthorized' ...` | The key is missing or wrong. Check `LLM_API_KEY` in the top `.env`: no quotes, no spaces. |
-| `httpx.HTTPStatusError: Client error '404 Not Found' ...` | The URL or the model name is wrong. Check `LLM_BASE_URL` (no `/` at the end) and `LLM_MODEL` in the top `.env`. |
+| `httpx.HTTPStatusError: Client error '404 Not Found' ...` | The URL or the model name is wrong. Check `LLM_BASE_URL` (no `/` at the end) and `LLM_MODEL` in the top `.env`: copy the model name exactly from the provider's list of models. |
 | `httpx.HTTPStatusError: Client error '429 Too Many Requests' ...` | You hit a free tier's limit. Wait a minute (or until tomorrow, for a daily limit) and try again. |
+| `httpx.HTTPStatusError: Server error '500 ...'` (or `502`, `503`), or `httpx.ReadTimeout` | The provider is busy or having trouble; your code is fine. Wait a few minutes and run it again. On OpenRouter, a different `:free` model may work now. |
+
+The status line doesn't say **why** the provider refused. Its own message
+does: after `uv run course live llm-basics`, open
+`work/llm-basics/live_run.json` and read `reply_preview`. For a failed call
+it usually starts with `error:` and the provider's explanation. (If `course
+live` says it kept an earlier record that worked, the file holds that one
+instead.)
 
 ## Your project
 
@@ -743,6 +843,12 @@ Each task adds to the same file: count tokens, then price one call, then a
 whole chat, then see how sampling picks a token, then read what a reasoning
 model really cost, then ask a real model and compare. An optional task trims
 a chat to fit a context limit.
+
+**The last required task needs a real model.** Tasks 1 to 5 and most of Task
+6 run on your own computer, for free. The last step of Task 6 sends one
+question to a real model, so you need a free key (Gemini or OpenRouter) or
+Ollama by then (see *Get a free key*). Sign-ups can take a while, so get the
+key now, while you work on the first tasks.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start llm-basics` now.)
@@ -889,7 +995,10 @@ Low temperature: nearly always mango. High temperature: even durian comes up
 1. `softmax(scores, temperature)`: first, temperature 0. `if temperature == 0:`
    find the top token, `best = max(scores, key=scores.get)`, and return a
    dictionary with `1.0` for `best` and `0.0` for every other token:
-   `{token: 1.0 if token == best else 0.0 for token in scores}`.
+   `{token: 1.0 if token == best else 0.0 for token in scores}`. (`max` takes
+   `key=` just like `sorted`. Looping over a dictionary gives its keys, the
+   tokens, and `key=scores.get` compares them by their scores, so `max` gives
+   back the token with the highest score.)
 2. Otherwise, as in *Temperature*: `math.exp(score / temperature)` for each
    token, then divide each by their total. Don't round: give back the full
    probabilities.
@@ -900,7 +1009,8 @@ Low temperature: nearly always mango. High temperature: even durian comes up
    The token that reaches `top_p` is kept.
 4. After the loop, return each kept probability divided by `total`:
    `{token: p / total for token, p in kept.items()}`. Make a new dictionary;
-   don't change `probs`.
+   don't change `probs`. Keep the tokens in the order the loop added them,
+   highest first: the checks look at the order too.
 5. `sample(probs, rng)`: return
    `rng.choices(list(probs), weights=list(probs.values()))[0]`. Use the `rng`
    you're given, not `random.choices`: that's what makes a seed repeat.
@@ -971,10 +1081,17 @@ git push
 ### Task 6: Run it on a real model
 
 Time for real numbers (see *Calling a real model*). One function, then one
-real question. `compare(messages, response)` puts your estimate next to the
-provider's count. Try it on a recorded call first:
+real question. The last step needs a real model: a free key, or Ollama (see
+*Get a free key*). Everything before it runs on the course's fake model.
+
+`compare(messages, response)` puts your estimate next to the provider's
+count. Try it on a recorded call first. You restarted the prompt since Task
+5, so make `record` and `reasoner` again:
 
 ```python
+>>> records = load_recorded()
+>>> record = records[1]
+>>> reasoner = record["response"]
 >>> compare(record["request"]["messages"], reasoner)
 {'estimated_input': 34, 'real_input': 41, 'estimated_output': 38, 'real_output': 1576, 'reasoning_tokens': 1536}
 ```
@@ -1004,6 +1121,13 @@ The fake has a reasoning model too. Ask it by setting `LLM_MODEL` for one run:
 LLM_MODEL=course-reasoner uv run python work/llm-basics/solution.py
 ```
 
+`NAME=value` in front of a command sets that setting for that one command
+only; `main()` never changes a setting that's already set. That works in
+bash and zsh, the shells of a Codespace, Linux and a Mac. In Windows
+PowerShell, set it first with `$env:LLM_MODEL = "course-reasoner"`, run
+`uv run python work/llm-basics/solution.py`, then remove it again with
+`Remove-Item Env:LLM_MODEL`.
+
 ```
 course-reasoner says: Sunlight scatters off the molecules in the air, and blue light scatters the most, so blue reaches your eyes from every part of the sky.
   estimated_input: 10
@@ -1026,8 +1150,9 @@ Same answer, 15 times the output tokens.
    out.
 2. Make this module's `.env`
    (`cp work/llm-basics/.env.example work/llm-basics/.env`), start the fake
-   model in a second terminal, run the two commands above, and check. All but
-   the last check of this task should pass now.
+   model in a second terminal (`uv run course fake-llm llm-basics`; if its
+   port is busy, see *The course's fake model*), run the two commands above,
+   and check. All but the last check of this task should pass now.
 3. **Check that Git ignores `.env`**: `git check-ignore -v .env` must print a
    line (see *Keep your key out of Git*).
 4. **Get a free key and fill in the top `.env`** (see *Get a free key*).
@@ -1068,8 +1193,11 @@ Same answer, 15 times the output tokens.
   does think, `real_output` can be many times `estimated_output`, and
   `reasoning_tokens` says why. Some providers don't report reasoning tokens
   at all: then `main()` says "not reported", and the gap between
-  `real_output` and `estimated_output` is the only sign of thinking. Check
-  your provider's docs to see how it counts them.
+  `real_output` and `estimated_output` is the only sign of thinking. Open
+  `live_run.json` too: if `total_tokens` in its `usage` is more than
+  `prompt_tokens` + `completion_tokens`, the gap is thinking your provider
+  counts outside `completion_tokens` (see *Reading usage*). Check your
+  provider's docs to see how it counts them.
 - **A different answer each run.** Run it again: the words change, and so do
   the counts. That's sampling (see *Temperature*), and on a reasoning model,
   a different amount of thinking.

@@ -191,6 +191,24 @@ class Outcome:
         self.call, self.value, self.error, self.printed = call, value, error, printed
 
 
+def unwritten(err: BaseException, func) -> str:
+    """The name of the function whose `raise NotImplementedError` ran: the innermost frame, so a
+    stub that main() or try_settings() calls is named, not main() itself."""
+    tb = err.__traceback__
+    while tb is not None and tb.tb_next is not None:
+        tb = tb.tb_next
+    return tb.tb_frame.f_code.co_name if tb is not None else getattr(func, "__name__", "function")
+
+
+def not_a_value_error(o: Outcome, see: str) -> None:
+    """The learner raised an error on purpose, but a plain Exception (or similar) where the task
+    asks for a ValueError."""
+    if type(o.error) in (Exception, RuntimeError):
+        fail(f"{o.call} raised {type(o.error).__name__}({str(o.error)!r}). Raise a ValueError "
+             "instead: raise ValueError(...). Code that calls yours can then catch that one "
+             "kind of error.", see=see)
+
+
 def run(func, *args, **kwargs) -> Outcome:
     shown_args = ", ".join([short(a) for a in args] + [f"{k}={short(v)}" for k, v in kwargs.items()])
     out = io.StringIO()
@@ -198,8 +216,8 @@ def run(func, *args, **kwargs) -> Outcome:
     try:
         with contextlib.redirect_stdout(out):
             value = func(*args, **kwargs)
-    except NotImplementedError:
-        fail(f"{getattr(func, '__name__', 'function')}() isn't written yet. Replace its "
+    except NotImplementedError as err:
+        fail(f"{unwritten(err, func)}() isn't written yet. Replace its "
              "`raise NotImplementedError` line with your code.", see=PROJECT)
     except Exception as err:  # noqa: BLE001 - the learner's crash, explained by the caller
         return Outcome(call, error=err, printed=out.getvalue())
@@ -359,6 +377,7 @@ def check_unknown_model(module):
              "say what's wrong. Check first: if model not in PRICES: raise "
              "ValueError(f\"no price for model {model!r}\")", see=TASK2)
     if not isinstance(o.error, ValueError):
+        not_a_value_error(o, TASK2)
         crashed(o, TASK2)
     if "gpt-9" not in str(o.error):
         fail(f"{o.call} raised ValueError({str(o.error)!r}). Name the model in the message, so "
@@ -573,6 +592,10 @@ def check_keep_top_p(module, probs, top_p):
         fail(f"{o.call} kept the right tokens, but gave back {shown(got)}. Scale them so they "
              "add up to 1 again: divide each kept probability by the total of the kept ones. "
              f"Expected {shown(expected)}.", see=TOP_P)
+    if len(got) == len(expected) + 1 and set(got) > set(expected):
+        fail(f"{o.call} kept {list(got)}, one token too many: {list(expected)} already add up "
+             "to top_p. Stop as soon as the total reaches it: if total >= top_p: break (>=, "
+             "not >).", see=TOP_P)
     if len(got) == len(expected) - 1 and set(got) < set(expected):
         fail(f"{o.call} kept {sorted(got)}, but the token that takes the total to top_p is kept "
              f"too: {list(expected)}. Add the token first, then check if total >= top_p.",
@@ -594,8 +617,18 @@ def check_keep_top_p(module, probs, top_p):
 
 
 def draws(func, probs, seed, n):
+    """n tokens from the learner's sample(), with one rng made from seed; a crash on any draw
+    becomes a plain message."""
     rng = random.Random(seed)
-    return [func(dict(probs), rng) for _ in range(n)]
+    picked = []
+    for _ in range(n):
+        o = run(func, dict(probs), rng)
+        if o.error is not None:
+            fail(f"sample({shown(probs)}, rng) crashed with {type(o.error).__name__}: {o.error}, "
+                 f"after {len(picked)} good draws with rng = random.Random({seed}). Try it "
+                 f"yourself at the prompt: uv run python -i work/{slug()}/solution.py", see=SEED)
+        picked.append(o.value)
+    return picked
 
 
 def check_sample_basics(module):
@@ -919,6 +952,7 @@ def check_trim(module, messages, limit):
                  f"newest message are more than {limit} tokens. Raise a ValueError that says "
                  "so: nothing you could send fits.", see=TASK7)
         if not isinstance(o.error, ValueError):
+            not_a_value_error(o, TASK7)
             crashed(o, TASK7)
         return
     if o.error is not None:
@@ -1032,9 +1066,10 @@ def check_main(module):
     if o.error is not None:
         crashed(o, TASK6)
     if len(sent) != 1 or sent[0]["body"] is None or sent[0]["body"].get("model") != "course-reasoner":
-        fail("main(), with LLM_MODEL=course-reasoner set, should send one request for that model "
-             f"to LLM_BASE_URL, but it sent {len(sent)}. main() came with the starter: is it as "
-             "the starter wrote it?", see=TASK6)
+        asked = [r["body"].get("model") if isinstance(r["body"], dict) else None for r in sent]
+        fail("main(), with LLM_MODEL=course-reasoner set, should send one request for "
+             f"course-reasoner to LLM_BASE_URL, but it sent {len(sent)} request(s), for "
+             f"{asked}. main() came with the starter: is it as the starter wrote it?", see=TASK6)
     for line in ("real_output: 480", "reasoning_tokens: 448"):
         if line not in o.printed:
             fail(f"main() printed:\n{o.printed}\nbut not {line!r}, which the fake model's usage "

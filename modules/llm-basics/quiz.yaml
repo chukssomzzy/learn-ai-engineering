@@ -100,3 +100,17 @@ questions:
   salt: b4be4b95
   answers:
   - ec2ff09f7386e1b7a900a1413dd72d0750ef98c217c2afae04cde7ee49d14356
+- id: q9
+  type: choice
+  prompt: Every call your program makes starts with the same long system prompt and examples, then
+    the user's new question. You want as many input tokens as possible to come back as
+    `cached_tokens`. How should you order each request?
+  options:
+    a: The user's question first, so the model reads it fresh, then the system prompt and examples
+    b: The system prompt and examples first, exactly the same every call, then the user's question
+    c: Any order, because the provider finds repeated text wherever it is in the prompt
+    d: The time of the call first, so the provider knows the request is new
+  see: lesson.md#the-kv-cache
+  salt: a9b1fbe8
+  answers:
+  - b3bc6679ccc9c004f8112d806085b586fb8bb06c1defa2be333f8e0b7d071941

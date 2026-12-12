@@ -44,6 +44,14 @@ def test_keep_top_p_one_token():
     check_keep_top_p(solution(), ref_softmax(SCORES, 1), 0.4)
 
 
+def test_keep_top_p_stops_exactly_at_top_p():
+    """a total that lands exactly on top_p is enough: no more tokens are kept"""
+    module = solution()
+    exact = {"a": 0.5, "b": 0.375, "c": 0.125}  # sums that floats hold exactly
+    for top_p in (0.5, 0.875):
+        check_keep_top_p(module, exact, top_p)
+
+
 def test_keep_top_p_sorts_first():
     """keep_top_p() keeps the MOST likely tokens, whatever order they come in"""
     module = solution()
