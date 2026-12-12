@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.3...v0.12.0) (2026-12-12)
+
+
+### Features
+
+* fake model server, offline tokenizer and key-safety checks for the LLM track ([#45](https://github.com/chukssomzzy/learn-ai-engineering/issues/45)) ([431dbba](https://github.com/chukssomzzy/learn-ai-engineering/commit/431dbbaa59afc9094d1e5e73ba40e55cacb75976))
+
 ## [0.11.3](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.2...v0.11.3) (2026-12-11)
 
 
