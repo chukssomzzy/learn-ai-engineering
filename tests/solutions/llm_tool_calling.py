@@ -280,8 +280,9 @@ def write_live_run(learner: Path, calls: list | None = None, commit: bool = True
               "calls": LIVE_CALLS if calls is None else calls, **top}
     (learner / LIVE).write_text(json.dumps(record, indent=2) + "\n")
     if commit:
-        subprocess.run(["git", "add", LIVE], cwd=learner, check=True)
-        subprocess.run(["git", "commit", "-q", "-m", "Live run"], cwd=learner, check=True)
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        subprocess.run([*git, "add", LIVE], cwd=learner, check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "Live run"], cwd=learner, check=True)
 
 
 def solve(learner: Path) -> None:
