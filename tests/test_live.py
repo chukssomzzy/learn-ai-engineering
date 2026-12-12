@@ -69,6 +69,13 @@ class ProviderHandler(BaseHTTPRequestHandler):
                 "content": [{"type": "text", "text": "Bonjour from the messages API."}],
                 "stop_reason": "end_turn", "stop_sequence": None,
                 "usage": {"input_tokens": 9, "output_tokens": 6}})
+        if self.path.endswith("/embeddings"):  # like Gemini's or Ollama's OpenAI-compatible one
+            texts = body["input"] if isinstance(body["input"], list) else [body["input"]]
+            return self.send_json(200, {
+                "object": "list", "model": body["model"],
+                "data": [{"object": "embedding", "index": i, "embedding": [0.0123456789] * 768}
+                         for i in range(len(texts))],
+                "usage": {"prompt_tokens": 4 * len(texts), "total_tokens": 4 * len(texts)}})
         if body.get("stream"):
             return self.send_stream()
         n = len(body["messages"])
@@ -482,3 +489,85 @@ def test_a_trailing_slash_in_the_base_url_still_reaches_the_provider(tmp_path, p
     assert r.returncode == 0, r.stdout + r.stderr
     record, _ = record_of(repo)
     assert all("//" not in c["path"] for c in record["calls"])
+
+
+# --------------------------------------------------------------------------------- embeddings
+
+EMBEDDER = '''
+import json, os, urllib.request
+from dotenv import load_dotenv
+
+load_dotenv("work/llm-demo/.env")  # the module's .env first, as learner code does...
+load_dotenv(".env")                # ...then the root one; neither overrides a variable already set
+base, key = os.environ["LLM_BASE_URL"], os.environ["LLM_API_KEY"]
+print("embedding model:", os.environ["LLM_EMBED_MODEL"], "| extra:", os.environ.get("LLM_EXTRA"),
+      "| empty one set:", "LLM_EMPTY" in os.environ and bool(os.environ["LLM_EMPTY"]))
+req = urllib.request.Request(base + "/embeddings", method="POST",
+                             data=json.dumps({"model": os.environ["LLM_EMBED_MODEL"],
+                                              "input": ["a", "b", "c"]}).encode(),
+                             headers={"Content-Type": "application/json",
+                                      "Authorization": "Bearer " + key})
+with urllib.request.urlopen(req, timeout=30) as r:
+    print(len(json.load(r)["data"]), "vectors")
+'''
+
+
+def test_embedding_calls_are_recorded_without_their_vectors(tmp_path, provider):
+    repo = make_repo(tmp_path, program=EMBEDDER)
+    write_env(repo, provider.base_url)
+    with (repo / ".env").open("a") as fh:
+        fh.write("LLM_EMBED_MODEL=real-embedder\nLLM_EXTRA=yes\nLLM_EMPTY=\n")
+    (repo / "work" / SLUG / ".env").write_text(
+        "LLM_BASE_URL=http://127.0.0.1:8100/v1\nLLM_API_KEY=course-test-key\n"
+        "LLM_MODEL=course-model\nLLM_EMBED_MODEL=course-embed\n")
+    r = course_live(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    # The root .env's other LLM_* variables beat the module's .env; empty ones aren't sent.
+    assert "embedding model: real-embedder | extra: yes | empty one set: False" in r.stdout
+    assert "embedding model real-embedder" in r.stdout and "3 vectors" in r.stdout
+    record, text = record_of(repo)
+    (call,) = record["calls"]
+    assert set(call) == CALL_KEYS
+    assert call["path"] == "/v1/embeddings" and call["status"] == 200
+    assert call["model"] == "real-embedder" and call["finish_reason"] is None
+    assert call["usage"] == {"prompt_tokens": 12, "total_tokens": 12}
+    assert call["reply_preview"] == "3 vectors of 768 numbers" and call["message_count"] is None
+    assert "0.0123" not in text  # never the vectors
+    assert "Tokens: 12 in, 0 out" in r.stdout
+
+
+def test_expect_live_run_accepts_embedding_calls(learner):
+    call = {"path": "/v1beta/openai/embeddings", "status": 200, "model": "gemini-embedding-001",
+            "response_id": None, "finish_reason": None, "usage": {"prompt_tokens": 40, "total_tokens": 40},
+            "reply_preview": "24 vectors of 3072 numbers", "seconds": 0.5, "message_count": None}
+    commit_record(learner, good_record(calls=[good_record()["calls"][0], call]))
+    record = expect_live_run(min_calls=2)
+    assert record["calls"][1]["reply_preview"] == "24 vectors of 3072 numbers"
+    fake = good_record(calls=[{**call, "model": "course-embed"}])
+    commit_record(learner, fake)
+    assert "answered by course-embed" in failure()
+
+
+def test_embedding_previews_never_hold_vectors():
+    one = live.summarise_json({"object": "list", "model": "m", "usage": {"prompt_tokens": 1},
+                               "data": [{"object": "embedding", "index": 0, "embedding": [0.5] * 384}]})
+    assert one == {"model": "m", "response_id": None, "finish_reason": None,
+                   "usage": {"prompt_tokens": 1}, "text": "1 vector of 384 numbers"}
+    packed = live.summarise_json({"data": [{"embedding": "AAAA"}, {"embedding": "BBBB"}]})
+    assert packed["text"] == "2 vectors of base64-encoded numbers"
+
+
+def test_live_needs_refuses_kindly_before_running(tmp_path, provider):
+    repo = make_repo(tmp_path, program="print('it ran')")
+    with (repo / "curriculum.toml").open("a") as fh:
+        fh.write('live_needs = ["LLM_EMBED_MODEL"]\n')
+    write_env(repo, provider.base_url)
+    r = course_live(repo)
+    assert r.returncode == 1 and "it ran" not in r.stdout and not provider.seen
+    for words in ("LLM_EMBED_MODEL", "gemini-embedding-001", "nomic-embed-text",
+                  "ollama pull nomic-embed-text", ":free", "next to curriculum.toml"):
+        assert words in r.stderr, r.stderr
+    with (repo / ".env").open("a") as fh:
+        fh.write("LLM_EMBED_MODEL=gemini-embedding-001\n")
+    r = course_live(repo)
+    assert "it ran" in r.stdout and "needs" not in r.stderr

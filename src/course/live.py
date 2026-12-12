@@ -4,7 +4,9 @@ Checks grade the code itself on the fake model (course.fake_llm). Each LLM modul
 required task that runs the learner's code for real, with their own key:
 
 1. read LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from .env at the repo root, and refuse kindly
-   if one is missing, if the key is the course's practice key, or if the URL is the fake;
+   if one is missing, if the key is the course's practice key, or if the URL is the fake (or if
+   a variable the module lists in `live_needs`, such as LLM_EMBED_MODEL, is missing). Every
+   other LLM_* variable in that .env goes to the program as well;
 2. start a local recording proxy that forwards every request to LLM_BASE_URL, headers and all,
    and passes streamed replies (server-sent events) through as they arrive;
 3. run the module's `live` command (from curriculum.toml) with LLM_BASE_URL set to the proxy;
@@ -93,7 +95,34 @@ def read_env(root: Path) -> dict[str, str]:
             f"LLM_BASE_URL in your .env points at the course's fake model "
             f"({values['LLM_BASE_URL']}). A live run needs a real model: use your provider's base "
             "URL from the lesson. " + OLLAMA_HINT)
-    return {name: values[name] for name in VARIABLES}
+    # Every other LLM_* variable with a value goes to the program too (LLM_EMBED_MODEL, say),
+    # so it beats the module's own .env, which load_dotenv() never lets override a set variable.
+    others = {name: value for name, value in values.items()
+              if name.startswith("LLM_") and name not in VARIABLES and value}
+    return {**{name: values[name] for name in VARIABLES}, **others}
+
+
+# What to tell a learner whose .env lacks a variable a module's live run needs (live_needs).
+NEEDS_HELP = {
+    "LLM_EMBED_MODEL": (
+        "the embedding model to use, from the same provider as LLM_BASE_URL. Values that work: "
+        "on Gemini, LLM_EMBED_MODEL=gemini-embedding-001 (free tier); on Ollama, "
+        "LLM_EMBED_MODEL=nomic-embed-text, after `ollama pull nomic-embed-text`; on OpenRouter, "
+        "one of its free embedding models (their names end in :free, e.g. "
+        "nvidia/nemotron-3.5-embed-1b:free; check openrouter.ai/models for which are free today)."),
+}
+
+
+def check_needs(env_values: dict[str, str], needs: tuple[str, ...] | list[str]) -> None:
+    """Refuse kindly when the root .env lacks a variable this module's live run needs."""
+    missing = [name for name in needs if not env_values.get(name)]
+    if missing:
+        lines = [f"  {name}: {NEEDS_HELP.get(name, 'see the lesson for its value.')}"
+                 for name in missing]
+        raise LiveError(
+            f"This module's live run also needs {', '.join(missing)} in the .env at the top of "
+            "your course folder (next to curriculum.toml), one per line, like NAME=value:\n"
+            + "\n".join(lines))
 
 
 def upstream_host(base_url: str) -> str:
@@ -131,6 +160,14 @@ def summarise_json(data: object) -> dict:
     if not isinstance(data, dict):
         return out
     out["model"], out["response_id"], out["usage"] = data.get("model"), data.get("id"), data.get("usage")
+    items = data.get("data")
+    if isinstance(items, list) and items and all(isinstance(i, dict) and "embedding" in i
+                                                 for i in items):  # embeddings: never the vectors
+        first = items[0]["embedding"]
+        size = (f"{len(first)} numbers" if isinstance(first, list)
+                else "base64-encoded numbers" if isinstance(first, str) else "numbers")
+        out["text"] = f"{len(items)} vector{'s' if len(items) != 1 else ''} of {size}"
+        return out
     choices = data.get("choices")
     if isinstance(choices, list) and choices and isinstance(choices[0], dict):  # OpenAI-style
         choice = choices[0]
@@ -420,8 +457,9 @@ def summary_line(record: dict) -> str:
                                       if totals["reasoning"] else "") + ".")
 
 
-def run(work_root: Path, slug: str, live_command: str | None) -> int:
-    """`uv run course live <slug>`. Returns the exit code."""
+def run(work_root: Path, slug: str, live_command: str | None,
+        needs: tuple[str, ...] | list[str] = ()) -> int:
+    """`uv run course live <slug>`. Returns the exit code. `needs`: the module's live_needs."""
     out = work_root / "work" / slug
     if not live_command:
         print(f"Module '{slug}' has no live run.", file=sys.stderr)
@@ -432,13 +470,17 @@ def run(work_root: Path, slug: str, live_command: str | None) -> int:
         return 1
     try:
         env_values = read_env(work_root)
+        check_needs(env_values, needs)
     except LiveError as err:
         print(str(err), file=sys.stderr)
         return 1
     proxy = start_proxy(env_values["LLM_BASE_URL"], secrets=[env_values["LLM_API_KEY"]])
     env = {**os.environ, **env_values, "LLM_BASE_URL": proxy.base_url}
     print(f"Running `{live_command}` against {upstream_host(env_values['LLM_BASE_URL'])} "
-          f"(model {env_values['LLM_MODEL']}), with your key from .env.\n", flush=True)
+          f"(model {env_values['LLM_MODEL']}"
+          + (f", embedding model {env_values['LLM_EMBED_MODEL']}"
+             if env_values.get("LLM_EMBED_MODEL") else "")
+          + "), with your key from .env.\n", flush=True)
     try:
         result = subprocess.run(shlex.split(live_command), cwd=work_root, env=env)
         code = result.returncode
