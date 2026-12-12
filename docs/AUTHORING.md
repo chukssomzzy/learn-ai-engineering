@@ -9,7 +9,8 @@
    A check may take 120 seconds. Set `check_timeout = <seconds>` for a module whose
    tests need longer (building Docker images, starting a database).
    Two keys for LLM modules: `needs_models = true` when the checks run the course's
-   embedding model (CI then installs PyTorch and fetches the model, see
+   embedding model (`course start` then installs PyTorch, refusing on Intel Macs, and CI
+   installs it and fetches the model, see
    [Retrieval modules](#retrieval-modules-3135-the-shared-contract)), and
    `live_needs = ["LLM_EMBED_MODEL"]` when the live run needs more than the usual three
    variables (see [Live runs](#live-runs-uv-run-course-live-slug)).
@@ -699,26 +700,44 @@ vectors = embed(texts)          # np.ndarray, shape (len(texts), 384), float32, 
   which will be slower: a module whose checks embed the corpus should set `check_timeout`
   above the default 120 seconds (300 is a safe start), and embed the corpus once per check
   process (one pytest run), relying on `embed()`'s cache for the rest.
-- **The packages**: `sentence-transformers`, `torch` (from PyTorch's CPU-only index on Linux and
-  Windows; PyPI's wheels on macOS), `psycopg[binary]` and `pgvector`, all in the `llm` group, so
-  every learner installs them with `uv sync` from module 0. Downloads, from the lock: about
-  305 MB on Linux x86_64 (torch's CPU wheel alone is 210 MB), 270 MB on Linux aarch64, 225 MB on
-  Windows and macOS arm64, against about 7 MB before. Installed: 1.1 GB on Linux aarch64
-  (measured in Docker) and 876 MB on macOS arm64, against 44 MB before (macOS).
-  There is no torch for Intel Macs (x86_64 macOS) any more, so `uv sync` fails there.
+- **The packages**: `torch` (from PyTorch's CPU-only index on Linux and Windows; PyPI's wheels
+  on macOS) and `sentence-transformers` are the **`retrieval` dependency group**, which is not a
+  default group: `pyproject.toml` lists the others in `default-groups`, so a plain `uv sync`
+  (the devcontainer's, a learner's) never installs it, and removes it if it is there. Downloads,
+  from the lock: about 305 MB on Linux x86_64 (torch's CPU wheel alone is 210 MB), 270 MB on
+  Linux aarch64, 225 MB on Windows and macOS arm64. Installed: 1.1 GB on Linux aarch64
+  (measured in Docker), 820 MB more on macOS arm64. `psycopg[binary]` and `pgvector` are small
+  and stay in the default `llm` group. NumPy comes with the `retrieval` group, so only code
+  that needs it (`embed()`, an in-memory index) may import it.
+- **Installed on demand.** `uv run course start <slug>` for a module with `needs_models`
+  says what it's installing and how big it is, then runs `uv sync --group retrieval` and shows
+  uv's output. `course check`, `course fake-llm` and `course live` on such a module notice when
+  the packages are missing (a later plain `uv sync`, or a rebuilt Codespace, removed them),
+  say so and run the same command, so a beginner never meets a missing-package traceback
+  mid-check. In CI (`CI` set) they only print the command: the workflow installs the group.
+  `uv run` itself never removes the group: it syncs inexactly, where `uv sync` is exact
+  ([uv: syncing](https://docs.astral.sh/uv/concepts/projects/sync/), and tried).
+- **Intel Macs** (x86_64 macOS): PyTorch no longer builds for them, so the `retrieval`
+  group's two entries carry the marker
+  `sys_platform != 'darwin' or platform_machine != 'x86_64'`, and the lock resolves everywhere
+  else. On an Intel Mac, `course start`, `check`, `fake-llm` and `live` refuse a `needs_models`
+  module kindly, pointing to a GitHub Codespace (free tier) or an Apple-silicon, Linux or
+  Windows computer; `load_model()` raises the same message. Modules 0 to 30 are unaffected.
+  (`course.embeddings.intel_mac()` makes the decision; tests monkeypatch it.)
 
 ### CI
 
 - `curriculum.toml`: give modules 31 to 35 (and any later module whose checks call `embed()`
   or start the fake with `embedding_models`) **`needs_models = true`**.
-- **Learners' CI** (`check.yml`) installs everything except the machine-learning packages
-  first, so Git-only and Python-only learners' CI stays as fast as before. Then
-  `uv run --no-sync course models --needed` says whether a started module has
-  `needs_models`; only then does it install the rest, restore the model from `actions/cache`
-  (keyed on the model and revision) and run `uv run course models`. Grading runs with
-  `HF_HUB_OFFLINE=1`, so checks never download.
-- **Platform tests** (`platform.yml`) always do the same three steps, then run pytest with
-  `HF_HUB_OFFLINE=1`.
+- **Learners' CI** (`check.yml`) installs the default groups (`uv sync --frozen`), so Git-only
+  and Python-only learners' CI stays as fast as before. Then
+  `uv run --no-sync course models --needed` says whether a started module has `needs_models`;
+  only then does it run `uv sync --frozen --group retrieval`, restore the model from
+  `actions/cache` (keyed on the model and revision) and run `uv run --no-sync course models`.
+  Grading runs with `HF_HUB_OFFLINE=1`, so checks never download. Every `uv run` there has
+  `--no-sync`, so the environment graded is exactly what the install steps made.
+- **Platform tests** (`platform.yml`) install every group (`uv sync --frozen --all-groups`),
+  restore and fetch the model the same way, then run pytest with `HF_HUB_OFFLINE=1`.
 
 ### Hosted embeddings, for the live runs
 
