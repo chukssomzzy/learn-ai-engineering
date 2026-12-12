@@ -259,11 +259,17 @@ def cmd_check(args) -> int:
     else:
         targets = [m for m in curriculum if grading.is_started(roots, m.slug)]
 
-    # A started module that runs the embedding model gets its packages back first, if a plain
-    # `uv sync` removed them; if it can't, its checks still run and fail kindly, naming the fix.
-    for m in targets:
-        if m.needs_models and grading.is_started(roots, m.slug):
-            ensure_retrieval(roots, m)
+    # Started modules that run the embedding model get its packages back first (once), if a
+    # plain `uv sync` removed them; if that fails, their checks still run and fail kindly, naming
+    # the fix. On an Intel Mac they're refused and left out; every other module is graded.
+    refused = False
+    need = [m for m in targets if m.needs_models and grading.is_started(roots, m.slug)]
+    if need and ensure_retrieval(roots, need[0]):
+        from course import embeddings
+
+        if embeddings.intel_mac():
+            refused = True
+            targets = [m for m in targets if m not in need]
     results = [grading.grade_module(roots, m) for m in targets]
 
     if args.json:
@@ -273,6 +279,8 @@ def cmd_check(args) -> int:
         }
         Path(args.json).write_text(json.dumps(report, indent=2))
     else:
+        if not targets and refused:
+            return 1
         if not targets:
             first = curriculum[0]
             print("You haven't started any modules yet, so there's nothing to check.")
@@ -291,7 +299,7 @@ def cmd_check(args) -> int:
         print()
 
     started = [r for r in results if r.status != grading.NOT_STARTED]
-    return 0 if all(r.passed for r in started) else 1
+    return 0 if all(r.passed for r in started) and not refused else 1
 
 
 # --------------------------------------------------------------------------- ci
@@ -522,15 +530,19 @@ def ensure_retrieval(roots: Roots, module, *, starting: bool = False) -> int:
     if starting:
         print(f"'{module.slug}' runs an embedding model on your computer, so first I'm installing "
               "PyTorch (CPU-only) and sentence-transformers: about 300 MB to download and 1 GB on "
-              f"disk, once. It takes a minute or two.\n$ {command}", flush=True)
+              f"disk, once. It takes a few minutes.\n$ {command}", flush=True)
     else:
         print(f"'{module.slug}' needs PyTorch and sentence-transformers, and they aren't installed "
               "(a plain `uv sync`, or rebuilding a Codespace, removes them). Putting them back now: "
               f"about 300 MB to download, once.\n$ {command}", flush=True)
-    result = subprocess.run([uv, "sync", "--group", "retrieval"], cwd=roots.work)
+    # PyTorch's wheel is 100-200 MB: uv's default 30-second read timeout is too short on a slow
+    # connection. A value the learner set wins.
+    env = {**os.environ, "UV_HTTP_TIMEOUT": os.environ.get("UV_HTTP_TIMEOUT", "300")}
+    result = subprocess.run([uv, "sync", "--group", "retrieval"], cwd=roots.work, env=env)
     if result.returncode != 0 or not embeddings.retrieval_installed():
         print(f"That didn't work (see uv's message above). Check your internet connection, then "
-              f"run `{command}` yourself in the course folder.", file=sys.stderr)
+              f"run `{command}` yourself in the course folder. If uv says it timed out, set the "
+              "UV_HTTP_TIMEOUT environment variable to 300 first.", file=sys.stderr)
         return 1
     print(ui.green("✓ PyTorch and sentence-transformers are installed."), flush=True)
     return 0

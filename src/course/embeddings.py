@@ -163,7 +163,10 @@ def embed(texts):
 
     Each text is embedded once per process: asking again for a text already seen is free, so
     checks may embed the whole corpus as often as they like."""
-    import numpy as np
+    try:
+        import numpy as np  # comes with the retrieval group
+    except ImportError:
+        raise FriendlyFailure(INTEL_MAC_MESSAGE if intel_mac() else _not_installed()) from None
 
     if isinstance(texts, str):
         texts = [texts]

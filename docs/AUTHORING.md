@@ -713,8 +713,11 @@ vectors = embed(texts)          # np.ndarray, shape (len(texts), 384), float32, 
   says what it's installing and how big it is, then runs `uv sync --group retrieval` and shows
   uv's output. `course check`, `course fake-llm` and `course live` on such a module notice when
   the packages are missing (a later plain `uv sync`, or a rebuilt Codespace, removed them),
-  say so and run the same command, so a beginner never meets a missing-package traceback
-  mid-check. In CI (`CI` set) they only print the command: the workflow installs the group.
+  say so and run the same command (once per `check`, however many such modules are started),
+  so a beginner never meets a missing-package traceback mid-check. The install runs with
+  `UV_HTTP_TIMEOUT=300` unless the learner set it: uv's 30-second default is too short for
+  PyTorch on a slow line. In CI (`CI` set) they only print the command: the workflow installs
+  the group.
   `uv run` itself never removes the group: it syncs inexactly, where `uv sync` is exact
   ([uv: syncing](https://docs.astral.sh/uv/concepts/projects/sync/), and tried).
 - **Intel Macs** (x86_64 macOS): PyTorch no longer builds for them, so the `retrieval`
@@ -722,7 +725,9 @@ vectors = embed(texts)          # np.ndarray, shape (len(texts), 384), float32, 
   `sys_platform != 'darwin' or platform_machine != 'x86_64'`, and the lock resolves everywhere
   else. On an Intel Mac, `course start`, `check`, `fake-llm` and `live` refuse a `needs_models`
   module kindly, pointing to a GitHub Codespace (free tier) or an Apple-silicon, Linux or
-  Windows computer; `load_model()` raises the same message. Modules 0 to 30 are unaffected.
+  Windows computer; `load_model()` and `embed()` raise the same message. `course check` still
+  grades every other started module, leaves the refused ones out and exits 1. Modules 0 to 30
+  are unaffected.
   (`course.embeddings.intel_mac()` makes the decision; tests monkeypatch it.)
 
 ### CI

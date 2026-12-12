@@ -220,8 +220,12 @@ def retrieval_course(tmp_path, monkeypatch):
     root = tmp_path / "course"
     (root / "modules" / "llm-embeddings").mkdir(parents=True)
     (root / "modules" / "git-commits").mkdir(parents=True)
+    (root / "modules" / "llm-rag").mkdir(parents=True)
     tiny_course(root, [])
+    with (root / "curriculum.toml").open("a") as f:
+        f.write('\n[[module]]\nslug = "llm-rag"\ntitle = "RAG"\nneeds_models = true\n')
     monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("UV_HTTP_TIMEOUT", raising=False)
     monkeypatch.setattr(embeddings, "intel_mac", lambda: False)
     state = {"installed": False, "runs": []}
     monkeypatch.setattr(embeddings, "retrieval_installed", lambda: state["installed"])
@@ -230,6 +234,7 @@ def retrieval_course(tmp_path, monkeypatch):
     def fake_run(cmd, **kwargs):
         if cmd[:2] == ["/usr/bin/uv", "sync"]:
             state["runs"].append((cmd, kwargs.get("cwd")))
+            state["timeout"] = (kwargs.get("env") or {}).get("UV_HTTP_TIMEOUT")
             state["installed"] = state.get("works", True)
             return subprocess.CompletedProcess(cmd, 0 if state["installed"] else 2)
         return real_run(cmd, **kwargs)
@@ -250,8 +255,15 @@ def test_start_installs_the_retrieval_group_first(retrieval_course, capsys):
     assert "installing PyTorch (CPU-only) and sentence-transformers" in out and "1 GB" in out
     assert "$ uv sync --group retrieval" in out and "Started" in out
     assert state["runs"] == [(["/usr/bin/uv", "sync", "--group", "retrieval"], root)]
+    assert state["timeout"] == "300"  # PyTorch's wheel outlasts uv's 30-second default
     assert (root / "work" / "llm-embeddings").is_dir()
     assert course("start", "llm-embeddings") == 0 and len(state["runs"]) == 1  # already there
+
+
+def test_a_learners_own_uv_timeout_wins(retrieval_course, monkeypatch):
+    root, state, course = retrieval_course
+    monkeypatch.setenv("UV_HTTP_TIMEOUT", "900")
+    assert course("start", "llm-embeddings") == 0 and state["timeout"] == "900"
 
 
 def test_start_of_other_modules_installs_nothing(retrieval_course):
@@ -267,23 +279,50 @@ def test_a_failed_install_says_what_to_run_and_doesnt_start(retrieval_course, ca
     assert not (root / "work" / "llm-embeddings").exists()
 
 
-def test_check_puts_a_removed_group_back(retrieval_course, capsys):
+def test_check_puts_a_removed_group_back_once(retrieval_course, capsys):
     root, state, course = retrieval_course
     (root / "work" / "llm-embeddings").mkdir(parents=True)
-    course("check", "llm-embeddings")
+    (root / "work" / "llm-rag").mkdir(parents=True)
+    course("check")
     out = capsys.readouterr().out
-    assert "a plain `uv sync`, or rebuilding a Codespace, removes them" in out
-    assert len(state["runs"]) == 1
+    assert out.count("a plain `uv sync`, or rebuilding a Codespace, removes them") == 1
+    assert len(state["runs"]) == 1  # one install for both modules
     course("check")  # installed now: nothing more to do
     assert len(state["runs"]) == 1
+
+
+def test_a_failed_install_during_check_is_tried_once(retrieval_course, capsys):
+    root, state, course = retrieval_course
+    state["works"] = False
+    (root / "work" / "llm-embeddings").mkdir(parents=True)
+    (root / "work" / "llm-rag").mkdir(parents=True)
+    course("check")
+    assert len(state["runs"]) == 1
+    assert capsys.readouterr().err.count("run `uv sync --group retrieval` yourself") == 1
 
 
 def test_in_ci_it_only_says_what_to_run(retrieval_course, monkeypatch, capsys):
     root, state, course = retrieval_course
     monkeypatch.setenv("CI", "true")
     (root / "work" / "llm-embeddings").mkdir(parents=True)
-    course("check", "llm-embeddings")
-    assert "uv sync --group retrieval" in capsys.readouterr().err and state["runs"] == []
+    (root / "work" / "llm-rag").mkdir(parents=True)
+    course("check")
+    assert capsys.readouterr().err.count("uv sync --group retrieval") == 1 and state["runs"] == []
+
+
+def test_intel_macs_check_grades_the_rest_and_refuses_the_retrieval_modules(
+        retrieval_course, monkeypatch, capsys):
+    root, state, course = retrieval_course
+    for slug in ("git-commits", "llm-embeddings", "llm-rag"):
+        (root / "work" / slug).mkdir(parents=True)
+    monkeypatch.setattr(embeddings, "intel_mac", lambda: True)
+    json_path = root / "report.json"
+    assert course("check", "--json", str(json_path)) == 1
+    graded = [m["slug"] for m in json.loads(json_path.read_text())["modules"]]
+    assert graded == ["git-commits"]
+    assert capsys.readouterr().err.count("Intel Macs") == 1
+    assert course("check", "llm-rag") == 1
+    assert state["runs"] == []
 
 
 @pytest.mark.parametrize("command", [["start", "llm-embeddings"], ["live", "llm-embeddings"],
