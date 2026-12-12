@@ -196,3 +196,10 @@ title = "Structured output"
 track = "LLM application engineering"
 requires = ["llm-prompting", "python-pydantic"]
 live = "uv run python work/llm-structured-output/live.py"
+
+[[module]]
+slug = "llm-tool-calling"
+title = "Tool calling"
+track = "LLM application engineering"
+requires = ["llm-structured-output"]
+live = 'uv run python work/llm-tool-calling/planner.py "Book 3 hours of python the day before my exam."'
