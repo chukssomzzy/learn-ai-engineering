@@ -56,9 +56,12 @@ questions:
   prompt: 'Which word goes in the gap, to fill in a template''s variables by name?  `template.____(labels=labels,
     ticket=ticket)`'
   see: lesson.md#prompt-templates
-  salt: 59dfe158
+  salt: e11936fe
   answers:
-  - 4fa549ce3718f024c2e85d3c6bbbd0e7a9d40adc0d6ee05e13b2da4b541e2892
+  - 97f3f26cf8e53a349a54e575f59fe1d02e9941662ebc8c1c3f1f780d84c0996d
+  - f0271e8aa4980051c8434532fdc0378e7e5f7dfcfd7db8cd978966f9ade51b5d
+  - 805d6d521723d9dfeb9205aa49f818f2207735c91af779cf8deeb8957f6c9bbf
+  - e8474f5883c9b9baae9d92fda7ad788ada700579a7bc209d450fcbd763dd1f92
 - id: q6
   type: choice
   prompt: On your 20-ticket eval set, prompt A scores 0.80 and prompt B scores 0.85. What is the honest
@@ -88,8 +91,8 @@ questions:
   - ee190c9744d9be85641fe2d6d96e03c36889588e5903e1f9ef179901b8ca3d8b
 - id: q8
   type: token
-  prompt: Your prompt gets 18 of the 20 eval tickets right. What is its accuracy, as a fraction between
-    0 and 1?
+  prompt: Your prompt gets 18 of the 20 eval tickets right. What is its accuracy, as a decimal number
+    between 0 and 1, the way score() gives it back?
   see: lesson.md#accuracy-and-misses
   salt: 3b95c808
   answers:

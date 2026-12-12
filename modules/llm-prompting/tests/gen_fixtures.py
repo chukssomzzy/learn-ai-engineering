@@ -12,6 +12,13 @@ lesson's numbers. Not a test file: pytest doesn't collect it, and nothing import
 Each eval ticket gets a few rules, best first, all matched on the last user message (the whole
 prompt goes in one user message). The ticket is found by a phrase that is in no other ticket (the lesson's
 DEMO tickets included); check_tickets() asserts that before anything is written.
+
+The phrase counts only where the ticket being sorted is, so a learner's own few-shot examples can't
+pass for another ticket (see in_ticket()): inside <ticket>...</ticket> tags that have no `Label: <label>`
+line right after them (an example has one), or, for a prompt without tags, outside any tags and with
+no `Label: <label>` line after it. In a finished prompt that is the final <ticket> block. Not "the last
+pair of tags": the guard line says "between <ticket> and </ticket>", and a learner may put it after
+the ticket.
 """
 import json
 import re
@@ -58,12 +65,23 @@ GUARD_WORDS = r"not (?:as )?(?:an? )?instructions?|never follow|do not follow|do
 GUARD = rf"(?=.*(?:{GUARD_WORDS}))"
 
 
-def has(p):
-    return f"(?=.*{re.escape(p)})"
+# A `Label: <label>` line: after an example's ticket, never after the ticket being sorted.
+LABEL_LINE = r"\blabel:[ \t]*(?:" + "|".join(LABELS) + r")\b"
+
+
+def tagged(p):
+    """p in a <ticket> block with no Label: line right after it: the ticket being sorted."""
+    return rf"<ticket>[^<]*{re.escape(p)}[^<]*</ticket>(?!\s*{LABEL_LINE})"
+
+
+def in_ticket(p):
+    """p where the ticket being sorted is: in tags (tagged), or, with no tags round it, with no
+    Label: line after it before the next tag. Always the last lookahead of a rule (a test reads it)."""
+    return rf"(?=.*?(?:{tagged(p)}|{re.escape(p)}(?![^<]*</ticket>)(?![^<]*?{LABEL_LINE})))"
 
 
 def delim(p):
-    return rf"(?=.*<ticket>[^<]*{re.escape(p)}[^<]*</ticket>)"
+    return rf"(?=.*{tagged(p)})"
 
 
 def rx(*parts):
@@ -74,7 +92,7 @@ def rules_for(prefix, i, item):
     text, gold, kind, phrase, raw, own = item
     k, _, arg = kind.partition(":")
     name = f"{prefix}{i}"
-    P = has(phrase)
+    P = in_ticket(phrase)
     out = []
     right_label = arg if k == "A" else gold
     right_reply = raw if raw is not None else right_label

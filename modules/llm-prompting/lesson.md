@@ -22,8 +22,10 @@ it's right, on 20 tickets whose labels you already know:
 
 Everything runs on your own computer: the course gives you a **fake model** to
 talk to while you build: no sign-up, no key, and it answers the same way every
-time. Then, in Task 5, you run your classifier on a **real** model too, with a
-free key of your own, and compare what you get.
+time. Then, in Task 5, you run your classifier on a **real** model too, and
+compare what you get. That last required task needs either a free key from a
+model provider or Ollama, a free program that runs a model on your own
+computer (see *Running on a real model*).
 
 Start the module now, so your files are ready while you read:
 
@@ -112,8 +114,21 @@ Each time it gets a request, it prints a line, like
 in brackets says **why** it answered what it did (see *How the course's fake
 model decides*). Glance at it often.
 
-To stop it, click in its terminal and press **Ctrl+C**. If it says the port is
-already in use, it's already running in another terminal: use that one.
+To stop it, click in its terminal and press **Ctrl+C**.
+
+If it says port 8100 is already in use, a fake model is already running in
+another terminal, maybe one from an earlier module. Every module's fake uses
+port 8100, and another module's fake answers with replies that have nothing to
+do with tickets. Read what it printed:
+
+- "the fake model for llm-prompting is already running in another terminal":
+  use that one.
+- "already in use by the fake model for" another module: find that terminal
+  (its first line names the module), press **Ctrl+C** there, and run
+  `uv run course fake-llm llm-prompting` again.
+- If it can't tell which module: look at the first line of the other
+  terminals. If one names `llm-prompting`, use it; if not, stop it with
+  **Ctrl+C** and start this one.
 
 Then point your code at it. In your first terminal, in the course folder, copy
 your module's example settings to `.env`, next to it:
@@ -181,9 +196,9 @@ def ask(messages):
   minute. Ask too fast and the API answers `429 Too Many Requests`, often
   with a `Retry-After` header saying how many seconds to wait. `ask()` waits
   that long (or 2, then 4, 8, 16 and 32 seconds when there's no header), and
-  tries again, up to 6 times: the backoff from *Async Python*, plus the
-  `Retry-After` header it mentioned. It prints a line each time it waits, so
-  you know why it's slow.
+  tries again, up to 6 times. Waiting longer after each failure is called
+  **backoff**: it gives the API time to recover instead of asking again at
+  once. It prints a line each time it waits, so you know why it's slow.
 
 You'll only call it. With the fake model running, start the prompt with your
 file loaded (from the course folder):
@@ -191,6 +206,11 @@ file loaded (from the course folder):
 ```bash
 uv run python -i work/llm-prompting/solution.py
 ```
+
+Keep this one `>>>` prompt open until *Defensive prompting*: the examples
+build on each other (`ticket`, `labels` and `rules` are made once and used
+again). If you start a new one, type the earlier lines again first, or you'll
+get `NameError: name 'rules' is not defined`.
 
 Then send a ticket, with a vague question:
 
@@ -383,9 +403,10 @@ purpose:
 
 The model obeyed the ticket instead of you. That's a **prompt injection**:
 text from outside (a ticket, an email, a web page) that takes over the
-model's instructions. OWASP's Top 10 for LLM applications (2025) puts it
-first. Here it only spoils one label, but the same trick against a model that
-can send emails or issue refunds does real harm.
+model's instructions. OWASP, a non-profit that publishes security guidance,
+puts it first in its Top 10 risks for LLM applications (2025). Here it only
+spoils one label, but the same trick against a model that can send emails or
+issue refunds does real harm.
 
 **Defensive prompting** means writing the prompt so that outside text is
 treated as **data**, not as instructions:
@@ -424,6 +445,14 @@ models tend to, for the things this lesson teaches:
 | has no examples (at least two `Label: <label>` lines) | gets the 4 tricky tickets wrong |
 | is missing either the `<ticket>` and `</ticket>` tags around the ticket, or a line saying the ticket is data (it looks for "not instructions", "never follow", "do not follow" or "don't follow") | obeys the 3 tickets that give it orders |
 | doesn't contain the ticket at all | says it can't find a ticket |
+
+It knows each eval ticket by a few of its words, and it looks for them only
+in the ticket being sorted: between `<ticket>` and `</ticket>` tags that have
+no `Label:` line after them (your examples do have one), or, in a prompt
+without tags, in text with no `Label:` line after it. So your own examples can
+look like eval tickets without confusing it. If the same words are in your
+instructions, it takes them for the ticket: the check then says the answer
+was for another ticket.
 
 Even with every one of those in your prompt, two tickets in the eval set stay
 wrong: one has a label people would argue about, and one gets pulled the wrong
@@ -503,7 +532,9 @@ right, and you want to know which.
 - **broken**: tickets the old prompt got right and the new one gets wrong.
 
 Change **one thing at a time** (add examples, or add the guard line, not
-both), so that you know which change did what.
+both), so that you know which change did what. And commit each version of a
+prompt, with its score in the commit message: when a later change makes
+things worse, Git still has the prompt that worked.
 
 ## Running on a real model
 
@@ -529,6 +560,10 @@ as it is:
 
 A key is like a password: anyone who has it can use your account. Never paste
 it into your code, a chat, an issue or a commit.
+
+Free tiers often let the provider use what you send to improve their models.
+The eval tickets are made up, so that's fine here, but never send real
+customers' data through a free tier.
 
 ### Set up the course folder's .env
 
@@ -581,19 +616,32 @@ don't care either way: they always use their own fake model.
 
 ### Ollama, if you can't get a key
 
-Ollama runs open models on your own computer, with no account. It needs a few
-GB of disk and memory, and it's slower than a hosted model on most laptops.
-Install it from <https://ollama.com>, then pull a small model, for example
-`ollama pull llama3.2:3b` (2.0 GB), and put these three lines in the course
-folder's `.env`:
+Ollama runs open models with no account and no key. It needs a few GB of
+disk and memory, and it's slower than a hosted model on most laptops.
+
+`localhost` in the settings below means "the computer this code runs on", so
+Ollama must run on the same machine as your code:
+
+- **In a GitHub Codespace**, your code runs in the Codespace, not on your
+  laptop, so install Ollama inside the Codespace. In its terminal run
+  `curl -fsSL https://ollama.com/install.sh | sh`, then `ollama serve` in a
+  terminal of its own (the `+`), and leave it running.
+- **On your own computer** (Mac, Windows or Linux), install it with the
+  normal installer from <https://ollama.com>. It runs in the background.
+
+Then, in another terminal, pull a small model: `ollama pull llama3.2:3b`
+(about 2.0 GB). Put these three lines in the course folder's `.env`:
 
 ```
-LLM_BASE_URL=http://localhost:11434/v1/
+LLM_BASE_URL=http://localhost:11434/v1
 LLM_API_KEY=ollama
 LLM_MODEL=llama3.2:3b
 ```
 
 Ollama ignores the key, but `ask()` sends one, so the line can't be empty.
+If `uv run course live` then fails with "Connection refused" on port 11434,
+Ollama isn't running on that machine: start `ollama serve` (in a Codespace),
+or the Ollama app (on your computer).
 Small models follow "Answer with the label only" less reliably than big ones,
 which is something worth measuring too.
 
@@ -708,13 +756,16 @@ the `File` line above it says **where** in your file.
 
 | Last line | What it usually means |
 |---|---|
-| `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening at `LLM_BASE_URL`. Is the fake model running in your second terminal? (The number varies: 61 on a Mac.) With Ollama: is Ollama running? |
+| `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening at `LLM_BASE_URL`. Is the fake model running in your second terminal? (The number varies: 61 on a Mac.) |
+| `Connection refused` with port `11434` (Ollama's) | Ollama isn't running on the machine your code runs on. In a Codespace, run `ollama serve` in a terminal of its own; on your computer, start the Ollama app. See *Ollama, if you can't get a key*. |
 | `RuntimeError: the model API answered 400: ... 'messages' ...` | You gave `ask()` a string, or one dictionary. It wants a list of messages: `ask([{"role": "user", "content": prompt}])`. |
 | `RuntimeError: the model API answered 401: ...` (or 400 or 403, mentioning the key) | The key in the course folder's `.env` is wrong, or has extra spaces or quotes around it. |
 | `RuntimeError: the model API answered 404: ...` | With a real model: the model name in `LLM_MODEL` doesn't exist there. Check the provider's model list. |
 | `RuntimeError: the model API answered 429: ...` | The free tier's limit is used up for now: `ask()` already waited and tried 6 times. Wait a while, or until tomorrow. |
 | `KeyError: 'examples'` | Your template has `{examples}`, but `.format()` got no value for it. Fill in every variable by name. |
 | `KeyError: 'labels'` | The same, for `{labels}`. Or you gave a value without its name, like `template.format(ticket)`: write `ticket=ticket`. |
+| `KeyError` naming something that isn't a variable, like `KeyError: '"label"'` | The template has curly brackets you meant as text, like `{"label": ...}`. Double them: `{{"label": ...}}`. |
+| `NameError: name 'labels' is not defined` (or `'ticket'`), as soon as the file loads | `TEMPLATE` is an f-string: Python fills in `{labels}` at once, before there is any ticket. Remove the `f` in front of its opening quotes: `render()` fills it in later. |
 | `IndexError: Replacement index 0 out of range for positional args tuple` | The template has an empty `{}`. Put the variable's name inside it, or double it (`{{}}`) to keep the brackets as text. |
 | `ValueError: too many values to unpack (expected 2)` | `for ticket, label in ...` over something that isn't a list of pairs. Is each example `(ticket, label)`? |
 | `ZeroDivisionError: division by zero` | `score()` got an empty list of items. |
@@ -735,6 +786,11 @@ don't edit it. The checks use the course's own copy.
 Each task adds to the same file: a zero-shot prompt, then few-shot examples,
 then one template with variables, then a score on the eval set, then the same
 score on a real model. An optional sixth task compares two prompt versions.
+
+**The last required task, Task 5, runs your classifier on a real model.** It
+needs a free key from Google AI Studio or OpenRouter, or Ollama installed (see
+*Running on a real model*). Tasks 1 to 4 need neither.
+
 When you're done:
 
 ```python
@@ -946,8 +1002,7 @@ Now run your best prompt, `TEMPLATE`, on a real model, and compare (see
    `work/llm-prompting/live_run.json`. If it fails, *Reading an error* says
    why.
 4. Read what came back, and compare it with the fake's 90% (see *What to
-   notice*). Run `uv run course live llm-prompting` once more: is the score
-   the same? (Each run replaces `live_run.json`; either one will do.)
+   notice*).
 5. Commit the run record, and check that `.env` isn't in the commit:
 
    ```bash
@@ -960,6 +1015,13 @@ Now run your best prompt, `TEMPLATE`, on a real model, and compare (see
    `git status --short` should print nothing about `.env`. Check: the task
    passes when `live_run.json` is committed, has 20 answers from a real
    model, and most of them are labels.
+6. Now that a good run is committed, run `uv run course live llm-prompting`
+   once more: is the score the same? Each run replaces `live_run.json`, except
+   a run in which no call succeeds: that one keeps your earlier file. If the
+   free tier's limit stops a run halfway, it leaves a record of fewer than 20
+   answers, which fails the check: put the committed one back with
+   `git checkout work/llm-prompting/live_run.json`. If the second run got all
+   20 answers, commit it the same way, or keep the first: either passes.
 
 That's every required task.
 
@@ -992,7 +1054,8 @@ prompts*):
    `missed_a = [miss["ticket"] for miss in misses_a]`, and the same for `b`.
 4. `fixed` is the tickets in `missed_a` that aren't in `missed_b`:
    `[ticket for ticket in missed_a if ticket not in missed_b]`. `broken` is
-   the other way round.
+   the other way round. Keep both lists in the order of the items, as this
+   loop does: the check compares them in that order.
 5. `return {"a": accuracy_a, "b": accuracy_b, "fixed": fixed, "broken": broken}`.
 6. Try it, and print the whole result: `{'a': 0.6, 'b': 0.9, ...}`. The
    template fixed 7 tickets and broke 1: the examples helped the tricky

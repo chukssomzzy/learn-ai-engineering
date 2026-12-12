@@ -162,9 +162,16 @@ def run(llm, func, *args):
         raise
     except KeyError as err:
         if name == "render":
-            fail(f"{name}({shown}) crashed with KeyError: {err}. The template has {{{err.args[0]}}} "
-                 "in it, but you didn't give a value for it, by name. Fill in every variable by "
-                 "name: template.format(labels=..., examples=..., ticket=...).", see=TEMPLATES)
+            key = err.args[0] if err.args else ""
+            if key in ("labels", "examples", "ticket"):
+                fail(f"{name}({shown}) crashed with KeyError: {err}. The template has {{{key}}} "
+                     "in it, but you didn't give a value for it, by name. Fill in every variable by "
+                     "name: template.format(labels=..., examples=..., ticket=...).", see=TEMPLATES)
+            fail(f"{name}({shown}) crashed with KeyError: {err}. The template has curly brackets "
+                 f"around {key!r}, so .format() takes them for a variable, and you gave it no value "
+                 "of that name. If they should stay in the text as brackets, double them: {{ and "
+                 "}}. The template's only variables are {labels}, {examples} and {ticket}.",
+                 see=TEMPLATES)
         _crash(name, shown, err)
     except IndexError as err:
         if name == "render":
@@ -345,11 +352,23 @@ def expect_right(llm, module, prompt, n, name, see):
     check_cleaned(got, said)
     if got == gold(n):
         return
+    start = (f"With {name}(), the ticket {ticket(n)!r} should come back as {gold(n)!r}, but the "
+             f"model answered {said!r}")
+    rule_said = (f"The fake model's terminal names the rule that answered: here, {rule!r}. Your "
+                 f"prompt was:\n{prompt}")
+    other = re.match(r"(lesson )?ticket (\d+): ", str(rule))
+    if other and (other.group(1) or int(other.group(2)) != n):
+        whose = ("one of the lesson's own example tickets" if other.group(1) else
+                 f"eval ticket {other.group(2)}, {ticket(int(other.group(2)))!r}")
+        fail(f"{start}, the answer for another ticket: {whose}. The fake model knows each ticket "
+             "by a few of its words, and looks for them only where the ticket being sorted is: "
+             "between <ticket> and </ticket> with no `Label:` line after them, or, outside any "
+             "tags, with no `Label:` line after it. Your prompt has words from that ticket there, "
+             "outside your examples (in your instructions, say). Reword them, or make that text an "
+             f"example: the ticket in tags, then its Label: line. {rule_said}", see=HOW_FAKE)
     why, why_see = next(((w, s) for key, (w, s) in TIER_HELP.items() if key in str(rule)),
-                        ("", see))
-    fail(f"With {name}(), the ticket {ticket(n)!r} should come back as {gold(n)!r}, but the "
-         f"model answered {said!r}: {why}. The fake model's terminal names the rule that answered: "
-         f"here, {rule!r}. Your prompt was:\n{prompt}", see=why_see)
+                        (None, see))
+    fail(f"{start}{': ' + why if why else ''}. {rule_said}", see=why_see)
 
 
 # ---------------------------------------------------------------------------------------------
