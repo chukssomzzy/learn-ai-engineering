@@ -8,7 +8,7 @@ questions:
     b: A model reads and writes tokens, chunks of text from its vocabulary, not letters or words
     c: One token is always exactly one word
     d: The number of tokens you are billed for is in the reply's `usage`
-  see: lesson.md#every-model-has-its-own-tokenizer
+  see: lesson.md#tokens
   salt: 241afae8
   answers:
   - 4515196ab083efa356ebb1331e4578268714bb9392365866020d018961a33d37

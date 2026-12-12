@@ -393,6 +393,8 @@ MISTAKES = {
     "cost_key_error": (dict(call_cost=swap(COST, '''    if model not in PRICES:
         raise ValueError(f"no price for model {model!r}")
 ''', "")), ("crashed with KeyError", "raise ValueError")),
+    "cost_plain_exception": (dict(call_cost=swap(COST, 'raise ValueError(f"no price', 'raise Exception(f"no price')),
+                             ("raised Exception", "Raise a ValueError instead")),
     "cost_error_without_model": (dict(call_cost=swap(COST, 'f"no price for model {model!r}"', '"unknown model"')),
                                  ("Name the model in the message",)),
     "cost_prices_changed": (dict(header=swap(llm_basics.HEADER, '"input": 0.15', '"input": 0.2')),
@@ -449,6 +451,8 @@ MISTAKES = {
                      ("gave back a list",)),
     "softmax_zero_wrong": (dict(softmax=swap(SOFTMAX, "1.0 if token == best else 0.0", "0.2")),
                            ("Temperature 0 means \"always the top token\"",)),
+    "top_p_strictly_more": (dict(keep_top_p=swap(TOP_P, "if total >= top_p:", "if total > top_p:")),
+                            ("one token too many", ">=, not >")),
     "top_p_not_rescaled": (dict(keep_top_p=swap(TOP_P, "{token: p / total for", "{token: p for")),
                            ("Scale them so they add up to 1 again",)),
     "top_p_drops_crossing_token": (dict(keep_top_p=swap(TOP_P, '''        kept[token] = p
@@ -487,6 +491,10 @@ def keep_top_p(probs, top_p):
     "top_p_wrong_order": (dict(keep_top_p=swap(TOP_P, "    return {token: p / total for token, p in kept.items()}",
                                                "    return {token: kept[token] / total for token in sorted(kept)}")),
                           ("highest first",)),
+    "sample_crashes_midway": (dict(sample=swap(SAMPLE, "    return rng.choices(",
+                                               "    if rng.random() < 0.05:\n        raise TypeError(\"boom\")\n"
+                                               "    return rng.choices(")),
+                              ("crashed with TypeError: boom", "good draws")),
     "sample_list": (dict(sample=swap(SAMPLE, ")[0]", ")")), ("gave back a list", "[0]")),
     "sample_global_random": (dict(sample=swap(SAMPLE, "rng.choices(", "random.choices(")),
                              ("two rngs made with the same seed", "rng.choices(...)")),
@@ -561,6 +569,10 @@ class CompletionTokensDetails(BaseModel):
                                                   'count(reply), count_messages(request["messages"])')),
                          ("input and output are swapped",)),
     # Task 6
+    "main_sends_two_requests": (dict(header=swap(llm_basics.HEADER, "    response = call_model(base_url, key, model, messages)\n",
+                                                 "    call_model(base_url, key, model, messages)\n"
+                                                 "    response = call_model(base_url, key, model, messages)\n")),
+                                ("sent 2 request(s)", "course-reasoner")),
     "compare_none_content": (dict(live=swap(LIVE, '["content"] or ""', '["content"]')),
                              ("content is None", 'or ""')),
     "compare_reads_the_dict": (dict(live=swap(LIVE, '"reasoning_tokens": reasoning_tokens(response)',
@@ -597,9 +609,25 @@ def trim_history(messages, limit):
         raise ValueError(f"the system prompt and the newest message are {count_messages(system + rest)} "
                          f"tokens, more than the limit of {limit}")
 ''', "")), ("Raise a ValueError that says",)),
+    "trim_plain_exception": (dict(trim_history=swap(TRIM, "raise ValueError(", "raise Exception(")),
+                             ("raised Exception", "Raise a ValueError instead")),
     "trim_drops_too_many": (dict(trim_history=swap(TRIM, "        rest.pop(0)\n", "        rest.pop(0)\n        rest = rest[1:] if len(rest) > 1 else rest\n")),
                             ("only the oldest should be",)),
 }
+
+
+def test_an_unwritten_helper_is_named_not_the_function_that_called_it(checks):
+    from course.testing import FriendlyFailure
+
+    def compare():
+        raise NotImplementedError
+
+    def main():
+        compare()
+
+    with pytest.raises(FriendlyFailure) as caught:
+        checks.run(main)
+    assert "compare() isn't written yet" in str(caught.value)
 
 
 @pytest.mark.parametrize("name", MISTAKES)

@@ -812,14 +812,14 @@ the ones you'll meet in this module:
 | `httpx.HTTPStatusError: Client error '401 Unauthorized' ...` | The key is missing or wrong. Check `LLM_API_KEY` in the top `.env`: no quotes, no spaces. |
 | `httpx.HTTPStatusError: Client error '404 Not Found' ...` | The URL or the model name is wrong. Check `LLM_BASE_URL` (no `/` at the end) and `LLM_MODEL` in the top `.env`: copy the model name exactly from the provider's list of models. |
 | `httpx.HTTPStatusError: Client error '429 Too Many Requests' ...` | You hit a free tier's limit. Wait a minute (or until tomorrow, for a daily limit) and try again. |
-| `httpx.HTTPStatusError: Server error '500 ...'` (or `502`, `503`), or `httpx.ReadTimeout` | The provider is busy or having trouble; your code is fine. Wait a few minutes and run it again. On OpenRouter, a different `:free` model may work now. |
+| `httpx.HTTPStatusError: Server error '500 ...'` (or `503`), or `httpx.ReadTimeout` | The provider is busy or having trouble; your code is fine. Wait a few minutes and run it again. On OpenRouter, a different `:free` model may work now. |
 
 The status line doesn't say **why** the provider refused. Its own message
 does: after `uv run course live llm-basics`, open
 `work/llm-basics/live_run.json` and read `reply_preview`. For a failed call
-it usually starts with `error:` and the provider's explanation. (If `course
-live` says it kept an earlier record that worked, the file holds that one
-instead.)
+it usually starts with `error:` and the provider's explanation. If it's
+empty, go by the status code in the table. (If `course live` says it kept
+an earlier record that worked, the file holds that one instead.)
 
 ## Your project
 
