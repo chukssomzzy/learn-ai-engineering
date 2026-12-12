@@ -389,7 +389,8 @@ def record_live_run(learner: Path, commit: bool = True, **kw) -> Path:
     path.write_text(json.dumps(live_run(**kw), indent=2) + "\n")
     if commit:
         for args in (["add", str(path)], ["commit", "-q", "-m", "live run"]):
-            subprocess.run(["git", *args], cwd=learner, check=True, capture_output=True)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", *args],
+                           cwd=learner, check=True, capture_output=True)
     return path
 
 
