@@ -21,6 +21,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import shlex
 import ssl
 import subprocess
@@ -255,7 +256,7 @@ class _ProxyHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length) if length > 0 else None
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
         headers["Accept-Encoding"] = "identity"  # so the reply can be read for the record
-        call = {"path": self.path.split("?", 1)[0], "status": None, "model": None,
+        call = {"path": proxy.upstream_path(self.path).split("?", 1)[0], "status": None, "model": None,
                 "response_id": None, "finish_reason": None, "usage": None, "reply_preview": None,
                 "seconds": None, "message_count": _message_count(body)}
         started = time.monotonic()
@@ -362,7 +363,12 @@ class LiveProxy(ThreadingHTTPServer):
         return f"http://127.0.0.1:{self.server_address[1]}{self.base_path}"
 
     def upstream_path(self, path: str) -> str:
-        return path if path.startswith("/") else "/" + path
+        """The path to ask the provider for. Repeated slashes are folded into one: a base URL
+        written with a trailing slash (Gemini's docs give one) plus "/chat/completions" makes
+        "//chat/completions", which some providers answer with 404."""
+        path = path if path.startswith("/") else "/" + path
+        head, sep, query = path.partition("?")
+        return re.sub(r"/{2,}", "/", head) + sep + query
 
     def connect(self) -> http.client.HTTPConnection:
         if self.scheme == "https":
