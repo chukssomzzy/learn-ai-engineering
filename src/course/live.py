@@ -125,6 +125,8 @@ def _tool_text(name: str | None, args: object) -> str:
 def summarise_json(data: object) -> dict:
     """model, response_id, finish_reason, usage and reply text from a non-streamed reply."""
     out = {"model": None, "response_id": None, "finish_reason": None, "usage": None, "text": ""}
+    if isinstance(data, list) and data and isinstance(data[0], dict):  # some APIs wrap errors in a list
+        data = data[0]
     if not isinstance(data, dict):
         return out
     out["model"], out["response_id"], out["usage"] = data.get("model"), data.get("id"), data.get("usage")
@@ -149,6 +151,8 @@ def summarise_json(data: object) -> dict:
         out["text"] = " ".join(p for p in parts if p)
     elif isinstance(data.get("error"), dict):
         out["text"] = f"error: {data['error'].get('message', '')}"
+    elif isinstance(data.get("error"), str):
+        out["text"] = f"error: {data['error']}"
     return out
 
 
@@ -489,6 +493,12 @@ def _had_success(path: Path) -> bool:
 
 
 def _status_hint(statuses: list[int]) -> str:
+    if 502 in statuses:
+        return ("502 means course live couldn't reach your provider: check LLM_BASE_URL in .env. "
+                "For Ollama, it must be running (ollama serve) on the machine your code runs on.")
+    if 400 in statuses:
+        return ("400 means the provider refused the request: its message is in reply_preview in "
+                "the saved record. Some providers (Gemini) also answer a wrong key with 400.")
     if 401 in statuses or 403 in statuses:
         return "401/403 means the provider refused your key: check LLM_API_KEY in .env."
     if 404 in statuses:

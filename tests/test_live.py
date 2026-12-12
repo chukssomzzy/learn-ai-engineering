@@ -461,3 +461,14 @@ def test_a_failed_run_keeps_an_earlier_good_record(tmp_path, provider):
     r = course_live(repo)
     assert r.returncode == 1 and "kept your earlier" in r.stderr and "401/403" in r.stderr
     assert record_of(repo)[0] == good
+
+
+def test_error_bodies_in_other_shapes_reach_the_preview():
+    assert live.summarise_json([{"error": {"message": "API key not valid"}}])["text"] == \
+        "error: API key not valid"
+    assert live.summarise_json({"error": "model not found"})["text"] == "error: model not found"
+
+
+def test_status_hints_cover_400_and_502():
+    assert "reply_preview" in live._status_hint([400])
+    assert "ollama serve" in live._status_hint([502])
