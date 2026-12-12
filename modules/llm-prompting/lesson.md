@@ -24,8 +24,8 @@ Everything runs on your own computer: the course gives you a **fake model** to
 talk to while you build: no sign-up, no key, and it answers the same way every
 time. Then, in Task 5, you run your classifier on a **real** model too, and
 compare what you get. That last required task needs either a free key from a
-model provider or Ollama, a free program that runs a model on your own
-computer (see *Running on a real model*).
+model provider or Ollama, a free program that runs a model on the machine
+your code runs on (see *Running on a real model*).
 
 Start the module now, so your files are ready while you read:
 
@@ -639,9 +639,9 @@ LLM_MODEL=llama3.2:3b
 ```
 
 Ollama ignores the key, but `ask()` sends one, so the line can't be empty.
-If `uv run course live` then fails with "Connection refused" on port 11434,
-Ollama isn't running on that machine: start `ollama serve` (in a Codespace),
-or the Ollama app (on your computer).
+If `uv run course live` then fails with `couldn't reach localhost:11434`
+and "Connection refused", Ollama isn't running on that machine: start
+`ollama serve` (in a Codespace), or the Ollama app (on your computer).
 Small models follow "Answer with the label only" less reliably than big ones,
 which is something worth measuring too.
 
@@ -757,7 +757,7 @@ the `File` line above it says **where** in your file.
 | Last line | What it usually means |
 |---|---|
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening at `LLM_BASE_URL`. Is the fake model running in your second terminal? (The number varies: 61 on a Mac.) |
-| `Connection refused` with port `11434` (Ollama's) | Ollama isn't running on the machine your code runs on. In a Codespace, run `ollama serve` in a terminal of its own; on your computer, start the Ollama app. See *Ollama, if you can't get a key*. |
+| `RuntimeError: the model API answered 502: ... couldn't reach localhost:11434: ... Connection refused` (or a plain `Connection refused` while the course folder's `LLM_BASE_URL` is Ollama's, `http://localhost:11434/v1`) | Ollama isn't running on the machine your code runs on. In a Codespace, run `ollama serve` in a terminal of its own; on your computer, start the Ollama app. See *Ollama, if you can't get a key*. |
 | `RuntimeError: the model API answered 400: ... 'messages' ...` | You gave `ask()` a string, or one dictionary. It wants a list of messages: `ask([{"role": "user", "content": prompt}])`. |
 | `RuntimeError: the model API answered 401: ...` (or 400 or 403, mentioning the key) | The key in the course folder's `.env` is wrong, or has extra spaces or quotes around it. |
 | `RuntimeError: the model API answered 404: ...` | With a real model: the model name in `LLM_MODEL` doesn't exist there. Check the provider's model list. |
