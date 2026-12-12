@@ -1,0 +1,12 @@
+{
+  "description": "llm-basics, Task 6: one question, answered by a plain model and a reasoning model, with exact usage numbers",
+  "models": ["course-model", "course-reasoner"],
+  "rules": [
+    {"name": "reasoner", "when": {"model": "course-reasoner"},
+     "reply": {"text": "Sunlight scatters off the molecules in the air, and blue light scatters the most, so blue reaches your eyes from every part of the sky.",
+               "usage": {"prompt_tokens": 17, "completion_tokens": 480, "reasoning_tokens": 448}}},
+    {"name": "plain", "when": {"model": "course-model"},
+     "reply": {"text": "Sunlight scatters off the molecules in the air, and blue light scatters the most, so blue reaches your eyes from every part of the sky.",
+               "usage": {"prompt_tokens": 17, "completion_tokens": 32, "reasoning_tokens": 0}}}
+  ]
+}
