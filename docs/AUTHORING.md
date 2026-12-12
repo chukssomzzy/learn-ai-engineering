@@ -112,7 +112,7 @@ on `main` rather than running the whole suite yourself:
 ```bash
 gh run list --workflow platform.yml --branch main --status success --limit 1
 gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
-jq -s 'add' /tmp/durations/*/.test_durations > .test_durations
+jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
 ```
 
 Commit `.test_durations` in a `ci:` pull request.

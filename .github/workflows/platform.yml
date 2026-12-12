@@ -25,7 +25,7 @@ jobs:
         # file only needs refreshing when the shards drift apart. Each job uploads the times it
         # just measured; to refresh from a run on main (see docs/AUTHORING.md):
         #   gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
-        #   jq -s 'add' /tmp/durations/*/.test_durations > .test_durations
+        #   jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
         group: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
