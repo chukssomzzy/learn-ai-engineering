@@ -168,3 +168,38 @@ title = "Capstone: study tracker"
 track = "Python"
 requires = ["python-pydantic", "git-releases"]
 check_timeout = 600
+
+[[module]]
+slug = "llm-basics"
+title = "How LLMs work, for builders"
+track = "LLM application engineering"
+requires = ["python-pydantic"]
+live = "uv run python work/llm-basics/solution.py"
+
+[[module]]
+slug = "llm-first-call"
+title = "Your first model call"
+track = "LLM application engineering"
+requires = ["llm-basics", "python-http"]
+live = "uv run python work/llm-first-call/solution.py"
+
+[[module]]
+slug = "llm-prompting"
+title = "Prompt engineering"
+track = "LLM application engineering"
+requires = ["llm-first-call"]
+live = "uv run python work/llm-prompting/run_eval.py"
+
+[[module]]
+slug = "llm-structured-output"
+title = "Structured output"
+track = "LLM application engineering"
+requires = ["llm-prompting", "python-pydantic"]
+live = "uv run python work/llm-structured-output/live.py"
+
+[[module]]
+slug = "llm-tool-calling"
+title = "Tool calling"
+track = "LLM application engineering"
+requires = ["llm-structured-output"]
+live = 'uv run python work/llm-tool-calling/planner.py "Book 3 hours of python the day before my exam."'

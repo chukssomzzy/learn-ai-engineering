@@ -1,6 +1,6 @@
 [project]
 name = "course"
-version = "0.11.3"
+version = "0.12.0"
 description = "Hands-on course: Git, then Python, then LLM application engineering. Graded by tests on GitHub Actions."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -33,6 +33,10 @@ dev = [
     "pytest-split>=0.11.0",
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
+]
+llm = [
+    "python-dotenv>=1.2",
+    "tokenizers>=0.23.3,<0.24",
 ]
 python-extras = [
     "httpx>=0.29.0",

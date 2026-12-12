@@ -1,0 +1,125 @@
+[
+  {
+    "request": {
+      "model": "example-mini",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a patient Python tutor. Keep answers short."
+        },
+        {
+          "role": "user",
+          "content": "What does a 404 status code mean?"
+        }
+      ]
+    },
+    "response": {
+      "id": "chatcmpl-course-1",
+      "object": "chat.completion",
+      "created": 1796895060,
+      "model": "example-mini",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "404 means Not Found: the server is running, but there is nothing at the address you asked for.",
+            "refusal": null
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 30,
+        "completion_tokens": 22,
+        "total_tokens": 52,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "model": "example-reasoner",
+      "reasoning_effort": "high",
+      "messages": [
+        {
+          "role": "user",
+          "content": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?"
+        }
+      ]
+    },
+    "response": {
+      "id": "chatcmpl-course-2",
+      "object": "chat.completion",
+      "created": 1796895120,
+      "model": "example-reasoner",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "The ball costs $0.05. Then the bat costs $1.05, which is $1.00 more, and together they cost $1.10.",
+            "refusal": null
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 41,
+        "completion_tokens": 1576,
+        "total_tokens": 1617,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1536
+        }
+      }
+    }
+  },
+  {
+    "request": {
+      "model": "example-reasoner",
+      "reasoning_effort": "low",
+      "messages": [
+        {
+          "role": "user",
+          "content": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?"
+        }
+      ]
+    },
+    "response": {
+      "id": "chatcmpl-course-3",
+      "object": "chat.completion",
+      "created": 1796895180,
+      "model": "example-reasoner",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "The ball costs $0.05. Then the bat costs $1.05, which is $1.00 more, and together they cost $1.10.",
+            "refusal": null
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 41,
+        "completion_tokens": 232,
+        "total_tokens": 273,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 192
+        }
+      }
+    }
+  }
+]

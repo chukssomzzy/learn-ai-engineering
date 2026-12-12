@@ -16,3 +16,6 @@ answers.local.toml
 
 # Course evaluation reports (contain quiz answers). Never commit.
 evaluations/
+
+# Your real model key (LLM track), here or in any folder. NEVER commit it.
+.env

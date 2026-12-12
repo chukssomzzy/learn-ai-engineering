@@ -1,0 +1,484 @@
+"""`uv run course live <slug>` (src/course/live.py) and course.testing.expect_live_run.
+
+A second local stdlib server stands in for a real provider, so nothing here uses the internet.
+Keys are made-up strings that look like no real provider's key.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import httpx
+import pytest
+
+from course import live
+from course.config import load_curriculum
+from course.testing import FriendlyFailure, expect_live_run, fake_llm
+
+ROOT = Path(__file__).resolve().parents[1]
+LIVE_KEY = "my-live-key-1234567890"  # stands in for a learner's real key
+SLUG = "llm-demo"
+RECORD_KEYS = {"slug", "when", "upstream_host", "calls"}
+CALL_KEYS = {"path", "status", "model", "response_id", "finish_reason", "usage", "reply_preview",
+             "seconds", "message_count"}
+
+
+# --------------------------------------------------------------------------------- a "real" provider
+
+
+class Provider(ThreadingHTTPServer):
+    """A pretend real provider: OpenAI-style chat (streamed or not) and Anthropic-style messages.
+
+    `seen` keeps the headers and paths it received. With `gate` set, a stream pauses after its
+    first event until the gate opens, so a test can prove events pass through as they arrive.
+    """
+
+    daemon_threads = True
+
+    def __init__(self, gate: threading.Event | None = None):
+        super().__init__(("127.0.0.1", 0), ProviderHandler)
+        self.seen: list[dict] = []
+        self.gate = gate
+
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}/v1"
+
+
+class ProviderHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.seen.append({"path": self.path, "headers": dict(self.headers.items())})
+        auth = self.headers.get("Authorization") or self.headers.get("x-api-key") or ""
+        if "wrong" in auth:
+            return self.send_json(401, {"error": {
+                "message": f"Incorrect API key provided: {auth}. Also not a key: sk-" + "proj-" + "Q" * 30,
+                "type": "invalid_request_error", "param": None, "code": "invalid_api_key"}})
+        if self.path.startswith("/v1/messages"):
+            return self.send_json(200, {
+                "id": "msg_real_1", "type": "message", "role": "assistant", "model": "claude-real",
+                "content": [{"type": "text", "text": "Bonjour from the messages API."}],
+                "stop_reason": "end_turn", "stop_sequence": None,
+                "usage": {"input_tokens": 9, "output_tokens": 6}})
+        if body.get("stream"):
+            return self.send_stream()
+        n = len(body["messages"])
+        self.send_json(200, {
+            "id": "chatcmpl-real-1", "object": "chat.completion", "created": 1, "model": "real-model-1",
+            "choices": [{"index": 0, "finish_reason": "stop", "logprobs": None,
+                         "message": {"role": "assistant", "content": f"A real answer to {n} message(s).",
+                                     "refusal": None}}],
+            "usage": {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18,
+                      "completion_tokens_details": {"reasoning_tokens": 3}}})
+
+    def send_json(self, status, data):
+        raw = json.dumps(data).encode()
+        self.send_response_only(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def send_stream(self):
+        def chunk(delta, finish=None, usage=None):
+            c = {"id": "chatcmpl-real-2", "object": "chat.completion.chunk", "model": "real-model-1",
+                 "choices": [] if usage else [{"index": 0, "delta": delta, "finish_reason": finish}]}
+            if usage:
+                c["usage"] = usage
+            return f"data: {json.dumps(c)}\n\n".encode()
+
+        events = [chunk({"role": "assistant", "content": ""}), chunk({"content": "Streamed"}),
+                  chunk({"content": " for real."}), chunk({}, "stop"),
+                  chunk(None, usage={"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 9}),
+                  b"data: [DONE]\n\n"]
+        self.send_response_only(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        for i, event in enumerate(events):
+            self.wfile.write(f"{len(event):x}\r\n".encode() + event + b"\r\n")
+            self.wfile.flush()
+            if i == 1 and self.server.gate is not None:
+                self.server.gate.wait(10)
+        self.wfile.write(b"0\r\n\r\n")
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def provider():
+    server = Provider()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+    server.server_close()
+
+
+# --------------------------------------------------------------------------------- a learner's repo
+
+HELPER = '''
+import json, os, urllib.request
+
+base, key, model = os.environ["LLM_BASE_URL"], os.environ["LLM_API_KEY"], os.environ["LLM_MODEL"]
+
+def post(url, body, headers):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", **headers})
+    return urllib.request.urlopen(req, timeout=30)
+
+auth = {"Authorization": "Bearer " + key}
+msgs = [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Hi"}]
+with post(base + "/chat/completions?trace=" + key, {"model": model, "messages": msgs}, auth) as r:
+    print(json.load(r)["choices"][0]["message"]["content"])
+text = ""
+with post(base + "/chat/completions", {"model": model, "messages": msgs[1:], "stream": True,
+                                        "stream_options": {"include_usage": True}}, auth) as r:
+    for line in r:
+        line = line.decode().strip()
+        if line.startswith("data: ") and line != "data: [DONE]":
+            for choice in json.loads(line[6:])["choices"]:
+                text += choice["delta"].get("content") or ""
+print(text)
+root = base.rsplit("/v1", 1)[0]
+with post(root + "/v1/messages", {"model": model, "max_tokens": 50, "messages": msgs[1:]},
+          {"x-api-key": key, "anthropic-version": "2026-10-21"}) as r:
+    print(json.load(r)["content"][0]["text"])
+'''
+
+
+def git(repo: Path, *args: str) -> str:
+    r = subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.com", *args],
+                       cwd=repo, capture_output=True, text=True, check=True)
+    return r.stdout
+
+
+def make_repo(tmp_path: Path, live_command: str | None = "default", program: str = HELPER) -> Path:
+    repo = tmp_path / "learner"
+    (repo / "work" / SLUG).mkdir(parents=True)
+    if live_command == "default":
+        live_command = f"{shlex.quote(sys.executable)} work/{SLUG}/helper.py"
+    entry = f'[[module]]\nslug = "{SLUG}"\ntitle = "Demo"\ntrack = "LLM"\n'
+    if live_command:
+        entry += f"live = {json.dumps(live_command)}\n"
+    (repo / "curriculum.toml").write_text(entry)
+    (repo / "work" / SLUG / "helper.py").write_text(program)
+    git(repo, "init", "-q")
+    return repo
+
+
+def write_env(repo: Path, base_url: str, key: str = LIVE_KEY, model: str = "real-model-1") -> None:
+    (repo / ".env").write_text(f"LLM_BASE_URL={base_url}\nLLM_API_KEY={key}\nLLM_MODEL={model}\n")
+
+
+def course_live(repo: Path) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("GITHUB_", "COURSE_")) and k not in live.VARIABLES}
+    env["PYTHONPATH"] = str(ROOT / "src")
+    return subprocess.run([sys.executable, "-m", "course", "live", SLUG, "--course-root", str(repo),
+                           "--work-root", str(repo)], cwd=repo, env=env, capture_output=True,
+                          text=True, timeout=120)
+
+
+def record_of(repo: Path) -> tuple[dict, str]:
+    text = (repo / "work" / SLUG / "live_run.json").read_text()
+    return json.loads(text), text
+
+
+# --------------------------------------------------------------------------------- the command
+
+
+def test_live_run_records_what_came_back_and_never_the_key(tmp_path, provider):
+    repo = make_repo(tmp_path)
+    write_env(repo, provider.base_url)
+    r = course_live(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "A real answer to 2 message(s)." in r.stdout  # the program's own output
+    assert "Streamed for real." in r.stdout and "Bonjour from the messages API." in r.stdout
+    assert f"3 call(s) to 127.0.0.1:{provider.server_address[1]}" in r.stdout
+    assert "Model: claude-real, real-model-1. Tokens: 25 in, 17 out (3 of them reasoning)." in r.stdout
+    assert f"Saved work/{SLUG}/live_run.json" in r.stdout
+
+    record, text = record_of(repo)
+    assert set(record) == RECORD_KEYS
+    assert record["slug"] == SLUG and record["upstream_host"] == f"127.0.0.1:{provider.server_address[1]}"
+    assert record["when"].endswith("Z") and record["when"][:4].isdigit()
+    plain, streamed, messages = record["calls"]
+    assert all(set(c) == CALL_KEYS for c in record["calls"])
+    assert plain["path"] == "/v1/chat/completions"  # no query string: it may hold a key
+    assert plain["status"] == 200 and plain["model"] == "real-model-1"
+    assert plain["response_id"] == "chatcmpl-real-1" and plain["finish_reason"] == "stop"
+    assert plain["usage"]["completion_tokens_details"]["reasoning_tokens"] == 3
+    assert plain["reply_preview"] == "A real answer to 2 message(s)." and plain["message_count"] == 2
+    assert isinstance(plain["seconds"], float)
+    assert streamed["reply_preview"] == "Streamed for real." and streamed["finish_reason"] == "stop"
+    assert streamed["usage"] == {"prompt_tokens": 5, "completion_tokens": 4, "total_tokens": 9}
+    assert streamed["response_id"] == "chatcmpl-real-2" and streamed["message_count"] == 1
+    assert messages["path"] == "/v1/messages" and messages["model"] == "claude-real"
+    assert messages["finish_reason"] == "end_turn" and messages["usage"]["output_tokens"] == 6
+
+    # The key went to the provider, headers and all...
+    assert provider.seen[0]["headers"]["Authorization"] == f"Bearer {LIVE_KEY}"
+    assert provider.seen[0]["path"] == f"/v1/chat/completions?trace={LIVE_KEY}"
+    assert {k.lower(): v for k, v in provider.seen[2]["headers"].items()}["x-api-key"] == LIVE_KEY
+    # ...but never into the record, nor any header.
+    assert LIVE_KEY not in text and LIVE_KEY[:12] not in text
+    assert "authorization" not in text.lower() and "x-api-key" not in text.lower()
+
+
+def test_streaming_passes_through_as_it_arrives():
+    gate = threading.Event()
+    upstream = Provider(gate)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    proxy = live.start_proxy(upstream.base_url, secrets=[LIVE_KEY])
+    try:
+        body = {"model": "m", "messages": [{"role": "user", "content": "Hi"}], "stream": True}
+        with httpx.stream("POST", f"{proxy.base_url}/chat/completions", json=body, timeout=10,
+                          headers={"Authorization": f"Bearer {LIVE_KEY}"}) as r:
+            assert r.headers["content-type"] == "text/event-stream"
+            lines = r.iter_lines()
+            first = next(line for line in lines if line)
+            # The provider is still holding the rest back: this event came through on its own.
+            assert '"role": "assistant"' in first and not gate.is_set()
+            gate.set()
+            rest = [line for line in lines if line]
+        assert rest[-1] == "data: [DONE]" and len(rest) == 5
+        call = proxy.calls[0]
+        assert call["reply_preview"] == "Streamed for real." and call["usage"]["total_tokens"] == 9
+    finally:
+        gate.set()
+        proxy.shutdown()
+        proxy.server_close()
+        upstream.shutdown()
+        upstream.server_close()
+
+
+def test_an_error_reply_is_recorded_without_the_key(tmp_path, provider):
+    repo = make_repo(tmp_path)
+    write_env(repo, provider.base_url, key="wrong-key-0987654321")
+    r = course_live(repo)
+    assert r.returncode == 1
+    assert "no call succeeded" in r.stderr and "401/403" in r.stderr
+    record, text = record_of(repo)
+    assert record["calls"][0]["status"] == 401
+    assert "Incorrect API key provided: Bearer ***" in record["calls"][0]["reply_preview"]
+    assert "wrong-key-0987654321" not in text and "sk-" + "proj-" not in text
+
+
+@pytest.mark.parametrize("env_text,words", [
+    (None, "There's no .env file"),
+    ("LLM_BASE_URL=https://example.test/v1\nLLM_MODEL=m\n", "no value for LLM_API_KEY"),
+    ("LLM_BASE_URL=\nLLM_API_KEY=k\nLLM_MODEL=\n", "no value for LLM_BASE_URL, LLM_MODEL"),
+    ("LLM_BASE_URL=https://example.test/v1\nLLM_API_KEY=course-test-key\nLLM_MODEL=m\n",
+     "the course's practice key"),
+    ("LLM_BASE_URL=http://127.0.0.1:8100/v1\nLLM_API_KEY=k\nLLM_MODEL=m\n", "the course's fake model"),
+    ("LLM_BASE_URL=http://localhost:8100/v1\nLLM_API_KEY=k\nLLM_MODEL=m\n", "the course's fake model"),
+    ("LLM_BASE_URL=example.test/v1\nLLM_API_KEY=k\nLLM_MODEL=m\n", "isn't a web address"),
+])
+def test_refusals_before_anything_runs(tmp_path, env_text, words):
+    repo = make_repo(tmp_path)
+    if env_text is not None:
+        (repo / ".env").write_text(env_text)
+    r = course_live(repo)
+    assert r.returncode == 1 and words in r.stderr, r.stderr
+    assert "Ollama" in r.stderr or "no value" in r.stderr
+    assert not (repo / "work" / SLUG / "live_run.json").exists()
+
+
+def test_ollama_on_localhost_is_allowed(tmp_path):
+    (tmp_path / ".env").write_text("LLM_BASE_URL=http://localhost:11434/v1\nLLM_API_KEY=ollama\n"
+                                   "LLM_MODEL=qwen2.5:0.5b\n")
+    assert live.read_env(tmp_path) == {"LLM_BASE_URL": "http://localhost:11434/v1",
+                                       "LLM_API_KEY": "ollama", "LLM_MODEL": "qwen2.5:0.5b"}
+    assert live.upstream_host("https://user:secret@example.test:8443/v1") == "example.test:8443"
+
+
+def test_the_fake_is_detected_and_refused(tmp_path):
+    repo = make_repo(tmp_path)
+    with fake_llm({"default": {"text": "I'm the fake."}}) as fake:
+        write_env(repo, fake.base_url)
+        program = HELPER.split("text = \"\"")[0]  # just the first call
+        (repo / "work" / SLUG / "helper.py").write_text(program)
+        r = course_live(repo)
+    assert r.returncode == 1
+    assert "course's fake model, not a real one" in r.stderr
+    assert "I'm the fake." in r.stdout  # the program ran, but the run doesn't count
+    assert not (repo / "work" / SLUG / "live_run.json").exists()
+
+
+def test_fake_replies_carry_the_fake_header():
+    with fake_llm({"default": {"text": "x"}}) as fake:
+        body = {"model": "course-model", "messages": [{"role": "user", "content": "Hi"}]}
+        headers = {"Authorization": "Bearer course-test-key"}
+        plain = httpx.post(f"{fake.base_url}/chat/completions", json=body, headers=headers)
+        streamed = httpx.post(f"{fake.base_url}/chat/completions", json={**body, "stream": True},
+                              headers=headers)
+        error = httpx.post(f"{fake.base_url}/chat/completions", json=body)
+        models = httpx.get(f"{fake.base_url}/models", headers=headers)
+    for r in (plain, streamed, error, models):
+        assert r.headers["x-course-fake"] == "1"
+
+
+def test_other_refusals(tmp_path, provider):
+    no_live = make_repo(tmp_path / "a", live_command=None)
+    write_env(no_live, provider.base_url)
+    r = course_live(no_live)
+    assert r.returncode == 1 and "has no live run" in r.stderr
+
+    not_started = make_repo(tmp_path / "b")
+    write_env(not_started, provider.base_url)
+    (not_started / "work" / SLUG / "helper.py").unlink()
+    (not_started / "work" / SLUG).rmdir()
+    r = course_live(not_started)
+    assert r.returncode == 1 and f"uv run course start {SLUG}" in r.stderr
+
+    silent = make_repo(tmp_path / "c", program="print('I forgot to call the model')\n")
+    write_env(silent, provider.base_url)
+    r = course_live(silent)
+    assert r.returncode == 1 and "didn't call the model" in r.stderr
+    assert not (silent / "work" / SLUG / "live_run.json").exists()
+
+    crashing = make_repo(tmp_path / "d", program=HELPER + "\nraise SystemExit(3)\n")
+    write_env(crashing, provider.base_url)
+    r = course_live(crashing)
+    assert r.returncode == 1 and "exited with an error (code 3)" in r.stderr
+    assert (crashing / "work" / SLUG / "live_run.json").exists()
+
+
+def test_the_live_key_is_read_from_the_curriculum(tmp_path):
+    repo = make_repo(tmp_path, live_command="uv run python work/llm-demo/helper.py")
+    (module,) = load_curriculum(repo)
+    assert module.live == "uv run python work/llm-demo/helper.py"
+    assert all(m.live is None or m.live.strip() for m in load_curriculum(ROOT))
+
+
+# --------------------------------------------------------------------------------- expect_live_run
+
+
+def good_record(**changes) -> dict:
+    call = {"path": "/v1/chat/completions", "status": 200, "model": "gemini-2.5-flash",
+            "response_id": "abc", "finish_reason": "stop", "usage": {"total_tokens": 9},
+            "reply_preview": "Hi", "seconds": 0.8, "message_count": 1}
+    return {"slug": SLUG, "when": "2026-12-11T10:00:00Z", "upstream_host": "example.test",
+            "calls": [call], **changes}
+
+
+@pytest.fixture
+def learner(tmp_path, monkeypatch):
+    repo = tmp_path / "learner"
+    (repo / "work" / SLUG).mkdir(parents=True)
+    (repo / "README.md").write_text("hi\n")
+    git(repo, "init", "-q")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "start")
+    monkeypatch.setenv("COURSE_WORK_ROOT", str(repo))
+    monkeypatch.setenv("COURSE_WORK_DIR", str(repo / "work" / SLUG))
+    monkeypatch.setenv("COURSE_MODULE_DIR", str(tmp_path / "course" / "modules" / SLUG))
+    return repo
+
+
+def commit_record(repo: Path, record: dict | str) -> None:
+    path = repo / "work" / SLUG / "live_run.json"
+    path.write_text(record if isinstance(record, str) else json.dumps(record))
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "Live run")
+
+
+def failure(**kwargs) -> str:
+    with pytest.raises(FriendlyFailure) as caught:
+        expect_live_run(**kwargs)
+    return caught.value.friendly
+
+
+def test_expect_live_run_passes_and_returns_the_record(learner):
+    commit_record(learner, good_record())
+    record = expect_live_run(see="lesson.md#task-6-run-it-on-a-real-model")
+    assert record["calls"][0]["model"] == "gemini-2.5-flash"
+    assert expect_live_run(SLUG, min_calls=1) == record
+
+
+def test_expect_live_run_missing_and_uncommitted(learner):
+    assert "There's no work/llm-demo/live_run.json yet" in failure()
+    (learner / "work" / SLUG / "live_run.json").write_text(json.dumps(good_record()))
+    assert "isn't committed yet" in failure()
+    git(learner, "add", ".")
+    assert "isn't committed yet" in failure()  # staged isn't committed
+    git(learner, "commit", "-q", "-m", "now")
+    expect_live_run()
+
+
+@pytest.mark.parametrize("record,words", [
+    ("{not json", "isn't a record"),
+    ({"calls": []}, "isn't a record"),
+    (good_record(calls="lots"), "isn't a record"),
+    (good_record(slug="llm-other"), "records a run of 'llm-other'"),
+    (good_record(fake=True), "the course's fake model"),
+])
+def test_expect_live_run_rejects_bad_records(learner, record, words):
+    commit_record(learner, record)
+    assert words in failure()
+
+
+def test_expect_live_run_rejects_fake_models(learner, tmp_path):
+    for model in ("course-model", "course-reasoner"):
+        record = good_record()
+        record["calls"][0]["model"] = model
+        commit_record(learner, record)
+        assert f"answered by {model}" in failure()
+    script_dir = tmp_path / "course" / "modules" / "llm-other"
+    script_dir.mkdir(parents=True)
+    (script_dir / "fake_llm.json").write_text(json.dumps({"models": ["tiny-fake"]}))
+    record = good_record()
+    record["calls"][0]["model"] = "tiny-fake"
+    commit_record(learner, record)
+    assert "answered by tiny-fake" in failure()
+
+
+def test_expect_live_run_counts_only_successful_calls(learner):
+    record = good_record()
+    record["calls"].append({**record["calls"][0], "status": 429, "model": None})
+    commit_record(learner, record)
+    expect_live_run(min_calls=1)
+    message = failure(min_calls=2)
+    assert "1 successful call(s)" in message and "at least 2" in message and "429" in message
+
+
+def test_a_failed_run_keeps_an_earlier_good_record(tmp_path, provider):
+    repo = make_repo(tmp_path)
+    write_env(repo, provider.base_url)
+    assert course_live(repo).returncode == 0
+    good, _ = record_of(repo)
+    write_env(repo, provider.base_url, key="wrong-key-0987654321")
+    r = course_live(repo)
+    assert r.returncode == 1 and "kept your earlier" in r.stderr and "401/403" in r.stderr
+    assert record_of(repo)[0] == good
+
+
+def test_error_bodies_in_other_shapes_reach_the_preview():
+    assert live.summarise_json([{"error": {"message": "API key not valid"}}])["text"] == \
+        "error: API key not valid"
+    assert live.summarise_json({"error": "model not found"})["text"] == "error: model not found"
+
+
+def test_status_hints_cover_400_and_502():
+    assert "reply_preview" in live._status_hint([400])
+    assert "ollama serve" in live._status_hint([502])
+    assert "free tier" in live._status_hint([402])
+
+
+def test_a_trailing_slash_in_the_base_url_still_reaches_the_provider(tmp_path, provider):
+    repo = make_repo(tmp_path)
+    write_env(repo, provider.base_url + "/")
+    r = course_live(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    record, _ = record_of(repo)
+    assert all("//" not in c["path"] for c in record["calls"])

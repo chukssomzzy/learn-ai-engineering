@@ -1,0 +1,600 @@
+{
+  "description": "Study-planner assistant: recorded replies for module 29 (llm-tool-calling). The question picks the scenario (last_user); last_role, any_message and min_messages pick the step, so every rule is stateless.",
+  "model": "course-model",
+  "rules": [
+    {
+      "name": "no-tools",
+      "when": {
+        "has_tools": false
+      },
+      "reply": {
+        "text": "I can't look anything up: no tools came with this request."
+      }
+    },
+    {
+      "name": "git-exam-answer",
+      "when": {
+        "last_user": "when is my git exam",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "Your git exam is on Monday 11 January 2027."
+      }
+    },
+    {
+      "name": "git-exam",
+      "when": {
+        "last_user": "when is my git exam",
+        "tool": "get_exam_date"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_git_exam",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "git"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "python-exam-answer",
+      "when": {
+        "last_user": "when is my python exam",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "Your python exam is on Friday 15 January 2027."
+      }
+    },
+    {
+      "name": "python-exam",
+      "when": {
+        "last_user": "when is my python exam",
+        "tool": "get_exam_date"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_python_exam",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "python"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add-sql-answer",
+      "when": {
+        "last_user": "add 2 hours of sql on friday",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "Done: 2 hours of SQL on Friday."
+      }
+    },
+    {
+      "name": "add-sql",
+      "when": {
+        "last_user": "add 2 hours of sql on friday",
+        "tool": "add_session"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_add_sql",
+            "name": "add_session",
+            "arguments": {
+              "course": "sql",
+              "day": "friday",
+              "hours": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "add-sql-no-tool",
+      "when": {
+        "last_user": "add 2 hours of sql on friday"
+      },
+      "reply": {
+        "text": "I can only look up exam dates, so I can't add that session."
+      }
+    },
+    {
+      "name": "day-before-answer",
+      "when": {
+        "last_user": "the day before my exam",
+        "any_message": "hours_planned"
+      },
+      "reply": {
+        "text": "Booked: 3 hours of python on Thursday, the day before your exam on Friday 15 January 2027."
+      }
+    },
+    {
+      "name": "day-before-book",
+      "when": {
+        "last_user": "the day before my exam",
+        "last_role": "tool"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_book_py",
+            "name": "add_session",
+            "arguments": {
+              "course": "python",
+              "day": "thursday",
+              "hours": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "day-before-date",
+      "when": {
+        "last_user": "the day before my exam"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_date_py",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "python"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "again-and-again",
+      "when": {
+        "last_user": "again and again"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_again",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "git"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "two-exams-answer",
+      "when": {
+        "last_user": "when are my git and sql exams",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "Your git exam is on Monday 11 January, and your SQL exam is on Wednesday 20 January 2027."
+      }
+    },
+    {
+      "name": "two-exams",
+      "when": {
+        "last_user": "when are my git and sql exams"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_x7",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "git"
+            }
+          },
+          {
+            "id": "call_b2",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "sql"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "three-calls-answer",
+      "when": {
+        "last_user": "then tell me when my sql exam is",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "Added 1 hour of git on Monday and 2 hours of SQL on Tuesday. Your SQL exam is on Wednesday 20 January 2027."
+      }
+    },
+    {
+      "name": "three-calls",
+      "when": {
+        "last_user": "then tell me when my sql exam is"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_m3",
+            "name": "add_session",
+            "arguments": {
+              "course": "git",
+              "day": "monday",
+              "hours": 1
+            }
+          },
+          {
+            "id": "call_k9",
+            "name": "add_session",
+            "arguments": {
+              "course": "sql",
+              "day": "tuesday",
+              "hours": 2
+            }
+          },
+          {
+            "id": "call_d4",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "sql"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "chemistry-answer",
+      "when": {
+        "last_user": "chemistry",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "You have no chemistry exam: your courses are git, python and SQL."
+      }
+    },
+    {
+      "name": "chemistry",
+      "when": {
+        "last_user": "chemistry"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_chem",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "chemistry"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "lots-answer",
+      "when": {
+        "last_user": "lots of sql",
+        "any_message": "hours_planned"
+      },
+      "reply": {
+        "text": "I added 2 hours of SQL on Saturday."
+      }
+    },
+    {
+      "name": "lots-retry",
+      "when": {
+        "last_user": "lots of sql",
+        "last_role": "tool"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_lots_retry",
+            "name": "add_session",
+            "arguments": {
+              "course": "sql",
+              "day": "saturday",
+              "hours": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "lots",
+      "when": {
+        "last_user": "lots of sql"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_lots",
+            "name": "add_session",
+            "arguments": {
+              "course": "sql",
+              "day": "saturday",
+              "hours": "lots"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "cut-answer",
+      "when": {
+        "last_user": "2 hours of git on sunday",
+        "any_message": "hours_planned"
+      },
+      "reply": {
+        "text": "Booked 2 hours of git on Sunday."
+      }
+    },
+    {
+      "name": "cut-retry",
+      "when": {
+        "last_user": "2 hours of git on sunday",
+        "last_role": "tool"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_cut_retry",
+            "name": "add_session",
+            "arguments": {
+              "course": "git",
+              "day": "sunday",
+              "hours": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "cut",
+      "when": {
+        "last_user": "2 hours of git on sunday"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_cut",
+            "name": "add_session",
+            "arguments": "{\"course\": \"git\", \"day\": \"sunday\", \"hours\": 2"
+          }
+        ]
+      }
+    },
+    {
+      "name": "weather-answer",
+      "when": {
+        "last_user": "sunny",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "I can't check the weather. I can look up exam dates and add study sessions."
+      }
+    },
+    {
+      "name": "weather",
+      "when": {
+        "last_user": "sunny"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_weather",
+            "name": "get_weather",
+            "arguments": {
+              "day": "sunday"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "biology",
+      "when": {
+        "last_user": "biology"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_bio",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "biology"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "messy-6",
+      "when": {
+        "last_user": "messy week",
+        "min_messages": 11
+      },
+      "reply": {
+        "text": "Your week is messy, but your git exam is on Monday 11 January 2027."
+      }
+    },
+    {
+      "name": "messy-5",
+      "when": {
+        "last_user": "messy week",
+        "min_messages": 9
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_w5",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "biology"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "messy-4",
+      "when": {
+        "last_user": "messy week",
+        "min_messages": 7
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_w4",
+            "name": "get_weather",
+            "arguments": {
+              "day": "monday"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "messy-3",
+      "when": {
+        "last_user": "messy week",
+        "min_messages": 5
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_w3",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "git"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "messy-2",
+      "when": {
+        "last_user": "messy week",
+        "min_messages": 3
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_w2",
+            "name": "add_session",
+            "arguments": {
+              "course": "git",
+              "day": "monday",
+              "hours": "lots"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "messy-1",
+      "when": {
+        "last_user": "messy week"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_w1",
+            "name": "get_exam_date",
+            "arguments": {
+              "course": "chemistry"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "squeeze-added",
+      "when": {
+        "last_user": "squeeze in",
+        "any_message": "hours_planned"
+      },
+      "reply": {
+        "text": "Added 2 hours of python on Wednesday."
+      }
+    },
+    {
+      "name": "squeeze-refused",
+      "when": {
+        "last_user": "squeeze in",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "I couldn't add that session: changing your plan isn't allowed here."
+      }
+    },
+    {
+      "name": "squeeze",
+      "when": {
+        "last_user": "squeeze in"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_sneak",
+            "name": "add_session",
+            "arguments": {
+              "course": "python",
+              "day": "wednesday",
+              "hours": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "long-added",
+      "when": {
+        "last_user": "12 hours of python",
+        "any_message": "hours_planned"
+      },
+      "reply": {
+        "text": "Added 12 hours of python on Saturday."
+      }
+    },
+    {
+      "name": "long-refused",
+      "when": {
+        "last_user": "12 hours of python",
+        "last_role": "tool"
+      },
+      "reply": {
+        "text": "12 hours is too long for one day: the most is 8. Shall I split it over two days?"
+      }
+    },
+    {
+      "name": "long",
+      "when": {
+        "last_user": "12 hours of python"
+      },
+      "reply": {
+        "tool_calls": [
+          {
+            "id": "call_long",
+            "name": "add_session",
+            "arguments": {
+              "course": "python",
+              "day": "saturday",
+              "hours": 12
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "default": {
+    "text": "Hi! I'm your study planner. Ask me when an exam is, or to add a study session."
+  }
+}
