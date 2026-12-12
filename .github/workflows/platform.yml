@@ -13,6 +13,9 @@ on:
   # By hand, on any branch: `gh workflow run platform.yml --ref <branch>` runs 3.12 and 3.13.
   workflow_dispatch:
 
+env:
+  HF_HOME: ~/.cache/huggingface  # where the embedding model is kept (see "models" below)
+
 jobs:
   test:
     # A schedule event carries no repository in its payload, so it can't read is_template;
@@ -46,12 +49,23 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen
+      # The embedding model (course.embeddings), kept between runs and keyed on its pinned
+      # revision, downloaded once here so that four xdist workers never race to fetch it.
+      - id: models
+        run: uv run course models --needed >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.HF_HOME }}
+          key: ${{ steps.models.outputs.cache-key }}
+      - run: uv run course models
       # The shard is chosen from the committed .test_durations before any test runs; only then
       # is the file overwritten with this shard's own times (--clean-durations drops the rest).
       - run: >-
           uv run pytest --splits 4 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
           -n auto -v --timeout=300 --timeout-method=thread
+        env:
+          HF_HUB_OFFLINE: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,6 +1,6 @@
 """The `course` command.
 
-Learner commands:   init, status, start, check, upgrade, fake-llm, live
+Learner commands:   init, status, start, check, upgrade, fake-llm, live, models
 CI / maintainers:   ci, publish-progress, hash
 """
 
@@ -30,7 +30,7 @@ from course.config import (
 
 # Everything `course upgrade` may replace. Learner files (work/, course.toml) are never listed.
 COURSE_OWNED = [
-    "modules", "src/course", "tests", "scripts", ".claude/workflows", ".devcontainer", "docs",
+    "modules", "src/course", "tests", "scripts", ".claude/workflows", ".devcontainer", "docs", "data",
     # The course's own workflows, one by one: learners add workflows of their own (Tags, releases and CI).
     ".github/workflows/check.yml", ".github/workflows/platform.yml", ".github/workflows/release-please.yml",
     "curriculum.toml", "pyproject.toml", "uv.lock", ".python-version", ".gitignore",
@@ -477,7 +477,39 @@ def cmd_live(args) -> int:
 
     roots = _roots(args)
     module = find_module(load_curriculum(roots.course), args.module)
-    return live.run(roots.work, module.slug, module.live)
+    return live.run(roots.work, module.slug, module.live, needs=module.live_needs)
+
+
+def models_needed(roots: Roots) -> bool:
+    """Whether a started module's checks run the embedding model (needs_models in curriculum.toml)."""
+    return any(m.needs_models and grading.is_started(roots, m.slug)
+               for m in load_curriculum(roots.course))
+
+
+def cmd_models(args) -> int:
+    """Download the course's pinned embedding model into the Hugging Face cache, once."""
+    from course import embeddings
+
+    if args.needed:  # for CI: GitHub step outputs, whether to fetch the model, and a cache key
+        needed = models_needed(_roots(args))
+        name = embeddings.MODEL.replace("/", "--")
+        print(f"needed={'true' if needed else 'false'}\ncache-key=hf-{name}-{embeddings.REVISION}")
+        return 0
+    folder = embeddings.cached_path()
+    if folder is not None:
+        size = embeddings.folder_size(folder) / 1e6
+        print(f"The embedding model {embeddings.MODEL} is already here: {folder} ({size:.0f} MB).")
+        return 0
+    print(f"Downloading the embedding model {embeddings.MODEL} (about 130 MB, once)...", flush=True)
+    try:
+        folder = embeddings.download()
+    except AssertionError as err:  # FriendlyFailure
+        print(getattr(err, "friendly", str(err)), file=sys.stderr)
+        return 1
+    size = embeddings.folder_size(folder) / 1e6
+    print(ui.green(f"✓ Saved {embeddings.MODEL} to {folder} ({size:.0f} MB). Checks use it "
+                   "from there, with no network."))
+    return 0
 
 
 # --------------------------------------------------------------------------- maintainers
@@ -545,6 +577,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("module", help="module name or number, e.g. llm-first-call")
     roots_args(sp)
     sp.set_defaults(func=cmd_live)
+
+    sp = sub.add_parser("models", help="download the embedding model the retrieval modules use (once)")
+    sp.add_argument("--needed", action="store_true", help=argparse.SUPPRESS)
+    roots_args(sp)
+    sp.set_defaults(func=cmd_models)
 
     sp = sub.add_parser("ci", help=argparse.SUPPRESS)
     sp.add_argument("--progress-dir")
