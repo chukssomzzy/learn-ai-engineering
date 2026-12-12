@@ -470,8 +470,10 @@ def run(work_root: Path, slug: str, live_command: str | None) -> int:
     if statuses:
         print(f"Some calls failed (status {', '.join(map(str, statuses))}). " + _status_hint(statuses))
     if code != 0:
-        print(f"Saved {rel}, but your program exited with an error (code {code}): fix it and run "
-              "this again.", file=sys.stderr)
+        print(f"Saved {rel}, but your program exited with an error (code {code}). Real models "
+              "misbehave sometimes: if the error came from the model's reply rather than your "
+              "code, the record may still count, so commit it and run `uv run course check "
+              f"{slug}`. Otherwise fix your code and run this again.", file=sys.stderr)
         return 1
     print(f"Saved {rel}. Commit it: git add {rel} && git commit -m \"Live run of {slug}\"")
     return 0

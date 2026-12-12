@@ -248,8 +248,8 @@ def expect_env_not_tracked(see: str | None = None, root: Path | None = None,
              f"  1. git rm --cached {first}   (stops tracking it; the file stays on your disk)\n"
              "  2. add a line .env to your .gitignore\n"
              "  3. commit both changes.\n"
-             "If you already pushed it, treat the key as leaked: delete it on your provider's "
-             "website and make a new one.", see=see)
+             "Its key stays in your Git history, so treat it as leaked, pushed or not: delete it "
+             "on your provider's website and make a new one.", see=see)
 
 
 # Patterns for real provider keys. Built from pieces so that this file never looks like a key
