@@ -351,8 +351,10 @@ def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | N
     run_it = f"uv run course live {slug}"
     committed = git_ok("cat-file", "-e", f"HEAD:{rel}")
     if not committed and not (work_root() / rel).is_file():
-        fail(f"There's no {rel} yet. Fill in .env with your provider's LLM_BASE_URL, LLM_API_KEY "
-             f"and LLM_MODEL, run `{run_it}`, then commit the {rel} it writes.", see=see)
+        fail(f"There's no {rel} yet. Fill in the .env at the top of the course folder (next "
+             "to curriculum.toml, not the one in work/) with your provider's LLM_BASE_URL, "
+             f"LLM_API_KEY and LLM_MODEL, run `{run_it}`, then commit the {rel} it writes.",
+             see=see)
     if not committed:
         fail(f"{rel} isn't committed yet, and the check reads what you committed (GitHub never "
              f"sees your disk). Run: git add {rel} && git commit -m \"Live run of {slug}\"",
@@ -375,8 +377,8 @@ def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | N
     if record.get("fake") or faked:
         by = f" (it was answered by {', '.join(faked)})" if faked else ""
         fail(f"The committed {rel} is from a run on the course's fake model{by}, not a real one. "
-             f"Point LLM_BASE_URL in .env at your provider (or at Ollama), run `{run_it}`, and "
-             "commit the new file.", see=see)
+             "Point LLM_BASE_URL in the course folder's .env (next to curriculum.toml) at your "
+             f"provider (or at Ollama), run `{run_it}`, and commit the new file.", see=see)
     ok = [c for c in calls if c.get("status") == 200]
     if len(ok) < min_calls:
         others = sorted({c.get("status") for c in calls if c.get("status") != 200}, key=str)
