@@ -8,6 +8,7 @@ message plus a link to the lesson, which is all a beginner sees by default.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import os
 import re
@@ -168,3 +169,222 @@ def git(*args: str, cwd: Path | None = None, check: bool = True) -> str:
 def git_ok(*args: str, cwd: Path | None = None) -> bool:
     """True if the git command succeeds (exit code 0), e.g. git_ok("check-ignore", "-q", path)."""
     return subprocess.run(["git", *args], cwd=cwd or work_root(), capture_output=True).returncode == 0
+
+
+# ---------------------------------------------------------------------------------------------
+# LLM modules: the fake model server, and keeping API keys out of Git
+
+
+@contextlib.contextmanager
+def fake_llm(script: str | Path | dict | None = None, *, api_key: str | None = None):
+    """Run the course's fake model server on a free port for one check; always stop it after.
+
+        with fake_llm() as llm:                  # this module's modules/<slug>/fake_llm.json
+            answer = solution.ask(llm.base_url, "course-test-key", "Hi")
+            body = llm.model_requests[-1]["body"]
+
+    `script` is a module slug (its fake_llm.json), a path to a script file, or the script as a
+    dict. `api_key`, if given, is the only key the server accepts: a check can prove the
+    learner's code sent the key it was given (or read from .env) because any other gets a 401.
+    The server (course.fake_llm.FakeLLMServer) has `base_url` (ends in /v1), `url`, `requests`,
+    `model_requests`, `last_request` and `clear()`.
+    """
+    from course.fake_llm import ScriptError, load_script, start_in_thread
+
+    if script is None:
+        path: Path | dict = module_dir() / "fake_llm.json"
+    elif isinstance(script, str) and not script.endswith(".json"):
+        here = os.environ.get("COURSE_MODULE_DIR")
+        modules = Path(here).parent if here else Path(__file__).resolve().parents[2] / "modules"
+        path = modules / script / "fake_llm.json"
+    else:
+        path = script if isinstance(script, dict) else Path(script)
+    try:
+        loaded = load_script(path)
+    except ScriptError as err:  # the course's mistake, not the learner's: fail loudly
+        raise RuntimeError(f"Bad fake model script: {err}") from None
+    server = start_in_thread(loaded, api_keys=[api_key] if api_key is not None else None)
+    try:
+        yield server
+    finally:
+        server.stop()
+        server.thread.join(timeout=5)
+
+
+def _tracked_files(root: Path) -> list[str]:
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True)
+    return [f for f in out.stdout.split("\0") if f] if out.returncode == 0 else []
+
+
+ENV_EXAMPLES = (".env.example", ".env.sample", ".env.template")
+
+
+def _under(f: str, paths: list[str]) -> bool:
+    return any(f == p or f.startswith(p.rstrip("/") + "/") for p in paths)
+
+
+def tracked_env_files(root: Path | None = None, paths: list[str] | None = None) -> list[str]:
+    """Tracked files called .env or .env.<something> (but not .env.example): anywhere, or only
+    under `paths` (e.g. ["work/llm-first-call"])."""
+    found = []
+    for f in _tracked_files(root or work_root()):
+        name = f.rsplit("/", 1)[-1]
+        if paths is not None and not _under(f, paths):
+            continue
+        if (name == ".env" or name.startswith(".env.")) and name not in ENV_EXAMPLES:
+            found.append(f)
+    return found
+
+
+def expect_env_not_tracked(see: str | None = None, root: Path | None = None,
+                           paths: list[str] | None = None) -> None:
+    """Fail kindly if a .env file is tracked by Git (anywhere in the learner's repo, or only
+    under `paths`)."""
+    found = tracked_env_files(root, paths)
+    if found:
+        first = found[0]
+        fail(f"Git is tracking {', '.join(found)}, so your API key would go to GitHub with your "
+             "next push, where anyone can read it. Your code is fine; this is a quick fix:\n"
+             f"  1. git rm --cached {first}   (stops tracking it; the file stays on your disk)\n"
+             "  2. add a line .env to your .gitignore\n"
+             "  3. commit both changes.\n"
+             "Its key stays in your Git history, so treat it as leaked, pushed or not: delete it "
+             "on your provider's website and make a new one.", see=see)
+
+
+# Patterns for real provider keys. Built from pieces so that this file never looks like a key
+# itself. Course test keys (course-test-key) match none of them, so GitHub's push protection
+# never trips on the course's own files.
+KEY_PATTERNS = [
+    ("an Anthropic key", re.compile(r"\bsk-" + r"ant-[A-Za-z0-9_-]{20,}")),
+    ("an OpenRouter key", re.compile(r"\bsk-" + r"or-v1-[0-9a-f]{32,}")),
+    ("an OpenAI key", re.compile(r"\bsk-" + r"(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}")),
+    ("a Google (Gemini) key", re.compile(r"\bAI" + r"za[0-9A-Za-z_-]{35}")),
+    ("a Hugging Face token", re.compile(r"\bhf" + r"_[A-Za-z0-9]{30,}")),
+    ("a Groq key", re.compile(r"\bgs" + r"k_[A-Za-z0-9]{40,}")),
+    ("a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})")),
+]
+# Course-owned paths: lessons, tests and docs may describe what a key looks like.
+COURSE_PATHS = ("modules/", "src/", "tests/", "docs/", "scripts/", "uv.lock", "CHANGELOG.md")
+MAX_SCAN_BYTES = 2_000_000
+
+
+def find_keys(root: Path | None = None, paths: list[str] | None = None) -> list[tuple[str, int, str]]:
+    """(file, line number, what) for each thing in tracked files that looks like a real key.
+
+    Scans every tracked file outside the course's own folders, or only those under `paths`.
+    """
+    root = root or work_root()
+    found = []
+    for f in _tracked_files(root):
+        if paths is not None:
+            if not _under(f, paths):
+                continue
+        elif f.startswith(COURSE_PATHS):
+            continue
+        file = root / f
+        try:
+            if not file.is_file() or file.stat().st_size > MAX_SCAN_BYTES:
+                continue
+            text = file.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        for number, line in enumerate(text.splitlines(), start=1):
+            for what, pattern in KEY_PATTERNS:
+                if pattern.search(line):
+                    found.append((f, number, what))
+                    break
+    return found
+
+
+def expect_no_keys_committed(see: str | None = None, root: Path | None = None,
+                             paths: list[str] | None = None) -> None:
+    """Fail kindly if a tracked file holds something that looks like a real API key."""
+    found = find_keys(root, paths)
+    if found:
+        f, line, what = found[0]
+        more = f" (and {len(found) - 1} more)" if len(found) > 1 else ""
+        fail(f"{f}, line {line}, holds what looks like {what}{more}. Keys belong in your .env "
+             "file, which Git ignores, never in code or any file Git tracks. Delete it from the "
+             "file, read it from the environment instead (os.environ[...] after load_dotenv()), "
+             "and commit. That commit doesn't remove it from your Git history, so treat the key "
+             "as leaked, pushed or not: delete it on your provider's website, make a new one and "
+             "put the new one only in .env.", see=see)
+
+
+# ---------------------------------------------------------------------------------------------
+# LLM modules: the live run (`uv run course live <slug>`)
+
+
+def fake_model_names() -> set[str]:
+    """Model names the course's fake answers as: every module script's, plus course-model."""
+    import json
+
+    from course.fake_llm import DEFAULT_MODEL
+
+    names = {DEFAULT_MODEL}
+    here = os.environ.get("COURSE_MODULE_DIR")
+    modules = Path(here).parent if here else Path(__file__).resolve().parents[2] / "modules"
+    for path in modules.glob("*/fake_llm.json"):
+        try:
+            script = json.loads(path.read_text())
+        except ValueError:
+            continue
+        if isinstance(script, dict):
+            names.update(m for m in [script.get("model"), *(script.get("models") or [])]
+                         if isinstance(m, str))
+    return names
+
+
+def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | None = None) -> dict:
+    """The learner's committed work/<slug>/live_run.json, checked; fails kindly otherwise.
+
+    It must be committed, be a record that `uv run course live <slug>` wrote, have at least
+    `min_calls` calls that got status 200, and come from a real model: not marked fake, and no
+    call answered by one of the fake's models (course-model and the like). Returns the record,
+    so a module can check more (how many calls, which finish reasons...).
+    """
+    import json
+
+    slug = slug or work_dir().name
+    rel = f"work/{slug}/live_run.json"
+    run_it = f"uv run course live {slug}"
+    committed = git_ok("cat-file", "-e", f"HEAD:{rel}")
+    if not committed and not (work_root() / rel).is_file():
+        fail(f"There's no {rel} yet. Fill in the .env at the top of the course folder (next "
+             "to curriculum.toml, not the one in work/) with your provider's LLM_BASE_URL, "
+             f"LLM_API_KEY and LLM_MODEL, run `{run_it}`, then commit the {rel} it writes.",
+             see=see)
+    if not committed:
+        fail(f"{rel} isn't committed yet, and the check reads what you committed (GitHub never "
+             f"sees your disk). Run: git add {rel} && git commit -m \"Live run of {slug}\"",
+             see=see)
+    try:
+        record = json.loads(git("show", f"HEAD:{rel}"))
+    except ValueError:
+        record = None
+    calls = record.get("calls") if isinstance(record, dict) else None
+    if (not isinstance(calls, list) or not all(isinstance(c, dict) for c in calls)
+            or not all(k in record for k in ("slug", "when", "upstream_host"))):
+        fail(f"The committed {rel} isn't a record that `{run_it}` wrote (was it edited by hand?). "
+             f"Run `{run_it}` again and commit the new file.", see=see)
+    if record["slug"] != slug:
+        fail(f"The committed {rel} records a run of {record['slug']!r}, not {slug}. Run "
+             f"`{run_it}` and commit the file it writes.", see=see)
+    fakes = fake_model_names()
+    faked = sorted({str(c.get("model")) for c in calls if c.get("model") in fakes
+                    or str(c.get("model") or "").startswith("course-")})
+    if record.get("fake") or faked:
+        by = f" (it was answered by {', '.join(faked)})" if faked else ""
+        fail(f"The committed {rel} is from a run on the course's fake model{by}, not a real one. "
+             "Point LLM_BASE_URL in the course folder's .env (next to curriculum.toml) at your "
+             f"provider (or at Ollama), run `{run_it}`, and commit the new file.", see=see)
+    ok = [c for c in calls if c.get("status") == 200]
+    if len(ok) < min_calls:
+        others = sorted({c.get("status") for c in calls if c.get("status") != 200}, key=str)
+        why = (f" The others failed with status {', '.join(map(str, others))}: 429 is a free-tier "
+               "rate limit (wait a minute, then run it again), 401 a wrong key." if others else "")
+        fail(f"The committed {rel} has {len(ok)} successful call(s) to the model, and this task "
+             f"needs at least {min_calls}.{why} Run `{run_it}` again and commit the new file.",
+             see=see)
+    return record

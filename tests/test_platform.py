@@ -7,7 +7,7 @@ import os
 import subprocess
 import sys
 
-from helpers import commit_all, course, git, set_setting, start
+from helpers import ROOT, commit_all, course, git, set_setting, start
 from solutions import python_functions
 
 
@@ -101,7 +101,10 @@ def test_progress_is_published_to_its_own_branch(learner, tmp_path):
     origin = tmp_path / "origin.git"
     files = git(origin, "ls-tree", "--name-only", "progress").split()
     assert "progress.svg" in files and "PROGRESS.md" in files
-    assert "1 / 24 modules complete" in git(origin, "show", "progress:PROGRESS.md")
+    from course.config import load_curriculum
+
+    required = sum(1 for m in load_curriculum(ROOT) if not m.optional)
+    assert f"1 / {required} modules complete" in git(origin, "show", "progress:PROGRESS.md")
     assert git(learner, "rev-parse", "main").strip() == main_before  # main untouched
     assert "unchanged" in course(learner, "publish-progress", str(out)).stdout
 
