@@ -28,6 +28,19 @@ testpaths = ["tests"]
 # would silently take httpx away from a learner. Groups still show which track needs what.
 default-groups = "all"
 
+# PyTorch's CPU-only build (about 200 MB, not the multi-GB CUDA one), as in
+# https://docs.astral.sh/uv/guides/integration/pytorch/. Linux and Windows take torch from
+# PyTorch's CPU index; macOS takes PyPI's wheels, which are CPU/MPS builds already.
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [dependency-groups]
 dev = [
     "pytest-split>=0.11.0",
@@ -35,8 +48,12 @@ dev = [
     "pytest-xdist>=3.8.0",
 ]
 llm = [
+    "pgvector>=0.4",
+    "psycopg[binary]>=3.2",
     "python-dotenv>=1.2",
+    "sentence-transformers>=5",
     "tokenizers>=0.23.3,<0.24",
+    "torch>=2.9",
 ]
 python-extras = [
     "httpx>=0.29.0",
