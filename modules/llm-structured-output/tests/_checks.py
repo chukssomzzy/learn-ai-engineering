@@ -359,6 +359,13 @@ def explain_crash(what, exc, see=READING):
     if httpx is not None and isinstance(exc, httpx.HTTPStatusError):
         fail(head + "Send the request with post_chat(client, body), the starter's function: it "
              "turns an error status into a ModelAPIError with the API's explanation.", see=PROJECT)
+    if isinstance(exc, TypeError) and "Object of type method is not JSON serializable" in message:
+        fail(head + "You sent the method model_json_schema itself, not what it gives back. Call "
+             "it, with the brackets: model_class.model_json_schema().", see=ENFORCED)
+    if isinstance(exc, UnboundLocalError):
+        fail(head + "A line used a variable before any line gave it a value. If it's err: Python "
+             "forgets that name when its `except ... as err:` block ends, so use err only "
+             "inside the except block.", see=RETRY)
     if isinstance(exc, TypeError) and "is not JSON serializable" in message:
         fail(head + "Something in the body isn't plain data. A Pydantic class can't go in a JSON "
              "body: send its schema, model_class.model_json_schema(), a dictionary.", see=ENFORCED)
@@ -480,8 +487,9 @@ def catch_all_handlers(module, function):
                 if not isinstance(handler, ast.ExceptHandler):
                     continue
                 types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
-                if any(t is None or (isinstance(t, ast.Name) and t.id in
-                                     ("Exception", "BaseException", "ValueError"))
+                broad = ("Exception", "BaseException", "ValueError")
+                if any(t is None or (isinstance(t, ast.Name) and t.id in broad)
+                       or (isinstance(t, ast.Attribute) and t.attr in broad)
                        for t in types):
                     lines.append(handler.lineno)
     return lines

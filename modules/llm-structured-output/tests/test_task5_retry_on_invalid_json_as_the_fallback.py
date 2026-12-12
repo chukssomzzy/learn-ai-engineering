@@ -26,10 +26,11 @@ def run(module, llm, client, name, **kwargs):
         fail(f"{what} sent a response_format. This function is the fallback for models without "
              "schema support, like course-basic: it answers 400 to response_format. Send only "
              "\"model\" and \"messages\".", see=RETRY)
-    if first.get("model") != module.BASIC_MODEL:
+    want = kwargs.get("model", module.BASIC_MODEL)
+    if first.get("model") != want:
         fail(f"{what} sent \"model\": {first.get('model')!r}. Send the model you were given: "
              "\"model\": model (the parameter, which is course-basic unless the caller says "
-             "otherwise).", see=TASK5)
+             "otherwise). Task 6 passes your real model's name in it.", see=TASK5)
     messages = first.get("messages") or []
     email = getattr(module, name)
     if not (len(messages) >= 2 and isinstance(messages[0], dict)
@@ -72,17 +73,18 @@ def expect_a_good_retry(what, sent, bad, words):
 
 
 def test_a_good_first_reply_needs_no_retry():
-    """extract_with_retries(client, LINUS): course-basic gets it right, in one request"""
+    """extract_with_retries(client, LINUS): one request, to the model the caller names"""
     module = solution()
     with model_server() as (llm, client):
-        what, value, error, printed, sent = run(module, llm, client, "LINUS")
-    if error is not None:
-        explain_crash(what, error, see=TASK5)
-    expect_fields(module, what, value, printed, "LINUS", see=TASK5)
-    if len(sent) != 1:
-        fail(f"{what} sent {len(sent)} requests, but the first reply was valid. Return as soon "
-             "as a reply is valid: return EmailFields.model_validate_json(content), inside the "
-             "try.", see=RETRY)
+        for kwargs in ({}, {"model": "course-model"}):
+            what, value, error, printed, sent = run(module, llm, client, "LINUS", **kwargs)
+            if error is not None:
+                explain_crash(what, error, see=TASK5)
+            expect_fields(module, what, value, printed, "LINUS", see=TASK5)
+            if len(sent) != 1:
+                fail(f"{what} sent {len(sent)} requests, but the first reply was valid. Return as "
+                     "soon as a reply is valid: return EmailFields.model_validate_json(content), "
+                     "inside the try.", see=RETRY)
 
 
 def test_a_code_fenced_reply_is_retried():

@@ -284,6 +284,27 @@ def test_lesson_schema_and_errors_are_what_pydantic_and_the_fake_say(g, llm, cli
             assert line.strip() in LESSON, line
 
 
+def test_lesson_nested_model_example_is_what_pydantic_and_the_fake_say(g, client):
+    """The Invoice/Item example: its $defs/$ref schema, and the 400 when Item isn't strict."""
+    code = re.search(r"```python\n(class Item\(BaseModel\):.*?)```", LESSON, re.DOTALL).group(1)
+    ns = dict(g)
+    exec(code, ns)  # noqa: S102 - the lesson's own example
+    schema = ns["Invoice"].model_json_schema()
+    assert f'>>> schema["properties"]["items"]\n{schema["properties"]["items"]!r}\n' in LESSON
+    assert (f'>>> schema["$defs"]["Item"]["additionalProperties"]\n'
+            f'{schema["$defs"]["Item"]["additionalProperties"]!r}\n') in LESSON
+    loose = dict(g)
+    exec(code.replace('    model_config = ConfigDict(extra="forbid")\n    name: str',  # noqa: S102
+                      "    name: str", 1), loose)
+    body = {"model": "course-model", "messages": [{"role": "user", "content": "hi"}],
+            "response_format": g["response_format_for"](loose["Invoice"])}
+    r = client.post("/chat/completions", json=body)
+    assert r.status_code == 400
+    problem = r.json()["error"]["message"].split(": ", 1)[1]
+    assert problem.startswith("In context=('$defs', 'Item')")
+    assert f"\n{problem}\n" in LESSON
+
+
 def test_lesson_reply_shapes_are_what_the_fake_sends(llm, client):
     body = {"model": "course-model", "messages": [
         {"role": "system", "content": reference()["ORDER_ID_PROMPT"]},
@@ -511,6 +532,9 @@ MISTAKES = {
                            ("that's JSON mode",)),
     "format_schema_is_class": (dict(response_format_for=swap(FORMAT, "model_class.model_json_schema()", "model_class")),
                                ("A Pydantic class can't go in a JSON body",)),
+    "format_schema_no_brackets": (dict(response_format_for=swap(FORMAT, "model_class.model_json_schema()",
+                                                                "model_class.model_json_schema")),
+                                  ("You sent the method model_json_schema itself",)),
     "format_hard_coded": (dict(response_format_for=swap(FORMAT, "model_class.model_json_schema()",
                                                         "EmailFields.model_json_schema()")),
                           ("sent a schema that isn't Ticket's",)),
@@ -568,6 +592,10 @@ def extract_with_retries(client, email, model=BASIC_MODEL, tries=3):
                            ("gave back None instead of raising an error",)),
     "retry_wrong_model": (dict(extract_with_retries=swap(RETRIES, '{"model": model,', '{"model": MODEL,')),
                           ("Send the model you were given",)),
+    "retry_hard_coded_basic": (dict(extract_with_retries=swap(RETRIES, '{"model": model,',
+                                                              '{"model": BASIC_MODEL,')),
+                               ("model='course-model') sent \"model\": 'course-basic'",
+                                "Send the model you were given")),
     "retry_catches_everything": (dict(extract_with_retries=swap(RETRIES, '''        content = content_of(reply)
         try:
             return EmailFields.model_validate_json(content)

@@ -29,8 +29,9 @@ FAKE = {
 }
 
 # Asking again without a schema can't fix these: a wrong key (401, 403), a model name the
-# provider doesn't have (404), or too many requests (429).
-GIVE_UP = {401, 403, 404, 429}
+# provider doesn't have (404), too many requests (429), or a provider that couldn't be reached
+# at all (502, from course live: for example Ollama not running).
+GIVE_UP = {401, 403, 404, 429, 502}
 
 
 def status_of(err):
@@ -68,6 +69,9 @@ def main():
                 print(f"   {type(err).__name__}: {str(err)[:300]}")
                 if isinstance(err, ModelAPIError) and status_of(err) == 429:
                     print("   429 is the free tier's rate limit: wait a minute, then run it again.")
+                if isinstance(err, ModelAPIError) and status_of(err) == 502:
+                    print("   502: course live couldn't reach your provider. With Ollama, start it on "
+                          "the machine your code runs on.")
                 continue
             seconds = time.perf_counter() - started
             schema_works = how == "with the schema"

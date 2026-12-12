@@ -52,7 +52,8 @@ in this lesson, uses the course's **fake model**: a small server on your own
 computer that answers like a real provider, from replies the course wrote in
 advance. It's free, it works offline, and it always gives the same answer, so
 what you see is exactly what this lesson shows. At the end, in Task 6, you'll
-run the same code on a **real** model too.
+run the same code on a **real** model too, which needs a free API key or
+Ollama (Task 6 shows how to get either).
 
 **Where to send requests: `.env`.** Your code needs three settings: the API's
 base URL, your key, and the model's name. They live in a file called `.env`
@@ -90,8 +91,11 @@ MODEL = os.environ.get("LLM_MODEL", "course-model")
   up: the **course folder**, the top folder with `curriculum.toml` in it. In
   Task 6 you'll make a second `.env` there, with your real provider's key.
 - A variable that is already set keeps its value: `load_dotenv` never
-  overwrites it. So the first file wins: your code talks to the fake model,
-  even once the course folder's `.env` names a real one. Only
+  overwrites it. So the first file wins: as long as this module's `.env`
+  exists, your code talks to the fake model, even once the course folder's
+  `.env` names a real one. (Without this module's `.env`, the course folder's
+  settings are the first ones read, and your code would call your real
+  model.) Only
   `uv run course live` (Task 6) sets the three variables itself, first, to
   reach your real model. The course's checks do the same to make sure your
   code talks to their fake model, whatever your files say.
@@ -124,9 +128,20 @@ running, waiting for requests:
 
 Each request it gets shows up as one line, like
 `POST /v1/chat/completions -> 200  (rule 'fields-ada')`. The last part names
-the recorded reply it chose. If it says `Port 8100 is already in use`, it's
-already running in another terminal: use that one. To stop it, press
-**Ctrl+C** in its terminal.
+the recorded reply it chose. To stop it, press **Ctrl+C** in its terminal.
+
+If it says `Port 8100 is already in use`, a fake model is already running in
+another terminal, but maybe not this module's: every LLM module's fake model
+uses port 8100, and each one only knows its own module's prompts. Read the
+message to the end, or find that terminal and read its first line:
+
+- `Fake model server for llm-structured-output`: it's this module's. Use that
+  one.
+- Another module's name, like `llm-prompting`: its replies won't fit this
+  module. Stop it with **Ctrl+C** in its terminal, and run
+  `uv run course fake-llm llm-structured-output` again here. (Or run this
+  one on another port, `uv run course fake-llm llm-structured-output --port 8101`,
+  and change `8100` to `8101` in `work/llm-structured-output/.env` to match.)
 
 The fake model only knows the seven sample emails at the top of your
 `solution.py`: `ADA`, `GRACE`, `LINUS`, `AWAY`, `JOAN`, `MARGARET` and
@@ -155,8 +170,14 @@ and spend its money or its free allowance. So, from Task 6 on:
   Git prints each name it ignores. If it leaves one out, that file isn't
   ignored: add a line `.env` to the `.gitignore` in the course folder, commit
   that, and check again.
-- Commit files by name, like `git add work/llm-structured-output/live_run.json`,
-  and run `git status` before you commit: `.env` must never be in the list.
+- Add files by name, like `git add work/llm-structured-output/live_run.json`,
+  or this module's folder, `git add work/llm-structured-output/`. Never
+  `git add -A`: it adds everything in the course folder. Then run
+  `git status` before you commit: it lists each file about to be committed,
+  and `.env` must never be in that list.
+- If a key ever gets into a commit, delete it from the file and commit. That
+  doesn't take it out of your Git history, so treat the key as leaked even if
+  you never pushed: delete it on the provider's website and make a new one.
 - `.env.example` has no secrets in it, so it's committed: it shows which
   settings to fill in.
 
@@ -503,8 +524,9 @@ ModelAPIError: the model API answered 400: {"error": {"message": "Invalid schema
 ```
 
 Read them as a programmer reads an error. `In context=()` says **where** in
-the schema: `()` is the top. (For a model inside a model it would name the
-path, like `('properties', 'address')`.) Then **what** rule was broken, and
+the schema: `()` is the top. (For a model inside a model it names the path
+to it, like `('$defs', 'Item')`: see *A model inside a model* below.) Then
+**what** rule was broken, and
 for `required`, which field: `Missing 'order_id'`. Why `order_id`? With a
 default, Pydantic leaves it out of `"required"` and adds `"default": null` to
 its schema, so the model would be allowed to skip it.
@@ -521,6 +543,47 @@ So, to make a Pydantic model strict-compatible:
    ones they accept. Keep such rules out of a model you send, or check the
    provider's list of supported keywords first. Pydantic still checks them
    when the reply comes back.
+
+**A model inside a model.** Your `EmailFields` is flat, but real data often
+isn't: an invoice has a list of items, and each item has fields of its own.
+You write that as two models, as in *Type hints and Pydantic*:
+
+```python
+class Item(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    quantity: int
+
+
+class Invoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    invoice_id: str
+    items: list[Item]
+```
+
+Paste both at your `>>>` prompt to look at `Invoice`'s schema. Pydantic
+writes the inner model once, under `"$defs"` ("definitions"), and points at
+it with a `"$ref"` ("reference"):
+
+```python
+>>> schema = Invoice.model_json_schema()
+>>> schema["properties"]["items"]
+{'items': {'$ref': '#/$defs/Item'}, 'title': 'Items', 'type': 'array'}
+>>> schema["$defs"]["Item"]["additionalProperties"]
+False
+```
+
+Read the first one as: "`items` is an array (a list), and each of its items
+is the schema at `#/$defs/Item`". `Item` is an object of its own, so strict
+mode checks it too. Leave `model_config` out of `Item`, send `Invoice`'s
+schema, and the API says where the problem is:
+
+```
+In context=('$defs', 'Item'), 'additionalProperties' is required to be supplied and to be false.
+```
+
+So rule 1 means **every** model: `Invoice` and `Item` both need
+`extra="forbid"`.
 
 The official provider SDKs (the `openai` and `anthropic` packages) do steps 1
 and 2 to your schema for you, behind the scenes. This course calls the APIs
@@ -556,6 +619,9 @@ problem: there was nothing wrong with the model's JSON, it just ran out of
 room. Whoever reads your error needs to know **that**, because the fix is
 different: raise the limit, or ask for less. So **check `finish_reason`
 before you parse**, and raise an error of your own that says what happened.
+(The fake model cuts Margaret's reply off whatever limit you send, on
+purpose, so that you can practise that check. A real model would finish once
+the limit is high enough.)
 
 The limit is a request setting: `"max_completion_tokens"` in OpenAI's
 current Chat Completions (`"max_tokens"` is its older name, which many
@@ -564,8 +630,8 @@ provider also has a default.
 
 ## Refusals
 
-Sometimes a model won't answer, for safety reasons. Mallory's email isn't
-about an order at all:
+Sometimes a model won't answer, for safety reasons. Mallory's email asks for
+help breaking into a neighbour's house, so the model refuses:
 
 ```python
 >>> body["messages"][1]["content"] = MALLORY
@@ -577,7 +643,10 @@ about an order at all:
 The model's message has a `"refusal"`, the model's explanation, and its
 `"content"` is `None` (JSON `null`). In OpenAI's words, a refusal "does not
 necessarily follow the schema you have supplied". Parse it anyway, and you
-crash with a confusing error about `None`.
+crash with a confusing error about `None`. A refusal is the model saying
+"I won't do this", for safety. It isn't how a model tells you an email has
+nothing to extract: for that, it sends your fields with `null` values, as for
+AWAY.
 
 `"refusal"` is in every message, and it's `None` when the model didn't
 refuse. So test its **value**, not whether the key is there:
@@ -690,7 +759,8 @@ That isn't an error: it's the right answer, and your code must be ready for
 it. A support tool would ask the customer for the number.
 
 **A value the model made up.** Models sometimes fill a field instead of
-saying `null`. Joan's email has no order number either, but:
+saying `null`. Joan's email has no order number either, but once you've
+written `extract_fields` (Task 2), you'll see this:
 
 ```python
 >>> fields = extract_fields(client, JOAN)
@@ -735,8 +805,12 @@ body = {
 | Cut off | `finish_reason` `"length"` | `stop_reason` `"max_tokens"` |
 | Refused | `message["refusal"]` is set | `stop_reason` `"refusal"` |
 
-`ANTHROPIC_VERSION` in the starter is `"2026-10-21"`, the version Anthropic's
-docs used in December 2026. The reply's `"content"` is a list of **blocks**.
+`ANTHROPIC_VERSION` in the starter is `"2026-10-21"`, the latest version on
+Anthropic's [API versions](https://platform.claude.com/docs/en/api/versioning)
+page in December 2026. `output_config`, the stop reasons and the schema
+rules below are from its
+[structured outputs guide](https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
+(The fake model needs the header, but accepts any version in it.) The reply's `"content"` is a list of **blocks**.
 For Ada, the fake model sends one text block, with the same JSON text as
 before:
 
@@ -816,12 +890,14 @@ went wrong, the `File` line above it says **where** in your file.
 | `httpx.ConnectError: [Errno 61] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The number is 111 on Linux.) |
 | `ModelAPIError: the model API answered 400: ...Invalid schema for response_format...` | Your schema breaks a strict-mode rule. The message says which: see *Strict-compatible schemas*. |
 | `ModelAPIError: the model API answered 400: ...not supported with this model.` | That model has no schema support: don't send `response_format` to it. |
-| `ModelAPIError: the model API answered 401: ...` | No key, or a wrong one. Check `LLM_API_KEY` in your `.env`. |
+| `ModelAPIError: the model API answered 401: ...` or `403: ...` | No key, or a wrong one, or one copied with a space or a line break. Check `LLM_API_KEY` in your `.env`. |
 | `ModelAPIError: the model API answered 404: ...` | The model name doesn't exist there (`LLM_MODEL`), or the URL is wrong (`LLM_BASE_URL`). |
+| `ModelAPIError: the model API answered 429: ...` | A rate limit: too many requests too fast, often on a free tier. Wait a minute, then try again. |
+| `ModelAPIError: the model API answered 502: ...couldn't reach localhost:11434: [Errno 61] Connection refused` | In Task 6 with Ollama: Ollama isn't running on the machine your code runs on. Start it (see *No key? Run a model with Ollama* in Task 6). |
 | `TypeError: list indices must be integers or slices, not str` | `reply["choices"]` is a list: `reply["choices"][0]["message"]`. |
 | `TypeError: Object of type ModelMetaclass is not JSON serializable` | You put the class in the body. Send `EmailFields.model_json_schema()`. |
 | `pydantic_core._pydantic_core.ValidationError: ... Invalid JSON: EOF while parsing ...` | The reply was cut off: check `finish_reason` before you parse. |
-| `pydantic_core._pydantic_core.ValidationError: ... JSON input should be string, bytes or bytearray [type=json_type, input_value=None ...]` | You parsed `None`, probably a refusal's content: check `"refusal"` first. |
+| `pydantic_core._pydantic_core.ValidationError: ... JSON input should be string, bytes or bytearray [type=json_type, input_value=None ...]` | You parsed `None`, probably a refusal's content: check `"refusal"` first. (On a real provider, a `finish_reason` of `"content_filter"` can also mean the reply was blocked and has no content.) |
 | `KeyError: 'refusal'` | That provider leaves the key out: `message.get("refusal")`. |
 
 ## Your project
@@ -831,14 +907,23 @@ You'll build the **email field extractor** in
 imports, the settings from `.env`, two prompts (`ORDER_ID_PROMPT` and
 `FIELDS_PROMPT`), the seven sample emails, `ModelAPIError`, `make_client` and
 `post_chat`. Keep all of those as they are: the fake model knows those
-prompts and emails. Next to it, `live.py` is given too: Task 6 runs it.
+prompts and emails. (Once Task 6 is done, you may try a clearer
+`FIELDS_PROMPT` on your real model, as Task 6 suggests. Keep
+`ORDER_ID_PROMPT` and the seven emails exactly as they are.) Next to it,
+`live.py` is given too: Task 6 runs it.
 
 Each task adds to the same file: first one field, then all of them checked by
 Pydantic, then the schema sent with the request, then the replies that go
 wrong, then a fallback for models without schemas. Task 6 runs your extractor
 on a real model. Two optional tasks come after: spotting missing and made-up
-values, and sending the same schema to an Anthropic-style API. When you're
-done:
+values, and sending the same schema to an Anthropic-style API.
+
+**Task 6 is required, and it needs a real model.** You'll need either a free
+API key (Google Gemini or OpenRouter; neither asks for a card), or Ollama,
+which runs a small model on the machine your code runs on and needs about
+2 GB of disk. Task 6 shows both. Tasks 1 to 5 use only the fake model.
+
+When you're done:
 
 ```
 >>> extract_fields(client, MALLORY)
@@ -1014,18 +1099,23 @@ uv run python work/llm-structured-output/measure.py
 5 of 7 emails extracted
 ```
 
-Every LLM project from here on ends with numbers like these. On a real model,
-run it again after each change you make, and see whether the numbers go up.
+Every LLM project from here on ends with numbers like these. Here they never
+change, because `measure.py` uses the fake model, which always gives the same
+replies (it reads this module's `.env`, like `python -i`). On a real model,
+counts like these are what you'd watch go up or down as you change a prompt
+or a schema. In this module, the real-model run is Task 6's
+`uv run course live`.
 
-Commit and push your work so far:
+Commit and push your work so far. Add this module's folder, then look at what
+`git status` says is about to be committed: each file is listed by name, and
+`.env` must not be one of them. Then commit and push:
 
 ```bash
-git add -A
+git add work/llm-structured-output/
+git status
 git commit -m "llm-structured-output: detect cut-offs and refusals"
 git push
 ```
-
-Run `git status` first: `.env` must not be in the list.
 
 ### Task 5: Retry on invalid JSON as the fallback
 
@@ -1062,10 +1152,12 @@ code fence) and three for AWAY (`course-basic` never gets that one right).
 8. Try Ada, Grace, Linus and AWAY, and watch the fake model's terminal. Then
    check.
 
-Commit and push your work:
+Commit and push your work, after a look at `git status` (`.env` must not be
+in the list):
 
 ```bash
-git add -A
+git add work/llm-structured-output/
+git status
 git commit -m "llm-structured-output: retry invalid output"
 git push
 ```
@@ -1098,10 +1190,9 @@ That's three emails: a few calls, well inside any free tier's limits.
   [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in
   with a Google account, and click **Create API key**. Copy the key. The free
   tier needs no card. If AI Studio says it isn't available where you live, use
-  OpenRouter, or Ollama (below). Google's docs for its OpenAI-compatible
-  address show schemas only through OpenAI's own Python package, which sends
-  this same `json_schema` request; they don't promise every model takes it. If
-  yours doesn't, your fallback takes over.
+  OpenRouter, or Ollama (below). Google doesn't promise that every model takes
+  a `json_schema` request on its OpenAI-compatible address: if yours doesn't,
+  your fallback takes over.
 - **OpenRouter**, one key for models from many companies. Sign up at
   [openrouter.ai](https://openrouter.ai), then create a key at
   [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys). Then
@@ -1171,9 +1262,7 @@ then a summary of the calls. If it stops with a message instead, read it: a
 missing setting in `.env`, a wrong key (`401`) or a model name the provider
 doesn't have (`404`) are the usual ones.
 
-**4. Read what came back, and compare it with the fake.**
-
-**What to notice**
+**4. Read what came back, and compare it with the fake.** What to notice:
 
 - **The shape always holds.** Whatever the values, every answer is an
   `EmailFields`: four fields, a `category` that's one of your four words, an
@@ -1219,22 +1308,34 @@ Then check. Task 6 gets its ✓ when `live_run.json` is committed, records at
 least three successful calls, and came from a real model, not the course's
 fake one.
 
-<details><summary>No key? Run a model on your own computer with Ollama</summary>
+<details><summary>No key? Run a model with Ollama</summary>
 
-[Ollama](https://ollama.com/download) runs small open models on your own
-computer, with an OpenAI-compatible API, and needs no account. In a Codespace,
-install it inside the Codespace, with the Linux command on the download page.
+[Ollama](https://ollama.com/download) runs small open models, with an
+OpenAI-compatible API, and needs no account. `localhost` in the settings
+below means "the machine this code runs on", so Ollama must run on the same
+machine as your code:
 
-1. Install Ollama and start it (the app, or `ollama serve` in a terminal of
-   its own).
+1. Install Ollama and start it there.
+   - **In a GitHub Codespace**, install it inside the Codespace. In the
+     terminal:
+
+     ```bash
+     curl -fsSL https://ollama.com/install.sh | sh
+     ```
+
+     Then open a second terminal (the `+` in the terminal panel), run
+     `ollama serve` in it, and leave it running.
+   - **On your own Mac, Windows or Linux computer**, use the normal
+     installer from [ollama.com/download](https://ollama.com/download), and
+     start the Ollama app (or run `ollama serve` in a terminal of its own).
 2. Download a small model, about 2.0 GB:
 
    ```bash
    ollama pull llama3.2:3b
    ```
 
-3. Put these three lines in your `.env` (Ollama needs a key that isn't empty,
-   and ignores what it is):
+3. Put these three lines in the course folder's `.env` (step 2 above).
+   Ollama needs a key that isn't empty, and ignores what it is:
 
    ```
    LLM_BASE_URL=http://localhost:11434/v1
@@ -1242,9 +1343,11 @@ install it inside the Codespace, with the Linux command on the download page.
    LLM_MODEL=llama3.2:3b
    ```
 
-4. Run `uv run course live llm-structured-output` as above. A small model on
-   a laptop is slow, and makes more mistakes than a big hosted one: compare
-   its answers with the fake's.
+4. Run `uv run course live llm-structured-output` as above. A small model is
+   slow, and makes more mistakes than a big hosted one: compare its answers
+   with the fake's. If it says it couldn't reach `localhost:11434`
+   (`Connection refused`), Ollama isn't running on the machine your code runs
+   on: start it (step 1) and run the command again.
 
 </details>
 
@@ -1294,9 +1397,12 @@ EmailFields(sender_name='Ada Lovelace', order_id='A-1042', category='refund', ur
 3. After the `with`, if `response.is_error`, raise `ModelAPIError` with the
    status and `response.text`, as `post_chat` does. Then
    `reply = response.json()`.
-4. `if reply["stop_reason"] == "refusal":` raise `RefusalError`. If it's
-   `"max_tokens"`, raise `CutOffError`. Do both **before** you read the
-   content: a refused reply has no text block at all.
+4. Check the stop reason **before** you read the content: a refused reply
+   has no text block at all.
+   `if reply["stop_reason"] == "refusal":` then
+   `raise RefusalError("the model refused (stop_reason 'refusal')")`.
+   `if reply["stop_reason"] == "max_tokens":` then
+   `raise CutOffError("the reply was cut off by the token limit (stop_reason 'max_tokens')")`.
 5. Find the text: `text = "".join(block["text"] for block in reply["content"] if block["type"] == "text")`.
    This joins the `"text"` of every text block (here there's one).
 6. `return EmailFields.model_validate_json(text)`. Try Ada, Margaret and

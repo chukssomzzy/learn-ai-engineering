@@ -98,3 +98,17 @@ questions:
   salt: db617457
   answers:
   - a382ebb0d50053b45c40a7f90ccf664b8a566cff482ac5d8ff2fca819bf088f8
+- id: q9
+  type: choice
+  prompt: '`class Invoice(BaseModel)` has the field `items: list[Item]`, and `Item` is another
+    Pydantic model. You send `Invoice`''s schema with strict mode on. Which models need
+    `model_config = ConfigDict(extra="forbid")`?'
+  options:
+    a: Only `Invoice`, the top of the schema
+    b: Only `Item`, because it's inside a list
+    c: Both `Invoice` and `Item`
+    d: Neither, because a list turns strict mode off for the models in it
+  see: lesson.md#strict-compatible-schemas
+  salt: 9ca88f69
+  answers:
+  - aeb303d6c9098109a46652bde6d6e705685070f32c6eaa562663c7560cd73ec6
