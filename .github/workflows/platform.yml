@@ -6,17 +6,39 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly on main, with the newer Python too: a newer Python's changes (3.13 changed the 422
+  # reason phrase) show up before the course moves to it, not on some learner's machine.
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays 06:00 UTC
+  # By hand, on any branch: `gh workflow run platform.yml --ref <branch>` runs 3.12 and 3.13.
+  workflow_dispatch:
 
 jobs:
   test:
-    if: github.event.repository.is_template == true
+    # A schedule event carries no repository in its payload, so it can't read is_template;
+    # it names the course repo instead (learners' copies have other names).
+    if: >-
+      github.event.repository.is_template == true
+      || (github.event_name == 'schedule' && github.repository == 'chukssomzzy/learn-ai-engineering')
+    name: test (${{ matrix.python }}, ${{ matrix.group }}/4)
     runs-on: ubuntu-latest
     # A hung test should fail fast and be named, not hold the runner for 6 hours.
     # The thread method dumps every stack and stops the worker, so xdist names the test.
     timeout-minutes: 60
     strategy:
+      # One shard failing shouldn't cancel the others: we want every failure in one run.
+      fail-fast: false
       matrix:
-        python: ["3.12", "3.13"]
+        # Learners are pinned to 3.12 (.python-version, the devcontainer, check.yml), so a pull
+        # request runs only 3.12. Pushes to main, the weekly run and manual runs add 3.13.
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.13"]') }}
+        # pytest-split cuts the suite into 4 shards of about equal time, one job each, using
+        # the times in .test_durations. A test missing from it counts as the average, so the
+        # file only needs refreshing when the shards drift apart. Each job uploads the times it
+        # just measured; to refresh from a run on main (see docs/AUTHORING.md):
+        #   gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
+        #   jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
+        group: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -24,4 +46,17 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen
-      - run: uv run pytest -n auto -v --timeout=300 --timeout-method=thread
+      # The shard is chosen from the committed .test_durations before any test runs; only then
+      # is the file overwritten with this shard's own times (--clean-durations drops the rest).
+      - run: >-
+          uv run pytest --splits 4 --group ${{ matrix.group }} --splitting-algorithm least_duration
+          --store-durations --clean-durations
+          -n auto -v --timeout=300 --timeout-method=thread
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: durations-${{ matrix.python }}-${{ matrix.group }}
+          path: .test_durations
+          include-hidden-files: true
+          retention-days: 30
+          if-no-files-found: ignore

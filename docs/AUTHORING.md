@@ -95,6 +95,39 @@ def test_greet():
 - Git checks read **committed** state (`git show HEAD:...`, `git log`).
 - Scenario and bundle checks assert on content and messages, never on hashes.
 
+### Platform tests in CI
+
+`.github/workflows/platform.yml` runs the platform's own tests (`tests/`) in
+four shards per Python version, each its own job, so a run takes minutes
+rather than half an hour. [pytest-split](https://jerry-git.github.io/pytest-split/)
+picks the shards so they take about the same time, using each test's time in
+`.test_durations`. A new test that isn't in the file yet counts as the average
+test, so the file only needs refreshing when one shard gets noticeably slower
+than the others.
+
+Which Python versions run depends on why the workflow runs. Learners are on
+3.12 (`.python-version`, the devcontainer, `check.yml`), so:
+
+- a **pull request** runs only 3.12 (4 jobs);
+- a **push to `main`** runs 3.12 and 3.13 (8 jobs);
+- a **weekly run** on `main` (Mondays, 06:00 UTC) runs both too, so a newer
+  Python's changes show up before the course moves to it (3.13 already
+  changed the reason phrase for HTTP 422);
+- you can run both on any branch **by hand**:
+  `gh workflow run platform.yml --ref <branch>`.
+
+Every CI job uploads the times it measured as an artifact
+(`durations-<python>-<group>`). To refresh, take them from a recent green run
+on `main` rather than running the whole suite yourself:
+
+```bash
+gh run list --workflow platform.yml --branch main --status success --limit 1
+gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
+jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
+```
+
+Commit `.test_durations` in a `ci:` pull request.
+
 ## LLM modules: the fake model server
 
 LLM modules (25 onwards) are graded free and offline. Learners' code calls model APIs with
@@ -499,7 +532,8 @@ Nobody pushes to `main` or creates tags by hand.
    - `feat: add the branches-and-PRs module` (new module or feature → minor bump)
    - `fix: clarify the git-undo bundle step` (fix → patch bump)
    - `docs:`, `test:`, `ci:`, `chore:` (no release on their own)
-2. CI runs the course check and the platform tests (`uv run pytest`) on the PR.
+2. CI runs the course check and the platform tests (`uv run pytest`, in four
+   shards: see [Platform tests in CI](#platform-tests-in-ci)) on the PR.
 3. **Squash-merge** it, so the PR title becomes the one commit on `main`.
 4. release-please opens (or updates) a **release PR** that bumps the version in
    `pyproject.toml` and `course.toml` and updates `CHANGELOG.md`.
