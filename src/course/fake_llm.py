@@ -835,7 +835,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response_only(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header(FAKE_HEADER, "1")
+            self.send_header(FAKE_HEADER, self.server.slug or "1")
             for k, v in (headers or {}).items():
                 self.send_header(k, v)
             self.end_headers()
@@ -852,7 +852,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Transfer-Encoding", "chunked")
-            self.send_header(FAKE_HEADER, "1")
+            self.send_header(FAKE_HEADER, self.server.slug or "1")
             self.end_headers()
             for event in events:
                 data = event.encode()
@@ -905,6 +905,7 @@ class FakeLLMServer(ThreadingHTTPServer):
                  log: Callable[[str], None] | None = None):
         super().__init__(("127.0.0.1", port), Handler)
         self.script = script
+        self.slug: str | None = None  # the module it serves, sent in FAKE_HEADER when known
         self.api_keys = api_keys if api_keys is not None else script.get("api_keys")
         self.log = log
         self.lock = threading.Lock()
@@ -1008,6 +1009,37 @@ def start_in_thread(script: dict, port: int = 0, api_keys: list[str] | None = No
     return server
 
 
+def _running_slug(port: int) -> str | None:
+    """Which module the fake model already on `port` serves, or None if it can't tell."""
+    import http.client
+
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        conn.request("GET", "/v1/models")
+        value = conn.getresponse().getheader(FAKE_HEADER)
+        conn.close()
+    except (OSError, http.client.HTTPException):
+        return None
+    return value if value and value != "1" else None
+
+
+def _port_in_use(port: int, slug: str) -> str:
+    other = f"uv run course fake-llm {slug} --port {port + 1}"
+    running = _running_slug(port)
+    if running == slug:
+        return (f"Port {port} is already in use: the fake model for {slug} is already running in "
+                "another terminal. Use that one.")
+    if running:
+        return (f"Port {port} is already in use by the fake model for {running}, a different "
+                f"module, so its replies won't fit {slug}. Stop it with Ctrl+C in its terminal and "
+                f"run this again. Or run this one on another port ({other}) and change the port "
+                f"in work/{slug}/.env to match.")
+    return (f"Port {port} is already in use. If the fake model server is running in another "
+            "terminal, check that its first line names " + slug + ": if it does, use that one; "
+            "if not, stop it with Ctrl+C there and run this again. Or pick another port "
+            f"({other}) and change the port in work/{slug}/.env to match.")
+
+
 def serve(script_path: Path, slug: str, port: int = PORT) -> int:
     """Run the server in the foreground for a learner (`uv run course fake-llm <slug>`)."""
     try:
@@ -1018,10 +1050,9 @@ def serve(script_path: Path, slug: str, port: int = PORT) -> int:
     try:
         server = FakeLLMServer(script, port=port, log=lambda line: print(line, flush=True))
     except OSError:
-        print(f"Port {port} is already in use. Is the fake model server already running in "
-              "another terminal? If so, use that one, or stop it with Ctrl+C there. Or pick "
-              f"another port: uv run course fake-llm {slug} --port {port + 1}", file=sys.stderr)
+        print(_port_in_use(port, slug), file=sys.stderr)
         return 1
+    server.slug = slug
     keys = script.get("api_keys")
     key_line = (f"It accepts only the key {keys[0]}" if keys and len(keys) == 1 else
                 f"It accepts only these keys: {', '.join(keys)}" if keys else

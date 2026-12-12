@@ -307,8 +307,9 @@ def expect_no_keys_committed(see: str | None = None, root: Path | None = None,
         fail(f"{f}, line {line}, holds what looks like {what}{more}. Keys belong in your .env "
              "file, which Git ignores, never in code or any file Git tracks. Delete it from the "
              "file, read it from the environment instead (os.environ[...] after load_dotenv()), "
-             "and commit. If you already pushed it, it's leaked: delete the key on your "
-             "provider's website and make a new one.", see=see)
+             "and commit. That commit doesn't remove it from your Git history, so treat the key "
+             "as leaked, pushed or not: delete it on your provider's website, make a new one and "
+             "put the new one only in .env.", see=see)
 
 
 # ---------------------------------------------------------------------------------------------

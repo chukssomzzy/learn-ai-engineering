@@ -450,3 +450,14 @@ def test_expect_live_run_counts_only_successful_calls(learner):
     expect_live_run(min_calls=1)
     message = failure(min_calls=2)
     assert "1 successful call(s)" in message and "at least 2" in message and "429" in message
+
+
+def test_a_failed_run_keeps_an_earlier_good_record(tmp_path, provider):
+    repo = make_repo(tmp_path)
+    write_env(repo, provider.base_url)
+    assert course_live(repo).returncode == 0
+    good, _ = record_of(repo)
+    write_env(repo, provider.base_url, key="wrong-key-0987654321")
+    r = course_live(repo)
+    assert r.returncode == 1 and "kept your earlier" in r.stderr and "401/403" in r.stderr
+    assert record_of(repo)[0] == good

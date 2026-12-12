@@ -744,3 +744,31 @@ def test_tokenizer_file_is_the_recorded_revision():
     readme = (TOKENIZER_FILE.parent / "README.md").read_text()
     assert hashlib.sha256(TOKENIZER_FILE.read_bytes()).hexdigest() in readme
     assert "Apache License 2.0" in readme and "93efa2f097d58c2a74874c7e644dbc9b0cee75a2" in readme
+
+
+def test_port_in_use_names_the_module_already_running():
+    from course.fake_llm import _port_in_use, start_in_thread
+
+    server = start_in_thread({"default": {"content": "hi"}})
+    server.slug = "llm-prompting"
+    try:
+        port = server.server_address[1]
+        same = _port_in_use(port, "llm-prompting")
+        assert "already running" in same and "Use that one" in same
+        other = _port_in_use(port, "llm-structured-output")
+        assert "llm-prompting, a different module" in other and "Ctrl+C" in other
+        assert f"--port {port + 1}" in other and "work/llm-structured-output/.env" in other
+    finally:
+        server.stop()
+
+
+def test_port_in_use_by_something_else_says_to_check_the_first_line():
+    import socket
+
+    from course.fake_llm import _port_in_use
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        message = _port_in_use(sock.getsockname()[1], "llm-basics")
+    assert "first line names llm-basics" in message and "work/llm-basics/.env" in message

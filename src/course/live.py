@@ -43,7 +43,7 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
        "transfer-encoding", "upgrade", "host", "content-length", "accept-encoding"}
 OLLAMA_HINT = ("No key? Run a local model with Ollama instead: LLM_BASE_URL=http://localhost:11434/v1, "
                "any non-empty LLM_API_KEY (for example ollama), and LLM_MODEL set to a model you "
-               "pulled (for example qwen2.5:0.5b).")
+               "pulled (for example llama3.2:3b, after `ollama pull llama3.2:3b`).")
 
 
 class LiveError(Exception):
@@ -453,11 +453,17 @@ def run(work_root: Path, slug: str, live_command: str | None) -> int:
               "a URL written into the code.", file=sys.stderr)
         return 1
     record = make_record(slug, env_values["LLM_BASE_URL"], calls)
-    (out / RECORD_NAME).write_text(json.dumps(record, indent=2) + "\n")
-    print(summary_line(record))
     rel = f"work/{slug}/{RECORD_NAME}"
     statuses = sorted({c["status"] for c in calls if c["status"] != 200})
-    if not any(c["status"] == 200 for c in calls):
+    succeeded = any(c["status"] == 200 for c in calls)
+    if not succeeded and _had_success(out / RECORD_NAME):
+        print(summary_line(record))
+        print(f"No call succeeded this time (status {', '.join(map(str, statuses))}), so I kept "
+              f"your earlier {rel}, which did. " + _status_hint(statuses), file=sys.stderr)
+        return 1
+    (out / RECORD_NAME).write_text(json.dumps(record, indent=2) + "\n")
+    print(summary_line(record))
+    if not succeeded:
         print(f"Saved {rel}, but no call succeeded (status {', '.join(map(str, statuses))}). "
               + _status_hint(statuses), file=sys.stderr)
         return 1
@@ -469,6 +475,15 @@ def run(work_root: Path, slug: str, live_command: str | None) -> int:
         return 1
     print(f"Saved {rel}. Commit it: git add {rel} && git commit -m \"Live run of {slug}\"")
     return 0
+
+
+def _had_success(path: Path) -> bool:
+    """Whether an existing record has a call that got a 200, so a failed run shouldn't replace it."""
+    try:
+        calls = json.loads(path.read_text()).get("calls") or []
+    except (OSError, ValueError, AttributeError):
+        return False
+    return any(isinstance(c, dict) and c.get("status") == 200 for c in calls)
 
 
 def _status_hint(statuses: list[int]) -> str:
