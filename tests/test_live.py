@@ -472,6 +472,7 @@ def test_error_bodies_in_other_shapes_reach_the_preview():
 def test_status_hints_cover_400_and_502():
     assert "reply_preview" in live._status_hint([400])
     assert "ollama serve" in live._status_hint([502])
+    assert "free tier" in live._status_hint([402])
 
 
 def test_a_trailing_slash_in_the_base_url_still_reaches_the_provider(tmp_path, provider):

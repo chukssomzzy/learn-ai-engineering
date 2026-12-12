@@ -502,6 +502,10 @@ def _status_hint(statuses: list[int]) -> str:
     if 502 in statuses:
         return ("502 means course live couldn't reach your provider: check LLM_BASE_URL in .env. "
                 "For Ollama, it must be running (ollama serve) on the machine your code runs on.")
+    if 402 in statuses:
+        return ("402 means the provider wants payment: the key's project is on a paid plan with no "
+                "credit left. Make a key in a project on the free tier (in Google AI Studio, a new "
+                "project with no billing), or use OpenRouter's free models or Ollama.")
     if 400 in statuses:
         return ("400 means the provider refused the request: its message is in reply_preview in "
                 "the saved record. Some providers (Gemini) also answer a wrong key with 400.")
