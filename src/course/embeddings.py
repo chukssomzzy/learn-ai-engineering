@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import json
 import os
+import platform
+import sys
 import threading
 from functools import lru_cache
 from pathlib import Path
@@ -83,9 +85,37 @@ def download() -> Path:
         raise FriendlyFailure(_cant_download(err)) from None
 
 
+# PyTorch and sentence-transformers live in the `retrieval` dependency group, which isn't
+# installed by default (about 1 GB): `course start` installs it for a module that needs it.
+INSTALL_COMMAND = "uv sync --group retrieval"
+INTEL_MAC_MESSAGE = (
+    "The retrieval modules (31 onwards: embeddings, vector databases, RAG, evals) run PyTorch on "
+    "your computer, and PyTorch no longer makes builds for Intel Macs, so they can't run on this "
+    "one. Do them in a GitHub Codespace instead (free tier: on your repository's page on GitHub, "
+    "Code, then Codespaces, then Create codespace), or on an Apple-silicon Mac, Linux or Windows "
+    "computer. Your work so far comes with you: commit and push it first. Modules up to 30 work "
+    "on this Mac as before.")
+
+
+def intel_mac() -> bool:
+    """Whether this Python runs as an Intel (x86_64) Mac's, where PyTorch has no builds. (A
+    Python running under Rosetta on an Apple-silicon Mac counts too: it gets no PyTorch either.)"""
+    return sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+def retrieval_installed() -> bool:
+    """Whether the `retrieval` group's packages can be imported (without importing them)."""
+    import importlib.util
+
+    importlib.invalidate_caches()
+    return all(importlib.util.find_spec(name) is not None
+               for name in ("torch", "sentence_transformers"))
+
+
 def _not_installed() -> str:
-    return ("sentence-transformers isn't installed, so the embedding model can't run. In the "
-            "course folder, run `uv sync`, then try again.")
+    return ("PyTorch and sentence-transformers aren't installed, so the embedding model can't "
+            "run. (A plain `uv sync`, or rebuilding a Codespace, removes them.) In the course "
+            f"folder, run `{INSTALL_COMMAND}`, then try again.")
 
 
 def _cant_download(err: Exception) -> str:
@@ -103,6 +133,8 @@ def _cant_download(err: Exception) -> str:
 @lru_cache(maxsize=1)
 def load_model():
     """The pinned SentenceTransformer, on the CPU, loaded once per process."""
+    if intel_mac():
+        raise FriendlyFailure(INTEL_MAC_MESSAGE)
     try:
         import torch
         from sentence_transformers import SentenceTransformer

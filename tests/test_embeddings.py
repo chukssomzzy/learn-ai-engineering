@@ -178,18 +178,149 @@ def test_workflows_cache_the_model_and_grade_offline(name, grade):
 
 
 def test_learners_ci_installs_pytorch_only_when_a_started_module_needs_it():
-    """Git-only learners' CI stays as fast as before: the heavy packages wait for --needed."""
+    """Git-only learners' CI stays as fast as before: the retrieval group waits for --needed."""
     steps = yaml.safe_load((ROOT / ".github/workflows/check.yml").read_text())["jobs"]["check"]["steps"]
-    install = next(s for s in steps if s.get("name") == "Install")["run"]
-    assert "--no-install-package torch" in install and "--no-install-package sentence-transformers" in install
-    rest = [s for s in steps if s.get("run", "").strip() == "uv sync --frozen"]
-    assert len(rest) == 1 and rest[0]["if"] == "steps.models.outputs.needed == 'true'"
+    assert next(s for s in steps if s.get("name") == "Install")["run"].strip() == "uv sync --frozen"
+    rest = [s for s in steps if "--group retrieval" in s.get("run", "")]
+    assert len(rest) == 1 and rest[0]["run"].strip() == "uv sync --frozen --group retrieval"
+    assert rest[0]["if"] == "steps.models.outputs.needed == 'true'"
     for s in steps:
         if "uv run" in s.get("run", ""):
-            assert "uv run --no-sync" in s["run"], s["run"]  # or uv would install them anyway
+            assert "uv run --no-sync" in s["run"], s["run"]
     for s in steps:
-        if "models" in s.get("name", "").lower() and s.get("id") != "models":
+        if ("models" in s.get("name", "").lower() or "PyTorch" in s.get("name", "")) and s.get("id") != "models":
             assert s["if"] == "steps.models.outputs.needed == 'true'", s
+    platform = yaml.safe_load((ROOT / ".github/workflows/platform.yml").read_text())["jobs"]["test"]["steps"]
+    assert any(s.get("run", "").startswith("uv sync --frozen --all-groups") for s in platform)
+
+
+def test_the_retrieval_group_is_installed_only_on_demand_and_never_on_intel_macs():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    groups = project["dependency-groups"]
+    defaults = project["tool"]["uv"]["default-groups"]
+    assert "retrieval" not in defaults and sorted(defaults) == sorted(set(groups) - {"retrieval"})
+    names = {re.match(r"[\w-]+", d).group(0): d for d in groups["retrieval"]}
+    assert set(names) == {"torch", "sentence-transformers"}
+    for spec in names.values():
+        assert spec.endswith("; sys_platform != 'darwin' or platform_machine != 'x86_64'"), spec
+    assert {"psycopg[binary]", "pgvector"} <= {re.match(r"[\w\[\]-]+", d).group(0) for d in groups["llm"]}
+    lock = (ROOT / "uv.lock").read_text()
+    assert "torch-2" in lock and "manylinux_2_28_x86_64" in lock and "win_amd64" in lock
+
+
+# ---------------------------------------------------------------------------------------------
+# Installing the retrieval group when a module needs it, and refusing on Intel Macs
+
+
+@pytest.fixture
+def retrieval_course(tmp_path, monkeypatch):
+    """A tiny course with a needs_models module, and a fake `uv` so nothing is downloaded."""
+    from course import cli
+
+    root = tmp_path / "course"
+    (root / "modules" / "llm-embeddings").mkdir(parents=True)
+    (root / "modules" / "git-commits").mkdir(parents=True)
+    tiny_course(root, [])
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(embeddings, "intel_mac", lambda: False)
+    state = {"installed": False, "runs": []}
+    monkeypatch.setattr(embeddings, "retrieval_installed", lambda: state["installed"])
+    monkeypatch.setattr(cli.shutil, "which", lambda name: "/usr/bin/uv" if name == "uv" else None)
+
+    def fake_run(cmd, **kwargs):
+        if cmd[:2] == ["/usr/bin/uv", "sync"]:
+            state["runs"].append((cmd, kwargs.get("cwd")))
+            state["installed"] = state.get("works", True)
+            return subprocess.CompletedProcess(cmd, 0 if state["installed"] else 2)
+        return real_run(cmd, **kwargs)
+
+    real_run = subprocess.run
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+    def course(*args):
+        return cli.main([*args, "--course-root", str(root), "--work-root", str(root)])
+
+    return root, state, course
+
+
+def test_start_installs_the_retrieval_group_first(retrieval_course, capsys):
+    root, state, course = retrieval_course
+    assert course("start", "llm-embeddings") == 0
+    out = capsys.readouterr().out
+    assert "installing PyTorch (CPU-only) and sentence-transformers" in out and "1 GB" in out
+    assert "$ uv sync --group retrieval" in out and "Started" in out
+    assert state["runs"] == [(["/usr/bin/uv", "sync", "--group", "retrieval"], root)]
+    assert (root / "work" / "llm-embeddings").is_dir()
+    assert course("start", "llm-embeddings") == 0 and len(state["runs"]) == 1  # already there
+
+
+def test_start_of_other_modules_installs_nothing(retrieval_course):
+    root, state, course = retrieval_course
+    assert course("start", "git-commits") == 0 and state["runs"] == []
+
+
+def test_a_failed_install_says_what_to_run_and_doesnt_start(retrieval_course, capsys):
+    root, state, course = retrieval_course
+    state["works"] = False
+    assert course("start", "llm-embeddings") == 1
+    assert "run `uv sync --group retrieval` yourself" in capsys.readouterr().err
+    assert not (root / "work" / "llm-embeddings").exists()
+
+
+def test_check_puts_a_removed_group_back(retrieval_course, capsys):
+    root, state, course = retrieval_course
+    (root / "work" / "llm-embeddings").mkdir(parents=True)
+    course("check", "llm-embeddings")
+    out = capsys.readouterr().out
+    assert "a plain `uv sync`, or rebuilding a Codespace, removes them" in out
+    assert len(state["runs"]) == 1
+    course("check")  # installed now: nothing more to do
+    assert len(state["runs"]) == 1
+
+
+def test_in_ci_it_only_says_what_to_run(retrieval_course, monkeypatch, capsys):
+    root, state, course = retrieval_course
+    monkeypatch.setenv("CI", "true")
+    (root / "work" / "llm-embeddings").mkdir(parents=True)
+    course("check", "llm-embeddings")
+    assert "uv sync --group retrieval" in capsys.readouterr().err and state["runs"] == []
+
+
+@pytest.mark.parametrize("command", [["start", "llm-embeddings"], ["live", "llm-embeddings"],
+                                     ["fake-llm", "llm-embeddings"]])
+def test_intel_macs_are_refused_kindly(retrieval_course, monkeypatch, capsys, command):
+    root, state, course = retrieval_course
+    (root / "modules" / "llm-embeddings" / "fake_llm.json").write_text('{"default": {"text": "hi"}}')
+    if command[0] != "start":
+        (root / "work" / "llm-embeddings").mkdir(parents=True)
+    monkeypatch.setattr(embeddings, "intel_mac", lambda: True)
+    assert course(*command) == 1
+    err = capsys.readouterr().err
+    assert "Intel Macs" in err and "Codespace" in err and "Modules up to 30" in err
+    assert state["runs"] == []
+    if command[0] == "start":
+        assert not (root / "work" / "llm-embeddings").exists()
+        assert course("start", "git-commits") == 0  # every other module is unaffected
+
+
+def test_intel_mac_detection(monkeypatch):
+    import platform
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    assert embeddings.intel_mac()
+    with pytest.raises(FriendlyFailure, match="Intel Macs"):
+        embeddings.load_model.__wrapped__()
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    assert not embeddings.intel_mac()
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+    assert not embeddings.intel_mac()
+
+
+def test_retrieval_installed_here():
+    """The platform tests' environment has every group (platform.yml: --all-groups)."""
+    assert embeddings.retrieval_installed()
 
 
 def test_upgrade_delivers_the_corpus():

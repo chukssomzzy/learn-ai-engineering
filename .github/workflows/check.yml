@@ -32,24 +32,19 @@ jobs:
           enable-cache: true
           python-version: "3.12"
 
-      # Everything but the machine-learning packages (PyTorch and friends, about 300 MB),
-      # which only the retrieval modules' checks use: they come next, once you start one.
-      # From here on, `uv run --no-sync` so that uv doesn't install them after all.
+      # The default groups: everything but `retrieval` (PyTorch and sentence-transformers, about
+      # 300 MB), which only the retrieval modules' checks use. It comes next, once you start one.
+      # `uv run --no-sync` from here on: the environment is exactly what these steps installed.
       - name: Install
-        run: >-
-          uv sync --frozen
-          --no-install-package torch --no-install-package sentence-transformers
-          --no-install-package transformers --no-install-package scipy
-          --no-install-package scikit-learn --no-install-package sympy
-          --no-install-package networkx --no-install-package numpy
+        run: uv sync --frozen
 
       - name: Do started modules need the embedding model?
         id: models
         run: uv run --no-sync course models --needed >> "$GITHUB_OUTPUT"
 
-      - name: Install the machine-learning packages
+      - name: Install PyTorch and sentence-transformers
         if: steps.models.outputs.needed == 'true'
-        run: uv sync --frozen
+        run: uv sync --frozen --group retrieval
 
       - name: Restore the embedding model
         if: steps.models.outputs.needed == 'true'

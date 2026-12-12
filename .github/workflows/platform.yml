@@ -48,7 +48,7 @@ jobs:
         with:
           enable-cache: true
           python-version: ${{ matrix.python }}
-      - run: uv sync --frozen
+      - run: uv sync --frozen --all-groups  # the retrieval group too: its tests run the model
       # The embedding model (course.embeddings), kept between runs and keyed on its pinned
       # revision, downloaded once here so that four xdist workers never race to fetch it.
       - id: models

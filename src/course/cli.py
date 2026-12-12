@@ -179,6 +179,8 @@ def cmd_start(args) -> int:
     module = find_module(curriculum, args.module)
     work_dir = roots.work_dir(module.slug)
 
+    if ensure_retrieval(roots, module, starting=True):
+        return 1
     for req in module.requires:
         if not grading.is_started(roots, req) or not grading.grade_module(roots, find_module(curriculum, req)).passed:
             print(ui.yellow(f"⚠  Heads up: '{req}' isn't complete yet. This module builds on it."))
@@ -257,6 +259,11 @@ def cmd_check(args) -> int:
     else:
         targets = [m for m in curriculum if grading.is_started(roots, m.slug)]
 
+    # A started module that runs the embedding model gets its packages back first, if a plain
+    # `uv sync` removed them; if it can't, its checks still run and fail kindly, naming the fix.
+    for m in targets:
+        if m.needs_models and grading.is_started(roots, m.slug):
+            ensure_retrieval(roots, m)
     results = [grading.grade_module(roots, m) for m in targets]
 
     if args.json:
@@ -468,6 +475,9 @@ def cmd_fake_llm(args) -> int:
               + (f"Modules that have one: {', '.join(have)}." if have else
                  "No module has one yet."), file=sys.stderr)
         return 1
+    module = next((m for m in load_curriculum(roots.course) if m.slug == args.module), None)
+    if module and ensure_retrieval(roots, module):
+        return 1
     return fake_llm.serve(path, args.module, args.port)
 
 
@@ -477,7 +487,53 @@ def cmd_live(args) -> int:
 
     roots = _roots(args)
     module = find_module(load_curriculum(roots.course), args.module)
+    if ensure_retrieval(roots, module):
+        return 1
     return live.run(roots.work, module.slug, module.live, needs=module.live_needs)
+
+
+# --------------------------------------------------------------------------- the retrieval group
+
+
+def ensure_retrieval(roots: Roots, module, *, starting: bool = False) -> int:
+    """For a module with needs_models: make sure PyTorch and sentence-transformers (the
+    `retrieval` dependency group, not installed by default) are there, installing them if not.
+    Returns 0 when they are (or the module doesn't need them), 1 when they can't be.
+
+    It installs rather than only saying what to type: a beginner whose Codespace rebuild (or a
+    plain `uv sync`) removed them would otherwise meet a missing-package error in the middle of
+    a check. In CI (CI is set) it only says so: the workflow installs the group itself."""
+    if not module.needs_models:
+        return 0
+    from course import embeddings
+
+    if embeddings.intel_mac():
+        print(ui.yellow(f"⚠  {embeddings.INTEL_MAC_MESSAGE}"), file=sys.stderr)
+        return 1
+    if embeddings.retrieval_installed():
+        return 0
+    command = embeddings.INSTALL_COMMAND
+    uv = shutil.which("uv")
+    if os.environ.get("CI") or uv is None:
+        print(f"'{module.slug}' runs an embedding model, which needs PyTorch and "
+              "sentence-transformers, and they aren't installed. In the course folder, run:\n"
+              f"  {command}", file=sys.stderr)
+        return 1
+    if starting:
+        print(f"'{module.slug}' runs an embedding model on your computer, so first I'm installing "
+              "PyTorch (CPU-only) and sentence-transformers: about 300 MB to download and 1 GB on "
+              f"disk, once. It takes a minute or two.\n$ {command}", flush=True)
+    else:
+        print(f"'{module.slug}' needs PyTorch and sentence-transformers, and they aren't installed "
+              "(a plain `uv sync`, or rebuilding a Codespace, removes them). Putting them back now: "
+              f"about 300 MB to download, once.\n$ {command}", flush=True)
+    result = subprocess.run([uv, "sync", "--group", "retrieval"], cwd=roots.work)
+    if result.returncode != 0 or not embeddings.retrieval_installed():
+        print(f"That didn't work (see uv's message above). Check your internet connection, then "
+              f"run `{command}` yourself in the course folder.", file=sys.stderr)
+        return 1
+    print(ui.green("✓ PyTorch and sentence-transformers are installed."), flush=True)
+    return 0
 
 
 def models_needed(roots: Roots) -> bool:
