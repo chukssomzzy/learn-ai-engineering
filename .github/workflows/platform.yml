@@ -6,10 +6,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly on main, with the newer Python too: a newer Python's changes (3.13 changed the 422
+  # reason phrase) show up before the course moves to it, not on some learner's machine.
+  schedule:
+    - cron: "0 6 * * 1"  # Mondays 06:00 UTC
+  # By hand, on any branch: `gh workflow run platform.yml --ref <branch>` runs 3.12 and 3.13.
+  workflow_dispatch:
 
 jobs:
   test:
-    if: github.event.repository.is_template == true
+    # A schedule event carries no repository in its payload, so it can't read is_template;
+    # it names the course repo instead (learners' copies have other names).
+    if: >-
+      github.event.repository.is_template == true
+      || (github.event_name == 'schedule' && github.repository == 'chukssomzzy/learn-ai-engineering')
     name: test (${{ matrix.python }}, ${{ matrix.group }}/4)
     runs-on: ubuntu-latest
     # A hung test should fail fast and be named, not hold the runner for 6 hours.
@@ -19,7 +29,9 @@ jobs:
       # One shard failing shouldn't cancel the others: we want every failure in one run.
       fail-fast: false
       matrix:
-        python: ["3.12", "3.13"]
+        # Learners are pinned to 3.12 (.python-version, the devcontainer, check.yml), so a pull
+        # request runs only 3.12. Pushes to main, the weekly run and manual runs add 3.13.
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.13"]') }}
         # pytest-split cuts the suite into 4 shards of about equal time, one job each, using
         # the times in .test_durations. A test missing from it counts as the average, so the
         # file only needs refreshing when the shards drift apart. Each job uploads the times it

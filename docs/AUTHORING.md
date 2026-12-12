@@ -105,6 +105,17 @@ picks the shards so they take about the same time, using each test's time in
 test, so the file only needs refreshing when one shard gets noticeably slower
 than the others.
 
+Which Python versions run depends on why the workflow runs. Learners are on
+3.12 (`.python-version`, the devcontainer, `check.yml`), so:
+
+- a **pull request** runs only 3.12 (4 jobs);
+- a **push to `main`** runs 3.12 and 3.13 (8 jobs);
+- a **weekly run** on `main` (Mondays, 06:00 UTC) runs both too, so a newer
+  Python's changes show up before the course moves to it (3.13 already
+  changed the reason phrase for HTTP 422);
+- you can run both on any branch **by hand**:
+  `gh workflow run platform.yml --ref <branch>`.
+
 Every CI job uploads the times it measured as an artifact
 (`durations-<python>-<group>`). To refresh, take them from a recent green run
 on `main` rather than running the whole suite yourself:
