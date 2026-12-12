@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.3...v0.12.0) (2026-12-12)
+
+
+### Features
+
+* fake model server, offline tokenizer and key-safety checks for the LLM track ([#45](https://github.com/chukssomzzy/learn-ai-engineering/issues/45)) ([431dbba](https://github.com/chukssomzzy/learn-ai-engineering/commit/431dbbaa59afc9094d1e5e73ba40e55cacb75976))
+* **llm-basics:** module 25, How LLMs work, for builders ([#48](https://github.com/chukssomzzy/learn-ai-engineering/issues/48)) ([3512d83](https://github.com/chukssomzzy/learn-ai-engineering/commit/3512d83ee9ce996be21788671736067757093e2a))
+* **llm-first-call:** your first model call: httpx, keys in .env, a chat, any provider, an Anthropic adapter, a live run ([#49](https://github.com/chukssomzzy/learn-ai-engineering/issues/49)) ([a29d973](https://github.com/chukssomzzy/learn-ai-engineering/commit/a29d97342184a38110ae1a28dac56a0b9b0ba138))
+* **llm-prompting:** module 27, Prompt engineering: a ticket classifier scored on a 20-ticket eval set ([#50](https://github.com/chukssomzzy/learn-ai-engineering/issues/50)) ([149ffe4](https://github.com/chukssomzzy/learn-ai-engineering/commit/149ffe4ffff63127f11e0cc55df78685ac9affd1))
+* **llm-structured-output:** email field extractor with schemas, cut-offs, refusals, retries and a live run ([#51](https://github.com/chukssomzzy/learn-ai-engineering/issues/51)) ([fcf3eba](https://github.com/chukssomzzy/learn-ai-engineering/commit/fcf3ebaea6b4d0c52530a21d74d7a7679deef8ff))
+* **llm-tool-calling:** module 29, Tool calling: a study-planner assistant ([#52](https://github.com/chukssomzzy/learn-ai-engineering/issues/52)) ([f1b5bed](https://github.com/chukssomzzy/learn-ai-engineering/commit/f1b5bed225fc60121be33e767b867bd7634c0a95))
+
 ## [0.11.3](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.2...v0.11.3) (2026-12-11)
 
 
