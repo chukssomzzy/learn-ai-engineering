@@ -596,6 +596,13 @@ def extract_with_retries(client, email, model=BASIC_MODEL, tries=3):
                                                               '{"model": BASIC_MODEL,')),
                                ("model='course-model') sent \"model\": 'course-basic'",
                                 "Send the model you were given")),
+    "retry_err_after_the_loop": (dict(extract_with_retries=swap(
+        RETRIES, 'f"no valid answer after {tries} tries"', 'f"no valid answer after {tries} tries: {err}"')),
+                                 ("UnboundLocalError", "use err only inside the except block")),
+    "retry_catches_builtins_exception": (dict(extract_with_retries=swap(swap(
+        RETRIES, "        except ValidationError as err:", "        except builtins.Exception as err:"),
+        "    messages = [\n", "    import builtins\n\n    messages = [\n")),
+                                         ("Your extract_with_retries catches too much",)),
     "retry_catches_everything": (dict(extract_with_retries=swap(RETRIES, '''        content = content_of(reply)
         try:
             return EmailFields.model_validate_json(content)

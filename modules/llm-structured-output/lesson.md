@@ -893,7 +893,7 @@ went wrong, the `File` line above it says **where** in your file.
 | `ModelAPIError: the model API answered 401: ...` or `403: ...` | No key, or a wrong one, or one copied with a space or a line break. Check `LLM_API_KEY` in your `.env`. |
 | `ModelAPIError: the model API answered 404: ...` | The model name doesn't exist there (`LLM_MODEL`), or the URL is wrong (`LLM_BASE_URL`). |
 | `ModelAPIError: the model API answered 429: ...` | A rate limit: too many requests too fast, often on a free tier. Wait a minute, then try again. |
-| `ModelAPIError: the model API answered 502: ...couldn't reach localhost:11434: [Errno 61] Connection refused` | In Task 6 with Ollama: Ollama isn't running on the machine your code runs on. Start it (see *No key? Run a model with Ollama* in Task 6). |
+| `ModelAPIError: the model API answered 502: ...couldn't reach localhost:11434: ...Connection refused` | In Task 6 with Ollama: Ollama isn't running on the machine your code runs on. Start it (see *No key? Run a model with Ollama* in Task 6). |
 | `TypeError: list indices must be integers or slices, not str` | `reply["choices"]` is a list: `reply["choices"][0]["message"]`. |
 | `TypeError: Object of type ModelMetaclass is not JSON serializable` | You put the class in the body. Send `EmailFields.model_json_schema()`. |
 | `pydantic_core._pydantic_core.ValidationError: ... Invalid JSON: EOF while parsing ...` | The reply was cut off: check `finish_reason` before you parse. |
@@ -919,7 +919,7 @@ on a real model. Two optional tasks come after: spotting missing and made-up
 values, and sending the same schema to an Anthropic-style API.
 
 **Task 6 is required, and it needs a real model.** You'll need either a free
-API key (Google Gemini or OpenRouter; neither asks for a card), or Ollama,
+API key (from Google Gemini, which needs no card, or OpenRouter), or Ollama,
 which runs a small model on the machine your code runs on and needs about
 2 GB of disk. Task 6 shows both. Tasks 1 to 5 use only the fake model.
 
