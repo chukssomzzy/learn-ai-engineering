@@ -175,3 +175,10 @@ title = "How LLMs work, for builders"
 track = "LLM application engineering"
 requires = ["python-pydantic"]
 live = "uv run python work/llm-basics/solution.py"
+
+[[module]]
+slug = "llm-first-call"
+title = "Your first model call"
+track = "LLM application engineering"
+requires = ["llm-basics", "python-http"]
+live = "uv run python work/llm-first-call/solution.py"
