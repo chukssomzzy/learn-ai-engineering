@@ -1,0 +1,116 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: When `trim` makes room, why does it drop a user message and the answer after it together, instead
+    of only the oldest message?
+  options:
+    a: Because the API refuses any request with an odd number of messages
+    b: So the request never starts with an answer to a question that was dropped
+    c: Because two messages always count as exactly one token
+    d: So the system prompt can be dropped later, when there's nothing else left
+  see: lesson.md#dropping-the-oldest-turns
+  salt: 0b41cca7
+  answers:
+  - f4227d3bfd8b8d5514419bbb0ff888c4533924c0f541bf2e344e147618701c72
+- id: q2
+  type: token
+  prompt: 'Sam''s `BUDGET` is 280. A request comes out at 300 tokens, so Sam compacts: it trims the turns
+    with `trim(messages, budget // 2)`. What budget does `trim` get? (A number.)'
+  see: lesson.md#when-to-compact
+  salt: 5e38dffe
+  answers:
+  - 184d870117b55720fde598e6623e7720135b06bf71a22cb54e2bb1561980e23f
+  - 70cdee6981d68c7098e398b9ce412302a41404de3b78ccf3d46de292b9774ec8
+- id: q3
+  type: choice
+  prompt: Where does Sam put the summary of the dropped turns?
+  options:
+    a: In a new user message at the start of the conversation
+    b: In an assistant message, as if Sam had said it
+    c: In the system message, after Sam's instructions, under a heading
+    d: In a second system message, just before the newest user message
+  see: lesson.md#summarising-instead-of-forgetting
+  salt: 3e779fa7
+  answers:
+  - 8139690d9311bcfe0dfbdd71f5df40524bef5a966c05b1d4065cc3db73e26814
+- id: q4
+  type: choice
+  prompt: At the end of a session, what does Sam save to `memory.json`?
+  options:
+    a: The whole conversation, so the next session can read it all back
+    b: The latest summary, as one long text
+    c: The whole updated list of short facts about the user, asked for with structured output
+    d: Only the facts that are new in this session, added to the end of the file
+  see: lesson.md#remembering-across-sessions
+  salt: d2116a98
+  answers:
+  - 897f1ed1bf2984e1c213a50487734143add586eb66c06aa0bd73dd7a64f8ded6
+- id: q5
+  type: multi
+  prompt: Which of these make the next request share fewer of its first tokens with the one before, so
+    less of it can come from the cache? (Pick every one that is right, e.g. `a,b`.)
+  options:
+    a: Writing `Today is Sat 12 Dec 2026 14:03.` at the top of the system prompt on every request
+    b: Adding the new user message to the end of the conversation
+    c: Editing the user's first message to fix a typo
+    d: Sending the same memory facts, in the same order, all session
+  see: lesson.md#cache-friendly-requests
+  salt: 766e394e
+  answers:
+  - 4309e8da25c22c2a68665d9eb6700910f785a9e3977de5b909f908027daa9850
+- id: q6
+  type: choice
+  prompt: Why does Sam put the memory before the summary in the system message?
+  options:
+    a: 'When Sam compacts, only the summary is new: the prompt up to the end of the memory still matches,
+      so it can still come from the cache'
+    b: Models read the end of a system message first
+    c: The summary is longer, and long text must go last
+    d: Providers refuse a summary that comes before the memory
+  see: lesson.md#cache-friendly-requests
+  salt: b03b79d3
+  answers:
+  - dc12f6d0fef726610125569873fc3cb784e4e300c0e634c090af3add7ca6de4e
+- id: q7
+  type: choice
+  prompt: A reply's `usage` has no `prompt_tokens_details` key at all. What should `cached_tokens(usage)`
+    give back?
+  options:
+    a: '`0`, because nothing was cached'
+    b: '`None`, because the provider didn''t say'
+    c: It should raise `KeyError`
+    d: '`usage["prompt_tokens"]`'
+  see: lesson.md#reading-cached-tokens
+  salt: 2d7beed6
+  answers:
+  - 4b177a8865bf3e8fabaaa7896b2ae54749d5955fba4b9d79c8b3017fae4ae6d9
+- id: q8
+  type: token
+  prompt: A model charges $0.50 per million input tokens and $0.05 per million cached tokens. A chat's
+    replies report 2,000,000 cached tokens in all. How many dollars did caching save? (A number, like
+    `1.5`.)
+  see: lesson.md#what-caching-saves
+  salt: c965dc1e
+  answers:
+  - 2614c36fcb6215cc026663540e4aae85beef21528b3072203a256db31410cab7
+  - 741980c53f1400cd74b392131453f250ba728749bfc3d0a49196d0da7eef4757
+  - cb86e4172ada8731dbb50fdebfa2dfac7e4cb99ea7cb23f1697a604884c7a365
+  - 81d0ad38abb6fbf84e58a6c8dc0ae66cd13b691e743c7611f540ed5097dd5e51
+  - 39a252f5d7d4d3a833326b242b01a0df51183d70ea6f1b0d79d7c346032eb4ab
+  - 1aec228830b816745129c736d6916d8cc9cf98bbaa87de50e025513ab153fa09
+  - 9bd020f248bd2a27c7e2eac296dc242bd5e6efa21dc2ddf9135270ae4e7c662f
+  - 569778b23e1bb0c81878ba01a9ec8527c02f8e604c3a3611030f9063c060164d
+  - 1c08bffb240ecc05f95d465cdbcdb593f7c23069e717663f65ea743f42556cf7
+- id: q9
+  type: choice
+  prompt: Which provider caches a prompt only when you ask for it with `cache_control`?
+  options:
+    a: OpenAI
+    b: Gemini
+    c: Anthropic
+    d: 'All three: none of them caches automatically'
+  see: lesson.md#how-providers-differ
+  salt: a71eb395
+  answers:
+  - dd5b89b64b87dedd7a01ba34377998a9a47d3f276aff5f98f4914fc88b112ab5
