@@ -1,0 +1,88 @@
+{
+  "description": "Long-chat assistant: recorded replies for module 30 (llm-context). Summary requests are told apart by their system prompt, fact requests by their response_format, and chat turns by the last user message. Whether Sam knows the user's name depends on what the request still holds (any_message), so trimming, summaries and memory each show. prompt_cache is on, with a low minimum so short chats show cached tokens.",
+  "model": "course-model",
+  "prompt_cache": {"min_tokens": 64, "block": 1},
+  "rules": [
+    {
+      "name": "summary-again",
+      "when": {"system": "You summarise chats for Sam", "last_user": "Summary so far:"},
+      "reply": {"text": "Ada is learning Python in the evenings and is building an app that tracks her running times. She fixed her first TypeError with Sam's help, and then chatted about what to do next."}
+    },
+    {
+      "name": "summary-ada-code",
+      "when": {"system": "You summarise chats for Sam", "last_user_regex": "(?s)I'm Ada.*TypeError"},
+      "reply": {"text": "Ada is learning Python for about an hour each evening, after work, and is building a small app that tracks her running times. Her first try crashed with a TypeError, because it compared a run's minutes with a day's name; Sam showed her the fix."}
+    },
+    {
+      "name": "summary-ada",
+      "when": {"system": "You summarise chats for Sam", "last_user": "I'm Ada"},
+      "reply": {"text": "Ada is learning Python for about an hour each evening, after work. She wants to build a small app that tracks her running times, and Sam suggested keeping each run in a dictionary."}
+    },
+    {
+      "name": "summary",
+      "when": {"system": "You summarise chats for Sam"},
+      "reply": {"text": "The user and Sam talked about learning to code."}
+    },
+    {
+      "name": "facts-ada",
+      "when": {"response_format_type": "json_schema", "any_message": "Ada"},
+      "reply": {"json": {"facts": ["The user's name is Ada.", "Ada learns Python for about an hour each evening, after work.", "Ada is building a small app that tracks her running times."]}}
+    },
+    {
+      "name": "facts",
+      "when": {"response_format_type": "json_schema"},
+      "reply": {"json": {"facts": ["The user is learning to code."]}}
+    },
+    {
+      "name": "facts-without-schema",
+      "when": {"system": "You keep Sam's notes"},
+      "reply": {"text": "Sure! Here's what I know: the user's name is Ada, and she's learning Python."}
+    },
+    {
+      "name": "remembers-ada",
+      "when": {"last_user": "what do you remember about me", "system": "Ada"},
+      "reply": {"text": "You're Ada! You learn Python for about an hour each evening, and you're building an app that tracks your running times."}
+    },
+    {
+      "name": "remembers-nothing",
+      "when": {"last_user": "what do you remember about me"},
+      "reply": {"text": "Nothing yet: as far as I know, this is the first time we've talked. Tell me about yourself!"}
+    },
+    {
+      "name": "knows-name",
+      "when": {"last_user": "what's my name", "any_message": "Ada"},
+      "reply": {"text": "You're Ada, and you're building an app that tracks your running times."}
+    },
+    {
+      "name": "forgot-name",
+      "when": {"last_user": "what's my name"},
+      "reply": {"text": "Sorry, I don't know: you haven't told me your name, or that part of our chat is gone."}
+    },
+    {
+      "name": "study-next",
+      "when": {"last_user": "what should I study next", "system": "running times"},
+      "reply": {"text": "Practise dictionaries a little more, then learn to save your runs to a file with json, so they're still there tomorrow."}
+    },
+    {
+      "name": "study-next-unknown",
+      "when": {"last_user": "what should I study next"},
+      "reply": {"text": "That depends on what you know already. What have you learned so far?"}
+    },
+    {
+      "name": "hello-ada",
+      "when": {"last_user": "I'm Ada"},
+      "reply": {"text": "Nice to meet you, Ada! An hour every evening adds up fast."}
+    },
+    {
+      "name": "running-app",
+      "when": {"last_user": "tracks my running times"},
+      "reply": {"text": "Start small: keep each run's minutes in a dictionary, with the day as the key. Then find the fastest one."}
+    },
+    {
+      "name": "type-error",
+      "when": {"last_user": "TypeError"},
+      "reply": {"text": "fastest holds a day's name, so runs[day] < fastest compares minutes with text. Compare with runs[fastest] instead."}
+    }
+  ],
+  "default": {"text": "I'm the course's fake model, so I only know the messages in the lesson. Try them, or the demo: uv run python work/llm-context/chat.py --demo"}
+}
