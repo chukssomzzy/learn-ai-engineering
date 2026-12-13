@@ -419,7 +419,10 @@ def explain_chunk_texts(shown, lesson, got_texts, max_chars=800):
     if got_texts == want:
         return
     text = lesson["text"]
-    head = f"{shown} gave {len(got_texts)} chunk(s), but it should give {len(want)}. "
+    if len(got_texts) != len(want):
+        head = f"{shown} gave {len(got_texts)} chunk(s), but it should give {len(want)}. "
+    else:
+        head = f"{shown} gave the right number of chunks ({len(want)}), but not the right texts. "
     if "\n\n".join(got_texts) != text:
         if [t.strip() for t in got_texts] == [t.strip() for t in want]:
             fail(head + "Your chunks have spaces or newlines trimmed (strip()). Keep each "
