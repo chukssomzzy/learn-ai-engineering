@@ -203,3 +203,12 @@ title = "Tool calling"
 track = "LLM application engineering"
 requires = ["llm-structured-output"]
 live = 'uv run python work/llm-tool-calling/planner.py "Book 3 hours of python the day before my exam."'
+
+[[module]]
+slug = "llm-evals"
+title = "Evals 1: test sets and metrics"
+track = "LLM application engineering"
+requires = ["llm-rag"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-evals/evals.py"
