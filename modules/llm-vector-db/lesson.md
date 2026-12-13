@@ -1172,6 +1172,10 @@ real one.
   Did it pick *Git essentials* for the merge conflict? Did it leave the track
   out for "undo a commit"? It only knows the tracks from `SYSTEM` and the
   schema. Change the description in `SYSTEM` and watch the choices change.
+  Some models add a track nobody asked for, because they guess where the
+  answer lives. That is over-filtering: a guessed filter can hide the best
+  chunk. A sentence in `SYSTEM` such as "Set track only when the user names
+  one" usually stops it.
 - **The query it wrote** changes the results as much as the filter. A real
   model may keep more of your words, or fewer; the scores in the output show
   how well its query matched.

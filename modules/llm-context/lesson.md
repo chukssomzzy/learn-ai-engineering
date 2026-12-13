@@ -1056,6 +1056,12 @@ provider sent, which the run prints.
 - **Did it keep the name?** The fourth turn asks for Ada's name after a
   summary. Read the summary the demo printed: is the name in it? A summary
   prompt that says what to keep matters.
+- **Did it copy the time?** Many real models start their own answers with a
+  time like `[Sun 13 Dec 2026 13:24]`, sometimes an old one. Nothing told
+  them to: they copy the pattern they see in the user messages. A model
+  copies patterns in its prompt as readily as it follows instructions. If it
+  bothers you, add a sentence to `SYSTEM`, such as "The time in brackets is
+  for you: don't write one in your answers."
 - **The facts.** Compare the real model's facts with the fake's. Did it keep
   them short, and about Ada? If the provider refused the schema (a 400), the
   demo printed why, and Session 2 started with no memory: try another model.
