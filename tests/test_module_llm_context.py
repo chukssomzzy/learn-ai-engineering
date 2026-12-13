@@ -201,6 +201,7 @@ def lesson_session(parts, budget, texts):
         session = g["new_session"]()
         printed = [g["send"](client, "course-model", session, t, budget) for t in texts[:3]]
         last = g["send"](client, "course-model", session, texts[3], budget)
+        session["rules"] = [r["rule"] for r in server.model_requests]
     return g, session, printed, last
 
 
@@ -218,6 +219,10 @@ def test_lesson_task_examples_on_the_fake(tmp_path):
             assert f">>> [message[\"role\"] for message in session[\"history\"]]\n{roles!r}\n" in FLAT
         else:
             assert f'>>> session["summary"]\n{session["summary"]!r}\n' in FLAT
+            # The lesson says: one request per message, plus one summary-ada-code before the fourth answer.
+            rules = session["rules"]
+            assert len(rules) == 5 and rules[3] == "summary-ada-code", rules
+            assert "plus one `summary-ada-code` before the fourth answer" in FLAT.replace("\n", " ")
     # Task 3: remember the Task 2 session, then a new session with its memory.
     g = load(sol.build(**sol.TASK3))
     with fake_llm(SCRIPT) as server, client_for(server) as client:

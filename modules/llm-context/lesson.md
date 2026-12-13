@@ -87,7 +87,7 @@ This module covers four tools for it, one per task:
 | **Prompt caching** | Order each request so its start stays the same, and the provider can reuse its work. |
 
 Retrieving the right documents for a question is context engineering too.
-That's what the next modules build, from *Embeddings and search* on.
+That's what the next modules build.
 
 ## Start the fake model
 
@@ -423,8 +423,8 @@ Two rules decide whether it works:
 
 - **The prefix must match exactly, from the first token.** Change one word
   near the start, and everything after it is new again.
-- **Short prompts aren't cached.** Each provider has a minimum, 1,024 tokens
-  or more on the real ones (see the table below).
+- **Short prompts aren't cached.** Each provider has a minimum, from 512 to
+  4,096 tokens on the real ones, by provider and model (see the table below).
 
 ### How providers differ
 
@@ -1018,7 +1018,7 @@ provider sent, which the run prints.
   demo printed why, and Session 2 started with no memory: try another model.
 - **Cached tokens.** Look at `usage` in the record. Most likely there's
   `"cached_tokens": 0`, or no `prompt_tokens_details` at all: these prompts
-  are far below the 1,024 to 4,096 tokens real providers need. A real app with
+  are far below the 512 to 4,096 tokens real providers need. A real app with
   a long, stable system prompt gets them.
 
 **No key? Run a model with Ollama.** Ollama runs small open models, with an
