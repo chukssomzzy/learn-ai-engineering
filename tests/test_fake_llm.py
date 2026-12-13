@@ -772,3 +772,205 @@ def test_port_in_use_by_something_else_says_to_check_the_first_line():
         sock.listen()
         message = _port_in_use(sock.getsockname()[1], "llm-basics")
     assert "first line names llm-basics" in message and "work/llm-basics/.env" in message
+
+
+# --------------------------------------------------------------------------------- embeddings
+
+EMBED_SCRIPT = {"model": "course-model", "embedding_models": ["course-embed"],
+                "default": {"text": "ok"}}
+
+
+@pytest.fixture(scope="module")
+def embedder():
+    with fake_llm(EMBED_SCRIPT) as server:
+        yield server
+
+
+def embed_request(server, body, headers=AUTH):
+    return httpx.post(f"{server.base_url}/embeddings", json=body, headers=headers, timeout=60)
+
+
+def test_embeddings_have_openai_shape_and_the_course_models_vectors(embedder):
+    import numpy as np
+
+    from course.embeddings import embed
+
+    texts = ["How do I undo a commit?", "git revert undoes a commit", "Dictionaries map keys"]
+    r = embed_request(embedder, {"model": "course-embed", "input": texts})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert set(data) == {"object", "data", "model", "usage"}
+    assert data["object"] == "list" and data["model"] == "course-embed"
+    assert [d["index"] for d in data["data"]] == [0, 1, 2]
+    assert all(d["object"] == "embedding" and len(d["embedding"]) == 384 for d in data["data"])
+    got = np.array([d["embedding"] for d in data["data"]])
+    assert np.allclose(got, embed(texts), atol=1e-6)  # real vectors, so real semantics
+    assert got[0] @ got[1] > got[0] @ got[2]
+    usage = data["usage"]
+    assert usage["prompt_tokens"] == usage["total_tokens"] > 3
+    one = embed_request(embedder, {"model": "course-embed", "input": texts[0],
+                                   "encoding_format": "float"}).json()
+    assert len(one["data"]) == 1 and np.allclose(one["data"][0]["embedding"], got[0], atol=1e-6)
+
+
+def test_embeddings_dimensions_shrink_and_renormalise(embedder):
+    import numpy as np
+
+    full = embed_request(embedder, {"model": "course-embed", "input": "branches"}).json()
+    short = embed_request(embedder, {"model": "course-embed", "input": "branches",
+                                     "dimensions": 64}).json()
+    vec = np.array(short["data"][0]["embedding"])
+    first = np.array(full["data"][0]["embedding"][:64])
+    assert len(vec) == 64 and abs(np.linalg.norm(vec) - 1) < 1e-6
+    assert np.allclose(vec, first / np.linalg.norm(first), atol=1e-6)
+    same = embed_request(embedder, {"model": "course-embed", "input": "branches",
+                                    "dimensions": 768}).json()
+    assert len(same["data"][0]["embedding"]) == 384  # only ever shrinks
+
+
+@pytest.mark.parametrize("body,status,words", [
+    ({"input": "x"}, 400, "you must provide a model parameter"),
+    ({"model": "course-embed"}, 400, "Missing required parameter: 'input'"),
+    ({"model": "course-embed", "input": []}, 400, "empty array"),
+    ({"model": "course-embed", "input": ""}, 400, "'input': it is empty"),
+    ({"model": "course-embed", "input": ["a", "  "]}, 400, "'input[1]': it is empty"),
+    ({"model": "course-embed", "input": [1, 2, 3]}, 400, "not token ids"),
+    ({"model": "course-embed", "input": {"text": "a"}}, 400, "a string or a list of strings"),
+    ({"model": "course-embed", "input": ["a"] * 2049}, 400, "limit is 2048"),
+    ({"model": "course-embed", "input": "a", "encoding_format": "base64"}, 400, "lists of numbers"),
+    ({"model": "course-embed", "input": "a", "encoding_format": "int8"}, 400, "'float' and 'base64'"),
+    ({"model": "course-embed", "input": "a", "dimensions": 0}, 400, "Invalid 'dimensions'"),
+    ({"model": "course-embed", "input": "a", "dimensions": "64"}, 400, "Invalid 'dimensions'"),
+    ({"model": "course-model", "input": "a"}, 404, "Embedding models here: course-embed"),
+])
+def test_embeddings_bad_requests(embedder, body, status, words):
+    r = embed_request(embedder, body)
+    assert r.status_code == status, r.text
+    assert words in r.json()["error"]["message"]
+    assert r.json()["error"]["type"] == "invalid_request_error"
+
+
+def test_embeddings_need_a_key_and_are_recorded_apart(embedder):
+    embedder.clear()
+    assert embed_request(embedder, {"model": "course-embed", "input": "a"}, headers={}).status_code == 401
+    assert embed_request(embedder, {"model": "course-embed", "input": "a"}).status_code == 200
+    assert httpx.get(f"{embedder.base_url}/embeddings", headers=AUTH).status_code == 405
+    assert chat(embedder, "hi").status_code == 200
+    assert [r["status"] for r in embedder.embedding_requests] == [401, 200, 405]
+    assert [r["path"] for r in embedder.model_requests] == ["/v1/chat/completions"]
+    assert embedder.embedding_requests[1]["body"]["input"] == "a"
+    ids = [m["id"] for m in httpx.get(f"{embedder.base_url}/models", headers=AUTH).json()["data"]]
+    assert ids == ["course-model", "course-embed"]
+    r = httpx.post(f"{embedder.url}/embeddings", json={}, headers=AUTH)
+    assert r.status_code == 404 and "Did you mean /v1/embeddings" in r.json()["error"]["message"]
+
+
+def test_embeddings_accept_any_model_when_the_script_lists_none():
+    with fake_llm({"default": {"text": "ok"}}) as server:
+        r = embed_request(server, {"model": "anything", "input": "a"})
+    assert r.status_code == 200 and r.json()["model"] == "anything"
+
+
+def test_a_model_that_cannot_load_fails_the_check_kindly(monkeypatch):
+    from course import embeddings
+
+    def broken():
+        raise FriendlyFailure("The embedding model isn't on this computer yet. Run `uv run course models`.")
+
+    monkeypatch.setattr(embeddings, "load_model", broken)
+    with pytest.raises(FriendlyFailure, match="uv run course models"):
+        with fake_llm(EMBED_SCRIPT):
+            pass
+    monkeypatch.setattr(embeddings, "_vectors", {})
+    with pytest.raises(FriendlyFailure, match="uv run course models"):
+        with fake_llm({"default": {"text": "ok"}}) as server:  # loads on the first request
+            r = embed_request(server, {"model": "m", "input": "a"})
+            assert r.status_code == 500 and "uv run course models" in r.json()["error"]["message"]
+            assert False, "the learner's code may fail on the 500; the real cause still wins"
+
+
+@pytest.mark.parametrize("script,words", [
+    ({"embedding_models": []}, "embedding_models"),
+    ({"embedding_models": "course-embed"}, "embedding_models"),
+    ({"prompt_cache": 1024}, "prompt_cache"),
+    ({"prompt_cache": {"min_tokens": 0}}, "prompt_cache.min_tokens"),
+    ({"prompt_cache": {"block": 1.5}}, "prompt_cache.block"),
+    ({"prompt_cache": {"min": 1}}, "'min'"),
+])
+def test_new_script_keys_are_checked(script, words):
+    with pytest.raises(fl.ScriptError) as caught:
+        fl.load_script(script)
+    assert words in str(caught.value)
+
+
+# --------------------------------------------------------------------------------- prompt caching
+
+LONG_SYSTEM = "You are the course's study assistant. Answer briefly and kindly. " * 120
+
+
+def cache_chat(server, question, model="course-model", system=LONG_SYSTEM, **extra):
+    body = {"model": model, "messages": [{"role": "system", "content": system},
+                                         {"role": "user", "content": question}], **extra}
+    r = httpx.post(f"{server.base_url}/chat/completions", json=body, headers=AUTH, timeout=10)
+    assert r.status_code == 200, r.text
+    return r.json()["usage"]
+
+
+def test_prompt_cache_reports_a_shared_prefix_in_blocks():
+    from course.tokenizer import count_tokens
+
+    script = {"models": ["course-model", "other"], "prompt_cache": {"min_tokens": 1024, "block": 128},
+              "rules": [{"when": {"last_user": "scripted"},
+                         "reply": {"text": "x", "usage": {"cached_tokens": 7}}}],
+              "default": {"text": "ok"}}
+    with fake_llm(script) as server:
+        first = cache_chat(server, "What is a commit?")
+        assert first["prompt_tokens_details"]["cached_tokens"] == 0
+        assert first["prompt_tokens"] > count_tokens(LONG_SYSTEM) > 1024  # the real tokenizer's count
+        second = cache_chat(server, "What is a branch?")
+        cached = second["prompt_tokens_details"]["cached_tokens"]
+        assert cached % 128 == 0 and count_tokens(LONG_SYSTEM) - 128 <= cached <= second["prompt_tokens"]
+        assert cache_chat(server, "x", model="other")["prompt_tokens_details"]["cached_tokens"] == 0
+        assert cache_chat(server, "scripted")["prompt_tokens_details"]["cached_tokens"] == 7  # explicit wins
+        short = cache_chat(server, "Hi", system="Be brief.")
+        assert cache_chat(server, "Hi", system="Be brief.")["prompt_tokens_details"]["cached_tokens"] == 0
+        assert short["prompt_tokens"] < 1024  # under min_tokens: nothing is cached
+        server.clear()
+        assert cache_chat(server, "What is a tag?")["prompt_tokens_details"]["cached_tokens"] == 0
+        stream = httpx.post(f"{server.base_url}/chat/completions", headers=AUTH, json={
+            "model": "course-model", "stream": True, "stream_options": {"include_usage": True},
+            "messages": [{"role": "system", "content": LONG_SYSTEM}, {"role": "user", "content": "?"}]})
+        last = json.loads(stream.text.split("data: ")[-2])
+        assert last["usage"]["prompt_tokens_details"]["cached_tokens"] >= 1024
+
+
+def test_prompt_cache_off_by_default(llm):
+    for _ in range(2):
+        usage = chat(llm, "Hello! " + LONG_SYSTEM).json()["usage"]
+    assert usage["prompt_tokens_details"]["cached_tokens"] == 0
+
+
+def test_prompt_cache_on_messages_needs_cache_control():
+    script = {"prompt_cache": {"min_tokens": 1024, "block": 128}, "default": {"text": "ok"}}
+
+    def ask(question, **extra):
+        body = {"model": "course-model", "max_tokens": 50, "system": LONG_SYSTEM,
+                "messages": [{"role": "user", "content": question}], **extra}
+        r = messages(server, body)
+        assert r.status_code == 200, r.text
+        return r.json()["usage"]
+
+    with fake_llm(script) as server:
+        ask("one")
+        assert "cache_read_input_tokens" not in ask("two")  # Anthropic caches only on request
+        ask("three", cache_control={"type": "ephemeral"})
+        usage = ask("four", cache_control={"type": "ephemeral"})
+        cached = usage["cache_read_input_tokens"]
+        assert cached >= 1024 and cached % 128 == 0
+        assert 0 < usage["input_tokens"] < 160  # only the part that wasn't read from the cache
+
+
+def test_a_doubled_v1_names_the_endpoint_that_was_asked_for():
+    from course.fake_llm import unknown_url_message
+    assert "add only /chat/completions" in unknown_url_message("POST", "/v1/v1/chat/completions")
+    assert "add only /embeddings" in unknown_url_message("POST", "/v1/v1/embeddings")

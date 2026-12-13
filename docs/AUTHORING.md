@@ -8,6 +8,15 @@
    top of its lesson what later modules assume you know.
    A check may take 120 seconds. Set `check_timeout = <seconds>` for a module whose
    tests need longer (building Docker images, starting a database).
+   Two keys for LLM modules: `needs_models = true` when the checks run the course's
+   embedding model (`course start` then installs PyTorch, refusing on Intel Macs, and CI
+   installs it and fetches the model, see
+   [Retrieval modules](#retrieval-modules-3135-the-shared-contract)), and
+   `live_needs = ["LLM_EMBED_MODEL"]` when the live run needs more than the usual three
+   variables (see [Live runs](#live-runs-uv-run-course-live-slug)).
+   `requires` never blocks: a module whose `requires` lists an optional module (module 32 lists
+   `docker-compose`) starts and passes like any other, with only a warning while the listed
+   module isn't done.
 2. Create `modules/<slug>/` with:
 
    | File | Purpose |
@@ -146,6 +155,7 @@ The fake is course-owned. Never copy it into `starter/`: a starter copy would go
 | `POST /v1/chat/completions` | OpenAI-compatible chat completions. `"stream": true` sends server-sent events in OpenAI's chunk format, ending with `data: [DONE]`. |
 | `GET /v1/models`, `GET /v1/models/<id>` | The script's models, in OpenAI's list shape. |
 | `POST /v1/messages` | Anthropic-style Messages API, for module 26's adapter task. No streaming (a `stream: true` request gets a 400 that says so). |
+| `POST /v1/embeddings` | OpenAI-compatible embeddings, with real vectors from the course's embedding model (see [Embeddings](#embeddings-post-v1embeddings)). |
 
 `base_url` is the OpenAI-style base, `http://127.0.0.1:<port>/v1`: code adds
 `/chat/completions` to it. `url` is the root, `http://127.0.0.1:<port>`: Anthropic-style code
@@ -214,6 +224,8 @@ Top-level keys (all optional):
 | `api_keys` | The only keys accepted. Leave it out to accept any non-empty key. |
 | `rules` | A list of rules, tried in order: the **first** match answers. Put specific rules first. |
 | `default` | The reply when no rule matches. Without it, no match is a 400 `no_matching_rule`. |
+| `embedding_models` | The model names `/v1/embeddings` accepts, e.g. `["course-embed"]`; any other gets a 404 `model_not_found`. Leave it out to accept any name. Listing them also loads the embedding model when the server starts, and adds them to `GET /v1/models`. |
+| `prompt_cache` | Simulated prompt caching, e.g. `{"min_tokens": 1024, "block": 128}` (those are the defaults of each). See [Prompt caching](#prompt-caching-prompt_cache). |
 | `description` | A note for authors. Ignored. |
 
 A rule is `{"name": ..., "when": {...}, "reply": {...}}`, or `"replies": [...]` instead of
@@ -300,6 +312,90 @@ An error reply is never streamed: it's the same JSON error as without `stream`.
 - An error is `{"type": "error", "error": {"type", "message"}, "request_id"}`. The types are
   `authentication_error`, `rate_limit_error`, `api_error`, `overloaded_error` (529) and so on.
 
+### Embeddings: `POST /v1/embeddings`
+
+OpenAI's shape ([API reference](https://developers.openai.com/api/reference/resources/embeddings/methods/create),
+checked 2026-12-12), which Gemini's and Ollama's OpenAI-compatible endpoints share:
+
+```json
+// request
+{"model": "course-embed", "input": ["How do I undo a commit?", "git revert ..."]}
+// response
+{"object": "list",
+ "data": [{"object": "embedding", "index": 0, "embedding": [0.0123, -0.0456, ...]}, ...],
+ "model": "course-embed",
+ "usage": {"prompt_tokens": 12, "total_tokens": 12}}
+```
+
+- **The vectors are real**: `course.embeddings.embed` (BAAI/bge-small-en-v1.5, 384 numbers,
+  normalised), so similar texts really do score higher, and a check can compare a learner's
+  ranking with the reference one. `usage` counts tokens with `course.tokenizer`.
+- **`input`**: one string, or a list of 1 to 2,048 strings (OpenAI's limit). Token-id arrays,
+  which OpenAI also takes, get a 400 here, as do an empty list and an empty or blank string.
+- **`encoding_format`**: `"float"` (the default) only. `"base64"` gets a 400 that says to leave
+  it out.
+- **`dimensions`**: when it is smaller than 384, each vector is cut to its first `dimensions`
+  numbers and scaled back to length 1. That is what OpenAI's `text-embedding-3` models do with
+  `dimensions`. Gemini's `gemini-embedding-001` also shortens (128 to 3072, default 3072), but
+  its docs say only the full 3072 is normalised and you must normalise shorter ones yourself;
+  `gemini-embedding-2` normalises them for you. A `dimensions` of 384 or more is ignored here.
+- **Keys and errors**: the same `Authorization: Bearer` check as chat, and OpenAI's error shape.
+  `model` missing is a 400; a model not in `embedding_models` is a 404.
+- **Rules don't apply** to embeddings: a script can't make them fail or delay.
+- Recorded like every request; `llm.embedding_requests` lists only these, and
+  `model_requests` still lists only chat and messages.
+
+The model loads when the server starts, if the script lists `embedding_models` (so a learner's
+first request doesn't time out waiting about 10 seconds for it), or on the first embeddings
+request otherwise. If it can't load (not downloaded, and no network or `HF_HUB_OFFLINE=1`), the
+request gets a 500 naming the fix, and `fake_llm()` fails the check with that same friendly
+message, even if the learner's code went on to fail on the 500.
+
+### Prompt caching: `prompt_cache`
+
+With `"prompt_cache": {"min_tokens": 1024, "block": 128}` in the script, the fake reports
+cached tokens the way providers do when a request starts with the same text as an earlier one:
+
+1. Each request is written out as one text in the order providers build (and cache) a prompt:
+   the `tools` definitions, then the system prompt (Anthropic's top-level `system`), then each
+   message's role, its content and its tool calls. That text is tokenized with
+   `course.tokenizer`.
+2. The longest token prefix it shares with any earlier request to the same model, on the same
+   API, since the server started (or since `clear()`) is found.
+3. If that prefix is at least `min_tokens`, `cached_tokens = floor(prefix / block) * block`.
+   Otherwise 0.
+
+It shows as `usage.prompt_tokens_details.cached_tokens` on `/v1/chat/completions` (streamed
+too, in the usage chunk) and as `cache_read_input_tokens` on `/v1/messages`. With
+`prompt_cache` on, `prompt_tokens` is the same tokenizer's count of that text, so cached never
+exceeds it. On `/v1/messages`, `input_tokens` is then only the uncached part, as Anthropic
+documents (`input_tokens + cache_read_input_tokens` is the whole prompt). An explicit
+`cached_tokens` in a reply's `usage` always wins over the simulation. Without `prompt_cache`,
+nothing is ever cached.
+
+How this compares with the real providers (their docs, checked 2026-12-12):
+
+- **OpenAI** ([prompt caching guide](https://developers.openai.com/api/docs/guides/prompt-caching)):
+  caching is automatic. For GPT-5.6 and later the minimum cacheable prefix is 1,024 tokens and
+  `cached_tokens` is the exact boundary; for earlier models the minimum "varies by request
+  settings" and `cached_tokens` is rounded down to a multiple of 128. No current model is
+  documented with both, so the defaults here (1,024 and 128) are a simplification that mixes
+  the two: set `"block": 1` to mimic GPT-5.6's exact reporting.
+  The guide now shows `usage.input_tokens_details.cached_tokens` (the Responses API); Chat
+  Completions reports `usage.prompt_tokens_details.cached_tokens`.
+- **Gemini** ([context caching](https://aistudio.google.com/docs/caching)): implicit
+  caching is on by default for Gemini 2.5 and newer, with a minimum of 4,096 input tokens on
+  Gemini 3 and 4 models (2,048 on 2.5), best-effort. Explicit caching (cache objects you create,
+  with a TTL) is a separate API. The fake simulates only the implicit kind; set `min_tokens` to
+  match the model a lesson names.
+- **Anthropic** ([prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)):
+  nothing is cached unless the request asks with `cache_control`, either one top-level
+  `cache_control` (automatic caching) or on content blocks (explicit breakpoints). The prefix is
+  `tools`, then `system`, then `messages`. Minimums are 512 to 4,096 tokens depending on the
+  model. So on `/v1/messages` the fake caches only requests that contain `cache_control`
+  anywhere, and ignores where the breakpoints are; it never reports
+  `cache_creation_input_tokens`.
+
 ### In checks: `fake_llm()`
 
 ```python
@@ -329,8 +425,9 @@ The server it yields (`FakeLLMServer`) has:
 - `base_url` (`http://127.0.0.1:<port>/v1`) and `url` (`http://127.0.0.1:<port>`).
 - `requests`: every request, oldest first.
 - `model_requests`: only those sent to `/v1/chat/completions` or `/v1/messages`.
-- `last_request`, and `clear()` to forget the requests and restart call counts and `replies`
-  sequences.
+- `embedding_requests`: only those sent to `/v1/embeddings`.
+- `last_request`, and `clear()` to forget the requests and restart call counts, `replies`
+  sequences and the simulated prompt cache.
 
 Each recorded request is a dict:
 
@@ -462,13 +559,25 @@ Keep the number of calls the command makes small, so free-tier rate limits are f
      `http(s)://` address.
 
    Other localhost URLs are allowed, so Ollama (`http://localhost:11434/v1`) works.
+
+   It also refuses when the module's `live_needs` (in `curriculum.toml`) names a variable that
+   the root `.env` lacks, and says what to put there. For `LLM_EMBED_MODEL` it gives working
+   values: `gemini-embedding-001` on Gemini, `nomic-embed-text` on Ollama (after
+   `ollama pull nomic-embed-text`), or one of OpenRouter's free embedding models. Its other
+   refusals (no `.env`, the practice key, the fake's URL) and `expect_live_run`'s "no
+   live_run.json yet" also name the `live_needs` variables, with the Ollama value for those
+   `course.live.OLLAMA_NEEDS` knows.
 2. It starts a recording proxy on a free local port. The proxy forwards every request to
    `LLM_BASE_URL`'s host, with all headers (the key included) and the same path and query. It
    passes server-sent events through as they arrive, and works for OpenAI-compatible endpoints
    and `/v1/messages` alike. It never writes headers, keys or query strings anywhere.
 3. It runs the `live` command with `LLM_BASE_URL` set to the proxy (the provider's path kept,
-   e.g. `http://127.0.0.1:<port>/v1beta/openai`). The other two variables come from `.env`. It
-   prints the program's own output, then a summary: calls, models, tokens.
+   e.g. `http://127.0.0.1:<port>/v1beta/openai`). The other two variables come from `.env`, and
+   so does **every other `LLM_*` variable** with a value there, such as `LLM_EMBED_MODEL`. They
+   are set before the program starts, so they beat the module's own `work/<slug>/.env` (which
+   `load_dotenv` never lets override a variable already set). Embedding calls go to the same
+   provider as chat, through the same proxy: there is no separate embeddings URL. It prints the
+   program's own output, then a summary: calls, models, tokens.
 4. It writes `work/<slug>/live_run.json`, which the learner commits.
 
 If any reply carries the fake's `X-Course-Fake: 1` header (every fake reply does), the run is
@@ -500,6 +609,11 @@ with 1 and says why (401: the key; 404: the URL or model; 429: a free-tier rate 
   characters of the reply text, or `name(arguments)` for each tool call; for an error, the
   error message), `seconds`, and `message_count` (the number of messages sent, the only thing
   kept from the request). Fields the reply didn't have are `null`.
+- An **embeddings** call (`.../embeddings`) has no choices, so `finish_reason` is `null` and so
+  is `message_count`; `model` and `usage` are as returned, and `reply_preview` says what came
+  back, e.g. `"24 vectors of 3072 numbers"`. The vectors themselves are never recorded.
+  `expect_live_run` counts these calls like any other 200, and treats `course-embed` (any
+  `course-*` name, or a script's `embedding_models`) as the fake.
 - It never holds headers, keys or request bodies. Anything key-like in a preview, and the key
   itself, is replaced by `***`.
 
@@ -521,6 +635,194 @@ def test_ran_on_a_real_model():
 
 The platform tests never make a live call: `tests/test_live.py` puts a small local server in
 the provider's place.
+
+## Retrieval modules (31–35): the shared contract
+
+Modules 31 (embeddings), 32 (vector databases), 33 (RAG), 34 (evals 1) and 35 (retrieval
+tuning) build one thing, search over the course's own lessons, so they share the data, the
+model, the chunk shape and the table below. Follow it exactly: a later module's given code is
+an earlier module's reference solution, and they only fit together if every module agrees.
+
+### The corpus: `data/course-lessons.jsonl`
+
+A frozen snapshot of eight lessons (`git-commits`, `git-branches`, `git-undo`, `git-conflicts`,
+`python-functions`, `python-dicts`, `python-errors`, `python-testing`; about 179 KB), one JSON
+object per line: `{"slug", "title", "track", "text"}`, where `text` is the lesson's whole
+Markdown. `data/README.md` says how it was made.
+
+- **It never changes** when lessons do. Lessons print real search results, checks expect
+  particular chunks to rank first, and module 34's test sets name the chunks that answer each
+  question; a new snapshot would move all of them. Changing it means one pull request that also
+  updates every lesson, check and test set in modules 31 to 36.
+- Read it with `course.embeddings.load_corpus()` (checks), or `json.loads` per line (learners,
+  from `data/course-lessons.jsonl` at the repo root). `course upgrade` delivers `data/`.
+
+### Chunks
+
+A chunk is a dict:
+
+```python
+{"id": "git-undo#3", "lesson": "git-undo", "title": "Undoing things", "track": "Git essentials",
+ "text": "..."}
+```
+
+`id` is `"<slug>#<n>"`, with `n` counting from 0 within its lesson, in order. Module 31's
+reference chunker, which modules 32 to 34 receive as given code, splits a lesson's text on blank
+lines (`"\n\n"`) and packs paragraphs, joined again with `"\n\n"`, into chunks of at most 800
+characters: a paragraph that would push the current chunk past 800 starts a new chunk, and a
+single paragraph longer than 800 is a chunk on its own (never cut). Over the corpus that gives
+256 chunks. Module 35 then measures other chunkings against this baseline.
+
+### Embeddings
+
+```python
+from course.embeddings import embed, DIMENSIONS, MODEL, REVISION   # checks
+vectors = embed(texts)          # np.ndarray, shape (len(texts), 384), float32, rows of length 1
+```
+
+- **The model**: sentence-transformers with `BAAI/bge-small-en-v1.5` at revision
+  `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a` (pinned in `course.embeddings.REVISION`), on the
+  CPU. Learners load the same model themselves:
+  `SentenceTransformer("BAAI/bge-small-en-v1.5", revision=REVISION, device="cpu")` and
+  `model.encode(texts, normalize_embeddings=True)`.
+- **No query instruction prefix**: queries and chunks are embedded the same way, as plain text.
+- **Normalised**, so cosine similarity is the dot product (`a @ b`).
+- `embed()` keeps each text's vector for the life of the process, so a check that embeds the
+  corpus several times pays once. Torch uses a quarter of the CPUs (at least 1), or
+  `$COURSE_TORCH_THREADS`, so four xdist workers don't fight over the cores.
+- **Download**: about 134 MB (only the safetensors weights and the config and tokenizer files,
+  not the repo's `pytorch_model.bin` or `onnx/`), once, into the Hugging Face cache. `uv run
+  course models` fetches it, says where it went and its size, and does nothing if it's already
+  there. Lessons tell learners to run it once. A missing model with no network (or with
+  `HF_HUB_OFFLINE=1`) is a `FriendlyFailure` that says to run `uv run course models` online.
+- **Timings** on an Apple-silicon Mac (8 cores), for the whole corpus as 256 chunks of about 800
+  characters: loading the model (importing sentence-transformers and torch, then reading the
+  weights) about 8 to 16 seconds; embedding all 256 chunks 8.8 seconds with 2 threads, 12.5
+  seconds with 1 (a 2-core Codespace gets 1), 6.6 with 8; the same texts again, under 0.01
+  seconds. These weren't measured on a 2-core Linux machine (a Codespace, GitHub's runner),
+  which will be slower: a module whose checks embed the corpus should set `check_timeout`
+  above the default 120 seconds (300 is a safe start), and embed the corpus once per check
+  process (one pytest run), relying on `embed()`'s cache for the rest.
+- **The packages**: `torch` (from PyTorch's CPU-only index on Linux and Windows; PyPI's wheels
+  on macOS) and `sentence-transformers` are the **`retrieval` dependency group**, which is not a
+  default group: `pyproject.toml` lists the others in `default-groups`, so a plain `uv sync`
+  (the devcontainer's, a learner's) never installs it, and removes it if it is there. Downloads,
+  from the lock: about 305 MB on Linux x86_64 (torch's CPU wheel alone is 210 MB), 270 MB on
+  Linux aarch64, 225 MB on Windows and macOS arm64. Installed: 1.1 GB on Linux aarch64
+  (measured in Docker), 820 MB more on macOS arm64. `psycopg[binary]` and `pgvector` are small
+  and stay in the default `llm` group. NumPy comes with the `retrieval` group, so only code
+  that needs it (`embed()`, an in-memory index) may import it.
+- **Installed on demand.** `uv run course start <slug>` for a module with `needs_models`
+  says what it's installing and how big it is, then runs `uv sync --group retrieval` and shows
+  uv's output. `course check`, `course fake-llm` and `course live` on such a module notice when
+  the packages are missing (a later plain `uv sync`, or a rebuilt Codespace, removed them),
+  say so and run the same command (once per `check`, however many such modules are started),
+  so a beginner never meets a missing-package traceback mid-check. The install runs with
+  `UV_HTTP_TIMEOUT=300` unless the learner set it: uv's 30-second default is too short for
+  PyTorch on a slow line. In CI (`CI` set) they only print the command: the workflow installs
+  the group.
+  `uv run` itself never removes the group: it syncs inexactly, where `uv sync` is exact
+  ([uv: syncing](https://docs.astral.sh/uv/concepts/projects/sync/), and tried).
+- **Intel Macs** (x86_64 macOS): PyTorch no longer builds for them, so the `retrieval`
+  group's two entries carry the marker
+  `sys_platform != 'darwin' or platform_machine != 'x86_64'`, and the lock resolves everywhere
+  else. On an Intel Mac, `course start`, `check`, `fake-llm` and `live` refuse a `needs_models`
+  module kindly, pointing to a GitHub Codespace (free tier) or an Apple-silicon, Linux or
+  Windows computer; `load_model()` and `embed()` raise the same message. `course check` still
+  grades every other started module, leaves the refused ones out and exits 1. Modules 0 to 30
+  are unaffected.
+  (`course.embeddings.intel_mac()` makes the decision; tests monkeypatch it.)
+
+### CI
+
+- `curriculum.toml`: give modules 31 to 35 (and any later module whose checks call `embed()`
+  or start the fake with `embedding_models`) **`needs_models = true`**.
+- **Learners' CI** (`check.yml`) installs the default groups (`uv sync --frozen`), so Git-only
+  and Python-only learners' CI stays as fast as before. Then
+  `uv run --no-sync course models --needed` says whether a started module has `needs_models`;
+  only then does it run `uv sync --frozen --group retrieval`, restore the model from
+  `actions/cache` (keyed on the model and revision) and run `uv run --no-sync course models`.
+  Grading runs with `HF_HUB_OFFLINE=1`, so checks never download. Every `uv run` there has
+  `--no-sync`, so the environment graded is exactly what the install steps made.
+- **Platform tests** (`platform.yml`) install every group (`uv sync --frozen --all-groups`),
+  restore and fetch the model the same way, then run pytest with `HF_HUB_OFFLINE=1`.
+
+### Hosted embeddings, for the live runs
+
+Module 31's live task embeds the same chunks with a hosted model and compares the rankings with
+the local model's. The learner adds `LLM_EMBED_MODEL` to the root `.env`; the module sets
+`live_needs = ["LLM_EMBED_MODEL"]`. Embeddings go to the same provider as chat
+(`LLM_BASE_URL + "/embeddings"`, OpenAI's shape). What each provider offers (checked
+2026-12-12):
+
+- **Gemini** ([OpenAI compatibility](https://aistudio.google.com/docs/openai),
+  [embeddings](https://aistudio.google.com/docs/embeddings),
+  [pricing](https://aistudio.google.com/docs/pricing)): `POST
+  https://generativelanguage.googleapis.com/v1beta/openai/embeddings` with
+  `"model": "gemini-embedding-001"` (text only, up to 2,048 tokens per text, 3072 numbers by
+  default, 128 to 3072 supported). Standard input is "Free of charge" on the free tier. Its
+  free-tier rate limits aren't on the docs pages: they are shown in AI Studio. Use 001, not
+  `gemini-embedding-2`: Embedding 2 returns ONE aggregated vector for all the inputs in a
+  request, where 001 returns one per string. The compatibility page doesn't mention
+  `dimensions`, so lessons shouldn't rely on it there.
+- **Ollama** ([OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility)):
+  `/v1/embeddings` takes `model`, `input` (a string or a list of strings), `encoding_format` and
+  `dimensions`. `ollama pull nomic-embed-text` (274 MB), 768 numbers. Nomic's model card
+  recommends the prefixes `search_document: ` and `search_query: `.
+- **OpenRouter** (`POST https://openrouter.ai/api/v1/embeddings`): its public list,
+  `GET https://openrouter.ai/api/v1/embeddings/models`, had 43 embedding models, two at price 0:
+  `nvidia/nemotron-3.5-embed-1b:free` and `nvidia/nemotron-3.5-embed-8b:free`. The same models
+  without `:free` are paid (from $0.015 per million tokens). Free routes come and go, have low
+  rate limits, and some providers may keep what you send, so lessons name Gemini first and
+  OpenRouter's `:free` embedding models as "if any are listed today".
+
+### The pgvector table (module 32)
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE TABLE chunks (
+    id        text PRIMARY KEY,         -- "<slug>#<n>"
+    lesson    text NOT NULL,
+    title     text NOT NULL,
+    track     text NOT NULL,
+    text      text NOT NULL,
+    embedding vector(384) NOT NULL
+);
+CREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops);
+```
+
+- The image is **`pgvector/pgvector:pg17`** (on Docker Hub, for amd64 and arm64), run with
+  Docker Compose: a service named **`db`**. The learner's code reads **`DATABASE_URL`** from the
+  module's `work/llm-vector-db/.env`. Python talks to it with `psycopg` (v3) and
+  `pgvector.psycopg.register_vector`; rank with `ORDER BY embedding <=> %s` (cosine distance;
+  similarity is `1 - distance`).
+- Checks start it with **`course.testing.compose_project(folder, publish={"db": 5432},
+  env={"POSTGRES_PASSWORD": <a password the check makes up>})`**. It runs the learner's
+  `compose.yaml` under a unique project name, puts `db`'s 5432 on a free port on 127.0.0.1
+  (`project.port("db", 5432)`) and unpublishes every other port, so it never clashes with the
+  learner's own copy; it waits for the services (and their health checks), fails kindly with
+  their logs if one doesn't start, and always runs `down -v` afterwards. Give module 32 a
+  `check_timeout` of a few minutes: the first run pulls the image (about 2 minutes on a
+  laptop). `tests/test_platform_docker.py` runs this exact table and a nearest-neighbour query.
+- Never a `services:` block in a workflow: the module's checks start what they need.
+
+### Given code and Docker
+
+- **Each module after 31 gets the earlier modules' reference functions as given code** in its
+  `starter/` (e.g. `chunk_lesson`, `embed_chunks`, `search`), the way module 25 gave
+  `call_model`. Copy them from the reference solutions; don't make learners rebuild them.
+- **Only module 32's checks start Docker.** Modules 33 and 34 retrieve from an in-memory index
+  (a numpy matrix of the chunk vectors, given code), so their checks never need Docker, and a
+  learner who skipped the optional Docker modules can still do them.
+
+### Rounding and ranking
+
+CPUs differ in the last digits of a float (thread count, instruction set), so:
+
+- Checks compare **rankings** (which chunk comes first, whether the expected chunk is in the
+  top k) and use **margins** (`score_a > score_b + 0.02`), never exact floats.
+- Lessons print scores **rounded to 2 decimal places**, and checks never compare a learner's
+  printed score with more digits than that.
 
 ## Releasing
 

@@ -23,6 +23,12 @@ class Module:
     # LLM modules: the command `course live <slug>` runs against a real model, from the repo
     # root, e.g. "uv run python work/llm-first-call/helper.py". None for every other module.
     live: str | None = None
+    # Variables the live run needs in the root .env besides the usual three, e.g.
+    # ("LLM_EMBED_MODEL",). `course live` refuses kindly, before running, when one is missing.
+    live_needs: tuple[str, ...] = field(default_factory=tuple)
+    # Whether the module's checks run the course's embedding model (course.embeddings), so CI
+    # downloads it (`uv run course models`) once a learner starts the module.
+    needs_models: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,8 @@ def load_curriculum(course_root: Path) -> list[Module]:
             optional=bool(m.get("optional", False)),
             check_timeout=int(m.get("check_timeout", 120)),
             live=m.get("live"),
+            live_needs=tuple(m.get("live_needs", [])),
+            needs_models=bool(m.get("needs_models", False)),
         )
         for m in data.get("module", [])
     ]

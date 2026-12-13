@@ -4,7 +4,9 @@ Checks grade the code itself on the fake model (course.fake_llm). Each LLM modul
 required task that runs the learner's code for real, with their own key:
 
 1. read LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from .env at the repo root, and refuse kindly
-   if one is missing, if the key is the course's practice key, or if the URL is the fake;
+   if one is missing, if the key is the course's practice key, or if the URL is the fake (or if
+   a variable the module lists in `live_needs`, such as LLM_EMBED_MODEL, is missing). Every
+   other LLM_* variable in that .env goes to the program as well;
 2. start a local recording proxy that forwards every request to LLM_BASE_URL, headers and all,
    and passes streamed replies (server-sent events) through as they arrive;
 3. run the module's `live` command (from curriculum.toml) with LLM_BASE_URL set to the proxy;
@@ -45,6 +47,26 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 OLLAMA_HINT = ("No key? Run a local model with Ollama instead: LLM_BASE_URL=http://localhost:11434/v1, "
                "any non-empty LLM_API_KEY (for example ollama), and LLM_MODEL set to a model you "
                "pulled (for example llama3.2:3b, after `ollama pull llama3.2:3b`).")
+# For a variable a module lists in live_needs: the model to set it to on Ollama (and pull).
+OLLAMA_NEEDS = {"LLM_EMBED_MODEL": "nomic-embed-text"}
+
+
+def needs_hint(needs: tuple[str, ...] | list[str] = ()) -> str:
+    """A sentence naming the variables a module's live run needs besides the usual three (its
+    live_needs), with the Ollama value for those OLLAMA_NEEDS knows. Empty when there are none."""
+    extra = [name for name in needs if name not in VARIABLES]
+    if not extra:
+        return ""
+    ollama = [f"{name}={OLLAMA_NEEDS[name]}, after `ollama pull {OLLAMA_NEEDS[name]}`"
+              for name in extra if name in OLLAMA_NEEDS]
+    return (f" This module's live run also needs {' and '.join(extra)} in that .env: the lesson's "
+            "task gives the value for each provider"
+            + (f" (on Ollama, {'; '.join(ollama)})" if ollama else "") + ".")
+
+
+def ollama_hint(needs: tuple[str, ...] | list[str] = ()) -> str:
+    """OLLAMA_HINT, plus what this module's live_needs need on Ollama."""
+    return OLLAMA_HINT + needs_hint(needs)
 
 
 class LiveError(Exception):
@@ -55,8 +77,9 @@ class LiveError(Exception):
 # .env and the refusals
 
 
-def read_env(root: Path) -> dict[str, str]:
-    """LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from <root>/.env, checked."""
+def read_env(root: Path, needs: tuple[str, ...] | list[str] = ()) -> dict[str, str]:
+    """LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from <root>/.env, checked. `needs`, the module's
+    live_needs, only adds their names to the refusals (check_needs() checks them)."""
     path = root / ".env"
     if not path.is_file():
         raise LiveError(
@@ -65,7 +88,8 @@ def read_env(root: Path) -> dict[str, str]:
             "  LLM_BASE_URL=<your provider's OpenAI-compatible base URL>\n"
             "  LLM_API_KEY=<your own key>\n"
             "  LLM_MODEL=<a model name from your provider>\n"
-            "The task in the lesson shows the values for Gemini and OpenRouter. " + OLLAMA_HINT)
+            "The task in the lesson shows the values for Gemini and OpenRouter. "
+            + ollama_hint(needs))
     try:
         from dotenv import dotenv_values
     except ImportError:
@@ -77,12 +101,12 @@ def read_env(root: Path) -> dict[str, str]:
         raise LiveError(
             f"Your .env file has no value for {', '.join(missing)}. It needs all three: "
             "LLM_BASE_URL, LLM_API_KEY and LLM_MODEL, one per line, like LLM_MODEL=<name> "
-            "(no spaces around the =, no quotes needed).")
+            "(no spaces around the =, no quotes needed)." + needs_hint(needs))
     if values["LLM_API_KEY"] == TEST_KEY:
         raise LiveError(
             f"LLM_API_KEY in your .env is {TEST_KEY}, the course's practice key. It only works "
             "with the fake model, and a live run needs a real one. Put your own key from your "
-            "provider in .env. " + OLLAMA_HINT)
+            "provider in .env. " + ollama_hint(needs))
     url = urlsplit(values["LLM_BASE_URL"])
     if url.scheme not in ("http", "https") or not url.hostname:
         raise LiveError(
@@ -92,8 +116,35 @@ def read_env(root: Path) -> dict[str, str]:
         raise LiveError(
             f"LLM_BASE_URL in your .env points at the course's fake model "
             f"({values['LLM_BASE_URL']}). A live run needs a real model: use your provider's base "
-            "URL from the lesson. " + OLLAMA_HINT)
-    return {name: values[name] for name in VARIABLES}
+            "URL from the lesson. " + ollama_hint(needs))
+    # Every other LLM_* variable with a value goes to the program too (LLM_EMBED_MODEL, say),
+    # so it beats the module's own .env, which load_dotenv() never lets override a set variable.
+    others = {name: value for name, value in values.items()
+              if name.startswith("LLM_") and name not in VARIABLES and value}
+    return {**{name: values[name] for name in VARIABLES}, **others}
+
+
+# What to tell a learner whose .env lacks a variable a module's live run needs (live_needs).
+NEEDS_HELP = {
+    "LLM_EMBED_MODEL": (
+        "the embedding model to use, from the same provider as LLM_BASE_URL. Values that work: "
+        "on Gemini, LLM_EMBED_MODEL=gemini-embedding-001 (free tier); on Ollama, "
+        "LLM_EMBED_MODEL=nomic-embed-text, after `ollama pull nomic-embed-text`; on OpenRouter, "
+        "one of its free embedding models (their names end in :free, e.g. "
+        "nvidia/nemotron-3.5-embed-1b:free; check openrouter.ai/models for which are free today)."),
+}
+
+
+def check_needs(env_values: dict[str, str], needs: tuple[str, ...] | list[str]) -> None:
+    """Refuse kindly when the root .env lacks a variable this module's live run needs."""
+    missing = [name for name in needs if not env_values.get(name)]
+    if missing:
+        lines = [f"  {name}: {NEEDS_HELP.get(name, 'see the lesson for its value.')}"
+                 for name in missing]
+        raise LiveError(
+            f"This module's live run also needs {', '.join(missing)} in the .env at the top of "
+            "your course folder (next to curriculum.toml), one per line, like NAME=value:\n"
+            + "\n".join(lines))
 
 
 def upstream_host(base_url: str) -> str:
@@ -131,6 +182,14 @@ def summarise_json(data: object) -> dict:
     if not isinstance(data, dict):
         return out
     out["model"], out["response_id"], out["usage"] = data.get("model"), data.get("id"), data.get("usage")
+    items = data.get("data")
+    if isinstance(items, list) and items and all(isinstance(i, dict) and "embedding" in i
+                                                 for i in items):  # embeddings: never the vectors
+        first = items[0]["embedding"]
+        size = (f"{len(first)} numbers" if isinstance(first, list)
+                else "base64-encoded numbers" if isinstance(first, str) else "numbers")
+        out["text"] = f"{len(items)} vector{'s' if len(items) != 1 else ''} of {size}"
+        return out
     choices = data.get("choices")
     if isinstance(choices, list) and choices and isinstance(choices[0], dict):  # OpenAI-style
         choice = choices[0]
@@ -413,15 +472,18 @@ def summary_line(record: dict) -> str:
         details = usage.get("completion_tokens_details") or {}
         totals["reasoning"] += details.get("reasoning_tokens") or 0
     failed = len(calls) - len(ok)
+    # Some providers send no usage at all (Gemini's embeddings): say so, rather than "0 in".
+    tokens = (f"{totals['in']} in, {totals['out']} out"
+              + (f" ({totals['reasoning']} of them reasoning)" if totals["reasoning"] else "")
+              if any(c.get("usage") for c in ok) else "not reported by the provider")
     return (f"{len(calls)} call(s) to {record['upstream_host']}"
             + (f", {failed} of them failed" if failed else "")
-            + f". Model: {', '.join(models) or 'none reported'}. Tokens: {totals['in']} in, "
-            f"{totals['out']} out" + (f" ({totals['reasoning']} of them reasoning)"
-                                      if totals["reasoning"] else "") + ".")
+            + f". Model: {', '.join(models) or 'none reported'}. Tokens: {tokens}.")
 
 
-def run(work_root: Path, slug: str, live_command: str | None) -> int:
-    """`uv run course live <slug>`. Returns the exit code."""
+def run(work_root: Path, slug: str, live_command: str | None,
+        needs: tuple[str, ...] | list[str] = ()) -> int:
+    """`uv run course live <slug>`. Returns the exit code. `needs`: the module's live_needs."""
     out = work_root / "work" / slug
     if not live_command:
         print(f"Module '{slug}' has no live run.", file=sys.stderr)
@@ -431,14 +493,18 @@ def run(work_root: Path, slug: str, live_command: str | None) -> int:
               file=sys.stderr)
         return 1
     try:
-        env_values = read_env(work_root)
+        env_values = read_env(work_root, needs)
+        check_needs(env_values, needs)
     except LiveError as err:
         print(str(err), file=sys.stderr)
         return 1
     proxy = start_proxy(env_values["LLM_BASE_URL"], secrets=[env_values["LLM_API_KEY"]])
     env = {**os.environ, **env_values, "LLM_BASE_URL": proxy.base_url}
     print(f"Running `{live_command}` against {upstream_host(env_values['LLM_BASE_URL'])} "
-          f"(model {env_values['LLM_MODEL']}), with your key from .env.\n", flush=True)
+          f"(model {env_values['LLM_MODEL']}"
+          + (f", embedding model {env_values['LLM_EMBED_MODEL']}"
+             if env_values.get("LLM_EMBED_MODEL") else "")
+          + "), with your key from .env.\n", flush=True)
     try:
         result = subprocess.run(shlex.split(live_command), cwd=work_root, env=env)
         code = result.returncode

@@ -10,6 +10,8 @@ section "LLM modules: the fake model server"):
     POST /v1/chat/completions   OpenAI-compatible chat completions (stream: true gives SSE chunks)
     GET  /v1/models             the models in the script (GET /v1/models/<id> for one)
     POST /v1/messages           Anthropic-style Messages API, for the adapter task (no streaming)
+    POST /v1/embeddings         OpenAI-compatible embeddings: real vectors from the course's model
+                                (course.embeddings, BAAI/bge-small-en-v1.5, 384 numbers)
 
 Standard library only. Course-owned: modules never copy it into starter/, so it can't go stale.
 
@@ -87,7 +89,11 @@ class ScriptError(ValueError):
     """A fake_llm.json that the server can't use. The message names the file and the rule."""
 
 
-TOP_KEYS = {"model", "models", "api_keys", "rules", "default", "description"}
+TOP_KEYS = {"model", "models", "api_keys", "rules", "default", "description", "embedding_models",
+            "prompt_cache"}
+PROMPT_CACHE_KEYS = {"min_tokens", "block"}
+# OpenAI's limit on inputs in one embeddings request (its API reference: "must not exceed ... 2048").
+MAX_EMBEDDING_INPUTS = 2048
 RULE_KEYS = {"name", "when", "reply", "replies"}
 WHEN_KEYS = {
     "api", "model", "last_user", "last_user_regex", "system", "has_system", "any_message",
@@ -126,6 +132,20 @@ def check_script(script: Any, where: str = "script") -> None:
     if "models" in script and not (isinstance(script["models"], list)
                                    and all(isinstance(m, str) for m in script["models"])):
         raise ScriptError(f"{where}: \"models\" must be a list of model names")
+    if "embedding_models" in script and not (
+            isinstance(script["embedding_models"], list) and script["embedding_models"]
+            and all(isinstance(m, str) and m for m in script["embedding_models"])):
+        raise ScriptError(f"{where}: \"embedding_models\" must be a non-empty list of model names")
+    cache = script.get("prompt_cache")
+    if cache is not None:
+        if not isinstance(cache, dict):
+            raise ScriptError(f"{where}: \"prompt_cache\" must be a JSON object, like "
+                              "{\"min_tokens\": 1024, \"block\": 128}")
+        _unknown(cache, PROMPT_CACHE_KEYS, f"{where}: prompt_cache")
+        for key in sorted(PROMPT_CACHE_KEYS & set(cache)):
+            if not (isinstance(cache[key], int) and not isinstance(cache[key], bool)
+                    and cache[key] >= 1):
+                raise ScriptError(f"{where}: prompt_cache.{key} must be a whole number, 1 or more")
     keys = script.get("api_keys")
     if keys is not None and not (isinstance(keys, list) and keys
                                  and all(isinstance(k, str) and k for k in keys)):
@@ -262,6 +282,8 @@ class Conversation:
         last = self.messages[-1] if self.messages else {}
         self.last_role = "tool" if _is_tool_result_message(last) else last.get("role")
         self.tool_names = [_tool_name(t) for t in body.get("tools") or [] if isinstance(t, dict)]
+        # Set by the server when the script simulates prompt caching: {"prompt", "cached"} tokens.
+        self.prompt_cache: dict | None = None
 
     def all_text(self) -> str:
         return "\n".join([self.system] + [_text_of(m.get("content")) for m in self.messages])
@@ -335,19 +357,27 @@ def _content_of(reply: dict) -> str | None:
 
 
 def _usage_numbers(reply: dict, conv: Conversation) -> dict:
-    """prompt, completion (visible + reasoning), reasoning and cached token counts."""
+    """prompt, completion (visible + reasoning), reasoning and cached token counts.
+
+    With a simulated prompt cache (conv.prompt_cache), the prompt is counted with the course's
+    tokenizer, the same count the cache works on, so cached never exceeds prompt. A number the
+    reply's "usage" gives always wins."""
     given = reply.get("usage", {})
+    sim = conv.prompt_cache
     visible = (estimate_tokens(_content_of(reply) or "") + estimate_tokens(reply.get("refusal", ""))
                + sum(estimate_tokens(c["name"] + _arguments_text(c)) for c in reply.get("tool_calls", [])))
     reasoning = given.get("reasoning_tokens", 0)
     prompt = given.get("prompt_tokens")
     if prompt is None:
-        prompt = estimate_tokens(conv.all_text()) + 3 * len(conv.messages) + 3
+        prompt = sim["prompt"] if sim else estimate_tokens(conv.all_text()) + 3 * len(conv.messages) + 3
     completion = given.get("completion_tokens")
     if completion is None:
         completion = max(visible, 1) + reasoning
-    return {"prompt": prompt, "completion": completion, "reasoning": reasoning,
-            "cached": given.get("cached_tokens", 0)}
+    if "cached_tokens" in given:
+        cached = given["cached_tokens"]
+    else:
+        cached = min(sim["cached"], prompt) if sim else 0
+    return {"prompt": prompt, "completion": completion, "reasoning": reasoning, "cached": cached}
 
 
 def openai_usage(n: dict) -> dict:
@@ -438,7 +468,9 @@ ANTHROPIC_STOP = {"stop": "end_turn", "length": "max_tokens", "tool_calls": "too
 def anthropic_message(reply: dict, conv: Conversation, model: str, mid: str,
                       ids: Callable[[], str]) -> dict:
     n = _usage_numbers(reply, conv)
-    usage = {"input_tokens": n["prompt"], "output_tokens": n["completion"]}
+    # As Anthropic documents it, input_tokens counts only what was NOT read from the cache:
+    # the whole prompt is input_tokens + cache_read_input_tokens (+ cache_creation_input_tokens).
+    usage = {"input_tokens": max(n["prompt"] - n["cached"], 0), "output_tokens": n["completion"]}
     if n["cached"]:
         usage["cache_read_input_tokens"] = n["cached"]
     base = {"id": mid, "type": "message", "role": "assistant", "model": model}
@@ -731,6 +763,10 @@ class Handler(BaseHTTPRequestHandler):
                 if method != "POST":
                     raise HTTPError(405, f"{path} takes POST requests, not {method}.")
                 self._model_request(path, record)
+            elif path == "/v1/embeddings":
+                if method != "POST":
+                    raise HTTPError(405, f"{path} takes POST requests, not {method}.")
+                self._embeddings(record)
             elif path == "/v1/models" or path.startswith("/v1/models/"):
                 if method != "GET":
                     raise HTTPError(405, f"{path} takes GET requests, not {method}.")
@@ -789,6 +825,8 @@ class Handler(BaseHTTPRequestHandler):
         record["rule"] = name
         if reply is None:
             raise HTTPError(400, no_rule_message(conv), code="no_matching_rule")
+        if "error" not in reply:
+            conv.prompt_cache = self.server.prompt_cache(conv)
         if reply.get("delay"):
             if self.server.stopping.wait(reply["delay"]):
                 return
@@ -805,6 +843,50 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_stream(openai_chunks(reply, conv, model, cid, calls),
                                      reply.get("chunk_delay", 0))
         self._send_json(200, openai_completion(reply, conv, model, cid, calls))
+
+    def _embeddings(self, record: dict) -> None:
+        """POST /v1/embeddings, in OpenAI's shape: real vectors from the course's embedding model."""
+        self._authenticate(record)
+        body = record["body"]
+        if not isinstance(body, dict):
+            raise HTTPError(400, "We could not parse the JSON body of your request. The body "
+                            "must be one JSON object: send it with json=... (not data=...).")
+        model = body.get("model")
+        if not isinstance(model, str) or not model:
+            raise HTTPError(400, "you must provide a model parameter", param="model")
+        allowed = self.server.script.get("embedding_models")
+        if allowed and model not in allowed:
+            raise HTTPError(404, f"The model `{model}` does not exist or you do not have access to "
+                            f"it. Embedding models here: {', '.join(allowed)}.",
+                            code="model_not_found")
+        texts = embedding_inputs(body)
+        fmt = body.get("encoding_format", "float")
+        if fmt == "base64":
+            raise HTTPError(400, "The course's fake model sends embeddings only as lists of "
+                            "numbers: leave encoding_format out, or set it to \"float\". (Real "
+                            "APIs can also pack them into base64 text, which is smaller but has "
+                            "to be decoded.)", param="encoding_format")
+        if fmt != "float":
+            raise HTTPError(400, f"Invalid value for 'encoding_format': {fmt!r}. Supported values "
+                            "are: 'float' and 'base64'.", param="encoding_format",
+                            code="invalid_value")
+        dims = body.get("dimensions")
+        if dims is not None and (not isinstance(dims, int) or isinstance(dims, bool) or dims < 1):
+            raise HTTPError(400, f"Invalid 'dimensions': {dims!r}. It must be a whole number, 1 or "
+                            "more.", param="dimensions")
+        vectors = self.server.embed(texts)
+        if dims is not None and dims < vectors.shape[1]:
+            vectors = shorten(vectors, dims)
+        from course.tokenizer import count_tokens
+
+        tokens = sum(count_tokens(t) for t in texts)
+        self._send_json(200, {
+            "object": "list",
+            "data": [{"object": "embedding", "index": i, "embedding": row.tolist()}
+                     for i, row in enumerate(vectors)],
+            "model": model,
+            "usage": {"prompt_tokens": tokens, "total_tokens": tokens},
+        })
 
     def _models(self, path: str) -> None:
         names = self.server.model_names()
@@ -870,13 +952,80 @@ class Handler(BaseHTTPRequestHandler):
 
 def unknown_url_message(method: str, path: str) -> str:
     message = f"Unknown request URL: {method} {path}. Please check the URL for typos."
-    if path.rstrip("/") in ("/chat/completions", "/models", "/messages"):
+    if path.rstrip("/") in ("/chat/completions", "/models", "/messages", "/embeddings"):
         message += (f" Did you mean /v1{path}? An OpenAI-compatible base URL ends in /v1, "
                     "like http://127.0.0.1:8100/v1.")
     elif path.startswith("/v1/v1/"):
+        rest = path[len("/v1/v1"):]
         message += (" The path has /v1 twice: your base URL already ends in /v1, so add only "
-                    "/chat/completions to it.")
+                    f"{rest} to it.")
     return message
+
+
+def embedding_inputs(body: dict) -> list[str]:
+    """The texts to embed: `input` is one string or a list of strings, checked as OpenAI does."""
+    if "input" not in body:
+        raise HTTPError(400, "Missing required parameter: 'input'.", param="input",
+                        code="missing_required_parameter")
+    given = body["input"]
+    texts = [given] if isinstance(given, str) else given
+    if (isinstance(texts, list) and texts
+            and all(isinstance(t, (int, list)) and not isinstance(t, bool) for t in texts)):
+        raise HTTPError(400, "The course's fake model takes text only: send 'input' as a string "
+                        "or a list of strings, not token ids.", param="input")
+    if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+        raise HTTPError(400, "Invalid 'input': it must be a string or a list of strings.",
+                        param="input")
+    if not texts:
+        raise HTTPError(400, "Invalid 'input': empty array. Expected an array with minimum "
+                        "length 1, but got an empty array instead.", param="input",
+                        code="empty_array")
+    empty = [i for i, t in enumerate(texts) if not t.strip()]
+    if empty:
+        where = "'input'" if isinstance(given, str) else f"'input[{empty[0]}]'"
+        raise HTTPError(400, f"Invalid {where}: it is empty. Every text to embed needs at least "
+                        "one character that isn't a space.", param="input")
+    if len(texts) > MAX_EMBEDDING_INPUTS:
+        raise HTTPError(400, f"Invalid 'input': {len(texts)} texts in one request, and the "
+                        f"limit is {MAX_EMBEDDING_INPUTS}. Send them in batches.", param="input")
+    return texts
+
+
+def shorten(vectors, dims: int):
+    """Keep the first `dims` numbers of each vector and scale it back to length 1, as OpenAI's
+    text-embedding-3 models do with `dimensions` (Gemini's gemini-embedding-001 leaves the
+    scaling to you)."""
+    import numpy as np
+
+    cut = vectors[:, :dims]
+    norms = np.linalg.norm(cut, axis=1, keepdims=True)
+    return cut / np.where(norms == 0, 1, norms)
+
+
+def prompt_text(conv: Conversation) -> str:
+    """The request as one text, in the order providers build a prompt (and cache it): the tool
+    definitions, then the system prompt (Anthropic's top-level one), then each message's role,
+    its content and its tool calls."""
+    parts = [f"<tool>{json.dumps(t, sort_keys=True)}" for t in conv.body.get("tools") or []]
+    if conv.api == "anthropic" and conv.system:
+        parts.append(f"<system>{conv.system}")
+    for msg in conv.messages:
+        content = msg.get("content")
+        others = ([json.dumps(b, sort_keys=True) for b in content
+                   if isinstance(b, dict) and not isinstance(b.get("text"), str)]
+                  if isinstance(content, list) else [])
+        calls = [json.dumps(c, sort_keys=True) for c in msg.get("tool_calls") or []]
+        parts.append(f"<{msg.get('role')}>" + _text_of(content) + "".join(others + calls))
+    return "\n".join(parts)
+
+
+def common_prefix(a: list[int], b: list[int]) -> int:
+    """How many items `a` and `b` share at the start."""
+    n = min(len(a), len(b))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
 
 
 def no_rule_message(conv: Conversation) -> str:
@@ -914,6 +1063,9 @@ class FakeLLMServer(ThreadingHTTPServer):
         self.calls = 0
         self.hits: dict[int, int] = {}
         self._ids = itertools.count(1)
+        # "<api>:<model>" -> earlier prompts to that model, as token ids (for prompt_cache)
+        self.prompts: dict[str, list[list[int]]] = {}
+        self.model_error: AssertionError | None = None  # why the embedding model wouldn't load
 
     @property
     def url(self) -> str:
@@ -931,6 +1083,11 @@ class FakeLLMServer(ThreadingHTTPServer):
         return [r for r in self.requests if r["path"] in ("/v1/chat/completions", "/v1/messages")]
 
     @property
+    def embedding_requests(self) -> list[dict]:
+        """Only the requests sent to /v1/embeddings."""
+        return [r for r in self.requests if r["path"] == "/v1/embeddings"]
+
+    @property
     def last_request(self) -> dict | None:
         return self.requests[-1] if self.requests else None
 
@@ -940,9 +1097,60 @@ class FakeLLMServer(ThreadingHTTPServer):
             self.requests.clear()
             self.calls = 0
             self.hits.clear()
+            self.prompts.clear()
 
     def model_names(self) -> list[str]:
-        return list(self.script.get("models") or [self.script.get("model", DEFAULT_MODEL)])
+        chat = list(self.script.get("models") or [self.script.get("model", DEFAULT_MODEL)])
+        return chat + [m for m in self.script.get("embedding_models") or [] if m not in chat]
+
+    # -- prompt caching (simulated) and embeddings
+
+    def prompt_cache(self, conv: Conversation) -> dict | None:
+        """{"prompt": tokens, "cached": tokens} when the script sets "prompt_cache", else None.
+
+        The longest run of tokens this request starts with that an earlier request to the same
+        model on this server also started with counts as cached, once it reaches min_tokens,
+        rounded down to a multiple of block. On /v1/messages only when the request asks for
+        caching with cache_control (at the top level or on a block), as Anthropic requires."""
+        settings = self.script.get("prompt_cache")
+        if settings is None:
+            return None
+        from course.tokenizer import load_tokenizer
+
+        ids = load_tokenizer().encode(prompt_text(conv), add_special_tokens=False).ids
+        wants = conv.api != "anthropic" or "cache_control" in json.dumps(conv.body)
+        model = f"{conv.api}:{conv.body.get('model', '')}"
+        prefix = 0
+        if wants:
+            with self.lock:
+                earlier = self.prompts.setdefault(model, [])
+                prefix = max((common_prefix(ids, old) for old in earlier), default=0)
+                earlier.append(ids)
+                del earlier[:-64]
+        block = settings.get("block", 128)
+        cached = prefix // block * block if prefix >= settings.get("min_tokens", 1024) else 0
+        return {"prompt": len(ids), "cached": cached}
+
+    def preload(self) -> None:
+        """Load the embedding model now if the script has embedding models, so the first request
+        doesn't wait seconds for it. A failure is kept in model_error, not raised."""
+        if self.script.get("embedding_models"):
+            from course import embeddings
+
+            try:
+                embeddings.load_model()
+            except AssertionError as err:  # a FriendlyFailure: no model, and no way to fetch it
+                self.model_error = err
+
+    def embed(self, texts: list[str]):
+        from course import embeddings
+
+        try:
+            return embeddings.embed(texts)
+        except AssertionError as err:  # a FriendlyFailure
+            self.model_error = err
+            raise HTTPError(500, "The course's fake model server couldn't load its embedding "
+                            f"model. {getattr(err, 'friendly', err)}") from None
 
     def key_ok(self, key: str) -> bool:
         return bool(key) and (self.api_keys is None or key in self.api_keys)
@@ -1058,8 +1266,17 @@ def serve(script_path: Path, slug: str, port: int = PORT) -> int:
                 f"It accepts only these keys: {', '.join(keys)}" if keys else
                 f"Any key that isn't empty works, for example {TEST_KEY}")
     print(f"Fake model server for {slug}, with {', '.join(server.model_names())}", flush=True)
+    if script.get("embedding_models"):  # before Ready:, so the first request never waits for it
+        print("  Loading the embedding model...", flush=True)
+        server.preload()
+        if server.model_error:
+            print(f"Warning: {getattr(server.model_error, 'friendly', server.model_error)}",
+                  file=sys.stderr, flush=True)
     print(f"  OpenAI-compatible base URL: {server.base_url}", flush=True)
     print(f"  Anthropic-style messages:   {server.url}/v1/messages", flush=True)
+    if script.get("embedding_models"):
+        print(f"  Embeddings:                 {server.base_url}/embeddings, with "
+              f"{', '.join(script['embedding_models'])}", flush=True)
     print(f"  {key_line}. It never calls a real model.", flush=True)
     print(f"{READY} {server.base_url}  (press Ctrl+C to stop it)", flush=True)
     try:

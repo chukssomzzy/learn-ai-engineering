@@ -205,7 +205,19 @@ def fake_llm(script: str | Path | dict | None = None, *, api_key: str | None = N
         raise RuntimeError(f"Bad fake model script: {err}") from None
     server = start_in_thread(loaded, api_keys=[api_key] if api_key is not None else None)
     try:
-        yield server
+        # With embedding_models in the script, the embedding model loads before the check's
+        # code runs, and a model that can't load fails the check kindly, naming the fix.
+        server.preload()
+        if server.model_error:
+            raise server.model_error
+        try:
+            yield server
+        except BaseException:
+            if server.model_error:  # the real cause, not the learner's code
+                raise server.model_error from None
+            raise
+        if server.model_error:
+            raise server.model_error
     finally:
         server.stop()
         server.thread.join(timeout=5)
@@ -265,7 +277,8 @@ KEY_PATTERNS = [
     ("a GitHub token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,})")),
 ]
 # Course-owned paths: lessons, tests and docs may describe what a key looks like.
-COURSE_PATHS = ("modules/", "src/", "tests/", "docs/", "scripts/", "uv.lock", "CHANGELOG.md")
+COURSE_PATHS = ("modules/", "src/", "tests/", "docs/", "scripts/", "data/", "uv.lock",
+                "CHANGELOG.md")
 MAX_SCAN_BYTES = 2_000_000
 
 
@@ -331,9 +344,22 @@ def fake_model_names() -> set[str]:
         except ValueError:
             continue
         if isinstance(script, dict):
-            names.update(m for m in [script.get("model"), *(script.get("models") or [])]
+            names.update(m for m in [script.get("model"), *(script.get("models") or []),
+                                     *(script.get("embedding_models") or [])]
                          if isinstance(m, str))
     return names
+
+
+def live_needs(slug: str) -> tuple[str, ...]:
+    """The variables a module's live run needs besides the usual three: its `live_needs` in the
+    course's curriculum.toml. Empty if the module (or the file) isn't there."""
+    from course.config import load_curriculum
+
+    try:
+        modules = load_curriculum(module_dir().parents[1])
+    except (KeyError, OSError, ValueError):  # no COURSE_MODULE_DIR, no file, or not TOML
+        return ()
+    return next((m.live_needs for m in modules if m.slug == slug), ())
 
 
 def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | None = None) -> dict:
@@ -351,10 +377,14 @@ def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | N
     run_it = f"uv run course live {slug}"
     committed = git_ok("cat-file", "-e", f"HEAD:{rel}")
     if not committed and not (work_root() / rel).is_file():
+        from course.live import VARIABLES, needs_hint
+
+        needs = live_needs(slug)
+        names = [*VARIABLES, *(n for n in needs if n not in VARIABLES)]
         fail(f"There's no {rel} yet. Fill in the .env at the top of the course folder (next "
-             "to curriculum.toml, not the one in work/) with your provider's LLM_BASE_URL, "
-             f"LLM_API_KEY and LLM_MODEL, run `{run_it}`, then commit the {rel} it writes.",
-             see=see)
+             f"to curriculum.toml, not the one in work/) with your provider's "
+             f"{', '.join(names[:-1])} and {names[-1]}, run `{run_it}`, then commit the {rel} "
+             "it writes." + needs_hint(needs), see=see)
     if not committed:
         fail(f"{rel} isn't committed yet, and the check reads what you committed (GitHub never "
              f"sees your disk). Run: git add {rel} && git commit -m \"Live run of {slug}\"",
@@ -388,3 +418,127 @@ def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | N
              f"needs at least {min_calls}.{why} Run `{run_it}` again and commit the new file.",
              see=see)
     return record
+
+
+# ---------------------------------------------------------------------------------------------
+# Docker Compose in checks (module 32's pgvector): one project, cleaned up whatever happens
+
+
+COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml")
+
+
+class ComposeProject:
+    """A Compose project that `compose_project()` started. `run()` runs docker compose in it;
+    `port()` says which host port a published container port landed on."""
+
+    def __init__(self, folder: Path, name: str, files: list[str], env: dict[str, str]):
+        self.folder, self.name, self.files, self.env = folder, name, files, env
+
+    def run(self, *args: str, timeout: float = 60) -> subprocess.CompletedProcess:
+        """`docker compose <args>` in this project. Never raises for a non-zero exit."""
+        cmd = ["docker", "compose", "-p", self.name, "--project-directory", str(self.folder),
+               *self.files, *args]
+        try:
+            return subprocess.run(cmd, cwd=self.folder, env=self.env, capture_output=True,
+                                  text=True, stdin=subprocess.DEVNULL, timeout=timeout)
+        except subprocess.TimeoutExpired as exc:
+            out = exc.stdout or ""
+            out = out.decode(errors="replace") if isinstance(out, bytes) else out
+            return subprocess.CompletedProcess(cmd, 124, out, f"(stopped after {timeout:g} seconds)")
+
+    def port(self, service: str, container_port: int) -> int:
+        """The port on 127.0.0.1 that reaches `container_port` of `service`."""
+        r = self.run("port", service, str(container_port), timeout=30)
+        try:
+            return int(r.stdout.strip().splitlines()[0].rsplit(":", 1)[1])
+        except (IndexError, ValueError):
+            raise RuntimeError(f"docker compose port {service} {container_port} said: "
+                               f"{r.stdout.strip()} {r.stderr.strip()}") from None
+
+    def logs(self, service: str, tail: int = 40) -> str:
+        r = self.run("logs", "--no-color", "--no-log-prefix", "--tail", str(tail), service, timeout=30)
+        return (r.stdout + r.stderr).strip()
+
+
+def _docker_problem() -> str | None:
+    try:
+        r = subprocess.run(["docker", "info"], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=30)
+    except FileNotFoundError:
+        return ("This check starts a database with Docker, and the docker command isn't installed "
+                "here. Work in your Codespace, where Docker is ready, or install Docker Desktop.")
+    except subprocess.TimeoutExpired:
+        r = None
+    if r is None or r.returncode != 0:
+        return ("This check starts a database with Docker, and Docker isn't answering. In a "
+                "Codespace it starts with the Codespace: wait a minute and run `docker info`. On "
+                "your own computer, start Docker Desktop, then check again.")
+    return None
+
+
+def _override(folder: Path, compose: Path, publish: dict[str, int]) -> str:
+    """An override file: each service in `publish` gets its port on a free 127.0.0.1 port (the
+    operating system picks it), and every other published port is removed, so a check never
+    clashes with the learner's own copy, or anything else, on this computer."""
+    import yaml
+
+    try:
+        services = (yaml.safe_load(compose.read_text()) or {}).get("services") or {}
+    except (yaml.YAMLError, AttributeError, OSError):
+        services = {}
+    lines = ["services:"]
+    for name in sorted(set(services) | set(publish)):
+        if name in publish:
+            lines += [f"  {name}:", "    ports: !override",
+                      f"      - target: {int(publish[name])}", "        host_ip: 127.0.0.1"]
+        elif isinstance(services.get(name), dict) and services[name].get("ports"):
+            lines += [f"  {name}:", "    ports: !reset []"]
+    return "\n".join(lines if len(lines) > 1 else ["services: {}"]) + "\n"
+
+
+@contextlib.contextmanager
+def compose_project(folder: Path, *, publish: dict[str, int] | None = None,
+                    env: dict[str, str] | None = None, wait: float = 180,
+                    prefix: str = "course-check-", see: str | None = None):
+    """Start the Compose project in `folder` for one check, and always remove it afterwards
+    (`down -v`: its containers, network and volumes), even when the check fails.
+
+        with compose_project(work_dir(), publish={"db": 5432}) as project:
+            url = f"postgresql://postgres:{pw}@127.0.0.1:{project.port('db', 5432)}/postgres"
+
+    - A unique project name (`prefix` + random), so it never touches the learner's own copy.
+    - `publish`: service -> container port, each put on a free port on 127.0.0.1 (read it with
+      `project.port()`); every other published port is dropped.
+    - `env`: extra variables for Compose, e.g. a password the grader chooses (they beat .env).
+    - It waits up to `wait` seconds for every service to be running (and healthy, where it has
+      a health check), and fails kindly, with the logs, if one doesn't start.
+    """
+    import tempfile
+
+    folder = Path(folder)
+    compose = next((folder / n for n in COMPOSE_FILES if (folder / n).is_file()), None)
+    if compose is None:
+        fail(f"I can't find compose.yaml in {folder.name}/.", see=see)
+    problem = _docker_problem()
+    if problem:
+        fail(problem, see=see)
+    run_env = {k: v for k, v in os.environ.items()
+               if k not in ("COMPOSE_PROJECT_NAME", "COMPOSE_FILE", "COMPOSE_PROFILES")}
+    run_env.update(COMPOSE_PROGRESS="plain", NO_COLOR="1", **(env or {}))
+    with tempfile.TemporaryDirectory() as tmp:
+        override = Path(tmp) / "course-override.yaml"
+        override.write_text(_override(folder, compose, publish or {}))
+        project = ComposeProject(folder, f"{prefix}{uuid.uuid4().hex[:8]}",
+                                 ["-f", str(compose), "-f", str(override)], run_env)
+        try:
+            r = project.run("up", "-d", "--wait", "--wait-timeout", str(int(wait)),
+                            timeout=wait + 120)
+            if r.returncode != 0:
+                logs = "\n".join(f"--- {name} ---\n{project.logs(name)}" for name in
+                                 project.run("config", "--services").stdout.split())
+                tail = "\n".join((r.stdout + r.stderr).strip().splitlines()[-15:])
+                fail(f"docker compose up didn't get every service running:\n{tail}\n\n"
+                     f"The services' last log lines:\n{logs[-3000:]}", see=see)
+            yield project
+        finally:
+            project.run("down", "-v", "--remove-orphans", "--timeout", "5", timeout=120)

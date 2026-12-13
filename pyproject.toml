@@ -24,9 +24,27 @@ packages = ["src/course"]
 testpaths = ["tests"]
 
 [tool.uv]
-# Install every group by default: a plain `uv sync` removes groups it wasn't asked for, which
-# would silently take httpx away from a learner. Groups still show which track needs what.
-default-groups = "all"
+# Install every group by default but `retrieval`: a plain `uv sync` removes groups it wasn't
+# asked for, which would silently take httpx away from a learner. Groups still show which track
+# needs what. `retrieval` (PyTorch and sentence-transformers, about 1 GB installed) is left out
+# so that learners who never reach module 31 never download it: `uv run course start` installs
+# it (`uv sync --group retrieval`) when a module that needs it starts, and `course check`,
+# `fake-llm` and `live` put it back if a later plain `uv sync` removed it. `uv run` itself
+# never removes it: it syncs inexactly.
+default-groups = ["dev", "llm", "python-extras"]
+
+# PyTorch's CPU-only build (about 200 MB, not the multi-GB CUDA one), as in
+# https://docs.astral.sh/uv/guides/integration/pytorch/. Linux and Windows take torch from
+# PyTorch's CPU index; macOS takes PyPI's wheels, which are CPU/MPS builds already.
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = [
@@ -35,10 +53,19 @@ dev = [
     "pytest-xdist>=3.8.0",
 ]
 llm = [
+    "pgvector>=0.4",
+    "psycopg[binary]>=3.2",
     "python-dotenv>=1.2",
     "tokenizers>=0.23.3,<0.24",
 ]
 python-extras = [
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
+]
+# The retrieval modules (31 onwards): a local embedding model. Not a default group (see above).
+# PyTorch no longer builds for Intel Macs, so there they're left out, and `course start`
+# points those learners to a Codespace instead.
+retrieval = [
+    "sentence-transformers>=5; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "torch>=2.9; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]
