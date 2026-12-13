@@ -535,13 +535,21 @@ model running, at a **new** prompt (`uv run python`):
   `"embedding"` (a list of numbers), and `"index"`, the position of its text in
   your `input` list. Match each vector to its text with `index`, rather than
   counting on the list coming back in order.
-- `usage` counts the tokens you sent: that's what you pay for.
+- `usage` counts the tokens you sent: that's what you pay for. Not every
+  provider sends it: Gemini's embeddings reply has no `usage` at all, so
+  nothing in your code should need it.
+
+"Copies OpenAI's API" isn't always exact. Some providers leave a field out
+when it holds its default value: Gemini sends no `"index"` on the first item,
+because its index is 0. So read a field that may be missing with `.get`, which
+gives back a value of your choice when the key isn't there:
+`item.get("index", 0)`. With `item["index"]` you'd get `KeyError: 'index'`.
 
 Two things to do with the vectors before you use them:
 
 1. **Put each at its index.** Make a list with one empty place per text,
    `vectors = [None] * len(texts)`, then fill it:
-   `vectors[item["index"]] = ...` for each item.
+   `vectors[item.get("index", 0)] = ...` for each item.
 2. **Normalise each one.** Not every provider sends vectors of length 1: Google
    says `gemini-embedding-001` does at its full 3,072 numbers, and that you
    must normalise shorter ones yourself. Dividing a vector by its length costs
@@ -549,7 +557,7 @@ Two things to do with the vectors before you use them:
 
    ```python
    vector = np.array(item["embedding"], dtype=np.float32)
-   vectors[item["index"]] = vector / np.linalg.norm(vector)
+   vectors[item.get("index", 0)] = vector / np.linalg.norm(vector)
    ```
 
 At the end, `np.array(vectors)` turns the list of rows into one 2-D array, like
@@ -663,6 +671,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `TypeError: unsupported operand type(s) for @: 'list' and 'list'` | `@` needs NumPy arrays, not lists: `np.array(...)`. |
 | `TypeError: string indices must be integers, not 'str'` | That's a string, not a chunk dictionary: are `pairs` `(score, chunk)`, in that order? |
 | `httpx.ConnectError: [Errno 61] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The number is 111 on Linux.) |
+| `KeyError: 'index'` (or `'usage'`) | The reply has no such field: some providers, Gemini among them, leave a field out when it holds its default value (the first item's index, 0), and Gemini sends no `usage`. Read it with `item.get("index", 0)`; don't rely on `usage`. |
 | `SearchError: LLM_BASE_URL, LLM_API_KEY, LLM_EMBED_MODEL isn't set...` | There's no `.env` in `work/llm-embeddings/`: copy `.env.example` to `.env`. |
 | `SearchError: the embeddings API answered 401: ...` or `403` | No key, or a wrong one: check `LLM_API_KEY`. (Gemini answers a wrong key with 400.) |
 | `SearchError: the embeddings API answered 404: ...` | The model name doesn't exist there (`LLM_EMBED_MODEL`), or the URL is wrong. On the fake, `/v1/v1/` in the message means you added `/v1` twice: post to `"/embeddings"`. |
@@ -871,7 +880,7 @@ it on a real provider.
        vectors = [None] * len(texts)
        for item in data["data"]:
            vector = np.array(item["embedding"], dtype=np.float32)
-           vectors[item["index"]] = vector / np.linalg.norm(vector)
+           vectors[item.get("index", 0)] = vector / np.linalg.norm(vector)
        return np.array(vectors)
    ```
 

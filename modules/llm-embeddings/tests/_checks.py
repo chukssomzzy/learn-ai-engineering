@@ -466,9 +466,11 @@ def explain_chunk_texts(shown, lesson, got_texts, max_chars=800):
 # Task 4: the hosted embeddings API, through the course's fake model
 
 
-def hosted_transport(scale=1.0, reverse=False):
+def hosted_transport(scale=1.0, reverse=False, gemini=False):
     """An httpx transport to the fake model that, like some real providers, can send the
-    vectors back at another length (scale) or in another order (reverse; `index` stays right)."""
+    vectors back at another length (scale) or in another order (reverse; `index` stays right).
+    gemini=True answers as Gemini's OpenAI-compatible endpoint did on 2026-12-13: no "index" on
+    the item whose index is 0 (protobuf leaves out a field at its default) and no "usage"."""
     import httpx
 
     class Transport(httpx.BaseTransport):
@@ -485,6 +487,11 @@ def hosted_transport(scale=1.0, reverse=False):
                 item["embedding"] = [x * scale for x in item["embedding"]]
             if reverse:
                 data["data"].reverse()
+            if gemini:
+                data.pop("usage", None)
+                for item in data["data"]:
+                    if item.get("index") == 0:
+                        del item["index"]
             return httpx.Response(200, json=data, headers={"Content-Type": "application/json"})
 
         def close(self):

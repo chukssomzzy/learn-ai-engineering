@@ -477,11 +477,16 @@ MISTAKES = {
     "hosted_one_per_text": (dict(sol.TASK4, embed_hosted=ONE_PER_TEXT), ("Send them all in ONE",)),
     "hosted_no_normalise": (dict(sol.TASK4, embed_hosted=swap(EH, "vector / np.linalg.norm(vector)", "vector")),
                             ("divide each by its length",)),
-    "hosted_in_arrival_order": (dict(sol.TASK4, embed_hosted=swap(EH, "vectors[item[\"index\"]] =",
+    "hosted_in_arrival_order": (dict(sol.TASK4, embed_hosted=swap(EH, "vectors[item.get(\"index\", 0)] =",
                                                                   "vectors[data[\"data\"].index(item)] =")),
                                 ("aren't in the order of the texts",)),
     "hosted_fixed_model": (dict(sol.TASK4, embed_hosted=swap(EH, '{"model": model,', '{"model": "course-embed",')),
                            ("it was given 'check-embed'",)),
+    "hosted_index_required": (dict(sol.TASK4, embed_hosted=swap(EH, 'item.get("index", 0)', 'item["index"]')),
+                              ("as Gemini does", 'item.get("index", 0)')),
+    "hosted_reads_usage": (dict(sol.TASK4, embed_hosted=swap(EH, "    return np.array(vectors)",
+                                                             '    print(data["usage"])\n    return np.array(vectors)')),
+                           ("Gemini sends no",)),
     "hosted_v1_twice": (dict(sol.TASK4, embed_hosted=swap(EH, '"/embeddings"', '"/v1/embeddings"')),
                         ("sent a request to /v1/v1/embeddings",)),
 }
@@ -550,7 +555,7 @@ CHUNK_STRING = '''def chunk_lesson(lesson, max_chars=MAX_CHARS):
 
 HOSTED_SORTED = '''def embed_hosted(client, model, texts):
     data = post(client, "embeddings", {"model": model, "input": texts})
-    items = sorted(data["data"], key=lambda item: item["index"])
+    items = sorted(data["data"], key=lambda item: item.get("index", 0))
     vectors = np.array([item["embedding"] for item in items], dtype=np.float32)
     return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 

@@ -110,7 +110,7 @@ EMBED_HOSTED = '''def embed_hosted(client, model, texts):
     vectors = [None] * len(texts)
     for item in data["data"]:
         vector = np.array(item["embedding"], dtype=np.float32)
-        vectors[item["index"]] = vector / np.linalg.norm(vector)
+        vectors[item.get("index", 0)] = vector / np.linalg.norm(vector)
     return np.array(vectors)
 
 

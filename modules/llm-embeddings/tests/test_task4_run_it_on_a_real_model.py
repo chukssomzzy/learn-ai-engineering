@@ -43,7 +43,7 @@ def expect_vectors(what, got, texts, why=""):
         if not np.all(agreement > 0.99):
             fail(f"{what}: the vectors aren't in the order of the texts. A provider may send them "
                  "in any order, so put each one where its \"index\" says: "
-                 f"vectors[item[\"index\"]] = ...{why}", see=HOSTED)
+                 f"vectors[item.get(\"index\", 0)] = ...{why}", see=HOSTED)
 
 
 def test_embed_hosted_sends_one_request():
@@ -87,6 +87,27 @@ def test_embed_hosted_orders_and_normalises():
         explain_crash(what, error, HOSTED)
     expect_vectors(what, got, TEXTS, why=" (This check's provider sends the vectors last first, "
                    "and 2.5 times too long, as some real providers might.)")
+
+
+def test_embed_hosted_reads_gemini_replies():
+    """embed_hosted() reads a reply shaped like Gemini's: no "index" on the first item, no "usage" at all"""
+    module = solution()
+    with fake_llm(SCRIPT, api_key="course-test-key") as llm:
+        what, got, error = run_hosted(module, llm.base_url, "check-embed", TEXTS,
+                                      transport=hosted_transport(gemini=True))
+    if isinstance(error, KeyError) and error.args == ("index",):
+        fail(f"{what} crashed with KeyError: 'index'. This check's provider answers as Gemini "
+             "does: its first item has no \"index\" at all, because the value is 0, and some "
+             "OpenAI-compatible providers leave out a field that holds its default value. Read "
+             "fields that may be missing with .get: item.get(\"index\", 0).", see=HOSTED)
+    if isinstance(error, KeyError) and error.args == ("usage",):
+        fail(f"{what} crashed with KeyError: 'usage'. Gemini sends no \"usage\" with its "
+             "embeddings, and this check's provider answers as Gemini does. embed_hosted() "
+             "doesn't need it: leave it out (or read it with data.get(\"usage\")).", see=HOSTED)
+    if error is not None:
+        explain_crash(what, error, HOSTED)
+    expect_vectors(what, got, TEXTS, why=" (This check's provider answers as Gemini does: no "
+                   "\"index\" on the first item, and no \"usage\".)")
 
 
 def test_embed_hosted_reports_api_errors():
