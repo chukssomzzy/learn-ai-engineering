@@ -1,8 +1,8 @@
 """Use prompt caching"""
 
 from _checks import (
-    ADA_FACTS, FRIENDLY, READ_CACHED, STAMPS, TASK4, call_pure, expect_answers,
-    expect_chat_requests_well_formed, run_chat, show, solution, system_text,
+    ADA_FACTS, FRIENDLY, READ_CACHED, STAMP_FIRST, STAMPS, TASK2, TASK4, call_pure, expect_answers,
+    expect_chat_requests_well_formed, only_stamps_differ, run_chat, show, solution, system_text,
 )
 
 from course.testing import fail
@@ -62,6 +62,10 @@ def test_the_time_goes_at_the_end():
         before, after = chats[n - 1], chats[n]
         if after[:len(before)] != before:
             i = next((i for i, (a, b) in enumerate(zip(before, after)) if a != b), len(after))
+            if only_stamps_differ(before, after[:len(before)]):
+                fail(f"{run.what}: request {n + 1} doesn't start like request {n}: message {i + 1} "
+                     f"was {show(before[i:i + 1], 60)} and became {show(after[i:i + 1], 60)}, "
+                     f"without its time. {STAMP_FIRST}", see=TASK4)
             fail(f"{run.what}: request {n + 1} doesn't start like request {n}: message {i + 1} "
                  f"was {show(before[i:i + 1], 60)} and became {show(after[i:i + 1], 60)}. Only "
                  "add to the end of a conversation: a cache can only reuse the start of a request "
@@ -107,6 +111,10 @@ def test_send_keeps_the_usage_and_the_second_request_is_cached():
              "response[\"usage\"].", see=READ_CACHED)
     cached = (usage[1].get("prompt_tokens_details") or {}).get("cached_tokens")
     if not cached:
+        sent = [run.bodies[i].get("messages") or [] for i in run.chats()]
+        if len(sent) >= 2 and only_stamps_differ(sent[0], sent[1][:len(sent[0])]):
+            fail("The fake model cached nothing of the second request: a message of the first "
+                 f"lost its time. {STAMP_FIRST}", see=TASK4)
         fail(f"The fake model cached nothing of the second request (usage {usage[1]!r:.200}). It "
              "caches the start a request shares with an earlier one: the second request should "
              "start with every message of the first.", see=FRIENDLY)
@@ -120,8 +128,15 @@ def test_the_cache_survives_a_summary():
     run = run_chat(module, texts, 300, session=session)
     expect_answers(module, run, [None] * len(texts), TASK4)
     if not run.summaries():
-        fail(f"{run.what}: the conversation went over the budget, but nothing was summarised.",
-             see=TASK4)
+        stamped = [m for m in run.session.get("history") or []
+                   if isinstance(m, dict) and m.get("role") == "user" and stamps_in(m.get("content"))]
+        if not stamped:
+            fail(f"{run.what}: nothing was summarised, because the user's messages hold no time. "
+                 "With the time in each one, this conversation goes over the budget of 300 tokens. "
+                 + STAMP_FIRST, see=TASK4)
+        fail(f"{run.what}: the conversation went over the budget of 300 tokens, but nothing was "
+             "summarised. Check Task 2's step 3 in send(): when count(messages) > budget, "
+             "summarise what trim(messages, budget // 2) dropped.", see=TASK2)
     turn = sum(1 for c in run.chats() if c < run.summaries()[0])
     usage = run.session["usage"][turn] if len(run.session["usage"]) > turn else {}
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")

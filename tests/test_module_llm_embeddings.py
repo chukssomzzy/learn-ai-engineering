@@ -434,6 +434,16 @@ ONE_PER_TEXT = '''def embed_hosted(client, model, texts):
 
 '''
 
+MODEL_OUTSIDE = '''MODEL = SentenceTransformer(MODEL_NAME, revision=REVISION, device="cpu")
+
+
+@cache
+def load_model():
+    return MODEL
+
+
+'''
+
 # Each entry: (the file's parts, message(s) that must be shown).
 MISTAKES = {
     # Task 1
@@ -447,6 +457,10 @@ MISTAKES = {
                ("gave back a Python list",)),
     "one_text": (dict(sol.TASK1, embed=swap(EM, "model.encode(texts,", "model.encode(texts[0],")),
                  ("one row of 384 numbers per text",)),
+    "stray_test_line": (dict(sol.TASK1, extra='print(embed(["How do I undo a commit?"]).shape)\n'),
+                        ("loaded the model while it was being read", "test line left at the bottom")),
+    "model_outside_load_model": (dict(sol.TASK1, load_model=MODEL_OUTSIDE), ("outside load_model",
+                                                                            "MODEL = SentenceTransformer")),
     # Task 2
     "cosine_is_dot": (dict(sol.TASK2, cosine=swap(CO, " / (np.linalg.norm(a) * np.linalg.norm(b))", "")),
                       ("that's the dot product",)),
@@ -564,6 +578,9 @@ HOSTED_SORTED = '''def embed_hosted(client, model, texts):
 
 
 @pytest.mark.parametrize("parts", [
+    dict(load_model=swap(LM, '    return SentenceTransformer(MODEL_NAME, revision=REVISION, device="cpu")',
+                         '    import torch\n    return SentenceTransformer(MODEL_NAME, revision=REVISION, '
+                         'device=torch.device("cpu"))')),
     dict(rank=RANK_ARGSORT),
     dict(chunk_lesson=CHUNK_STRING),
     dict(embed_hosted=HOSTED_SORTED, embed=swap(EM, "model = load_model()\n    return model.encode(texts,",

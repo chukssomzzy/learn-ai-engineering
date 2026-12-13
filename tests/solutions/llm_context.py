@@ -106,7 +106,8 @@ SEND_TASK2 = '''def send(client, model, session, text, budget=BUDGET):
     messages = build_messages(session)
     if count(messages) > budget:
         kept, dropped = trim(messages, budget // 2)
-        session["summary"] = summarise(client, model, session["summary"], dropped)
+        if dropped:
+            session["summary"] = summarise(client, model, session["summary"], dropped)
         session["history"] = kept[1:]
         messages = build_messages(session)
     response = chat(client, model, messages)
@@ -122,7 +123,8 @@ SEND = '''def send(client, model, session, text, budget=BUDGET):
     messages = build_messages(session)
     if count(messages) > budget:
         kept, dropped = trim(messages, budget // 2)
-        session["summary"] = summarise(client, model, session["summary"], dropped)
+        if dropped:
+            session["summary"] = summarise(client, model, session["summary"], dropped)
         session["history"] = kept[1:]
         messages = build_messages(session)
     response = chat(client, model, messages)

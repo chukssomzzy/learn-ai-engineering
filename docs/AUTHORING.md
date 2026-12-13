@@ -563,7 +563,10 @@ Keep the number of calls the command makes small, so free-tier rate limits are f
    It also refuses when the module's `live_needs` (in `curriculum.toml`) names a variable that
    the root `.env` lacks, and says what to put there. For `LLM_EMBED_MODEL` it gives working
    values: `gemini-embedding-001` on Gemini, `nomic-embed-text` on Ollama (after
-   `ollama pull nomic-embed-text`), or one of OpenRouter's free embedding models.
+   `ollama pull nomic-embed-text`), or one of OpenRouter's free embedding models. Its other
+   refusals (no `.env`, the practice key, the fake's URL) and `expect_live_run`'s "no
+   live_run.json yet" also name the `live_needs` variables, with the Ollama value for those
+   `course.live.OLLAMA_NEEDS` knows.
 2. It starts a recording proxy on a free local port. The proxy forwards every request to
    `LLM_BASE_URL`'s host, with all headers (the key included) and the same path and query. It
    passes server-sent events through as they arrive, and works for OpenAI-compatible endpoints

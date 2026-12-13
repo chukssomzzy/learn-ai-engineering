@@ -16,6 +16,7 @@ import contextlib
 import io
 import json
 import re
+import sys
 
 from course.testing import FriendlyFailure, fail, load_solution
 
@@ -44,6 +45,7 @@ FAKE = "lesson.md#start-the-fake-model"
 ENV = "lesson.md#your-env-file"
 HOSTED = "lesson.md#hosted-embeddings"
 TWO_MODELS = "lesson.md#two-models-two-spaces"
+PROVIDERS = "lesson.md#real-providers-for-embeddings"
 FUNCTIONS_SECTION = "lesson.md#functions"
 TRY = "lesson.md#try-your-function"
 READING = "lesson.md#reading-an-error"
@@ -87,6 +89,21 @@ def solution():
         torch.set_num_threads(threads())
     except ImportError:
         pass
+    # Watch SentenceTransformer BEFORE the file runs, so a model made while it loads (a stray
+    # test line at the bottom, or SentenceTransformer(...) outside load_model) is seen too.
+    calls = []
+    try:
+        import sentence_transformers
+    except ImportError:  # the file's own import fails below, and is explained there
+        sentence_transformers = None
+    real = getattr(sentence_transformers, "SentenceTransformer", None)
+
+    def watched(*args, **kwargs):
+        calls.append((args, kwargs, sys._getframe(1).f_code.co_name))
+        return real(*args, **kwargs)
+
+    if real is not None:
+        sentence_transformers.SentenceTransformer = watched
     try:
         module = load_solution(FILE)
     except FriendlyFailure as failure:
@@ -96,21 +113,19 @@ def solution():
                  "folder run `uv sync --group retrieval`, and run your code with "
                  "`uv run python ...`.", see=MODEL)
         raise
+    finally:
+        if real is not None:
+            sentence_transformers.SentenceTransformer = real
     for name in GIVEN:
         if not hasattr(module, name):
             fail(f"Your search.py has no {name}. It came with the starter file: keep it as it was. "
                  "(To get the starter back, copy it from modules/llm-embeddings/starter/search.py.)",
                  see=PROJECT)
-    real = module.SentenceTransformer
-    calls = []
-
-    def watched(*args, **kwargs):
-        calls.append((args, kwargs))
-        return real(*args, **kwargs)
-
-    module.SentenceTransformer = watched
+    if real is not None:
+        module.SentenceTransformer = watched
     _loaded["module"] = module
     _loaded["calls"] = calls
+    _loaded["while_loading"] = list(calls)  # models made while the file was being read
     return module
 
 
@@ -211,10 +226,11 @@ def get_model(module):
     """load_model(), checked: the pinned model, on the CPU, loaded once."""
     expect_revision(module)
     load_model = get_function(module, "load_model")
+    expect_not_loaded_while_reading()
     calls = _loaded["calls"]
     model, error = call_learner("load_model()", load_model)
     if calls:
-        args, kwargs = calls[0]
+        args, kwargs, _ = calls[0]
         name = args[0] if args else kwargs.get("model_name_or_path")
         if name != MODEL_NAME:
             fail(f"load_model() loads {name!r}, but the course's model is MODEL_NAME, "
@@ -227,7 +243,8 @@ def get_model(module):
                  ". Without it you get whatever the model is today, and the checks run offline "
                  "with only the pinned one. Pass it: SentenceTransformer(MODEL_NAME, "
                  "revision=REVISION, device=\"cpu\").", see=MODEL)
-        if kwargs.get("device") != "cpu" and (len(args) < 3 or args[2] != "cpu"):
+        device = kwargs.get("device", args[2] if len(args) > 2 else None)
+        if str(device) != "cpu":  # "cpu", or torch.device("cpu"), whose str() is "cpu"
             fail("load_model() doesn't say device=\"cpu\". Without it, sentence-transformers picks "
                  "a GPU if it finds one (on a Mac, \"mps\"), and the numbers come out a little "
                  "different from everyone else's. Add device=\"cpu\".", see=MODEL)
@@ -237,16 +254,40 @@ def get_model(module):
         fail("load_model() gave back None, which means no `return` line ran. Return the model: "
              "return SentenceTransformer(MODEL_NAME, revision=REVISION, device=\"cpu\").",
              see=FUNCTIONS_SECTION)
-    if not calls or not hasattr(model, "encode"):
+    if not hasattr(model, "encode"):
         fail(f"load_model() gave back {type(model).__name__}, not a model made with "
              "SentenceTransformer(...). Return SentenceTransformer(MODEL_NAME, "
              "revision=REVISION, device=\"cpu\").", see=MODEL)
+    if not calls:
+        fail(f"load_model() gave back a model, but it didn't make it with SentenceTransformer(...) "
+             "as the starter imports it. Return SentenceTransformer(MODEL_NAME, "
+             "revision=REVISION, device=\"cpu\"), using the starter's import line as it is.",
+             see=MODEL)
     again, _ = call_learner("load_model()", load_model)
     if again is not model:
         fail("Calling load_model() twice loaded the model twice. Keep `@cache` on the line just "
              "above `def load_model():`: then the first call loads it, and later calls give back "
              "the same model at once.", see=MODEL)
     return model
+
+
+def expect_not_loaded_while_reading():
+    """Fail if search.py made the model while it was being read, before any check called it."""
+    made = _loaded.get("while_loading") or []
+    if not made:
+        return
+    if any(caller == "<module>" for _, _, caller in made):
+        fail("Your search.py makes the model with SentenceTransformer(...) outside load_model, "
+             "on a line at the left edge (like `MODEL = SentenceTransformer(...)`). That line runs "
+             "as soon as the file is read, before anything calls load_model(). Make the model "
+             "inside load_model instead, `return SentenceTransformer(MODEL_NAME, "
+             "revision=REVISION, device=\"cpu\")` with `@cache` above it, and delete the line "
+             "outside.", see=TRY)
+    fail("Your search.py loaded the model while it was being read, before any check called "
+         "load_model(). A line outside your functions, at the left edge, runs as soon as the file "
+         "is read: usually a test line left at the bottom, like `print(embed([...]).shape)`. "
+         "Delete it, and try things at the `>>>` prompt instead (see Try your function).",
+         see=TRY)
 
 
 def learner_embed(module, texts, see=TASK1):
