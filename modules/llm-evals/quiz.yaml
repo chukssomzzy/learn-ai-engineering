@@ -1,0 +1,104 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Why does each test case name a lesson and a phrase from the answering chunk, instead
+    of the answering chunk's id (like `git-branches#5`)?
+  options:
+    a: A phrase is shorter to type than a chunk id
+    b: Chunk ids change when the lessons are cut into chunks another way, but the phrase is still
+      in some chunk of that lesson
+    c: The model reads the phrase and copies it into its answer
+    d: JSON can't hold a `#` in a string
+  see: lesson.md#labels-that-survive-re-chunking
+  salt: 372b4eaf
+  answers:
+  - e04cd8db3e0aebd8350661e98d0d283876f2cddc16a9bfab4bffe8cc0c93d8f5
+- id: q2
+  type: choice
+  prompt: Where should most of a test set's questions come from?
+  options:
+    a: Questions you write while reading the lessons, so each one matches a chunk well
+    b: Questions real people asked, because ones you write yourself reuse the lessons' words, so
+      search finds them easily and the bot looks better than it is
+    c: Questions a model writes from each chunk, because they are always grounded
+    d: The lessons' headings, turned into questions
+  see: lesson.md#a-test-set-from-real-questions
+  salt: 671fd4aa
+  answers:
+  - 394196ae93d72c13f497fc13163d6a319ec18b268ec7e2daf9a6f8732c9a71f4
+- id: q3
+  type: choice
+  prompt: You split your test set into a dev set and a held-out set. When do you grade the bot on
+    the held-out set?
+  options:
+    a: After every change, to be sure it didn't get worse
+    b: Once, at the end, when you've finished changing the bot
+    c: Whenever the dev set's numbers look too good
+    d: Before the split, to choose the seed
+  see: lesson.md#look-at-the-held-out-set-once
+  salt: eae26017
+  answers:
+  - ded2d73b2e69750d1075072c6802ce0e4a36ddff169a8929d432ebd071ddc9b3
+- id: q4
+  type: token
+  prompt: 'Four questions'' ranks of their first relevant chunk are `{"q01": 1, "q02": 4, "q03":
+    None, "q04": 3}`. What is recall@3? Give a number like 0.25.'
+  see: lesson.md#recallk
+  salt: 2d80ec00
+  answers:
+  - c9cfe6a219a28482f0b2a975dc590e1ad72584441e2cd0c8238a009fa5182555
+  - 5ef9174455e31e940ac1cf8da6bf7b39e51885466c611058d4d8bb16a3f1bee5
+  - 242506b8f7a144319604db78ca6fe92132b296c7b98c5d8119f01c9bf77fde06
+  - 44683737e43a861499128d06d25975003866c287dd39b193534129b5cd7ee039
+  - 22d49ff2f42df0b4b560582408889d2aa08423c8e5f333a6005647f0c7afde6c
+- id: q5
+  type: token
+  prompt: 'The ranks are `{"q01": 1, "q02": 2, "q03": None, "q04": 4}`. What is the MRR (mean
+    reciprocal rank)? Give a number like 0.25.'
+  see: lesson.md#mrr
+  salt: 52b3956c
+  answers:
+  - 89b70eed2fd1cce916ddb489dfc5f982662d42fafc98dc650b34ce09764f958b
+  - d3f5a34ebb4e67197b3593e2cd191e73c204f9d6f089b2a1adf78d971dd273c2
+  - 94ddab9977d50ea2c800e8892f9eb3e9e5d24b63f4f447fe590649318f957d30
+  - 1d18f929411161ee6c592586debaaa7ff8c988ec8673046720de0173e3cfc37c
+  - 9a28af4546ae108e2dc21b1e3fa5076abf713db47019c7474c8ad39eaef36c6f
+  - ddc7935beade0612fd9abd71a6078e3c1353b19d5552e415d15f54e3b4fcd1d3
+- id: q6
+  type: token
+  prompt: A metric is 0.5 on 100 questions. What is its standard error? Give a number like 0.25.
+  see: lesson.md#standard-error
+  salt: 99edcbad
+  answers:
+  - f5c59c0499b54f9959fb1be11076f1e9623b168e628db62524bda951f193fb04
+  - 6d8c8d05f085136692f90cef63bf9644f885df30e5993b4d3bdc1608d875b929
+  - 6be503234083fb913b3d7a9e15dc5efcdf79a7548074b7a7c7bb736ea9c6d3a3
+  - 33b03c014b816ac4c9a8abf0dbf485c12f527df82cca41147160add3a483410f
+  - c575c032990e88cc62a633d7a920216f8b6bd1a9d68a6479c394b6b5bb97c1fb
+- id: q7
+  type: choice
+  prompt: On the same 13 questions, version B of your bot fixes 2 questions that version A got
+    wrong, and breaks 1 that A got right. What can you conclude?
+  options:
+    a: B is better by about 8 points, so keep it
+    b: B is a real improvement, because it fixed more than it broke
+    c: Nothing you can tell from noise. A few flips going both ways is what noise looks like
+    d: A is better, because B broke a question
+  see: lesson.md#counting-flips
+  salt: 8909be20
+  answers:
+  - fa31c02f3ee2b59748255004ffe96e6f4fc3da24c194d93bb58bf1d359eeb56d
+- id: q8
+  type: multi
+  prompt: A question's lesson answers it, and the right chunk was in the top 5, but the bot
+    replied "I don't know." with no citation. Which of its grades are False? Answer with the
+    letters, like a,b.
+  options:
+    a: key_phrase
+    b: cites_lesson
+    c: dont_know
+  see: lesson.md#answer-metrics
+  salt: b717d336
+  answers:
+  - 5237bb0badec39870d9f2f491ff2ea80c2edb37dc80a01f6c795ebf5e7529086

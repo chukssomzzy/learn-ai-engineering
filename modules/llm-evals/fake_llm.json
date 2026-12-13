@@ -1,0 +1,324 @@
+{
+  "description": "Course Q&A bot, graded in module 34: one recorded answer for each question in the starter's test_set.jsonl (some wrong on purpose), and test cases written from a chunk for Task 7.",
+  "model": "course-model",
+  "rules": [
+    {
+      "name": "generate-from-revert",
+      "when": {
+        "response_format_type": "json_schema",
+        "any_message": "adds a new commit that reverses it"
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "question": "How do I undo a commit that's already pushed?",
+              "phrase": "adds a new commit that reverses it",
+              "must_say": "git revert"
+            },
+            {
+              "question": "How do I fix the message of my last commit?",
+              "phrase": "Fix the message or add a forgotten file",
+              "must_say": "git commit --amend"
+            },
+            {
+              "question": "How do I throw away all my local changes?",
+              "phrase": "discard every local change",
+              "must_say": "git restore"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "generate-other",
+      "when": {
+        "response_format_type": "json_schema"
+      },
+      "reply": {
+        "json": {
+          "cases": [
+            {
+              "question": "What does this extract explain?",
+              "phrase": "this extract explains",
+              "must_say": "extract"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "q01-stage-part",
+      "when": {
+        "last_user": "Question: How do I stage only some of the changes in a file?"
+      },
+      "reply": {
+        "text": "Use `git add -p <file>`: Git shows each hunk of your changes and asks whether to stage it [git-commits#5]."
+      }
+    },
+    {
+      "name": "q02-none",
+      "when": {
+        "last_user": "Question: Why does my function give back None?"
+      },
+      "reply": {
+        "text": "A function gives back `None` when it finishes without reaching a `return` line, for example when it only prints [python-functions#9]."
+      }
+    },
+    {
+      "name": "q03-switch-c",
+      "when": {
+        "last_user": "Question: How do I make a new branch and switch to it?"
+      },
+      "reply": {
+        "text": "Run `git switch -c <name>`: it creates the branch and switches to it [git-branches#2]."
+      }
+    },
+    {
+      "name": "q04-dict-get",
+      "when": {
+        "last_user": "Question: How do I get a value from a dictionary without a KeyError?"
+      },
+      "reply": {
+        "text": "Use `.get(key, default)`: it gives back the default when the key isn't there, and never crashes [python-dicts#3]."
+      }
+    },
+    {
+      "name": "q05-kubernetes-dont-know",
+      "when": {
+        "last_user": "Question: How do I deploy my app to Kubernetes?"
+      },
+      "reply": {
+        "text": "I don't know."
+      }
+    },
+    {
+      "name": "q06-reflog-back",
+      "when": {
+        "last_user": "Question: I ran git reset --hard and lost a commit. How do I get it back?"
+      },
+      "reply": {
+        "text": "Run `git reflog` to find the lost commit's hash: the commit still exists, nothing points at it [git-undo#1]. Then bring it back with `git cherry-pick <hash>` [git-undo#17]."
+      }
+    },
+    {
+      "name": "q07-catch",
+      "when": {
+        "last_user": "Question: How do I catch an error so my program doesn't crash?"
+      },
+      "reply": {
+        "text": "Put the line that might fail in a `try` block, and handle the error you expect in an `except` block, like `except ValueError:` [python-errors#13]."
+      }
+    },
+    {
+      "name": "q08-markers-dont-know",
+      "when": {
+        "last_user": "Question: What do the <<<<<<< and >>>>>>> lines in my file mean?"
+      },
+      "reply": {
+        "text": "I don't know."
+      }
+    },
+    {
+      "name": "q09-commit-message",
+      "when": {
+        "last_user": "Question: What makes a good commit message?"
+      },
+      "reply": {
+        "text": "Start with a short summary of what changed, under about 50 characters, written as a command [git-commits#7]."
+      }
+    },
+    {
+      "name": "q10-parametrize",
+      "when": {
+        "last_user": "Question: How do I run the same test with many inputs?"
+      },
+      "reply": {
+        "text": "Use `@pytest.mark.parametrize`: it runs one test with many inputs [python-testing#17]."
+      }
+    },
+    {
+      "name": "q11-stash-dont-know",
+      "when": {
+        "last_user": "Question: Where can I put my unfinished changes before switching branches?"
+      },
+      "reply": {
+        "text": "I don't know."
+      }
+    },
+    {
+      "name": "q12-sort-by-value",
+      "when": {
+        "last_user": "Question: How do I sort a dictionary by value?"
+      },
+      "reply": {
+        "text": "Give `sorted()` the pairs from `counts.items()`, with a `key=` function that picks the count: `sorted(counts.items(), key=get_count, reverse=True)` [python-dicts#12]."
+      }
+    },
+    {
+      "name": "q13-squash-made-up",
+      "when": {
+        "last_user": "Question: How do I squash my last three commits into one?"
+      },
+      "reply": {
+        "text": "Run `git rebase -i HEAD~3`, and mark the last two commits as `squash` [git-commits#20]."
+      }
+    },
+    {
+      "name": "q14-copy-commit-wrong",
+      "when": {
+        "last_user": "Question: How do I copy one commit onto my current branch?"
+      },
+      "reply": {
+        "text": "Merge the branch that has the commit with `git merge` [git-branches#8]."
+      }
+    },
+    {
+      "name": "q15-own-exception",
+      "when": {
+        "last_user": "Question: How do I make my own exception type?"
+      },
+      "reply": {
+        "text": "Make a class that is a kind of `Exception`: `class ScoresError(Exception):`, with a docstring as its body [python-errors#19]."
+      }
+    },
+    {
+      "name": "q16-fast-forward",
+      "when": {
+        "last_user": "Question: What's the difference between a fast-forward and a merge commit?"
+      },
+      "reply": {
+        "text": "A fast-forward just slides the branch label forward, with no new commit. A merge commit is a new commit that joins the two branches [git-branches#8]."
+      }
+    },
+    {
+      "name": "q17-set-or-list",
+      "when": {
+        "last_user": "Question: When should I use a set instead of a list?"
+      },
+      "reply": {
+        "text": "Use a set for unique items, or for a fast check of whether something is in there. Use a list when the order and duplicates matter [python-dicts#21]."
+      }
+    },
+    {
+      "name": "q18-find-commit",
+      "when": {
+        "last_user": "Question: How do I find the commit that added a certain line?"
+      },
+      "reply": {
+        "text": "Run `git log -S \"the text\" -- <file>` to list the commits that added or removed that text, or `git blame <file>` [git-commits#2]."
+      }
+    },
+    {
+      "name": "q19-raises-wrong",
+      "when": {
+        "last_user": "Question: How do I test that my function raises an error?"
+      },
+      "reply": {
+        "text": "Wrap the call in `try` and `except`, and print a message when the error happens [python-errors#14]."
+      }
+    },
+    {
+      "name": "q20-merge-abort",
+      "when": {
+        "last_user": "Question: How do I cancel a merge that went wrong?"
+      },
+      "reply": {
+        "text": "Run `git merge --abort`: it puts everything back as it was before the merge [git-conflicts#12]."
+      }
+    },
+    {
+      "name": "q21-return-print",
+      "when": {
+        "last_user": "Question: What's the difference between return and print?"
+      },
+      "reply": {
+        "text": "`print()` shows a value on the screen and gives back `None`. `return` gives the value back to the code that called the function [python-functions#8]."
+      }
+    },
+    {
+      "name": "q22-isinstance",
+      "when": {
+        "last_user": "Question: How can I check if a variable is an integer?"
+      },
+      "reply": {
+        "text": "Use `isinstance(value, int)` [python-errors#28]. Careful: `isinstance(True, int)` is True too [python-errors#28]."
+      }
+    },
+    {
+      "name": "q23-windows-dont-know",
+      "when": {
+        "last_user": "Question: What's the best way to install Python on Windows?"
+      },
+      "reply": {
+        "text": "I don't know."
+      }
+    },
+    {
+      "name": "q24-diff-check",
+      "when": {
+        "last_user": "Question: How do I check that I didn't leave any conflict markers?"
+      },
+      "reply": {
+        "text": "Run `git diff --check` before `git add`: it lists every leftover conflict marker [git-conflicts#10]."
+      }
+    },
+    {
+      "name": "q25-edge-case",
+      "when": {
+        "last_user": "Question: What is an edge case?"
+      },
+      "reply": {
+        "text": "An edge case is an input at the edge of what a function handles: the smallest, emptiest or boundary values, like an empty list [python-testing#33]."
+      }
+    },
+    {
+      "name": "q26-gitignore-wrong-source",
+      "when": {
+        "last_user": "Question: How do I keep a password file out of Git?"
+      },
+      "reply": {
+        "text": "List the file in `.gitignore`, so Git never commits it [git-undo#10]."
+      }
+    },
+    {
+      "name": "q27-tmp-path",
+      "when": {
+        "last_user": "Question: How do I give a test a temporary folder?"
+      },
+      "reply": {
+        "text": "Name `tmp_path` as an argument of your test: pytest passes in a fresh, empty folder for that test [python-testing#19]."
+      }
+    },
+    {
+      "name": "q28-revert",
+      "when": {
+        "last_user": "Question: How do I undo a commit I already pushed?"
+      },
+      "reply": {
+        "text": "Use `git revert <hash>`: it adds a new commit that reverses the old one, so you don't rewrite history others already have [git-undo#8]."
+      }
+    },
+    {
+      "name": "q29-sql-dont-know",
+      "when": {
+        "last_user": "Question: How do I write a SQL JOIN?"
+      },
+      "reply": {
+        "text": "I don't know."
+      }
+    },
+    {
+      "name": "q30-finally",
+      "when": {
+        "last_user": "Question: What does finally do?"
+      },
+      "reply": {
+        "text": "A `finally:` block always runs, whether there was an error or not, so it's the place for tidying up [python-errors#14]."
+      }
+    }
+  ],
+  "default": {
+    "text": "I don't know. (I'm the course's fake model: I only know the questions in work/llm-evals/test_set.jsonl.)"
+  }
+}

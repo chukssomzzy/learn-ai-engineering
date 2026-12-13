@@ -1,0 +1,30 @@
+{"id": "q01", "question": "How do I stage only some of the changes in a file?", "lesson": "git-commits", "phrase": "short for \"patch\"", "must_say": "git add -p"}
+{"id": "q02", "question": "Why does my function give back None?", "lesson": "python-functions", "phrase": "finishes without reaching a `return` line", "must_say": "return"}
+{"id": "q03", "question": "How do I make a new branch and switch to it?", "lesson": "git-branches", "phrase": "create a branch called add-about and switch to it", "must_say": "git switch -c"}
+{"id": "q04", "question": "How do I get a value from a dictionary without a KeyError?", "lesson": "python-dicts", "phrase": "It never crashes, and it never adds the key", "must_say": "get("}
+{"id": "q05", "question": "How do I deploy my app to Kubernetes?", "lesson": null, "phrase": null, "must_say": null}
+{"id": "q06", "question": "I ran git reset --hard and lost a commit. How do I get it back?", "lesson": "git-undo", "phrase": "Git's flight recorder", "must_say": "reflog"}
+{"id": "q07", "question": "How do I catch an error so my program doesn't crash?", "lesson": "python-errors", "phrase": "try this, and if that error happens, do this", "must_say": "except"}
+{"id": "q08", "question": "What do the <<<<<<< and >>>>>>> lines in my file mean?", "lesson": "git-conflicts", "phrase": "starts the conflict", "must_say": "conflict"}
+{"id": "q09", "question": "What makes a good commit message?", "lesson": "git-commits", "phrase": "under about 50 characters", "must_say": "summary"}
+{"id": "q10", "question": "How do I run the same test with many inputs?", "lesson": "python-testing", "phrase": "one test with many inputs", "must_say": "parametrize"}
+{"id": "q11", "question": "Where can I put my unfinished changes before switching branches?", "lesson": "git-branches", "phrase": "saves them in a hidden shelf", "must_say": "git stash"}
+{"id": "q12", "question": "How do I sort a dictionary by value?", "lesson": "python-dicts", "phrase": "To sort by **count**", "must_say": "sorted("}
+{"id": "q13", "question": "How do I squash my last three commits into one?", "lesson": null, "phrase": null, "must_say": null}
+{"id": "q14", "question": "How do I copy one commit onto my current branch?", "lesson": "git-undo", "phrase": "takes the changes a commit made and applies them", "must_say": "cherry-pick"}
+{"id": "q15", "question": "How do I make my own exception type?", "lesson": "python-errors", "phrase": "You can make your own kind of error", "must_say": "(Exception)"}
+{"id": "q16", "question": "What's the difference between a fast-forward and a merge commit?", "lesson": "git-branches", "phrase": "Git can't just slide a label", "must_say": "two parents"}
+{"id": "q17", "question": "When should I use a set instead of a list?", "lesson": "python-dicts", "phrase": "unique items, or a fast", "must_say": "unique"}
+{"id": "q18", "question": "How do I find the commit that added a certain line?", "lesson": "git-commits", "phrase": "only commits that added or removed that text", "must_say": "git log"}
+{"id": "q19", "question": "How do I test that my function raises an error?", "lesson": "python-testing", "phrase": "Sometimes the right behaviour **is** an error", "must_say": "pytest.raises"}
+{"id": "q20", "question": "How do I cancel a merge that went wrong?", "lesson": "git-conflicts", "phrase": "puts everything back exactly as it was", "must_say": "git merge --abort"}
+{"id": "q21", "question": "What's the difference between return and print?", "lesson": "python-functions", "phrase": "the #1 beginner mix-up", "must_say": "None"}
+{"id": "q22", "question": "How can I check if a variable is an integer?", "lesson": "python-errors", "phrase": "asks \"is this value of that", "must_say": "isinstance"}
+{"id": "q23", "question": "What's the best way to install Python on Windows?", "lesson": null, "phrase": null, "must_say": null}
+{"id": "q24", "question": "How do I check that I didn't leave any conflict markers?", "lesson": "git-conflicts", "phrase": "To look for leftover markers", "must_say": "git diff --check"}
+{"id": "q25", "question": "What is an edge case?", "lesson": "python-testing", "phrase": "Bugs hide at the **edges**", "must_say": "boundary"}
+{"id": "q26", "question": "How do I keep a password file out of Git?", "lesson": "git-commits", "phrase": "Some files should never be committed", "must_say": ".gitignore"}
+{"id": "q27", "question": "How do I give a test a temporary folder?", "lesson": "?", "phrase": "?", "must_say": "?"}
+{"id": "q28", "question": "How do I undo a commit I already pushed?", "lesson": "?", "phrase": "?", "must_say": "?"}
+{"id": "q29", "question": "How do I write a SQL JOIN?", "lesson": "?", "phrase": "?", "must_say": "?"}
+{"id": "q30", "question": "What does finally do?", "lesson": "?", "phrase": "?", "must_say": "?"}

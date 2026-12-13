@@ -238,3 +238,12 @@ requires = ["llm-vector-db"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-rag/ask.py"
+
+[[module]]
+slug = "llm-evals"
+title = "Evals 1: test sets and metrics"
+track = "LLM application engineering"
+requires = ["llm-rag"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-evals/evals.py"
