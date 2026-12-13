@@ -536,6 +536,14 @@ def test_embedding_calls_are_recorded_without_their_vectors(tmp_path, provider):
     assert "Tokens: 12 in, 0 out" in r.stdout
 
 
+def test_a_provider_that_reports_no_usage_is_named_not_counted_as_zero():
+    from course.live import summary_line
+    call = {"status": 200, "model": "gemini-embedding-001", "usage": None}
+    line = summary_line({"calls": [call, dict(call)], "upstream_host": "example.com"})
+    assert line == ("2 call(s) to example.com. Model: gemini-embedding-001. "
+                    "Tokens: not reported by the provider.")
+
+
 def test_expect_live_run_accepts_embedding_calls(learner):
     call = {"path": "/v1beta/openai/embeddings", "status": 200, "model": "gemini-embedding-001",
             "response_id": None, "finish_reason": None, "usage": {"prompt_tokens": 40, "total_tokens": 40},
