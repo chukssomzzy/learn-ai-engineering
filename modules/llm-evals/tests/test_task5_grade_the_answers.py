@@ -97,14 +97,14 @@ def test_grade_answers_on_the_dev_set():
     """grade_answers() asks the bot each dev question once, and grades every reply"""
     s = solution()
     dev, _ = ref_split(read_test_set())
+    with fake() as llm:
+        got = run(s, "grade_answers", dev, task="Task 5", see=TASK5)
+        sent = len(llm.model_requests)
     replies = ref_replies(dev)
     want = {metric: {} for metric in METRICS}
     for case in dev:
         for metric, ok in ref_grade(case, replies[case["id"]]).items():
             want[metric][case["id"]] = ok
-    with fake() as llm:
-        got = run(s, "grade_answers", dev, task="Task 5", see=TASK5)
-        sent = len(llm.model_requests)
     expect(sent == len(dev),
            f"grade_answers() on the {len(dev)} dev questions sent {sent} request(s) to the model. "
            "Ask each question once: one bot.ask(case[\"question\"]) per case.", see=TASK5)

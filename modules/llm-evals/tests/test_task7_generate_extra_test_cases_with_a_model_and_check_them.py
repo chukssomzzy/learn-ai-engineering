@@ -4,7 +4,7 @@ import json
 
 from _checks import GENERATE, TASK7, chunks_of_corpus, fake, run, solution
 
-from course.testing import expect, fail
+from course.testing import FriendlyFailure, expect, fail
 
 OPTIONAL = True
 
@@ -53,9 +53,15 @@ def test_generate_cases():
     """generate_cases() asks the model for test cases as JSON, and keeps the grounded ones"""
     s = solution()
     chunk = next(c for c in chunks_of_corpus() if c["id"] == "git-undo#8")
+    crash = None
     with fake() as llm:
-        got = run(s, "generate_cases", chunk, task="Task 7", see=TASK7)
+        try:
+            got = run(s, "generate_cases", chunk, task="Task 7", see=TASK7)
+        except FriendlyFailure as err:  # the request may explain it better: check that first
+            crash = err
         sent = llm.model_requests
+    if crash is not None and not sent:
+        raise crash
     expect(len(sent) == 1,
            f"generate_cases() sent {len(sent)} request(s) to the model: it should send one, with "
            "bot.chat(messages, response_format=GENERATED).", see=GENERATE)
@@ -68,6 +74,8 @@ def test_generate_cases():
     expect(json.dumps(chunk["text"])[1:-1] in text,
            "generate_cases() didn't send the chunk's text to the model. Put chunk[\"text\"] in "
            "your prompt: the model can only write questions about what it's shown.", see=GENERATE)
+    if crash is not None:
+        raise crash
     ids = [case.get("id") for case in got] if isinstance(got, list) else got
     expect(ids == ["git-undo#8-gen1", "git-undo#8-gen2"],
            f"generate_cases() gave back {got!r:.300}. The fake model sends 3 candidates for this "
