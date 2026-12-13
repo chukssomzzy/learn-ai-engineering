@@ -205,6 +205,23 @@ requires = ["llm-structured-output"]
 live = 'uv run python work/llm-tool-calling/planner.py "Book 3 hours of python the day before my exam."'
 
 [[module]]
+slug = "llm-context"
+title = "Context engineering and memory"
+track = "LLM application engineering"
+requires = ["llm-tool-calling"]
+live = "uv run python work/llm-context/chat.py --demo"
+
+[[module]]
+slug = "llm-embeddings"
+title = "Embeddings and search"
+track = "LLM application engineering"
+requires = ["llm-context"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-embeddings/compare.py"
+live_needs = ["LLM_EMBED_MODEL"]
+
+[[module]]
 slug = "llm-vector-db"
 title = "Vector databases"
 track = "LLM application engineering"
