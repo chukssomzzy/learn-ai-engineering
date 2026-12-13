@@ -82,6 +82,7 @@ def test_search_one_lesson():
     get_model(module)
     lesson = load_corpus()[2]  # git-undo: 21 chunks
     chunks = get_chunks(module, lesson)
+    expect_metadata("chunk_lesson(lesson)", chunks, lesson)  # wrong ids first, not "same row"
     vectors = learner_embed(module, [chunk["text"] for chunk in chunks], see=TASK3)
     search = get_function(module, "search")
     what = "search(\"What does git cherry-pick do?\", chunks, vectors)"

@@ -28,7 +28,7 @@
 <details><summary>Hint 1</summary>Build the texts first, then the dictionaries. The steps are in Task 3: <code>texts = []</code>, <code>current = []</code>, a loop over <code>lesson["text"].split("\n\n")</code>, and the last chunk after the loop.</details>
 <details><summary>Hint 2: when does a chunk end?</summary>Before you add a paragraph, check <code>if current and len("\n\n".join(current + [paragraph])) > max_chars:</code>. If so, append <code>"\n\n".join(current)</code> to <code>texts</code> and empty <code>current</code>. Then append the paragraph to <code>current</code> either way. Use <code>&gt;</code>, not <code>&gt;=</code>: exactly 800 is allowed.</details>
 <details><summary>Hint 3: "trimmed (strip())"</summary>Keep the paragraphs exactly as they are: no <code>strip()</code>. Joined back with <code>"\n\n"</code>, your chunks must give the lesson's text exactly.</details>
-<details><summary>Hint 4: the dictionaries</summary><code>for n, text in enumerate(texts):</code> and append <code>{"id": f"{lesson['slug']}#{n}", "lesson": lesson["slug"], "title": lesson["title"], "track": lesson["track"], "text": text}</code>. Note the single quotes inside the f-string.</details>
+<details><summary>Hint 4: the dictionaries</summary>Start a third empty list, <code>chunks = []</code>. Then <code>for n, text in enumerate(texts):</code> and append <code>{"id": f"{lesson['slug']}#{n}", "lesson": lesson["slug"], "title": lesson["title"], "track": lesson["track"], "text": text}</code> to it, and <code>return chunks</code> after the loop. Note the single quotes inside the f-string.</details>
 
 ## Task 4: Run it on a real model
 
