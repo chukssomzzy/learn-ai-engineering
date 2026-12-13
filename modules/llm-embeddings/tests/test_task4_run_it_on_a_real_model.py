@@ -4,7 +4,7 @@ import re
 
 import numpy as np
 from _checks import (
-    ENV, HOSTED, TASK4, TWO_MODELS, explain_crash, hosted_transport, run_hosted, solution,
+    ENV, HOSTED, PROVIDERS, TASK4, explain_crash, hosted_transport, run_hosted, solution,
 )
 
 from course.embeddings import embed as course_embed
@@ -151,4 +151,4 @@ def test_live_run_is_committed():
              "compare.py sends every chunk in one request, and the provider should send one vector "
              "for each. With Gemini, use LLM_EMBED_MODEL=gemini-embedding-001: "
              "gemini-embedding-2 joins every input into ONE vector. Run "
-             f"`{RUN_IT}` again, and commit the new live_run.json.", see=TWO_MODELS)
+             f"`{RUN_IT}` again, and commit the new live_run.json.", see=PROVIDERS)

@@ -280,7 +280,7 @@ def demo(client, model, budget=BUDGET):
         print("Your provider didn't report cached tokens.")
     elif reported and not any(reported):
         print("No cached tokens: these prompts are shorter than your provider's minimum for "
-              "caching (1,024 tokens or more on real providers).")
+              "caching (512 to 4,096 tokens on real providers, depending on the model).")
 
 
 def interactive(client, model):

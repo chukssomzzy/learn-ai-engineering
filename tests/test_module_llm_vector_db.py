@@ -292,6 +292,33 @@ NO_TRANSACTION = swap(UP, '''    with conn.transaction():
         index_chunks(conn, chunks)''', '''    conn.execute("DELETE FROM chunks WHERE lesson = %s", (lesson["slug"],))
     index_chunks(conn, chunks)''')
 TRACKS = '"Git essentials", "Git, going deeper", "Python"'
+RANK_IN_PYTHON = '''def search(conn, query, k=5, track=None):
+    # Every row's vector fetched, and ranked in Python.
+    vector = embed(query)
+    sql = "SELECT id, lesson, title, track, text, embedding FROM chunks"
+    if track is not None:
+        sql += " WHERE track = %(track)s"
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(sql, {"track": track})
+        rows = cur.fetchall()
+    for row in rows:
+        row["similarity"] = float(row.pop("embedding").to_numpy() @ vector)
+    rows.sort(key=lambda row: row["similarity"], reverse=True)
+    return rows[:k]
+
+
+'''
+FILTER_IN_PYTHON = '''def search(conn, query, k=5, track=None):
+    # The nearest 1000 from every track, then filtered in Python.
+    vector = embed(query)
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute("SELECT id, lesson, title, track, text, 1 - (embedding <=> %(vector)s) AS similarity "
+                    "FROM chunks ORDER BY embedding <=> %(vector)s LIMIT 1000", {"vector": vector})
+        rows = cur.fetchall()
+    return [row for row in rows if track is None or row["track"] == track][:k]
+
+
+'''
 
 # Each entry: (search.py parts that differ from the solution, ask.py parts, the failing task,
 # message(s) that must be shown).
@@ -333,6 +360,14 @@ MISTAKES = {
                    ("embed([query]) gives a table with ONE row",)),
     "tuples": (dict(search=swap(SE, "conn.cursor(row_factory=dict_row)", "conn.cursor()")), {}, 3,
                ("tuples, so the caller can't ask for",)),
+    # Task 3: the right chunks, but ranked, limited or filtered outside SQL
+    "rank_in_python": (dict(search=RANK_IN_PYTHON), {}, 3, ("Its SQL has no ORDER BY",)),
+    "similarity_desc": (dict(search=swap(SE, "ORDER BY embedding <=> %(vector)s", "ORDER BY similarity DESC")),
+                        {}, 3, ("Its SQL sorts with ORDER BY similarity DESC",)),
+    "slice_in_python": (dict(search=swap(swap(SE, " LIMIT %(k)s", ""), "return cur.fetchall()",
+                                         "return cur.fetchall()[:k]")),
+                        {}, 3, ("Its SQL has no LIMIT",)),
+    "filter_in_python": (dict(search=FILTER_IN_PYTHON), {}, 3, ("Its SQL has no WHERE track = %(track)s",)),
     # Task 4
     "track_str": ({}, dict(model=swap(PL, f"Literal[{TRACKS}]", "str")), 4,
                   ("lets the model write any text",)),
@@ -422,13 +457,85 @@ POSITIONAL_SEARCH = '''def search(conn, query, k=5, track=None):
 '''
 
 
-def test_other_correct_solutions_pass(learner):
+CASTS_AND_ALIAS_SEARCH = '''def search(conn, query, k=5, track=None):
+    # Lower case, other names, casts, conn.execute, and the distance sorted by its alias.
+    values = {"q": embed(query), "n": k, "t": track}
+    where = "where c.track = %(t)s::text" if track is not None else ""
+    sql = f"""
+        select c.id, c.lesson, c.title, c.track, c.text,
+               1 - (c.embedding <=> %(q)s::vector) as similarity,
+               c.embedding <=> %(q)s::vector as distance
+        from chunks c
+        {where}
+        order by distance
+        limit %(n)s
+    """
+    with conn.cursor(row_factory=dict_row) as cur:
+        return cur.execute(sql, values).fetchall()
+
+
+'''
+OTHER_SOLUTIONS = {
+    "positional_and_upsert": dict(search=POSITIONAL_SEARCH, update_lesson=UPSERT_AND_TIDY),
+    "casts_and_alias": dict(search=CASTS_AND_ALIAS_SEARCH),
+}
+
+
+@pytest.mark.parametrize("name", OTHER_SOLUTIONS)
+def test_other_correct_solutions_pass(learner, name):
     start(learner, SLUG)
-    sol.write(learner, search={**sol.SEARCH_PARTS, "search": POSITIONAL_SEARCH,
-                               "update_lesson": UPSERT_AND_TIDY})
+    sol.write(learner, search={**sol.SEARCH_PARTS, **OTHER_SOLUTIONS[name]})
     sol.write_live_run(learner)
     r = check(learner)
     assert r.returncode == 0 and "✗" not in r.stdout, r.stdout
+
+
+# search()'s SQL, judged on its own (no database): what the HNSW index can use passes. Each
+# accepted shape was checked with EXPLAIN on pgvector 1.0 (SET enable_seqscan = off): it gives
+# "Index Scan using chunks_embedding_idx".
+S = "SELECT id, lesson, title, track, text, 1 - (embedding <=> %(vector)s) AS similarity FROM chunks"
+GOOD_SQL = {
+    "lesson": (S + " WHERE track = %(track)s ORDER BY embedding <=> %(vector)s LIMIT %(k)s", "Python"),
+    "no_track": (S + " ORDER BY embedding <=> %(vector)s LIMIT %(k)s", None),
+    "positional": ("SELECT id, title, track, 1 - (embedding <=> %s) AS similarity FROM chunks  "
+                   "WHERE track = %s ORDER BY embedding <=> %s LIMIT %s", "Python"),
+    "lower_case_casts_alias": ("select c.id, c.title, c.track,\n  c.embedding <=> %(q)s::vector as d\n"
+                               "from chunks c\nwhere c.track = %(t)s::text\norder by d\nlimit %(n)s",
+                               "Python"),
+    "brackets_and_asc": (S + " ORDER BY (embedding <=> %(vector)s::vector(384)) ASC LIMIT %(k)s", None),
+    "swapped": (S + " ORDER BY %(vector)s <=> embedding LIMIT %(k)s", None),
+    "column_number": ("SELECT id, embedding <=> %s AS d, title, track FROM chunks ORDER BY 2 LIMIT %s",
+                      None),
+    "optional_filter": (S + " WHERE (%(track)s::text IS NULL OR track = %(track)s) "
+                        "ORDER BY embedding <=> %(vector)s LIMIT %(k)s", "Python"),
+    "fetch_first": (S + " ORDER BY embedding <=> %(vector)s FETCH FIRST %(k)s ROWS ONLY", None),
+    "tie_break": (S + " ORDER BY embedding <=> %(vector)s, id LIMIT %(k)s", None),
+}
+BAD_SQL = {
+    "no_order": ("SELECT id, title, track, embedding FROM chunks", None, "has no ORDER BY"),
+    "similarity_desc": (S + " ORDER BY similarity DESC LIMIT %(k)s", None,
+                        "sorts with ORDER BY similarity DESC"),
+    "expression": (S + " ORDER BY 1 - (embedding <=> %(vector)s) DESC LIMIT %(k)s", None,
+                   "sorts with ORDER BY 1 - (embedding <=> %(vector)s) DESC"),
+    "no_limit": (S + " ORDER BY embedding <=> %(vector)s", None, "has no LIMIT"),
+    "no_where": (S + " ORDER BY embedding <=> %(vector)s LIMIT 1000", "Python",
+                 "has no WHERE track = %(track)s"),
+    "pasted": (S + " WHERE track = 'Python' ORDER BY embedding <=> %(vector)s LIMIT %(k)s", "Python",
+               "the track pasted into it"),
+}
+
+
+@pytest.mark.parametrize("name", GOOD_SQL)
+def test_search_sql_the_index_can_use_passes(checks, name):
+    sql, track = GOOD_SQL[name]
+    assert checks.search_sql_problem(["SET search_path = public", sql], track) is None
+
+
+@pytest.mark.parametrize("name", BAD_SQL)
+def test_search_sql_outside_the_database_is_explained(checks, name):
+    sql, track, message = BAD_SQL[name]
+    problem = checks.search_sql_problem([sql], track)
+    assert problem and message in problem, problem
 
 
 # Task 4: the live run's record, as `uv run course live` writes it (built here, never run).
@@ -637,9 +744,13 @@ def test_lesson_examples_on_a_real_database(learner):
 
         commands = re.findall(r'exec db psql -U postgres -c "(.+?)"\n```\n\n```\n(.*?)```',
                               LESSON, re.DOTALL)
-        assert len(commands) == 3, commands  # CREATE EXTENSION, extversion, the operators
+        # CREATE EXTENSION, extversion, the operators; then the two EXPLAINs, once there's a table
+        assert len(commands) == 5, commands
+        explains = [(sql, shown) for sql, shown in commands if "FROM chunks" in sql]
+        assert len(explains) == 2, explains
         for sql, shown in commands:
-            assert psql(sql).strip("\n") == shown.strip("\n"), sql
+            if (sql, shown) not in explains:
+                assert psql(sql).strip("\n") == shown.strip("\n"), sql
 
         env = {k: v for k, v in os.environ.items() if not k.startswith("LLM_")}
         env["DATABASE_URL"] = url
@@ -659,7 +770,7 @@ def test_lesson_examples_on_a_real_database(learner):
             (["How do I undo a commit?", "--track", "Python"], "search.py \"How do I undo a commit?\" --track Python\n```"),
             (["How do I undo a commit?"], "finds `git-undo`:"),
             (["How do I undo a commit?", "--track", "Git, going deeper"],
-             'with `--track "Git, going deeper"`:'),
+             'search.py "How do I undo a commit?" --track "Git, going deeper"\n   ```'),
             (["How do I catch an error?"], 'search.py "How do I catch an error?"\n```'),
         ]
         for args, marker in searches:
@@ -668,6 +779,8 @@ def test_lesson_examples_on_a_real_database(learner):
             same_output(r.stdout, block_after(marker))
         sql = "SELECT track, count(*) FROM chunks GROUP BY track ORDER BY track;"
         assert psql(sql).strip("\n") == block_after(sql + '"\n   ```').strip("\n")
+        for sql, shown in explains:  # COSTS OFF: no estimates, so the plan's text is the same
+            assert psql(sql).strip("\n") == shown.strip("\n"), sql
 
         # ask.py --demo on the fake model: the top of the lesson and Task 4
         with fake_llm(SCRIPT) as server:
