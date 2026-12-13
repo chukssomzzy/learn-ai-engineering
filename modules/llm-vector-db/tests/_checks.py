@@ -217,8 +217,11 @@ def call_learner(what, func, *args, **kwargs):
     except NotImplementedError as exc:
         where = raised_in(exc) or ""
         task, see = OWNER.get(where, ("", PROJECT))
-        fail(f"{what} uses {where}(), which isn't written yet. Replace its `raise "
-             f"NotImplementedError` line with your code{' (' + task + ')' if task else ''}.", see=see)
+        itself = what.startswith(f"{where}(")
+        start = f"{where}() isn't written yet" if itself else \
+            f"{what} uses {where}(), which isn't written yet"
+        fail(f"{start}. Replace its `raise NotImplementedError` line with your "
+             f"code{' (' + task + ')' if task else ''}.", see=see)
     except FriendlyFailure:
         raise
     except SystemExit as exc:
@@ -653,6 +656,9 @@ def db_error_hint(exc: BaseException, track: str | None = None) -> str | None:
     """The best explanation of a database error the learner's code raised, or None."""
     message = str(exc)
     name = type(exc).__name__
+    if "does not have dimensions" in message:
+        return ("The embedding column is vector, with no size, so pgvector can't index it. Give "
+                f"it the model's size: embedding vector({DIMENSIONS}) NOT NULL.", TABLE)
     if "vector type not found" in message:
         return ("register_vector(conn) looks up the vector type, which only exists once the "
                 "extension does. Run conn.execute(\"CREATE EXTENSION IF NOT EXISTS vector\") "

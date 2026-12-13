@@ -41,7 +41,7 @@ chunks), *Multi-service apps with Docker Compose* (`compose.yaml`, `.env`,
 health checks, named volumes) and *Structured output* (`response_format` and
 Pydantic schemas). Docker Compose is an optional module in the Python track,
 but this track needs Docker working: if you skipped it, read its *Your first
-compose.yaml* to *Named volumes* sections first.
+compose.yaml* to *Named volumes: keeping the data* sections first.
 
 Start the module now, so your files are ready while you read:
 

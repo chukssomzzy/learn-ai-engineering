@@ -168,16 +168,18 @@ def test_each_task_version_passes_its_own_task(learner):
     start(learner, SLUG)
     titles = ["Start it with Compose", "Index the lesson chunks", "Query with a metadata filter",
               "Run it on a real model"]
-    versions = [({}, {}, "connect() uses"), (sol.SEARCH_TASK2, {}, "search(conn, "),
-                (sol.SEARCH_TASK3, {}, "SearchPlan"),
-                (sol.SEARCH_TASK3, sol.ASK_PARTS, "There's no work/llm-vector-db/live_run.json yet")]
-    for n, (search, ask, message) in enumerate(versions, start=1):
+    # (search.py parts, ask.py parts, the first task that fails, a message it shows)
+    versions = [({}, {}, 2, "isn't written yet"), (sol.SEARCH_TASK2, {}, 3, "isn't written yet"),
+                (sol.SEARCH_TASK3, {}, 4, "I can't find SearchPlan in ask.py"),
+                (sol.SEARCH_TASK3, sol.ASK_PARTS, 4,
+                 "There's no work/llm-vector-db/live_run.json yet")]
+    for search, ask, failing, message in versions:
         sol.write(learner, search=search, ask=ask)
         r = check(learner)
-        for done in range(n):
-            assert f"✓ Task {done + 1}: {titles[done]}" in r.stdout, (n, r.stdout)
-        assert f"✗ Task {n + 1}: {titles[n]}" in r.stdout, (n, r.stdout)
-        assert message in r.stdout, (n, r.stdout)
+        for done in range(1, failing):
+            assert f"✓ Task {done}: {titles[done - 1]}" in r.stdout, (failing, r.stdout)
+        assert f"✗ Task {failing}: {titles[failing - 1]}" in r.stdout, (failing, r.stdout)
+        assert message in r.stdout, (failing, r.stdout)
 
 
 def test_a_tracked_env_file_fails_task_1(learner):
