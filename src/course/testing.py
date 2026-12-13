@@ -350,6 +350,18 @@ def fake_model_names() -> set[str]:
     return names
 
 
+def live_needs(slug: str) -> tuple[str, ...]:
+    """The variables a module's live run needs besides the usual three: its `live_needs` in the
+    course's curriculum.toml. Empty if the module (or the file) isn't there."""
+    from course.config import load_curriculum
+
+    try:
+        modules = load_curriculum(module_dir().parents[1])
+    except (KeyError, OSError, ValueError):  # no COURSE_MODULE_DIR, no file, or not TOML
+        return ()
+    return next((m.live_needs for m in modules if m.slug == slug), ())
+
+
 def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | None = None) -> dict:
     """The learner's committed work/<slug>/live_run.json, checked; fails kindly otherwise.
 
@@ -365,10 +377,14 @@ def expect_live_run(slug: str | None = None, *, min_calls: int = 1, see: str | N
     run_it = f"uv run course live {slug}"
     committed = git_ok("cat-file", "-e", f"HEAD:{rel}")
     if not committed and not (work_root() / rel).is_file():
+        from course.live import VARIABLES, needs_hint
+
+        needs = live_needs(slug)
+        names = [*VARIABLES, *(n for n in needs if n not in VARIABLES)]
         fail(f"There's no {rel} yet. Fill in the .env at the top of the course folder (next "
-             "to curriculum.toml, not the one in work/) with your provider's LLM_BASE_URL, "
-             f"LLM_API_KEY and LLM_MODEL, run `{run_it}`, then commit the {rel} it writes.",
-             see=see)
+             f"to curriculum.toml, not the one in work/) with your provider's "
+             f"{', '.join(names[:-1])} and {names[-1]}, run `{run_it}`, then commit the {rel} "
+             "it writes." + needs_hint(needs), see=see)
     if not committed:
         fail(f"{rel} isn't committed yet, and the check reads what you committed (GitHub never "
              f"sees your disk). Run: git add {rel} && git commit -m \"Live run of {slug}\"",

@@ -627,6 +627,8 @@ OPTIONAL_MISTAKES = {
     "uses_the_constant": (dict(sol.PARTS, ask=swap(sol.ASK, 'chunks[0]["score"] < min_score', 'chunks[0]["score"] < MIN_SCORE')),
                           ["Use the parameter min_score"]),
     "no_check_in_ask": (dict(sol.PARTS, ask=A3), ["asked the model, but the best chunk"]),
+    "checks_the_worst_chunk": (dict(sol.PARTS, ask=swap(sol.ASK, 'chunks[0]["score"] < min_score', 'chunks[-1]["score"] < min_score')),
+                               ["Compare the best chunk's score, chunks[0][\"score\"]"]),
 }
 
 

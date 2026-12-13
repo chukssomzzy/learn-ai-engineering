@@ -121,7 +121,8 @@ def open_database():
         sys.exit(f"Your database has no chunks table yet. {fill}")
     except psycopg.OperationalError as err:
         sys.exit(f"I can't reach your database ({str(err).strip().splitlines()[0]}). Start it "
-                 "first, in the course folder: docker compose -f work/llm-vector-db/compose.yaml up -d")
+                 "first, in the course folder: "
+                 "docker compose -f work/llm-vector-db/compose.yaml up -d --wait")
     if count == 0:
         sys.exit(f"Your chunks table is empty. {fill}")
     return conn

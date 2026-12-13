@@ -17,9 +17,10 @@ Embedded 256 chunks in 9 seconds.
 ```
 
 Each line is a piece of a lesson (a **chunk**), with a score: the higher, the
-closer its meaning to the question. The search in modules 32 to 34 (a vector
-database, a question-answering bot, and measuring it) all starts from what you
-build here.
+closer its meaning to the question. The later modules *Vector databases*,
+*Retrieval-augmented generation (RAG)* and *Evals 1: test sets and metrics*
+(a vector database, a question-answering bot, and measuring it) all start from
+the search you build here.
 
 The model runs **on your own computer**: a small open model, downloaded once,
 free to run, no key. In the last required task you'll also ask a **hosted**
@@ -64,7 +65,9 @@ As in earlier modules, there are three kinds of code block:
 An **embedding** is a list of numbers that stands for the meaning of a text.
 The list is also called a **vector**. An **embedding model** is a neural
 network trained to make these vectors: it reads a text and gives back its
-vector, the same one every time for the same text.
+vector. The same text gets the same vector every time, on the same computer
+with the same version of the model (another computer can differ in the last
+few digits: see *Why the scores are rounded*).
 
 The model was trained on millions of pairs of texts that belong together, like
 a question and its answer, so that their vectors end up close, while texts
@@ -130,6 +133,9 @@ Three things in that line matter:
   Every later run reads it from there, with no network. `uv run course models`
   did that download for you. Loading it still takes a few seconds each time a
   program starts, because PyTorch and the weights must be read into memory.
+  You may see a warning about **unauthenticated requests** to the HF Hub,
+  saying to set a `HF_TOKEN`. Ignore it: this model is public, so no token is
+  needed.
 - **`revision=...` pins it.** A model on Hugging Face is a Git repository, and
   its owners can push new commits. Without `revision`, you get whatever its
   main branch holds today, and if the weights ever change, every score and
@@ -282,7 +288,8 @@ When both vectors are 1 long, the bottom of the cosine is 1 × 1 = 1, so the
 cosine is just `a @ b`, the dot product. That's why you embed with
 `normalize_embeddings=True`: from then on, **the dot product is the cosine
 similarity**, and scoring a whole array of chunks is one `@`. Every vector
-database (module 32) has a choice between these two for the same reason.
+database (the next module, *Vector databases*) has a choice between these two
+for the same reason.
 
 With this model, real scores are rarely below 0.3: unrelated texts land around
 0.4 to 0.6, and a good match around 0.7 to 0.9. Only the **order** matters, not
@@ -333,6 +340,19 @@ best = pairs[:k]
   a small function you write: `def get_score(pair): return pair[0]`.
 - `pairs[:k]` keeps the first k.
 
+### What embeddings are bad at
+
+A vector holds a text's gist, not its exact words, so semantic search is weak
+where the exact words matter: an error code, a version number, a name, a
+command's flag. It's also weak on **negation**: "commands that don't change
+the history" and "commands that change the history" mean opposite things but
+use the same words, so their vectors land close. And search **always** gives
+back k chunks: ask something no lesson answers, and you still get the nearest
+three, with ordinary-looking scores. That's why the *Retrieval-augmented
+generation (RAG)* module adds a threshold, below which the bot says "I don't
+know". Real systems often add keyword search to vector search (**hybrid
+search**) for the exact words; *Retrieval tuning* tries it.
+
 ## Chunking a lesson
 
 A lesson is far too long to be one vector: the model reads only its first 512
@@ -346,8 +366,9 @@ course folder: eight lessons, one JSON object per line, each with its `slug`
 It's a **frozen** copy: it never changes when the lessons do, so the results in
 this lesson stay true. Your starter's `load_lessons()` reads it.
 
-There are many ways to chunk. This course uses one, the same in modules 31 to
-34, so that every module agrees on what chunk `git-undo#3` is:
+There are many ways to chunk. This course uses one, the same in this module
+and the retrieval modules after it, so that every module agrees on what chunk
+`git-undo#3` is:
 
 1. **Split the text into paragraphs** on blank lines:
    `lesson["text"].split("\n\n")`. A blank line is two line breaks in a row,
@@ -379,8 +400,15 @@ paragraphs keeps each chunk's meaning whole. Why 800 characters? About 200
 tokens: small enough to be about one thing, big enough to hold an answer.
 Other common choices cut every N characters, often with an **overlap** (the
 end of one chunk repeated at the start of the next, so an idea cut in two still
-appears whole somewhere), or cut at headings or sentences. Module 35 measures
-these against each other. Here, keep it simple: paragraphs, packed up to 800.
+appears whole somewhere), or cut at headings or sentences. *Retrieval tuning*,
+later in the course, measures these against each other. Here, keep it simple:
+paragraphs, packed up to 800.
+
+This simple chunker has two weak spots. A code example with a blank line in it
+gets split like any other paragraphs. And a chunk carries none of the lesson's
+headings, so a chunk that says "run it again" doesn't say what "it" is. Real
+pipelines split on the Markdown's structure (headings, whole code blocks) and
+add each chunk's heading to its text.
 
 The eight lessons give **256 chunks**.
 
@@ -406,13 +434,14 @@ a cent, **once**. After that, each question costs only its own few tokens.
 Sending all eight lessons to a chat model with every question instead would
 cost about $0.04 per question at `gpt-5.4-mini`'s price, every time. Search
 picks the few chunks that matter, so only those need to go to a chat model:
-module 33 does exactly that.
+*Retrieval-augmented generation (RAG)* does exactly that.
 
 What you pay for with embeddings is mostly time: the whole collection must be
 embedded once, and **again** whenever you change the model or the chunking,
 because vectors from different models, or of different chunks, don't mix (see
 *Two models, two spaces*). Your `search.py` re-embeds every chunk each time it
-runs. Module 32 stores the vectors in a database, so they're computed once.
+runs. The next module, *Vector databases*, stores the vectors in a database,
+so they're computed once.
 
 ## Start the fake model
 
@@ -657,6 +686,10 @@ back).
 
 Don't leave test lines like `print(embed(...))` at the bottom of `search.py`.
 The checks load your whole file, and a stray line runs as soon as it loads.
+Here it loads the model before the checks can see how `load_model()` makes
+it, so they say the model was loaded while `search.py` was being read. The
+same happens with `SentenceTransformer(...)` outside `load_model`: make the
+model only inside it.
 
 ## Reading an error
 
@@ -668,6 +701,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `ModuleNotFoundError: No module named 'sentence_transformers'` (or `'torch'`, `'numpy'`) | The packages aren't installed: a plain `uv sync`, or a rebuilt Codespace, removes them. In the course folder: `uv sync --group retrieval`. |
 | `OSError: We couldn't connect to 'https://huggingface.co' ...` | The model isn't downloaded, and there's no network (or `HF_HUB_OFFLINE=1` is set). Run `uv run course models` once while online. If you get it only in the checks, pin the revision: `revision=REVISION`. |
 | `ValueError: matmul: Input operand 1 has a mismatch in its core dimension 0 ...` | `@` on vectors of different lengths: from two different models (see *Two models, two spaces*), or a vector the wrong way round. |
+| `NameError: name 'get_score' is not defined` (or another name) | Python doesn't know that name where it's used: it's spelled differently, or it was made inside another function (or at an earlier `>>>` prompt you've left). `get_score` goes at the left edge, after `rank`. |
 | `TypeError: unsupported operand type(s) for @: 'list' and 'list'` | `@` needs NumPy arrays, not lists: `np.array(...)`. |
 | `TypeError: string indices must be integers, not 'str'` | That's a string, not a chunk dictionary: are `pairs` `(score, chunk)`, in that order? |
 | `httpx.ConnectError: [Errno 61] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The number is 111 on Linux.) |
@@ -823,16 +857,19 @@ paragraph after it is long: together they'd pass 800.
    of the chunk you're filling).
 2. Loop over the paragraphs, `for paragraph in lesson["text"].split("\n\n"):`.
    Inside: if `current` isn't empty and adding the paragraph would make it too
-   long, `len("\n\n".join(current + [paragraph])) > max_chars`, then the chunk
-   is done: `texts.append("\n\n".join(current))` and `current = []`. Either
-   way, then `current.append(paragraph)`.
-3. After the loop, the last chunk is still in `current`: if it isn't empty,
-   append it to `texts` too.
-4. Make the dictionaries: loop with `for n, text in enumerate(texts):` and
-   append `{"id": f"{lesson['slug']}#{n}", "lesson": lesson["slug"],
-   "title": lesson["title"], "track": lesson["track"], "text": text}` to a
-   list of chunks. Return that list. (`enumerate` counts from 0, as the ids
-   do.) Use the parameter `max_chars`, not 800.
+   long, the chunk is done:
+   `if current and len("\n\n".join(current + [paragraph])) > max_chars:`
+   (an empty list counts as false, so `if current` means "if `current` isn't
+   empty"). Then, indented under that `if`,
+   `texts.append("\n\n".join(current))` and `current = []`. Either way, after
+   the `if` (not indented under it), `current.append(paragraph)`.
+3. After the loop, the last chunk is still in `current`: `if current:`, append
+   `"\n\n".join(current)` to `texts` too.
+4. Make the dictionaries. Start a third empty list, `chunks = []`. Loop with
+   `for n, text in enumerate(texts):` and append `{"id": f"{lesson['slug']}#{n}",
+   "lesson": lesson["slug"], "title": lesson["title"], "track": lesson["track"],
+   "text": text}` to `chunks`. Then `return chunks`. (`enumerate` counts from 0,
+   as the ids do.) Use the parameter `max_chars`, not 800.
 5. Try the examples above, then search from the terminal:
 
    ```bash
@@ -852,7 +889,8 @@ paragraph after it is long: together they'd pass 800.
 Look closely at what comes back. The results are often good, but not always
 the chunk you'd pick: a chunk of exercise instructions can outrank the
 explanation, and scores sit close together. Real search has the same
-problems. Modules 34 and 35 measure them, and fix some.
+problems. *Evals 1: test sets and metrics* and *Retrieval tuning*, later in
+the course, measure them, and fix some.
 
 Commit and push:
 
@@ -884,8 +922,9 @@ it on a real provider.
        return np.array(vectors)
    ```
 
-   Try it: `client, model = connect()`, then
-   `embed_hosted(client, model, ["How do I undo a commit?"]).shape`, which
+   Try it at the `>>>` prompt (see *Try your function*), with the fake model
+   still running in your second terminal: type `client, model = connect()`,
+   then `embed_hosted(client, model, ["How do I undo a commit?"]).shape`, which
    should be `(1, 384)` on the fake.
 3. **Run the comparison on the fake model**, in the course folder:
 
@@ -972,14 +1011,18 @@ it on a real provider.
    `work/llm-embeddings/live_run.json`: for each request, the status, the
    model, the tokens and a note like `21 vectors of 3072 numbers`. It never
    records your key, your texts or the vectors.
-7. **Commit the record**, check, and push:
+7. **Commit your code and the record**, check, and push:
 
    ```bash
-   git add work/llm-embeddings/live_run.json
+   git add work/llm-embeddings
    git commit -m "llm-embeddings: run on a real model"
    uv run course check llm-embeddings
    git push
    ```
+
+   `git add work/llm-embeddings` adds `search.py`, with your `embed_hosted`,
+   and `live_run.json`. Your `.env` files stay out: Git ignores them (see
+   *Your .env file*).
 
    The check wants two answered requests (`"status": 200`) to an
    `/embeddings` endpoint, with more than one vector in a reply.

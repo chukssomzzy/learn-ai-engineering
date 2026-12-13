@@ -15,6 +15,7 @@
 <details><summary>Hint 2: load_model</summary><code>return SentenceTransformer(MODEL_NAME, revision=REVISION, device="cpu")</code>, indented under the docstring. Keep <code>@cache</code> on the line just above <code>def load_model():</code>.</details>
 <details><summary>Hint 3: embed</summary><code>model = load_model()</code>, then <code>return model.encode(texts, normalize_embeddings=True)</code>. Give back the array itself: no <code>.tolist()</code>, no loop over the texts.</details>
 <details><summary>Hint 4: "doesn't say device="cpu""</summary>Without it, sentence-transformers uses a graphics chip if it finds one, and the numbers differ a little from everyone else's. Add <code>device="cpu"</code> inside <code>SentenceTransformer(...)</code>.</details>
+<details><summary>Hint 5: "loaded the model while it was being read", or "outside load_model"?</summary>Code at the left edge of <code>search.py</code>, outside every function, runs as soon as the file is read. Delete any test line at the bottom, like <code>print(embed([...]).shape)</code>, and any <code>MODEL = SentenceTransformer(...)</code> outside <code>load_model</code>: make the model only inside <code>load_model</code>, on its <code>return</code> line. Try things at the <code>&gt;&gt;&gt;</code> prompt instead.</details>
 
 ## Task 2: Rank chunks by similarity
 
@@ -28,7 +29,7 @@
 <details><summary>Hint 1</summary>Build the texts first, then the dictionaries. The steps are in Task 3: <code>texts = []</code>, <code>current = []</code>, a loop over <code>lesson["text"].split("\n\n")</code>, and the last chunk after the loop.</details>
 <details><summary>Hint 2: when does a chunk end?</summary>Before you add a paragraph, check <code>if current and len("\n\n".join(current + [paragraph])) > max_chars:</code>. If so, append <code>"\n\n".join(current)</code> to <code>texts</code> and empty <code>current</code>. Then append the paragraph to <code>current</code> either way. Use <code>&gt;</code>, not <code>&gt;=</code>: exactly 800 is allowed.</details>
 <details><summary>Hint 3: "trimmed (strip())"</summary>Keep the paragraphs exactly as they are: no <code>strip()</code>. Joined back with <code>"\n\n"</code>, your chunks must give the lesson's text exactly.</details>
-<details><summary>Hint 4: the dictionaries</summary><code>for n, text in enumerate(texts):</code> and append <code>{"id": f"{lesson['slug']}#{n}", "lesson": lesson["slug"], "title": lesson["title"], "track": lesson["track"], "text": text}</code>. Note the single quotes inside the f-string.</details>
+<details><summary>Hint 4: the dictionaries</summary>Start a third empty list, <code>chunks = []</code>. Then <code>for n, text in enumerate(texts):</code> and append <code>{"id": f"{lesson['slug']}#{n}", "lesson": lesson["slug"], "title": lesson["title"], "track": lesson["track"], "text": text}</code> to it, and <code>return chunks</code> after the loop. Note the single quotes inside the f-string.</details>
 
 ## Task 4: Run it on a real model
 
