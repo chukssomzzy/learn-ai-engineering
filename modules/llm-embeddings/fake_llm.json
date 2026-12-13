@@ -1,0 +1,8 @@
+{
+  "description": "Embeddings and search, module 31 (llm-embeddings): only /v1/embeddings is used, with real vectors from the course's model under the name course-embed. The chat default only explains that.",
+  "model": "course-model",
+  "embedding_models": ["course-embed"],
+  "default": {
+    "text": "I'm the course's fake model for llm-embeddings. This module only uses embeddings: POST /v1/embeddings with the model course-embed."
+  }
+}

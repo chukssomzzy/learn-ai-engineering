@@ -968,3 +968,9 @@ def test_prompt_cache_on_messages_needs_cache_control():
         cached = usage["cache_read_input_tokens"]
         assert cached >= 1024 and cached % 128 == 0
         assert 0 < usage["input_tokens"] < 160  # only the part that wasn't read from the cache
+
+
+def test_a_doubled_v1_names_the_endpoint_that_was_asked_for():
+    from course.fake_llm import unknown_url_message
+    assert "add only /chat/completions" in unknown_url_message("POST", "/v1/v1/chat/completions")
+    assert "add only /embeddings" in unknown_url_message("POST", "/v1/v1/embeddings")

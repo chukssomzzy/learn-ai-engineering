@@ -1,0 +1,99 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: token
+  prompt: Which pgvector operator gives the cosine distance between two vectors? (Type the operator
+    itself.)
+  see: lesson.md#nearest-neighbours-in-sql
+  salt: dfe5d032
+  answers:
+  - a9d8cf549e92b3f62debb0f5eb7e41df8c2a1aaeb1ab3fc473fa7fabdf2f607a
+- id: q2
+  type: token
+  prompt: For one chunk, `embedding <=> %(vector)s` is 0.25. What is that chunk's cosine similarity
+    to the query? (A number.)
+  see: lesson.md#nearest-neighbours-in-sql
+  salt: 06da1c42
+  answers:
+  - 92eced27b9624c3faebc474342496b7c169d78e5657dee24d54c8ed26938c9ec
+  - d149f88d90dc924fd7a7a5beefd9ebb26412a6e05754a07787f445f51cd0e69c
+- id: q3
+  type: choice
+  prompt: 'The table has `CREATE INDEX ... USING hnsw (embedding vector_cosine_ops)`. Which query can
+    that index speed up?'
+  options:
+    a: '`... ORDER BY embedding <-> %(vector)s LIMIT 5`'
+    b: '`... ORDER BY 1 - (embedding <=> %(vector)s) DESC LIMIT 5`'
+    c: '`... ORDER BY embedding <=> %(vector)s LIMIT 5`'
+    d: '`... ORDER BY embedding <=> %(vector)s DESC LIMIT 5`'
+  see: lesson.md#indexes-exact-and-approximate-search
+  salt: 5071a191
+  answers:
+  - 152ed1af1159926888da01b025805726afe26032509a70c70e70305285815b14
+- id: q4
+  type: multi
+  prompt: Which of these are true of the HNSW index on your chunks table? (Pick every one that is,
+    e.g. `a,b`.)
+  options:
+    a: It's approximate, so now and then it can miss one of the true nearest rows
+    b: With only 256 rows, Postgres may read every row instead of using it
+    c: It only helps a query that sorts by the distance it was built for
+    d: It makes the search exact, where a search without it is approximate
+  see: lesson.md#indexes-exact-and-approximate-search
+  salt: 24036a37
+  answers:
+  - 0db4ea20d12a19e72e1262e63bd560e3908d266131acee282f281c6f2d85e688
+- id: q5
+  type: choice
+  prompt: 'Why does `search` pass the track as `%(track)s`, instead of pasting it into the SQL with an
+    f-string?'
+  options:
+    a: Placeholders make Postgres use the HNSW index
+    b: psycopg sends it apart from the SQL, so its characters can't change the query
+    c: An f-string can't hold a comma, as in `Git, going deeper`
+    d: '`register_vector` only works with placeholders'
+  see: lesson.md#values-go-in-placeholders
+  salt: b163526f
+  answers:
+  - 3a6bb0b964d650546014bfbd89d6bba01b2601a08fbc55566ae16feef8429d25
+- id: q6
+  type: choice
+  prompt: '`update_lesson` deletes a lesson''s rows and inserts its new chunks inside `with
+    conn.transaction():`. The delete works, then the insert raises an error. What is in the table
+    afterwards, for that lesson?'
+  options:
+    a: No rows at all, because the delete ran
+    b: Its old rows, unchanged, because the whole transaction was rolled back
+    c: The new chunks that were inserted before the error
+    d: Its old rows and some of the new ones
+  see: lesson.md#updating-a-lesson-transactions
+  salt: d721b8d1
+  answers:
+  - 6f54522a1d19b1979a24a55874bf3639881e11365925776ef6bd76df1c19ed0e
+- id: q7
+  type: choice
+  prompt: 'You started the database once, then changed `POSTGRES_PASSWORD` in `.env` and ran `up`
+    again. Now connecting says `password authentication failed for user "postgres"`. Why?'
+  options:
+    a: Compose doesn't read `.env` on the second `up`
+    b: The password needs a `$` in front of it in `DATABASE_URL`
+    c: Postgres set its password the first time, on the empty volume, and the volume still holds
+      that one
+    d: The health check changed the password
+  see: lesson.md#reading-an-error
+  salt: 945a0681
+  answers:
+  - f2c425a731cf75fb416337468e8a98142549902f56401c4b253bfcfd4ee5f6fe
+- id: q8
+  type: choice
+  prompt: '`SearchPlan` has `track: Literal["Git essentials", "Git, going deeper", "Python"] | None`.
+    Why list the exact names, rather than `track: str | None`?'
+  options:
+    a: A name not exactly as in the table, like `Git`, would match no rows
+    b: Pydantic can't validate a plain `str`
+    c: A `Literal` lets Postgres use the HNSW index for the filter
+    d: Without it, the model would answer in plain text, not JSON
+  see: lesson.md#self-querying-the-model-writes-the-filter
+  salt: 35b184c6
+  answers:
+  - e1827a961f124085e694f314778ae10ad3f6389a61e0e4bc4823e0605acb58b8
