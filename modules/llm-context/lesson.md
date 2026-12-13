@@ -270,6 +270,13 @@ than** the budget. If even the system prompt and the newest message are over
 the budget, `trim` keeps them anyway, and the request goes over. (The API
 answers 400 only if it's bigger than the whole context window.)
 
+**Where this breaks: tool calls.** Sam has no tools, so a turn is exactly
+two messages. In a program with tools (as in *Tool calling*), one turn can be
+a user message, an assistant message with `tool_calls`, a `tool` message for
+each call, then the answer. There, a turn runs from one user message to just
+before the next, and you drop it all together. Never split an assistant
+`tool_calls` message from its `tool` results: the provider answers 400.
+
 Dropping is cheap and simple, but the model forgets. Ada said her name in
 the first turn: drop that turn, and Sam no longer knows it.
 
@@ -337,6 +344,13 @@ request makes it more expensive. So compact in **batches**:
 Trimming to half leaves room: the next few turns fit without another
 summary. (`//` divides and drops the remainder: `280 // 2` is `140`.) If you
 trimmed only to the budget, almost every turn would need a new summary.
+
+The budget must hold more than the turns: the system message (with the
+memory and the summary in it), the turns, and room for the reply. Sam's
+instructions, the demo's three facts and its summary add up to 152 tokens,
+more than half of 280, before a single turn. So in a longer chat, with a
+budget that small, Sam would summarise nearly every turn. A real budget is
+many times that fixed part.
 
 ## Remembering across sessions
 
@@ -805,10 +819,17 @@ fastest holds a day's name, so runs[day] < fastest compares minutes with text. C
    ```python
    if count(messages) > budget:
        kept, dropped = trim(messages, budget // 2)
-       session["summary"] = summarise(client, model, session["summary"], dropped)
+       if dropped:
+           session["summary"] = summarise(client, model, session["summary"], dropped)
        session["history"] = kept[1:]
        messages = build_messages(session)
    ```
+
+   `if dropped:` skips the summary when `trim` dropped nothing. That happens
+   when the request is only the system message and the newest message, and
+   they're over the budget on their own (a long first message, or a lot of
+   memory). `trim` never drops those two, so there's nothing to summarise, and
+   the call would be wasted.
 
 4. Try the example above, and watch the fake model's terminal: one request per
    message, plus one `summary-ada-code` before the fourth answer. Then check.
@@ -826,7 +847,10 @@ them (see *Remembering across sessions*):
 "You're Ada! You learn Python for about an hour each evening, and you're building an app that tracks your running times."
 ```
 
-(Run the first line after Task 2's example, in the same session.)
+`remember` needs a session with Ada's chat in it. So in a fresh
+`python -i`, after the two lines, run all of Task 2's example first (the
+`for` loop, then `DEMO_FIRST[3]`), then these lines. Without Ada's chat, the
+fake gives other facts, and Sam doesn't know her.
 
 1. Under `# Task 3:`, at the left edge, write `Facts` and `FACTS_FORMAT`, as
    in *Extracting facts with structured output*.
@@ -900,8 +924,22 @@ message (with the memory), so nothing matches either.
 
 1. `build_messages(session)`: move the memory's lines up, **before** the
    summary's: `SYSTEM`, then the memory, then the summary.
-2. In `send`, put the time at the front of the user's message:
-   `{"role": "user", "content": f"[{now()}] {text}"}`.
+2. In `send`, put the time at the front of the user's message, in the line
+   that appends it to the history:
+
+   ```python
+   session["history"].append({"role": "user", "content": f"[{now()}] {text}"})
+   ```
+
+   The stamp is stored in `session["history"]`, so every later request sends
+   the same text again. Don't add it only to the request you send: the next
+   request would then hold the message without its stamp, and its start
+   would no longer match.
+
+   The stamp adds 18 tokens to each user message, so the chat goes over the
+   budget sooner. With a budget of 200, Task 2's example now summarises at
+   the third message as well as the fourth: the answers stay the same, but
+   `session["summary"]` is a different one from the lesson's.
 3. In `send`, after the answer is appended, keep the reply's usage:
    `session["usage"].append(response.get("usage") or {})`.
 4. `cached_tokens(usage)`: the two lines from *Reading cached tokens*, with a
@@ -930,7 +968,7 @@ model, the tokens used (with the cached tokens, if the provider reports them),
 how many messages were sent, and the first 300 characters of the reply. It
 never records your key, or the messages you sent.
 
-The demo makes about 8 requests: 6 turns, one or two summaries (a real
+The demo makes about 8 requests: 6 turns, one or more summaries (a real
 model's longer answers can fill the budget sooner), and the facts. `chat()`
 waits and retries if the free tier answers 429.
 
@@ -945,7 +983,7 @@ waits and retries if the free tier answers 429.
 
    No key, or don't want one? Use Ollama: see the end of this task.
 2. **Fill in `.env` at the top of the course folder**, next to
-   `pyproject.toml` (not the one in `work/llm-context/`: that one stays on
+   `curriculum.toml` (not the one in `work/llm-context/`: that one stays on
    the fake model). Make it by copying the example, and check that Git ignores
    it **before** your key goes in. In the course folder:
 
@@ -995,8 +1033,12 @@ waits and retries if the free tier answers 429.
    ```
 
    The check wants at least 6 answered requests (`"status": 200` in the
-   record), and at least one that sent an earlier turn along with the new
-   message. It doesn't need any cached tokens: that depends on the provider.
+   record), and proof that Sam sent the conversation so far: a request that
+   held an earlier turn along with the new message. If the answers were so
+   long that every turn went over the budget, no request holds one, but each
+   turn after a session's first is summarised: 10 or more answered requests
+   prove it too. It doesn't need any cached tokens: that depends on the
+   provider.
 
 If the run stops with 429 even after `chat()`'s retries, the free tier's limit
 was hit: wait a minute and run it again. 401 or 403 means the key is wrong.
@@ -1007,9 +1049,10 @@ provider sent, which the run prints.
 **What to notice**
 
 - **The answers are longer.** A real model writes more than the fake's short
-  replies, so the budget fills sooner, and there may be two summaries. Look
+  replies, so the budget fills sooner, and there may be more summaries. Look
   at `message_count` in the record: it grows by 2 each turn, then drops after
-  each summary.
+  each summary. If every answer is long, every turn after a session's first
+  is over the budget, and `message_count` stays at 2.
 - **Did it keep the name?** The fourth turn asks for Ada's name after a
   summary. Read the summary the demo printed: is the name in it? A summary
   prompt that says what to keep matters.
@@ -1052,7 +1095,11 @@ your code runs on, so Ollama must run **there**:
 ### Task 6: Measure what it saves
 
 This task is **optional**: the module is complete without it, and finishing it
-earns a ⭐ on your progress page.
+earns a ⭐ on your progress page. You can do it any time after Task 4: it
+needs only your `cached_tokens`, not the real model. `uv run course check`
+gives it a ✓ as soon as it passes, but shows what's wrong with it only once
+every required task, Task 5 included, is done. Until then, if it doesn't pass
+yet, it shows only `☆ Task 6 (optional)`.
 
 `saving(usages, price, cached_price)` works out the dollars caching saved over
 a list of replies' usage (see *What caching saves*):
