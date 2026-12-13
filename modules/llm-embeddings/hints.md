@@ -15,6 +15,7 @@
 <details><summary>Hint 2: load_model</summary><code>return SentenceTransformer(MODEL_NAME, revision=REVISION, device="cpu")</code>, indented under the docstring. Keep <code>@cache</code> on the line just above <code>def load_model():</code>.</details>
 <details><summary>Hint 3: embed</summary><code>model = load_model()</code>, then <code>return model.encode(texts, normalize_embeddings=True)</code>. Give back the array itself: no <code>.tolist()</code>, no loop over the texts.</details>
 <details><summary>Hint 4: "doesn't say device="cpu""</summary>Without it, sentence-transformers uses a graphics chip if it finds one, and the numbers differ a little from everyone else's. Add <code>device="cpu"</code> inside <code>SentenceTransformer(...)</code>.</details>
+<details><summary>Hint 5: "loaded the model while it was being read", or "outside load_model"?</summary>Code at the left edge of <code>search.py</code>, outside every function, runs as soon as the file is read. Delete any test line at the bottom, like <code>print(embed([...]).shape)</code>, and any <code>MODEL = SentenceTransformer(...)</code> outside <code>load_model</code>: make the model only inside <code>load_model</code>, on its <code>return</code> line. Try things at the <code>&gt;&gt;&gt;</code> prompt instead.</details>
 
 ## Task 2: Rank chunks by similarity
 
