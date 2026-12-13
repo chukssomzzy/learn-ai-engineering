@@ -62,8 +62,8 @@ RAG is three steps, one after the other, for every question:
 
 1. **Retrieve.** Search your documents for the pieces closest in meaning to
    the question. Here the documents are eight of the course's lessons, cut
-   into 256 **chunks** of at most 800 characters, and the search compares
-   embeddings (lists of numbers that capture meaning) with cosine similarity.
+   into 256 **chunks** of about 800 characters (a longer paragraph stays
+   whole), and the search compares embeddings (lists of numbers that capture meaning) with cosine similarity.
    You keep the best few: the **top k** (here k is 4).
 2. **Augment.** Build a prompt that holds those chunks, clearly marked off,
    and the question, with an instruction: answer only from the chunks.
@@ -199,7 +199,8 @@ Your starter has two files of given code:
   You don't change it.
   - `load_lessons()` reads the lessons from `data/course-lessons.jsonl`.
   - `chunk_lesson(lesson)` cuts one into chunks: its paragraphs, packed in
-    order into chunks of at most 800 characters.
+    order into chunks of about 800 characters (a longer paragraph stays
+    whole).
   - `embed(texts)` turns texts into vectors with `BAAI/bge-small-en-v1.5`, a
     small embedding model that runs on your CPU. It's pinned to one revision,
     so the scores in this lesson never change under you.
@@ -229,6 +230,9 @@ it **once** per session and keep it in a variable:
 >>> index["chunks"][0]["id"], index["chunks"][0]["title"]
 ('git-commits#0', 'Commits and history')
 ```
+
+You may see a warning about **unauthenticated requests** to the HF Hub, saying
+to set a `HF_TOKEN`. Ignore it: this model is public, so no token is needed.
 
 The index is a dictionary of two things, in the same order: `"chunks"`, a list
 of chunk dictionaries, and `"vectors"`, one row of 384 numbers per chunk. A
@@ -293,8 +297,8 @@ the index's own dictionary, and the old score would still be in it next time.
 
 **Choosing k.** More chunks give the model more chance to find the answer, but
 cost more tokens, and add more text that doesn't help (which can distract
-it). A few chunks of 800 characters, here 4, is a sensible start; the evals
-modules measure what works best.
+it). A few chunks of about 800 characters, here 4, is a sensible start; the
+evals modules measure what works best.
 
 ## Putting the chunks in the prompt
 
@@ -430,7 +434,8 @@ nothing about. Their scores tell you how close they really are:
 ```
 
 (You'll run this in Task 5, once `retrieve` is written. `EXAMPLES` is in your
-starter.)
+starter.) In `{answerable!s:5}`, `!s` turns `True` or `False` into text first:
+without it, the width `:5` would make Python show the bool as the number 1 or 0.
 
 The questions the lessons answer score 0.76 or more; the others 0.63 or less.
 Notice that even "pasta" scores 0.62: the closest chunks are a chilli recipe
@@ -793,8 +798,9 @@ of the reply. It never records your key, or the prompts you sent.
 
    If it prints nothing, put the line `.env` back in the `.gitignore` at the
    top of the course folder, and run it again. Now open the new `.env` in the
-   editor and replace its three lines with your provider's, with your own key
-   in place of `paste-your-key-here`. For Gemini:
+   editor and replace its three `LLM_` lines with your provider's, with your
+   own key in place of `paste-your-key-here` (the `#` comment lines can stay or
+   go). For Gemini:
 
    ```
    LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/

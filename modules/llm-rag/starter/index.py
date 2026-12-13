@@ -3,7 +3,8 @@
 It's the search you'd build in module 31 (Embeddings and search):
 
 - load_lessons() reads the eight lessons in data/course-lessons.jsonl;
-- chunk_lesson() cuts one lesson into chunks of at most 800 characters;
+- chunk_lesson() cuts one lesson into chunks of about 800 characters (a longer paragraph stays
+  whole);
 - embed() turns texts into vectors with a small embedding model, on your computer;
 - build_index() chunks and embeds every lesson, once;
 - search() gives back the chunks closest in meaning to a question, best first.
@@ -19,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]  # the course folder
 CORPUS = ROOT / "data" / "course-lessons.jsonl"
-CHUNK_SIZE = 800  # the most characters in one chunk
+CHUNK_SIZE = 800  # the most characters in one chunk, unless one paragraph is longer
 
 # The embedding model, pinned to one revision (one commit on Hugging Face), so its vectors, and
 # so every score in the lesson, never change under you.
@@ -37,7 +38,8 @@ def load_lessons(path=None):
 
 def chunk_lesson(lesson, size=CHUNK_SIZE):
     """Cut a lesson into chunks: its paragraphs (split on blank lines), packed in order into
-    chunks of at most `size` characters. A paragraph longer than that is a chunk on its own."""
+    chunks of about `size` characters: at most `size`, unless one paragraph is longer than that.
+    That paragraph stays whole, as a chunk on its own."""
     texts = []
     current = ""
     for paragraph in lesson["text"].split("\n\n"):

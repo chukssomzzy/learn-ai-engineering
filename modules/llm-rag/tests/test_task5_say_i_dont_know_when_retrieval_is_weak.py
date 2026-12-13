@@ -75,3 +75,12 @@ def test_strong_retrieval_still_asks():
     if run.requests:
         fail(f"{run.what} asked the model, but with min_score=0.99 no chunk is good enough. Use "
              "the parameter min_score in ask(), not MIN_SCORE.", see=TASK5)
+    # The best chunk scores about 0.80, the last of the 4 about 0.77: only the best one counts.
+    run = run_with_model(f"ask(client, model, index, {UNDO!r}, min_score=0.78)", ask,
+                         fresh_index(), UNDO, min_score=0.78)
+    got = expect_answer_dict(run, TASK5)
+    if len(run.requests) != 1 or got["answer"] != UNDO_ANSWER:
+        fail(f"{run.what} gave back {got}, without asking the model. Its best chunk scores about "
+             "0.80, over min_score; only its lower chunks score under it. Compare the best "
+             "chunk's score, chunks[0][\"score\"], with min_score, not the last chunk's or the "
+             "lowest.", see=TASK5)

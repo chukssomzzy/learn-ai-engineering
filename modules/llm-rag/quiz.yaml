@@ -27,8 +27,8 @@ questions:
   - 58184f4acdf4c395fed825ba87d7dd2678d9833a79e6a1ba754ad4040135be9d
 - id: q3
   type: token
-  prompt: Your bot retrieves k = 4 chunks, and a chunk holds at most 800 characters. At most how many
-    characters of lesson text can one prompt hold? (A number.)
+  prompt: Your bot retrieves k = 4 chunks. If each chunk is about 800 characters, about how many
+    characters of lesson text does one prompt hold? (A number.)
   see: lesson.md#what-rag-is
   salt: 49078e21
   answers:
