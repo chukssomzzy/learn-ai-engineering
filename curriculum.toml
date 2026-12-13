@@ -220,3 +220,12 @@ needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-embeddings/compare.py"
 live_needs = ["LLM_EMBED_MODEL"]
+
+[[module]]
+slug = "llm-vector-db"
+title = "Vector databases"
+track = "LLM application engineering"
+requires = ["llm-embeddings", "docker-compose"]
+live = "uv run python work/llm-vector-db/ask.py --demo"
+check_timeout = 900
+needs_models = true
