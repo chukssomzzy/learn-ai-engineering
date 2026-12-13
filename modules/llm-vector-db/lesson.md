@@ -52,8 +52,9 @@ uv run course start llm-vector-db
 It also installs PyTorch and sentence-transformers if they aren't there yet,
 as *Embeddings and search* did, and tells you how big they are. (On an
 Intel Mac it can't: PyTorch no longer runs there. Use a GitHub Codespace
-instead, as *Embeddings and search* explains.) If you've
-never downloaded the embedding model, run `uv run course models` once too.
+instead, as *Embeddings and search* explains.) Then run
+`uv run course models` now. If the embedding model is already there, it does
+nothing.
 
 As in earlier modules, there are three kinds of code block:
 
@@ -100,9 +101,9 @@ two vectors and to index them.
 
 The easiest way to get Postgres with pgvector is the
 `pgvector/pgvector:pg17` image on Docker Hub: Postgres 17 with pgvector
-already installed. In December 2026 it ships pgvector 1.0.0. The extension
-is installed in the image, but each database must still turn it on once,
-with SQL:
+already installed, version 1.0.0 or later (the tag follows new pgvector
+releases). The extension is installed in the image, but each database must
+still turn it on once, with SQL:
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;
@@ -335,6 +336,10 @@ docker compose -f work/llm-vector-db/compose.yaml exec db psql -U postgres -c "S
 (1 row)
 ```
 
+A newer image may show a later version. A database keeps the pgvector
+version it was created with, even when a newer image runs it:
+`ALTER EXTENSION vector UPDATE;` moves it to the image's version.
+
 To stop it, `docker compose -f work/llm-vector-db/compose.yaml down`. Your data
 stays in the volume, and comes back with the next `up`. Docker Desktop (or
 your Codespace) must be running for any of this: if `docker` says it can't
@@ -418,7 +423,8 @@ CREATE TABLE IF NOT EXISTS chunks (
 - `track`: the metadata you'll filter on. The corpus has three tracks, spelled
   exactly `Git essentials`, `Git, going deeper` and `Python`.
 
-These are the same columns modules 33 and 34 use, so keep them exactly so.
+The later modules *Retrieval-augmented generation (RAG)* and *Evals 1: test
+sets and metrics* use the same columns, so keep them exactly so.
 
 ## Indexes: exact and approximate search
 
@@ -447,19 +453,68 @@ operator itself, smallest first, with a `LIMIT`.
 
 **At 256 rows, Postgres doesn't use it.** Postgres plans each query, and for a
 table this small, reading every row is cheaper than the index. `EXPLAIN`, put
-in front of a query, shows the plan instead of running it:
+in front of a query, shows the plan instead of running it (`COSTS OFF` leaves
+out Postgres's cost estimates, which differ from one computer to the next).
+Once your table is filled (Task 2), try it on the 5 chunks nearest to
+`git-undo#8`:
+
+```bash
+docker compose -f work/llm-vector-db/compose.yaml exec db psql -U postgres -c "EXPLAIN (COSTS OFF) SELECT id FROM chunks ORDER BY embedding <=> (SELECT embedding FROM chunks WHERE id = 'git-undo#8') LIMIT 5;"
+```
 
 ```
-Limit  (cost=36.45..36.46 rows=5 width=24)
-  ->  Sort  (cost=36.45..37.09 rows=256 width=24)
-        Sort Key: ((embedding <=> '[-0.07342893,0.017273985,...]'::vector))
-        ->  Seq Scan on chunks  (cost=0.00..32.20 rows=256 width=24)
+                          QUERY PLAN                          
+--------------------------------------------------------------
+ Limit
+   InitPlan 1
+     ->  Index Scan using chunks_pkey on chunks chunks_1
+           Index Cond: (id = 'git-undo#8'::text)
+   ->  Sort
+         Sort Key: ((chunks.embedding <=> (InitPlan 1).col1))
+         ->  Seq Scan on chunks
+(7 rows)
 ```
 
-`Seq Scan` means "read every row", then `Sort`. With tens of thousands of rows,
-the same query shows `Index Scan using chunks_embedding_idx` instead. You
-create the index now because it costs nothing at this size, and it's what a
-real table needs.
+Read it from the bottom up. The `InitPlan` lines fetch `git-undo#8`'s vector
+once, using the primary key's index. Then `Seq Scan on chunks` reads every
+row, `Sort` sorts them by distance, and `Limit` keeps 5. That's exact search.
+
+To see the HNSW index at work, tell Postgres to avoid reading every row when it
+can (`SET enable_seqscan = off`, for this one command only):
+
+```bash
+docker compose -f work/llm-vector-db/compose.yaml exec db psql -U postgres -c "SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id FROM chunks ORDER BY embedding <=> (SELECT embedding FROM chunks WHERE id = 'git-undo#8') LIMIT 5;"
+```
+
+```
+SET
+                       QUERY PLAN                        
+---------------------------------------------------------
+ Limit
+   InitPlan 1
+     ->  Index Scan using chunks_pkey on chunks chunks_1
+           Index Cond: (id = 'git-undo#8'::text)
+   ->  Index Scan using chunks_embedding_idx on chunks
+         Order By: (embedding <=> (InitPlan 1).col1)
+(6 rows)
+```
+
+No `Sort` now: `Index Scan using chunks_embedding_idx` walks the HNSW index
+and hands back rows nearest first. With tens of thousands of rows, Postgres
+picks this plan by itself. Take `EXPLAIN (COSTS OFF)` out of both commands to
+run the queries: here both give the same 5 chunks, but on a big table the
+approximate one can now and then miss one. You create the index now because
+it costs nothing at this size, and it's what a real table needs.
+
+HNSW has settings. When you build it, `m` (how many neighbours each vector
+links to, 16 by default) and `ef_construction` (how many candidates it
+weighs while linking, 64) trade build time and size for a better map. When you
+search, `hnsw.ef_search` (40 by default) is how many candidates it keeps:
+raise it with `SET hnsw.ef_search = 100;` and recall goes up, speed down.
+pgvector's other index, **IVFFlat**, splits the vectors into groups (`lists`)
+and searches only the nearest few groups (`ivfflat.probes`). It builds faster
+and uses less memory, but it should be built after the data is loaded, and
+it usually finds fewer of the true nearest rows at the same speed.
 
 ## Inserting many rows at once
 
@@ -781,7 +836,9 @@ Indexed 256 chunks from 8 lessons.
 ```
 
 The first run loads the embedding model and embeds every chunk: give it up to
-a minute. `index` empties the table and fills it again, so you can run it as
+a minute. You may see a warning about **unauthenticated requests** to the HF
+Hub, saying to set a `HF_TOKEN`. Ignore it: this model is public, so no token
+is needed. `index` empties the table and fills it again, so you can run it as
 often as you like. After Task 3:
 
 ```bash
@@ -943,7 +1000,13 @@ the image. Each task gets a ✓ when its checks pass.
    (3 rows)
    ```
 
-5. Check, then commit and push.
+5. Check, then commit and push:
+
+   ```bash
+   git add work/llm-vector-db
+   git commit -m "llm-vector-db: index the lesson chunks"
+   git push
+   ```
 
 ### Task 3: Query with a metadata filter
 
@@ -957,8 +1020,18 @@ the image. Each task gets a ✓ when its checks pass.
    - run it with a `dict_row` cursor and the values
      `{"vector": vector, "track": track, "k": k}`, and return
      `cur.fetchall()`.
-2. Try the three searches from this lesson: "How do I undo a commit?" with no
-   track, with `--track Python`, and with `--track "Git, going deeper"`:
+
+   Postgres does all the work: it ranks (`ORDER BY`), filters (`WHERE`) and
+   keeps k rows (`LIMIT`). Sorting, filtering or cutting the list in Python
+   instead can give the same rows on 256 chunks, but no index can help it, so
+   the checks look at your SQL too.
+2. Try the three searches from this lesson. "How do I undo a commit?" with no
+   track gives the list in *Filtering by metadata*, and with `--track Python`
+   the list at the top of this lesson. Now try it in *Git, going deeper*:
+
+   ```bash
+   uv run python work/llm-vector-db/search.py "How do I undo a commit?" --track "Git, going deeper"
+   ```
 
    ```
    0.81  git-undo#8            Undo anything: reflog and cherry-pick
@@ -968,11 +1041,28 @@ the image. Each task gets a ✓ when its checks pass.
    0.77  git-undo#16           Undo anything: reflog and cherry-pick
    ```
 
-   The last one keeps the same top four, and replaces `git-commits#6` (from
-   *Git essentials*) with the next `git-undo` chunk.
+   It keeps the same top four as the search with no track, and replaces
+   `git-commits#6` (from *Git essentials*) with the next `git-undo` chunk.
 3. Try a track with an apostrophe: `--track "Nobody's track"` prints nothing,
    and no error.
-4. Check, then commit and push.
+4. See the data outlive its container. Stop the database (`down`, **without**
+   `-v`), start it again, and search, without running `index` first:
+
+   ```bash
+   docker compose -f work/llm-vector-db/compose.yaml down
+   docker compose -f work/llm-vector-db/compose.yaml up -d --wait
+   uv run python work/llm-vector-db/search.py "How do I undo a commit?" --track "Git, going deeper"
+   ```
+
+   `down` removed the container, but the `pgdata` volume kept the table, so
+   you get the same five rows, with nothing embedded again.
+5. Check, then commit and push:
+
+   ```bash
+   git add work/llm-vector-db
+   git commit -m "llm-vector-db: search with a metadata filter"
+   git push
+   ```
 
 ### Task 4: Run it on a real model
 
@@ -1059,14 +1149,18 @@ real one.
    `ask.py` printed, then a summary, and writes
    `work/llm-vector-db/live_run.json`: each call's status, model, tokens and
    the first 300 characters of the reply. Never your key, never the messages.
-9. **Commit the record**, check, and push:
+9. **Commit your code and the record**, check, and push:
 
    ```bash
-   git add work/llm-vector-db/live_run.json
+   git add work/llm-vector-db
    git commit -m "llm-vector-db: run on a real model"
    uv run course check llm-vector-db
    git push
    ```
+
+   `git add work/llm-vector-db` adds `ask.py`, with your `SearchPlan`,
+   `plan_search` and `ask`, and `live_run.json`. Your `.env` stays out: Git
+   ignores it (see *Your .env file*).
 
    The check wants three answered calls (`"status": 200`) whose replies are
    search plans, JSON with a `"query"`.

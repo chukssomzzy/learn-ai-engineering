@@ -809,11 +809,213 @@ def expect_results(module, what: str, rows, conn, query: str, k: int, track, see
          "1 - (embedding <=> %(vector)s) AS similarity.", see=NEAREST)
 
 
+SEARCH_SQL: list[str] = []  # the SQL the learner's last search() ran, statement by statement
+
+
+def _query_text(query, conn) -> str:
+    if isinstance(query, bytes):
+        return query.decode("utf-8", errors="replace")
+    if hasattr(query, "as_string"):  # psycopg.sql.SQL / Composed
+        try:
+            return query.as_string(conn)
+        except Exception:  # noqa: BLE001 - only used to judge the SQL's shape
+            return str(query)
+    return str(query)
+
+
+@contextlib.contextmanager
+def recording_sql(conn):
+    """While it's open, every statement run on conn (conn.execute, or any cursor of conn) is
+    added to SEARCH_SQL."""
+    import psycopg
+
+    SEARCH_SQL.clear()
+
+    def note(query):
+        SEARCH_SQL.append(_query_text(query, conn))
+
+    class Recording(psycopg.Cursor):
+        def execute(self, query, *args, **kwargs):
+            note(query)
+            return super().execute(query, *args, **kwargs)
+
+        def executemany(self, query, *args, **kwargs):
+            note(query)
+            return super().executemany(query, *args, **kwargs)
+
+        def stream(self, query, *args, **kwargs):
+            note(query)
+            return super().stream(query, *args, **kwargs)
+
+    class RecordingServer(psycopg.ServerCursor):
+        def execute(self, query, *args, **kwargs):
+            note(query)
+            return super().execute(query, *args, **kwargs)
+
+    saved = conn.cursor_factory, conn.server_cursor_factory
+    conn.cursor_factory, conn.server_cursor_factory = Recording, RecordingServer
+    try:
+        yield
+    finally:
+        conn.cursor_factory, conn.server_cursor_factory = saved
+
+
 def run_search(module, conn, query: str, **kwargs):
     search = get_function(module, "search")
     shown = "".join(f", {k}={v!r}" for k, v in kwargs.items())
     what = f"search(conn, {query!r}{shown})"
-    rows, error, _ = call_learner(what, search, conn, query, **kwargs)
+    with recording_sql(conn):
+        rows, error, _ = call_learner(what, search, conn, query, **kwargs)
     if error is not None:
         explain_crash(what, error, TASK3, kwargs.get("track"))
     return what, rows
+
+
+# ---------------------------------------------------------------------------------------------
+# Judging search's SQL: the database ranks, filters and limits, so an index can do the work
+
+
+def _flat(sql: str) -> str:
+    """sql without comments or double quotes, on one line, single-spaced."""
+    sql = re.sub(r"--[^\n]*", " ", sql)
+    sql = re.sub(r"/\*.*?\*/", " ", sql, flags=re.DOTALL)
+    return re.sub(r"\s+", " ", sql.replace('"', "")).strip()
+
+
+def _split_top(text: str, sep: str = ",") -> list[str]:
+    """text split on sep, but not inside brackets."""
+    parts, depth, start = [], 0, 0
+    for i, c in enumerate(text):
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == sep and depth == 0:
+            parts.append(text[start:i].strip())
+            start = i + 1
+    parts.append(text[start:].strip())
+    return parts
+
+
+def _unwrap(text: str) -> str:
+    """text without brackets around the whole of it."""
+    text = text.strip()
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for i, c in enumerate(text):
+            depth += c == "("
+            depth -= c == ")"
+            if depth == 0 and i < len(text) - 1:
+                return text  # "(a) <=> (b)": the brackets aren't around all of it
+        text = text[1:-1].strip()
+    return text
+
+
+def _order_clauses(sql: str) -> list[tuple[int, int, bool]]:
+    """Each ORDER BY in sql (lower case): where its sort keys start and end, and whether a LIMIT
+    or FETCH follows them."""
+    out = []
+    for m in re.finditer(r"\border by ", sql):
+        i = j = m.end()
+        depth = 0
+        while j < len(sql):
+            c = sql[j]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                if depth == 0:
+                    break  # the end of a sub-query
+                depth -= 1
+            elif depth == 0 and (c == ";" or re.match(r" (limit|offset|fetch) ", sql[j:])):
+                break
+            j += 1
+        out.append((i, j, bool(re.match(r" (limit|fetch) ", sql[j:]))))
+    return out
+
+
+def _select_items(sql: str) -> list[str]:
+    m = re.match(r"(?:with .*? )?select (?:distinct )?(.*?) from (?:\w+\.)?chunks\b", sql)
+    return _split_top(m.group(1)) if m else []
+
+
+def _is_distance(expr: str, items: list[str]) -> bool:
+    """expr sorts by the cosine distance, smallest first: embedding <=> ... (either way round,
+    in brackets or not, ASC or not), or the name or number of a SELECT column that is that."""
+    expr = re.sub(r" asc$| nulls (first|last)$", "", expr.strip()).strip()
+    if expr.endswith(" desc"):
+        return False
+    expr = _unwrap(expr)
+    if re.fullmatch(r"\d+", expr):
+        n = int(expr)
+        return 1 <= n <= len(items) and _is_distance(re.sub(r" as \w+$", "", items[n - 1]), [])
+    if re.fullmatch(r"\w+", expr):
+        for item in items:
+            m = re.fullmatch(r"(.+?) (?:as )?(\w+)", item)
+            if m and m.group(2) == expr and _is_distance(m.group(1), []):
+                return True
+        return False
+    sides = expr.split("<=>")
+    if len(sides) != 2:
+        return False
+    column = re.compile(r"(\w+\.)?embedding")
+    return any(column.fullmatch(_unwrap(side)) for side in sides)
+
+
+def search_sql_problem(statements: list[str], track) -> str | None:
+    """None if one of the statements search() ran ranks, filters and limits in SQL, the way the
+    HNSW index needs; otherwise what's wrong with the last SELECT ... FROM chunks it ran."""
+    selects = [_flat(s) for s in statements]
+    selects = [s for s in selects if re.match(r"(with|select)\b", s.lower())
+               and re.search(r"\bfrom (\w+\.)?chunks\b", s.lower())]
+    if not selects:
+        return None  # nothing seen: a cursor the checks can't watch, so don't judge
+    problem = None
+    for sql in selects:
+        problem = _one_select_problem(sql, track)
+        if problem is None:
+            return None
+    return problem
+
+
+PLACEHOLDER_RE = r"(%s|%\(\w+\)s)(::\w+)?"
+
+
+def _one_select_problem(shown: str, track) -> str | None:
+    sql = shown.lower()  # the same length, so a place in one is the same place in the other
+    clauses = [(sql[i:j].strip(), shown[i:j].strip(), limited)
+               for i, j, limited in _order_clauses(sql)]
+    items = _select_items(sql)
+    if not clauses:
+        return ("Its SQL has no ORDER BY, so Postgres didn't rank the chunks: your Python code "
+                "did. Let the database rank them, nearest first: ORDER BY embedding <=> "
+                "%(vector)s LIMIT %(k)s. Only then can the HNSW index do the work on a big table.")
+    ranked = [limited for keys, _, limited in clauses if _is_distance(_split_top(keys)[0], items)]
+    if not ranked:
+        keys = clauses[-1][1]
+        return (f"Its SQL sorts with ORDER BY {keys}. That can give the same order, but the index "
+                "only helps when you sort by the distance itself, smallest first: ORDER BY "
+                "embedding <=> %(vector)s, with no DESC and nothing around it.")
+    if not any(ranked):
+        return ("Its SQL has no LIMIT, so Postgres sends back every row, and your Python code "
+                "keeps the first k. Let the database stop after k: ORDER BY embedding <=> "
+                "%(vector)s LIMIT %(k)s (and the index needs a LIMIT).")
+    if track is not None:
+        column = r"(\w+\.)?track"
+        if re.search(rf"\b{column} ?= ?'", sql):
+            return ("Its SQL has the track pasted into it, as text. Never put values into SQL "
+                    "yourself: write a placeholder, WHERE track = %(track)s, and pass the value "
+                    "in the parameters.")
+        if not re.search(rf"\b{column} ?= ?{PLACEHOLDER_RE}|{PLACEHOLDER_RE} ?= ?{column}\b", sql):
+            return ("Its SQL has no WHERE track = %(track)s, so Postgres ranked every track, and "
+                    "the filter happened afterwards, in Python. Filter in SQL: add "
+                    "WHERE track = %(track)s when track isn't None.")
+    return None
+
+
+def expect_search_sql(what: str, track=None) -> None:
+    """search()'s last run ranked, filtered and limited in SQL (see search_sql_problem)."""
+    problem = search_sql_problem(SEARCH_SQL, track)
+    if problem:
+        see = FILTERS if "WHERE track" in problem or "pasted" in problem else NEAREST
+        fail(f"{what} gave back the right chunks, but not the way the lesson does it. {problem}",
+             see=see)

@@ -2,7 +2,7 @@
 
 Start the database first (Task 1), in the course folder:
 
-    docker compose -f work/llm-vector-db/compose.yaml up -d
+    docker compose -f work/llm-vector-db/compose.yaml up -d --wait
 
 Then fill it (Task 2) and search it (Task 3):
 
