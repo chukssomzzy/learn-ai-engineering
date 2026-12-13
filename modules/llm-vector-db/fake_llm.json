@@ -1,0 +1,30 @@
+{
+  "description": "Self-querying search: recorded replies for module 32 (llm-vector-db). Each of ask.py's three DEMO requests gets a SearchPlan as JSON, but only when the request carries a response_format: the model has to be told the shape.",
+  "model": "course-model",
+  "rules": [
+    {
+      "name": "no-schema",
+      "when": {"has_response_format": false},
+      "reply": {"text": "I'm the course's fake model. Send SearchPlan's schema as response_format (Task 4), and I'll reply with a search plan in JSON."}
+    },
+    {
+      "name": "catch-an-error",
+      "when": {"last_user": "how do I catch an error", "response_format_type": "json_schema"},
+      "reply": {"json": {"query": "catch an error", "track": "Python"},
+                "usage": {"prompt_tokens": 214, "completion_tokens": 14}}
+    },
+    {
+      "name": "merge-conflict",
+      "when": {"last_user": "merge conflict", "response_format_type": "json_schema"},
+      "reply": {"json": {"query": "resolve a merge conflict", "track": "Git essentials"},
+                "usage": {"prompt_tokens": 216, "completion_tokens": 17}}
+    },
+    {
+      "name": "undo-a-commit",
+      "when": {"last_user": "undo a commit", "response_format_type": "json_schema"},
+      "reply": {"json": {"query": "undo a commit", "track": null},
+                "usage": {"prompt_tokens": 213, "completion_tokens": 13}}
+    }
+  ],
+  "default": {"text": "I'm the course's fake model. I only know the requests in the llm-vector-db lesson, like \"Python only, please: how do I catch an error?\". Try one of those, or a real model (Task 4)."}
+}

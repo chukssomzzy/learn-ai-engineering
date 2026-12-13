@@ -203,3 +203,12 @@ title = "Tool calling"
 track = "LLM application engineering"
 requires = ["llm-structured-output"]
 live = 'uv run python work/llm-tool-calling/planner.py "Book 3 hours of python the day before my exam."'
+
+[[module]]
+slug = "llm-vector-db"
+title = "Vector databases"
+track = "LLM application engineering"
+requires = ["llm-embeddings", "docker-compose"]
+live = "uv run python work/llm-vector-db/ask.py --demo"
+check_timeout = 900
+needs_models = true
