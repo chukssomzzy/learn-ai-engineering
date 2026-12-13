@@ -229,3 +229,12 @@ requires = ["llm-embeddings", "docker-compose"]
 live = "uv run python work/llm-vector-db/ask.py --demo"
 check_timeout = 900
 needs_models = true
+
+[[module]]
+slug = "llm-rag"
+title = "Retrieval-augmented generation (RAG)"
+track = "LLM application engineering"
+requires = ["llm-vector-db"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-rag/ask.py"
