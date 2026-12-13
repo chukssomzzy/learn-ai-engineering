@@ -571,3 +571,42 @@ def test_live_needs_refuses_kindly_before_running(tmp_path, provider):
         fh.write("LLM_EMBED_MODEL=gemini-embedding-001\n")
     r = course_live(repo)
     assert "it ran" in r.stdout and "needs" not in r.stderr
+
+
+@pytest.mark.parametrize("env_text", [
+    None,
+    "LLM_BASE_URL=https://example.test/v1\nLLM_API_KEY=course-test-key\nLLM_MODEL=m\n",
+    "LLM_BASE_URL=http://127.0.0.1:8100/v1\nLLM_API_KEY=k\nLLM_MODEL=m\n",
+])
+def test_refusals_name_the_modules_live_needs(tmp_path, env_text):
+    """The no-.env, practice-key and fake-URL refusals name live_needs, with the Ollama model."""
+    repo = make_repo(tmp_path, program="print('it ran')")
+    with (repo / "curriculum.toml").open("a") as fh:
+        fh.write('live_needs = ["LLM_EMBED_MODEL"]\n')
+    if env_text is not None:
+        (repo / ".env").write_text(env_text)
+    r = course_live(repo)
+    assert r.returncode == 1 and "it ran" not in r.stdout
+    assert "also needs LLM_EMBED_MODEL" in r.stderr, r.stderr
+    assert "LLM_EMBED_MODEL=nomic-embed-text, after `ollama pull nomic-embed-text`" in r.stderr
+
+
+def test_the_ollama_hint_names_only_what_it_knows():
+    assert live.ollama_hint() == live.OLLAMA_HINT and live.needs_hint(()) == ""
+    assert live.needs_hint(["LLM_MODEL"]) == ""
+    other = live.needs_hint(["LLM_RERANK_MODEL"])
+    assert "also needs LLM_RERANK_MODEL" in other and "Ollama" not in other
+
+
+def test_expect_live_run_missing_names_the_modules_live_needs(learner, tmp_path):
+    plain = failure()
+    assert "LLM_API_KEY and LLM_MODEL, run" in plain and "EMBED" not in plain
+    course_root = tmp_path / "course"
+    course_root.mkdir(parents=True, exist_ok=True)
+    (course_root / "curriculum.toml").write_text(
+        f'[[module]]\nslug = "{SLUG}"\ntitle = "Demo"\ntrack = "LLM"\n'
+        'live_needs = ["LLM_EMBED_MODEL"]\n')
+    message = failure()
+    assert message.startswith(f"There's no work/{SLUG}/live_run.json yet"), message
+    assert "LLM_API_KEY, LLM_MODEL and LLM_EMBED_MODEL, run" in message, message
+    assert "ollama pull nomic-embed-text" in message, message
