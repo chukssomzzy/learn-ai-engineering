@@ -219,6 +219,17 @@ def test_lesson_pure_examples(reference):
     before = {"q01": True, "q02": False, "q03": True}
     after = {"q01": True, "q02": True, "q03": False}
     assert g["flips"](before, after) == (["q02"], ["q03"])
+    import hashlib
+    half = lambda case_id: hashlib.sha256(case_id.encode()).digest()[0] % 2  # noqa: E731
+    six = [half(case_id) for case_id in ["q01", "q02", "q03", "q04", "q05", "q06"]]
+    assert f"\n{six}\n" in LESSON
+    test_set = [case["id"] for case in sol.cases()]
+    assert f"{sum(half(case_id) == 0 for case_id in test_set)} of your 30 questions get" in LESSON
+    dev, held_out = g["split"](test_set)
+    dev31, held31 = g["split"](test_set + ["q31"])
+    moved = sorted(set(held_out) & set(dev31))
+    assert len(moved) == len(set(dev) & set(held31)) == 3
+    assert f"(`{moved[0]}`, `{moved[1]}` and `{moved[2]}`) move into the dev set" in LESSON
 
 
 # The lesson's examples that run the bot: computed in one process (one embedding of the corpus)
@@ -258,6 +269,7 @@ out["se"] = repr(round(standard_error(recall_at_k(a, 5), len(a)), 2))
 found = lambda ranks, k: {i: r is not None and r <= k for i, r in ranks.items()}
 out["ab3"] = repr((recall_at_k(a, 3), recall_at_k(b, 3)))
 out["flips3"] = repr(flips(found(a, 3), found(b, 3)))
+out["ab1"] = repr((recall_at_k(a, 1), recall_at_k(b, 1)))
 out["flips1"] = repr(flips(found(a, 1), found(b, 1)))
 out["dont_know"] = repr(grade_answers(dev)["dont_know"])
 reply = bot.ask("What's the difference between a fast-forward and a merge commit?")
@@ -290,6 +302,7 @@ def test_lesson_examples_are_what_the_bot_and_reference_give(learner):
     assert f"\n{out['recall_mrr']}\n" in LESSON and f"\n{out['se']}\n" in LESSON
     assert f"\n{out['ab3']}\n" in LESSON and f"\n{out['flips3']}\n" in LESSON
     assert out["flips1"] == "(['q06'], [])"
+    assert f" {out['ab1']}\n" in LESSON and f" {out['flips1']}\n" in LESSON
     assert f">>> results[\"dont_know\"]\n{out['dont_know']}\n" in LESSON
     assert f"\n{out['grade16']}\n" in LESSON
     assert f"\n{out['generated']}\n" in LESSON
@@ -432,6 +445,14 @@ MISTAKES = {
     # Task 5
     "straight_apostrophe_only": (dict(T5, says_dont_know=swap(C["says_dont_know"], '.replace("\\u2019", "\'")', "")),
                                  None, ("curly",)),
+    "dont_know_only_at_the_start": (dict(T5, says_dont_know=swap(
+        C["says_dont_know"], "return \"i don't know\" in text or \"i do not know\" in text",
+        "return text.startswith(\"i don't know\") or text.startswith(\"i do not know\")")),
+        None, ("in the middle of a sentence",)),
+    "dont_know_whole_answer": (dict(T5, says_dont_know=swap(
+        C["says_dont_know"], "return \"i don't know\" in text or \"i do not know\" in text",
+        "return text.strip().rstrip(\".\") in (\"i don't know\", \"i do not know\")")),
+        None, ("in the middle of a sentence",)),
     "cites_from_chunks": (dict(T5, grade_answer=swap(C["grade_answer"],
                                                      'source.split("#")[0] for source in reply["sources"]',
                                                      'chunk["lesson"] for chunk in reply["chunks"]')),
@@ -444,6 +465,19 @@ MISTAKES = {
                                                "bot.ask(case[\"question\"])\n        reply = bot.ask(case[\"question\"])")),
                    None, ("Ask each question once",)),
 }
+
+
+def test_two_values_in_a_list_pass_too(learner):
+    """`return [dev, held_out]` unpacks like `return dev, held_out`: the checks accept both."""
+    start(learner, SLUG)
+    parts = dict(sol.upto(4),
+                 split=swap(C["split"], "return shuffled[:cut], shuffled[cut:]",
+                            "return [shuffled[:cut], shuffled[cut:]]"),
+                 flips=swap(C["flips"], "return fixed, broken", "return [fixed, broken]"))
+    sol.write_only(learner, **parts)
+    r = check(learner)
+    assert "✓ Task 2: Split it into dev and held-out" in r.stdout, r.stdout
+    assert "✓ Task 4: Measure the noise of a small set" in r.stdout, r.stdout
 
 
 @pytest.mark.parametrize("name", MISTAKES)

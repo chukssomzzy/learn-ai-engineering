@@ -24,6 +24,8 @@ def test_says_dont_know():
     s = solution()
     for answer, want in (("I don't know.", True), ("i don't know", True),
                          ("I don\u2019t know.", True), ("I do not know.", True),
+                         ("Sorry, I don't know the answer.", True),
+                         ("The lessons don't cover this, so I don't know.", True),
                          ("Use `git revert <hash>` [git-undo#8].", False),
                          ("I know this one: use git revert.", False)):
         got = run(s, "says_dont_know", answer, task="Task 5", see=TASK5)
@@ -31,6 +33,11 @@ def test_says_dont_know():
             fail("says_dont_know(\"I don\u2019t know.\") is False: real models often write a curly "
                  "apostrophe \u2019 instead of '. Replace it first: "
                  "answer.replace(\"\\u2019\", \"'\").", see=STRINGS)
+        if want and got is False and not answer.lower().startswith("i do"):
+            fail(f"says_dont_know({answer!r}) is False, but the answer says \"I don't know\", in "
+                 "the middle of a sentence. Real models often start with something else, like "
+                 "\"Sorry,\". Look for the words anywhere in the answer, with `in`: "
+                 "\"i don't know\" in text, not text.startswith(...) or text == ....", see=STRINGS)
         expect(got is want,
                f"says_dont_know({answer!r}) is {got!r}, but it should be {want}. Lower-case the "
                "answer and look for \"i don't know\" (or \"i do not know\") in it.", see=STRINGS)

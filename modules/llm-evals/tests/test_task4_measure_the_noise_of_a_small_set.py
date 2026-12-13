@@ -37,9 +37,10 @@ def test_flips():
     before = {"q30": True, "q12": False, "q07": True, "q17": False, "q06": True, "q20": False}
     after = {"q30": True, "q12": True, "q07": False, "q17": True, "q06": False, "q20": False}
     got = run(s, "flips", before, after, task="Task 4", see=TASK4)
-    if not (isinstance(got, tuple) and len(got) == 2):
-        fail(f"flips(before, after) should give back two lists, (fixed, broken), but gave back "
-             f"{got!r:.120}.", see=FLIPS)
+    if not (isinstance(got, (tuple, list)) and len(got) == 2):
+        fail(f"flips(before, after) should give back two values, the fixed list and the broken "
+             f"list, so that `fixed, broken = flips(before, after)` works, but it gave back "
+             f"{got!r:.120}. End with `return sorted(fixed), sorted(broken)`.", see=FLIPS)
     fixed, broken = got
     if not (isinstance(fixed, list) and isinstance(broken, list)):
         fail(f"flips() gave back {type(fixed).__name__} and {type(broken).__name__}: give back two "

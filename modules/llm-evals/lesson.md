@@ -24,7 +24,8 @@ Retrieval: 13 questions with a lesson
 Answers: 15 questions
   says the key phrase     0.85 ± 0.10  (11 of 13; wrong: q11, q16)
   cites the right lesson  0.85 ± 0.10  (11 of 13; wrong: q11, q26)
-  "I don't know" right    0.87 ± 0.09  (13 of 15; wrong: q11, q13)
+  answers when it should  0.92 ± 0.07  (12 of 13; wrong: q11)
+  refuses when it should  0.50 ± 0.35  (1 of 2; wrong: q13)
 ```
 
 By the end, you'll know what every line means, why each number has a `±`, and
@@ -169,7 +170,16 @@ checks fail if Git tracks a `.env` file.
 In Task 6 you'll put a real model's settings in a second `.env`, at the top of
 the course folder. The bot reads the one in `work/llm-evals/` first, and a
 setting it already has is never replaced, so trying your code keeps using the
-fake model.
+fake model. `uv run course live` sets the real ones itself, before your code
+starts. So:
+
+| When you run | It talks to | Settings from |
+|---|---|---|
+| `evals.py` or `bot.py`, or the `>>>` prompt | the fake model | `work/llm-evals/.env` |
+| `uv run course live llm-evals` (Task 6) | your real model | the `.env` at the top of the course folder |
+| `uv run course check llm-evals` | the checks' own fake model | neither: the checks set their own |
+
+A real key only ever goes in the top one.
 
 ## The bot you're grading
 
@@ -187,7 +197,25 @@ Sources: git-undo#8
 
 The first run takes about 20 seconds: most of it is loading the embedding
 model and embedding the 256 chunks of the eight lessons. Inside one program,
-that happens once.
+that happens once. You may see a warning about **unauthenticated requests** to
+the HF Hub, saying to set a `HF_TOKEN`. Ignore it: this model is public, so no
+token is needed.
+
+The bot knows these eight lessons of the course, and nothing else:
+
+| Slug | Lesson |
+|---|---|
+| `git-commits` | Commits and history |
+| `git-branches` | Branches |
+| `git-undo` | Undo anything: reflog and cherry-pick |
+| `git-conflicts` | Merge conflicts |
+| `python-functions` | Your first Python functions |
+| `python-dicts` | Dictionaries and sets |
+| `python-errors` | Errors and exceptions |
+| `python-testing` | Testing with pytest |
+
+Other lessons of the course, like *Databases and SQL*, aren't in its index: for
+the bot, a question only they answer has no lesson.
 
 Three of its functions are all you'll use:
 
@@ -280,7 +308,9 @@ A good phrase:
 
 `"must_say"` is for the answer, not the search: the command or term a right
 answer can't do without, like `git stash`. Keep it short, so that any right
-answer contains it.
+answer contains it. For a "what does X do?" question, every answer repeats X,
+right or wrong, so X proves nothing: take the word for what it does instead,
+the one a wrong answer would leave out.
 
 ### Questions it shouldn't answer
 
@@ -372,8 +402,11 @@ every time you run it:
 ```
 
 - `random.Random(42)` makes a random number generator of your own, started from
-  the seed 42. The same seed gives the same "random" order every time, on every
-  computer and every Python version.
+  the seed 42. The same seed gives the same "random" order every time, on any
+  computer with the same Python version. (Python's documentation promises that
+  a seed always gives the same `random()` numbers, but not that `shuffle()`
+  will never change, so a new Python version could, in principle, shuffle
+  differently.)
 - `.shuffle(...)` shuffles a list **in place**: it changes that list and gives
   back `None`. So shuffle a copy, `list(letters)`, and the caller's list stays as
   it was.
@@ -385,6 +418,34 @@ enough questions for their numbers to mean something (see *The noise of a
 small set*). Many teams keep the held-out set the bigger one, because its one
 number is the one they report.
 
+**When the test set grows.** A seeded shuffle is the same only while the list
+is the same. `split()` shuffles the whole list and cuts it in the middle, so
+add a 31st question to the file and the order comes out different: 3
+held-out questions (`q25`, `q28` and `q29`) move into the dev set, and 3 dev
+questions move out. The dev questions you tuned on are now held out, and the
+held-out set no longer measures questions the bot was never tuned for. In this
+module the file stays at 30, so your split never moves. For a test set that
+keeps growing, teams give each question its half once and for all, from its id
+alone. One way is a **hash**: a function that turns a text into a number,
+always the same number for the same text:
+
+```python
+>>> import hashlib
+>>> def half(case_id):
+...     return hashlib.sha256(case_id.encode()).digest()[0] % 2
+...
+>>> [half(case_id) for case_id in ["q01", "q02", "q03", "q04", "q05", "q06"]]
+[0, 1, 1, 1, 0, 1]
+```
+
+`hashlib.sha256` is a standard hash, the same on every computer and Python
+version. `.digest()[0]` is the first byte of its result, a number from 0 to
+255, and `% 2` keeps 0 or 1: 0 for dev, 1 for held-out. Adding `q31` moves no
+other question. The halves are only roughly equal: 12 of your 30 questions get
+0. (Python's built-in `hash()` won't do: it changes every time Python starts.)
+No task uses this: your `split()` stays as Task 2 has it, so that your numbers
+match this lesson's.
+
 ### Look at the held-out set once
 
 Every time you look at held-out results, you learn something about those
@@ -395,6 +456,7 @@ held out. So:
   `evals.py` grades the dev set; `--held-out` is for the very end.
   *Retrieval tuning* is where you'll use it: once, after all the tuning.
 - Never change the seed. A new seed moves held-out questions into the dev set.
+  So does a new question in a file you split by shuffling (see above).
 - Never move a question from held-out to dev because it failed.
 
 In this module you won't look at the held-out set at all.
@@ -557,9 +619,20 @@ plain Python string tests that give the same verdict every time.
 - `reply["sources"]` holds only the chunks the answer cited, and the bot drops
   any id it didn't really give the model. `reply["chunks"]` is what search
   found: don't confuse the two.
-- `dont_know` catches both failures: making up an answer to a question no
-  lesson answers (`q13` in the report at the top), and giving up on one that
-  the chunks did answer (`q11`).
+- `dont_know` catches two different failures: giving up on a question that
+  the chunks did answer (`q11` in the report at the top), and making up an
+  answer to one that no lesson answers (`q13`). They cost different things: a
+  bot that gives up too often is useless, and one that makes things up misleads
+  people. So the report splits `dont_know` in two lines: **answers when it
+  should**, over the questions with a lesson, and **refuses when it should**
+  (says "I don't know"), over the ones without. One number for both would
+  hide the second: a bot that never says "I don't know" would still get 13 of
+  15 right.
+- Your dev set has only **2** questions with no lesson (`q13` and `q23`), so
+  "refuses when it should" is `0.50 ± 0.35`: one question is half the score.
+  That number can't tell a good bot from a bad one (see *The noise of a small
+  set*). To measure refusals for real, a test set needs many more questions
+  that no lesson answers.
 
 ### Checks with strings, and what they miss
 
@@ -675,7 +748,9 @@ Your functions are ready to use, and so is the bot, as `bot`:
 
 The prompt loads your file **once**, when it starts. After you edit and save
 `evals.py`, type `exit()` and run the same command again (the Up arrow key
-brings it back).
+brings it back). The new prompt has forgotten every name you typed, like
+`cases` or `dev`, so each task's example starts with the lines that make them
+again.
 
 Don't leave test lines like `print(split(cases))` at the bottom of
 `evals.py`. The checks load your whole file, and a stray line runs as soon as
@@ -699,6 +774,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `json.decoder.JSONDecodeError: ...` in `load_test_set` | A line of `test_set.jsonl` isn't valid JSON: double quotes around text, `null` (not `None`) for nothing. The line number is in the check's message. |
 | `TypeError: 'in <string>' requires string as left operand, not NoneType` | Your code looked for a `None` phrase in a text: a case with no lesson. Check the lesson first (Task 1). |
 | `TypeError: '<=' not supported between instances of 'NoneType' and 'int'` | A rank is `None` (not found). Check `rank is not None` before comparing it with `k` (Task 3). |
+| `NameError: name 'dev' is not defined` (or `'cases'`, `'answerable'`, `'ranks'`) | You restarted the prompt, so the names you typed earlier are gone. Type the lines that make them again: `cases = load_test_set()`, `dev, held_out = split(cases)`, and for Tasks 3 and 4 `answerable = [case for case in dev if case["lesson"]]` and `ranks = retrieval_ranks(answerable)`. |
 | `ZeroDivisionError: division by zero` | You divided by the length of an empty dictionary. Did you pass the right cases? |
 
 ## Your project
@@ -794,6 +870,7 @@ git push
 ### Task 2: Split it into dev and held-out
 
 ```python
+>>> cases = load_test_set()
 >>> dev, held_out = split(cases)
 >>> len(dev), len(held_out)
 (15, 15)
@@ -815,6 +892,8 @@ From now on, don't change `SEED`, and don't run `evals.py --held-out` (see
 ### Task 3: Measure retrieval with recall@k and MRR
 
 ```python
+>>> cases = load_test_set()
+>>> dev, held_out = split(cases)
 >>> answerable = [case for case in dev if case["lesson"]]
 >>> ranks = retrieval_ranks(answerable)
 >>> ranks
@@ -840,7 +919,13 @@ From now on, don't change `SEED`, and don't run `evals.py --held-out` (see
 
 ### Task 4: Measure the noise of a small set
 
+At a fresh prompt, make `ranks` again, as in Task 3:
+
 ```python
+>>> cases = load_test_set()
+>>> dev, held_out = split(cases)
+>>> answerable = [case for case in dev if case["lesson"]]
+>>> ranks = retrieval_ranks(answerable)
 >>> round(standard_error(recall_at_k(ranks, 5), len(ranks)), 2)
 0.1
 >>> flips({"q01": True, "q02": False, "q03": True}, {"q01": True, "q02": True, "q03": False})
@@ -868,15 +953,36 @@ From now on, don't change `SEED`, and don't run `evals.py --held-out` (see
 
    The last two lines are **dictionary comprehensions**: like a list
    comprehension, but each item is `key: value`. They turn ranks into "found
-   in the top 3", `True` or `False`, for each id. Compare `recall_at_k(a, 3)`
-   and `recall_at_k(b, 3)`, and `flips(found_a, found_b)`; then do the same
-   with `1` in place of `3`. Is version B a real gain? Then check.
+   in the top 3", `True` or `False`, for each id. Compare the two versions at 3:
+
+   ```python
+   >>> recall_at_k(a, 3), recall_at_k(b, 3)
+   (0.6923076923076923, 0.6923076923076923)
+   >>> flips(found_a, found_b)
+   (['q17'], ['q12'])
+   ```
+
+   Then at 1: make `found_a` and `found_b` again, with `1` in place of `3`
+   (the new ones replace the old), and compare:
+
+   ```python
+   >>> found_a = {case_id: rank is not None and rank <= 1 for case_id, rank in a.items()}
+   >>> found_b = {case_id: rank is not None and rank <= 1 for case_id, rank in b.items()}
+   >>> recall_at_k(a, 1), recall_at_k(b, 1)
+   (0.3076923076923077, 0.38461538461538464)
+   >>> flips(found_a, found_b)
+   (['q06'], [])
+   ```
+
+   Is version B a real gain? Then check.
 
 ### Task 5: Grade the answers
 
 With the fake model running:
 
 ```python
+>>> cases = load_test_set()
+>>> dev, held_out = split(cases)
 >>> results = grade_answers(dev)
 >>> results["dont_know"]
 {'q20': True, 'q15': True, 'q11': False, 'q27': True, 'q23': True, 'q07': True, 'q06': True, 'q13': False, 'q12': True, 'q16': True, 'q10': True, 'q26': True, 'q30': True, 'q22': True, 'q17': True}
@@ -887,7 +993,8 @@ With the fake model running:
 
 1. Write `says_dont_know(answer)` (see *Checks with strings, and what they
    miss*): replace the curly apostrophe, lower-case the answer, and give back
-   whether `"i don't know"` or `"i do not know"` is in it.
+   whether `"i don't know"` or `"i do not know"` is in it, anywhere: a real
+   model may write "Sorry, I don't know." Use `in`, not `startswith` or `==`.
 2. Write `grade_answer(case, reply)` (see *Answer metrics*). First
    `dont_know = says_dont_know(reply["answer"])`. If `case["lesson"] is None`,
    `return {"dont_know": dont_know}`. Otherwise give back all three:
@@ -900,8 +1007,10 @@ With the fake model running:
    `metric, ok` in `grade_answer(case, reply).items()`, store
    `results[metric][case["id"]] = ok`. Return `results`.
 4. Run the whole report: `uv run python work/llm-evals/evals.py`. It's the one
-   at the top of this lesson. Read the wrong ones: which are the bot's
-   mistakes, and which are the string checks' (see `q16`)? Then check.
+   at the top of this lesson. The report shows your `dont_know` results as two
+   lines, "answers when it should" and "refuses when it should" (see *Answer
+   metrics*). Read the wrong ones: which are the bot's mistakes, and which are
+   the string checks' (see `q16`)? Then check.
 
 Your eval is done. Commit and push it:
 

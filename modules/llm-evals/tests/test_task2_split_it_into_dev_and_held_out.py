@@ -16,10 +16,13 @@ def check_split(s, cases, **kwargs):
     got = run(s, "split", cases, task="Task 2", see=TASK2, **kwargs)
     shown = ", ".join(f"{k}={v}" for k, v in kwargs.items())
     call = f"split(cases{', ' + shown if shown else ''})"
-    if not (isinstance(got, tuple) and len(got) == 2 and all(isinstance(x, list) for x in got)):
-        fail(f"{call} should give back two lists, (dev, held_out), but gave back "
-             f"{type(got).__name__}: {got!r:.120}. End with `return shuffled[:cut], shuffled[cut:]`.",
-             see=SPLIT)
+    if not (isinstance(got, (tuple, list)) and len(got) == 2
+            and all(isinstance(x, list) for x in got)):
+        what = (f"a {type(got).__name__} of {len(got)} items" if isinstance(got, (tuple, list))
+                else type(got).__name__)
+        fail(f"{call} should give back two values, the dev list and the held-out list, so that "
+             f"`dev, held_out = {call}` works, but it gave back {what}: {got!r:.120}. End with "
+             "`return shuffled[:cut], shuffled[cut:]`.", see=SPLIT)
     dev, held_out = got
     expect(cases == original,
            f"{call} changed the list it was given: its order is now {', '.join(ids(cases)[:6])}... "

@@ -172,10 +172,17 @@ def report_retrieval(cases):
 def report_answers(cases):
     grades = grade_answers(cases)
     print(f"Answers: {len(cases)} questions")
-    names = {"key_phrase": "says the key phrase", "cites_lesson": "cites the right lesson",
-             "dont_know": "\"I don't know\" right"}
-    for metric, name in names.items():
-        results = grades[metric]
+    # "dont_know" mixes two failures, so it's shown as two lines: giving up on a question a
+    # lesson answers, and making up an answer to one that no lesson answers.
+    no_lesson = {case["id"] for case in cases if case["lesson"] is None}
+    dont_know = grades["dont_know"]
+    groups = {"says the key phrase": grades["key_phrase"],
+              "cites the right lesson": grades["cites_lesson"],
+              "answers when it should": {i: ok for i, ok in dont_know.items() if i not in no_lesson},
+              "refuses when it should": {i: ok for i, ok in dont_know.items() if i in no_lesson}}
+    for name, results in groups.items():
+        if not results:
+            continue
         wrong = [case_id for case_id, ok in results.items() if not ok]
         print(f"{line(name, share(results), len(results))}  "
               f"({sum(results.values())} of {len(results)}; wrong: {', '.join(wrong) or 'none'})")
