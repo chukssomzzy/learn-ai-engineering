@@ -472,11 +472,13 @@ def summary_line(record: dict) -> str:
         details = usage.get("completion_tokens_details") or {}
         totals["reasoning"] += details.get("reasoning_tokens") or 0
     failed = len(calls) - len(ok)
+    # Some providers send no usage at all (Gemini's embeddings): say so, rather than "0 in".
+    tokens = (f"{totals['in']} in, {totals['out']} out"
+              + (f" ({totals['reasoning']} of them reasoning)" if totals["reasoning"] else "")
+              if any(c.get("usage") for c in ok) else "not reported by the provider")
     return (f"{len(calls)} call(s) to {record['upstream_host']}"
             + (f", {failed} of them failed" if failed else "")
-            + f". Model: {', '.join(models) or 'none reported'}. Tokens: {totals['in']} in, "
-            f"{totals['out']} out" + (f" ({totals['reasoning']} of them reasoning)"
-                                      if totals["reasoning"] else "") + ".")
+            + f". Model: {', '.join(models) or 'none reported'}. Tokens: {tokens}.")
 
 
 def run(work_root: Path, slug: str, live_command: str | None,
