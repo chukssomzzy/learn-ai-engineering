@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.12.1...v0.13.0) (2026-12-13)
+
+
+### Features
+
+* embeddings, pgvector, a frozen lesson corpus and prompt-cache simulation for the retrieval modules ([#59](https://github.com/chukssomzzy/learn-ai-engineering/issues/59)) ([8ac8071](https://github.com/chukssomzzy/learn-ai-engineering/commit/8ac80716defeded4433aad28c9584f17fde2c312))
+* **llm-context:** module 30, Context engineering and memory: a long-chat assistant with budgets, summaries, memory and prompt caching ([#61](https://github.com/chukssomzzy/learn-ai-engineering/issues/61)) ([50630f6](https://github.com/chukssomzzy/learn-ai-engineering/commit/50630f62b398ff1c921f267f962b3d97c0b36b3f))
+* **llm-embeddings:** module 31, Embeddings and search: search the course lessons with local and hosted embeddings ([#63](https://github.com/chukssomzzy/learn-ai-engineering/issues/63)) ([65b55e9](https://github.com/chukssomzzy/learn-ai-engineering/commit/65b55e9b7019d2484e01800a753dc9126634a4e9))
+* **llm-evals:** module 34, Evals 1: test sets, recall@k, noise and answer metrics for the Q&A bot ([#66](https://github.com/chukssomzzy/learn-ai-engineering/issues/66)) ([7858887](https://github.com/chukssomzzy/learn-ai-engineering/commit/7858887f0420a575809f0202e8f09a7a1f4d0e50))
+* **llm-rag:** module 33, Retrieval-augmented generation: a course Q&A bot with citations ([#65](https://github.com/chukssomzzy/learn-ai-engineering/issues/65)) ([f8c9372](https://github.com/chukssomzzy/learn-ai-engineering/commit/f8c937224cb677992afb588de9e403705ffd366d))
+* **llm-vector-db:** module 32, Vector databases: lesson search in Postgres with pgvector ([#64](https://github.com/chukssomzzy/learn-ai-engineering/issues/64)) ([1fcd907](https://github.com/chukssomzzy/learn-ai-engineering/commit/1fcd9078cc9f86c66dc83c7237e6360d8b253816))
+
 ## [0.12.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.12.0...v0.12.1) (2026-12-13)
 
 
