@@ -389,7 +389,7 @@ MISTAKES = {
     "null_as_text": (T1, labels(q29={"lesson": "null", "phrase": "null", "must_say": "null"}),
                      ("write JSON's null with no quotes",)),
     "answers_out_of_scope": (T1, labels(q29={"lesson": "python-functions", "phrase": "the #1 beginner mix-up",
-                                             "must_say": "None"}), ("none of the eight lessons answers",)),
+                                             "must_say": "return"}), ("none of the eight lessons answers",)),
     "one_word_phrase": (T1, labels(q27={"lesson": "python-testing", "phrase": "tmp_path", "must_say": "tmp_path"}),
                         ("Use a phrase of 3 to 10 words",)),
     "phrase_not_in_lesson": (T1, labels(q27={"lesson": "python-testing", "phrase": "is a fresh empty folder",
