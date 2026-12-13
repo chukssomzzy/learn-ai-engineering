@@ -47,6 +47,26 @@ HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", 
 OLLAMA_HINT = ("No key? Run a local model with Ollama instead: LLM_BASE_URL=http://localhost:11434/v1, "
                "any non-empty LLM_API_KEY (for example ollama), and LLM_MODEL set to a model you "
                "pulled (for example llama3.2:3b, after `ollama pull llama3.2:3b`).")
+# For a variable a module lists in live_needs: the model to set it to on Ollama (and pull).
+OLLAMA_NEEDS = {"LLM_EMBED_MODEL": "nomic-embed-text"}
+
+
+def needs_hint(needs: tuple[str, ...] | list[str] = ()) -> str:
+    """A sentence naming the variables a module's live run needs besides the usual three (its
+    live_needs), with the Ollama value for those OLLAMA_NEEDS knows. Empty when there are none."""
+    extra = [name for name in needs if name not in VARIABLES]
+    if not extra:
+        return ""
+    ollama = [f"{name}={OLLAMA_NEEDS[name]}, after `ollama pull {OLLAMA_NEEDS[name]}`"
+              for name in extra if name in OLLAMA_NEEDS]
+    return (f" This module's live run also needs {' and '.join(extra)} in that .env: the lesson's "
+            "task gives the value for each provider"
+            + (f" (on Ollama, {'; '.join(ollama)})" if ollama else "") + ".")
+
+
+def ollama_hint(needs: tuple[str, ...] | list[str] = ()) -> str:
+    """OLLAMA_HINT, plus what this module's live_needs need on Ollama."""
+    return OLLAMA_HINT + needs_hint(needs)
 
 
 class LiveError(Exception):
@@ -57,8 +77,9 @@ class LiveError(Exception):
 # .env and the refusals
 
 
-def read_env(root: Path) -> dict[str, str]:
-    """LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from <root>/.env, checked."""
+def read_env(root: Path, needs: tuple[str, ...] | list[str] = ()) -> dict[str, str]:
+    """LLM_BASE_URL, LLM_API_KEY and LLM_MODEL from <root>/.env, checked. `needs`, the module's
+    live_needs, only adds their names to the refusals (check_needs() checks them)."""
     path = root / ".env"
     if not path.is_file():
         raise LiveError(
@@ -67,7 +88,8 @@ def read_env(root: Path) -> dict[str, str]:
             "  LLM_BASE_URL=<your provider's OpenAI-compatible base URL>\n"
             "  LLM_API_KEY=<your own key>\n"
             "  LLM_MODEL=<a model name from your provider>\n"
-            "The task in the lesson shows the values for Gemini and OpenRouter. " + OLLAMA_HINT)
+            "The task in the lesson shows the values for Gemini and OpenRouter. "
+            + ollama_hint(needs))
     try:
         from dotenv import dotenv_values
     except ImportError:
@@ -79,12 +101,12 @@ def read_env(root: Path) -> dict[str, str]:
         raise LiveError(
             f"Your .env file has no value for {', '.join(missing)}. It needs all three: "
             "LLM_BASE_URL, LLM_API_KEY and LLM_MODEL, one per line, like LLM_MODEL=<name> "
-            "(no spaces around the =, no quotes needed).")
+            "(no spaces around the =, no quotes needed)." + needs_hint(needs))
     if values["LLM_API_KEY"] == TEST_KEY:
         raise LiveError(
             f"LLM_API_KEY in your .env is {TEST_KEY}, the course's practice key. It only works "
             "with the fake model, and a live run needs a real one. Put your own key from your "
-            "provider in .env. " + OLLAMA_HINT)
+            "provider in .env. " + ollama_hint(needs))
     url = urlsplit(values["LLM_BASE_URL"])
     if url.scheme not in ("http", "https") or not url.hostname:
         raise LiveError(
@@ -94,7 +116,7 @@ def read_env(root: Path) -> dict[str, str]:
         raise LiveError(
             f"LLM_BASE_URL in your .env points at the course's fake model "
             f"({values['LLM_BASE_URL']}). A live run needs a real model: use your provider's base "
-            "URL from the lesson. " + OLLAMA_HINT)
+            "URL from the lesson. " + ollama_hint(needs))
     # Every other LLM_* variable with a value goes to the program too (LLM_EMBED_MODEL, say),
     # so it beats the module's own .env, which load_dotenv() never lets override a set variable.
     others = {name: value for name, value in values.items()
@@ -469,7 +491,7 @@ def run(work_root: Path, slug: str, live_command: str | None,
               file=sys.stderr)
         return 1
     try:
-        env_values = read_env(work_root)
+        env_values = read_env(work_root, needs)
         check_needs(env_values, needs)
     except LiveError as err:
         print(str(err), file=sys.stderr)
