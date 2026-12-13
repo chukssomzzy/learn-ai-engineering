@@ -176,7 +176,7 @@ def test_starter_has_every_stub():
 def test_no_real_looking_keys_in_the_module():
     from course.testing import KEY_PATTERNS
     for f in MODULE.rglob("*"):
-        if f.is_file():
+        if f.is_file() and "__pycache__" not in f.parts:  # .pyc files aren't text
             text = f.read_text()
             for what, pattern in KEY_PATTERNS:
                 assert not pattern.search(text), f"{f}: looks like {what}"
