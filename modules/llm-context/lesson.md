@@ -346,10 +346,11 @@ summary. (`//` divides and drops the remainder: `280 // 2` is `140`.) If you
 trimmed only to the budget, almost every turn would need a new summary.
 
 The budget must hold more than the turns: the system message (with the
-memory and the summary in it), the turns, and room for the reply. In the
-demo, Sam's instructions, three facts and a summary are already 152 tokens,
-more than half of 280, before a single turn. With a budget that small, Sam
-summarises nearly every turn. A real budget is many times that fixed part.
+memory and the summary in it), the turns, and room for the reply. Sam's
+instructions, the demo's three facts and its summary add up to 152 tokens,
+more than half of 280, before a single turn. So in a longer chat, with a
+budget that small, Sam would summarise nearly every turn. A real budget is
+many times that fixed part.
 
 ## Remembering across sessions
 

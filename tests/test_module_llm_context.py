@@ -447,6 +447,9 @@ MISTAKES = {
                                                                   '    messages = [{"role": "user", "content": f"[{now()}] {m[\'content\']}"} if m["role"] == "user" else m for m in messages]\n'
                                                                   "    response = chat(client, model, messages)\n")),
                                         ("Fix the time stamp in the user message first",)),
+    # Stamps stored right, but the constant BUDGET used: the stamps aren't to blame.
+    "stamped_but_uses_the_constant": (dict(sol.TASK4, send=swap(S, "count(messages) > budget", "count(messages) > BUDGET")),
+                                      ("When count(messages) > budget, trim",)),
     "time_stamped_before_counting": (dict(sol.TASK4, send=swap(swap(S, 'f"[{now()}] {text}"', "text"),
                                                                "    messages = build_messages(session)\n    if count",
                                                                "    messages = build_messages(session)\n"
@@ -509,6 +512,9 @@ OTHER_BUILD = '''def build_messages(session):
 
 '''
 
+# send() as the lesson wrote it before `if dropped:` guarded the summary call.
+OLD_SEND = swap(S, "        if dropped:\n            session[\"summary\"]", "        session[\"summary\"]")
+
 OTHER_REMEMBER = '''def remember(client, model, session, path=MEMORY_FILE):
     reply = chat(client, model, [{"role": "system", "content": FACTS_PROMPT},
                                  {"role": "user", "content": facts_question(session)}],
@@ -525,6 +531,7 @@ OTHER_REMEMBER = '''def remember(client, model, session, path=MEMORY_FILE):
 
 
 @pytest.mark.parametrize("parts", [
+    dict(send=OLD_SEND),
     dict(trim=OTHER_TRIM),
     dict(build=OTHER_BUILD),
     dict(remember=OTHER_REMEMBER),

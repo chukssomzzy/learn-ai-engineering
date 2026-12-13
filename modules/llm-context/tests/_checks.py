@@ -553,7 +553,14 @@ def expect_chat_requests_well_formed(run, budget, texts):
         compacted = "Summary of the conversation so far:" in str(messages[0].get("content"))
         unstamped = [dict(m, content=strip_stamp(m.get("content"))) for m in messages
                      if isinstance(m, dict)]
-        if tokens(messages) > budget >= tokens(unstamped) and len(messages) > 2 and not compacted:
+        # Evidence the stamps were added after counting: an earlier user message has none while
+        # the newest has one, or the earlier messages were stamped again for this request.
+        users = [m for m in messages[1:] if isinstance(m, dict) and m.get("role") == "user"]
+        stamped = [strip_stamp(m.get("content")) != m.get("content") for m in users]
+        previous = run.bodies[chats[n - 1]].get("messages") or [] if n else []
+        restamped = only_stamps_differ(previous, messages[:len(previous)])
+        if (tokens(messages) > budget >= tokens(unstamped) and len(messages) > 2 and not compacted
+                and ((stamped and stamped[-1] and not all(stamped)) or restamped)):
             fail(f"{run.what}: the request for {shown!r} held {tokens(messages)} tokens, more than "
                  f"the budget of {budget}, only because of the time stamps: your code counted the "
                  f"messages before the time was in them. {STAMP_FIRST}", see=TASK4)
