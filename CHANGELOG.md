@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.12.0...v0.12.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **devcontainer:** use the maintained 3-3.12-bookworm image so Codespaces build again ([#60](https://github.com/chukssomzzy/learn-ai-engineering/issues/60)) ([87d1c5a](https://github.com/chukssomzzy/learn-ai-engineering/commit/87d1c5a8c3b11cbc9a6e20bb2b0a600f120d9bb4))
+
 ## [0.12.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.11.3...v0.12.0) (2026-12-12)
 
 
