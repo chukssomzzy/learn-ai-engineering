@@ -956,8 +956,9 @@ def unknown_url_message(method: str, path: str) -> str:
         message += (f" Did you mean /v1{path}? An OpenAI-compatible base URL ends in /v1, "
                     "like http://127.0.0.1:8100/v1.")
     elif path.startswith("/v1/v1/"):
+        rest = path[len("/v1/v1"):]
         message += (" The path has /v1 twice: your base URL already ends in /v1, so add only "
-                    "/chat/completions to it.")
+                    f"{rest} to it.")
     return message
 
 
