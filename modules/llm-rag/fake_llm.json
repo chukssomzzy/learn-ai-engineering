@@ -1,0 +1,55 @@
+{
+  "description": "Course Q&A bot: replies for module 33 (llm-rag). Each question has two rules: a grounded reply, only when the request carries the text of the chunk that answers it (so the context really was sent), and a reply from 'memory' when it doesn't.",
+  "model": "course-model",
+  "rules": [
+    {"name": "check-grounded",
+     "when": {"last_user": "Which command checks my work in this course?", "any_message": "check your work, try your function yourself. Open"},
+     "reply": {"text": "Run `uv run course check` from the course folder. Before you do, try your function yourself at the prompt with `python -i` [python-errors#31]."}},
+    {"name": "check-memory",
+     "when": {"last_user": "Which command checks my work in this course?"},
+     "reply": {"text": "I don't know which course you're taking, so I can't say for sure. Many Python projects run their checks with `pytest`."}},
+
+    {"name": "undo-grounded",
+     "when": {"last_user": "How do I undo my last commit?", "any_message": "Undo the last commit but keep its changes staged"},
+     "reply": {"text": "Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes staged [git-undo#8]. If you've already pushed it, use `git revert <hash>` instead, which adds a new commit that reverses it [git-undo#8, git-undo#9]."}},
+    {"name": "undo-memory",
+     "when": {"last_user": "How do I undo my last commit?"},
+     "reply": {"text": "Run `git reset --soft HEAD~1` to undo the last commit and keep your changes."}},
+
+    {"name": "keyerror-grounded",
+     "when": {"last_user": "What does a KeyError mean?", "any_message": "That key isn't in the dictionary"},
+     "reply": {"text": "A KeyError means the key isn't in the dictionary, like `{\"a\": 1}[\"b\"]` [python-errors#6]. To avoid it, check with `in` first, or use `.get()` [python-errors#5]."}},
+    {"name": "keyerror-memory",
+     "when": {"last_user": "What does a KeyError mean?"},
+     "reply": {"text": "A KeyError is raised when you look up a key that isn't in a dictionary."}},
+
+    {"name": "one-test-grounded",
+     "when": {"last_user": "How do I run one test file with pytest?", "any_message": "To run a single file, name it"},
+     "reply": {"text": "Name the file after pytest: `uv run pytest work/python-testing/test_grades.py`. Add `-v` to see each test's name with PASSED or FAILED [python-testing#7]."}},
+    {"name": "one-test-memory",
+     "when": {"last_user": "How do I run one test file with pytest?"},
+     "reply": {"text": "Run `pytest path/to/test_file.py`."}},
+
+    {"name": "status-grounded",
+     "when": {"last_user": "What does git status show?", "any_message": "is the command you'll run most"},
+     "reply": {"text": "`git status` shows which files have changed but aren't staged, which changes are staged and ready to commit, and which files are new and untracked [git-commits#1]."}},
+    {"name": "status-memory",
+     "when": {"last_user": "What does git status show?"},
+     "reply": {"text": "It shows the state of your working tree and staging area."}},
+
+    {"name": "rebase-grounded",
+     "when": {"last_user": "How do I rebase my branch onto main?", "any_message": "You are currently rebasing"},
+     "reply": {"text": "I don't know: the lessons I was given only say that you finish a rebase with `git rebase --continue` [git-conflicts#6], not how to start one."}},
+    {"name": "rebase-memory",
+     "when": {"last_user": "How do I rebase my branch onto main?"},
+     "reply": {"text": "Switch to your branch, then run `git rebase main`."}},
+
+    {"name": "pasta-grounded",
+     "when": {"last_user": "What's a good recipe for pasta?", "any_message": "Say how long to fry the onion"},
+     "reply": {"text": "I don't know: the lessons are about Git and Python, not cooking."}},
+    {"name": "pasta-memory",
+     "when": {"last_user": "What's a good recipe for pasta?"},
+     "reply": {"text": "Boil spaghetti, then toss it with garlic, olive oil and chilli flakes."}}
+  ],
+  "default": {"text": "I'm the course's fake model for llm-rag. I only know the questions in its lesson, like \"How do I undo my last commit?\"."}
+}
