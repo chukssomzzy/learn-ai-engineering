@@ -119,9 +119,9 @@ def solution():
         raise
     for name in GIVEN:
         if not hasattr(module, name):
-            fail(f"Your chat.py has no {name}. It came with the starter file: keep it as it was. "
-                 "(To get the starter back, copy it from modules/llm-context/starter/chat.py.)",
-                 see=PROJECT)
+            fail(f"Your chat.py has no {name}. It came with the starter file. Open "
+                 f"modules/llm-context/starter/chat.py, find `{name}`, and copy just that part "
+                 "back. Don't copy the whole file: it would erase your code.", see=PROJECT)
     return module
 
 
@@ -483,6 +483,22 @@ def strip_stamp(content):
     return re.sub(r"^\[[^\]]*\]\s*", "", content) if isinstance(content, str) else content
 
 
+STAMP_FIRST = ("Fix the time stamp in the user message first (Task 4 step 2): put it in the "
+               "message you append to session[\"history\"], "
+               "session[\"history\"].append({\"role\": \"user\", \"content\": "
+               "f\"[{now()}] {text}\"}), not only in the request you send. Then each request "
+               "sends the same text as the one before.")
+
+
+def only_stamps_differ(a, b):
+    """Two lists of messages that differ, but only in the time stamp at the front of a message."""
+    if not isinstance(a, list) or not isinstance(b, list) or a == b or len(a) != len(b):
+        return False
+    pairs = [(x, y) for x, y in zip(a, b) if x != y]
+    return all(isinstance(x, dict) and isinstance(y, dict) and x.get("role") == y.get("role")
+               and strip_stamp(x.get("content")) == strip_stamp(y.get("content")) for x, y in pairs)
+
+
 def expect_answers(module, run, want, see):
     """send() worked, and gave back the model's answers (want: one per text, None = any)."""
     expect_ran(module, run)
@@ -535,6 +551,12 @@ def expect_chat_requests_well_formed(run, budget, texts):
             fail(f"{run.what}: the request for {shown!r} was {show(messages)}. After the system "
                  "prompt comes a user message: trim() drops whole turns.", see=TRIMMING)
         compacted = "Summary of the conversation so far:" in str(messages[0].get("content"))
+        unstamped = [dict(m, content=strip_stamp(m.get("content"))) for m in messages
+                     if isinstance(m, dict)]
+        if tokens(messages) > budget >= tokens(unstamped) and len(messages) > 2 and not compacted:
+            fail(f"{run.what}: the request for {shown!r} held {tokens(messages)} tokens, more than "
+                 f"the budget of {budget}, only because of the time stamps: your code counted the "
+                 f"messages before the time was in them. {STAMP_FIRST}", see=TASK4)
         if tokens(messages) > budget and len(messages) > 2 and not compacted:
             fail(f"{run.what}: the request for {shown!r} held {tokens(messages)} tokens, more than "
                  f"the budget of {budget}: {show(messages)}. When count(messages) > budget, trim "
@@ -561,6 +583,9 @@ def expect_history_matches(run):
         fail(f"{run.what}: session[\"history\"] doesn't have Sam's last answer. After the reply, "
              "append it: session[\"history\"].append({\"role\": \"assistant\", \"content\": "
              "answer}).", see=TASK1)
+    if only_stamps_differ(history, want):
+        fail(f"{run.what}: after the last turn, session[\"history\"] holds the user's messages "
+             f"without the time the request sent with them. {STAMP_FIRST}", see=TASK4)
     if history != want:
         fail(f"{run.what}: after the last turn, session[\"history\"] is {show(history)}, but the "
              f"last request sent {show(sent)}, then the answer came back. When you trim, keep the "
@@ -602,18 +627,25 @@ def expect_summarised_when_over(module, run, budget):
     for i in run.summaries():
         before = [c for c in chats if c < i]
         after = [c for c in chats if c > i]
-        if len(before) < 2:
-            fail(f"{run.what}: your code asked for a summary at turn {len(before) + 1}, while the "
-                 f"conversation was still well inside the budget of {budget} tokens. Summarise only "
-                 "when count(messages) > budget.", see=WHEN)
         if not after:
             fail(f"{run.what}: after asking for a summary, your code sent no chat request. Ask the "
                  "model for the answer after you compact.", see=SUMMARIES)
-        old = run.bodies[before[-1]].get("messages") or []
+        old = run.bodies[before[-1]].get("messages") or [] if before else []
         new = run.bodies[after[0]].get("messages") or []
+        # The request this turn would have sent without a summary: the last one, its answer, and
+        # the new message. A summary is only due when that is over the budget.
+        due = old + [assistant(run.answers[len(before) - 1])] + new[-1:] if before else []
+        if not before or tokens(due) <= budget:
+            fail(f"{run.what}: your code asked for a summary at turn {len(before) + 1}, while the "
+                 f"conversation was still inside the budget of {budget} tokens. Summarise only "
+                 "when count(messages) > budget.", see=WHEN)
         gone = [m for m in old[1:] if m not in new]
         asked = user_text(run.bodies[i])
         missing = [m for m in gone if str(m.get("content")) not in asked]
+        if missing and all(strip_stamp(str(m.get("content"))) != str(m.get("content"))
+                           and strip_stamp(str(m.get("content"))) in asked for m in missing):
+            fail(f"{run.what}: the summary request held the dropped turns without the time that "
+                 f"was sent with them: {show(missing)}. {STAMP_FIRST}", see=TASK4)
         if missing:
             fail(f"{run.what}: the summary request didn't hold the turns that were dropped: "
                  f"{show(missing)} isn't in it. Send the dropped messages, as text, in its user "

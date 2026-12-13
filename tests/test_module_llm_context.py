@@ -435,6 +435,24 @@ MISTAKES = {
                                     ("isn't saying 0",)),
     "usage_not_kept": (dict(sol.TASK4, send=swap(S, '    session["usage"].append(response.get("usage") or {})\n', "")),
                        ("Keep each reply's usage",)),
+    # The time put only on the request, not in the history: the Task 1 and Task 2 checks would
+    # otherwise blame trimming or the summary.
+    "time_only_in_the_request": (dict(sol.TASK4, send=swap(swap(S, 'f"[{now()}] {text}"', "text"),
+                                                           "    response = chat(client, model, messages)\n",
+                                                           '    messages = messages[:-1] + [{"role": "user", "content": f"[{now()}] {text}"}]\n'
+                                                           "    response = chat(client, model, messages)\n")),
+                                 ("Fix the time stamp in the user message first",)),
+    "time_stamped_again_each_request": (dict(sol.TASK4, send=swap(swap(S, 'f"[{now()}] {text}"', "text"),
+                                                                  "    response = chat(client, model, messages)\n",
+                                                                  '    messages = [{"role": "user", "content": f"[{now()}] {m[\'content\']}"} if m["role"] == "user" else m for m in messages]\n'
+                                                                  "    response = chat(client, model, messages)\n")),
+                                        ("Fix the time stamp in the user message first",)),
+    "time_stamped_before_counting": (dict(sol.TASK4, send=swap(swap(S, 'f"[{now()}] {text}"', "text"),
+                                                               "    messages = build_messages(session)\n    if count",
+                                                               "    messages = build_messages(session)\n"
+                                                               '    messages = messages[:-1] + [{"role": "user", "content": f"[{now()}] {text}"}]\n'
+                                                               "    if count")),
+                                     ("Fix the time stamp in the user message first",)),
 }
 
 # Optional Task 6: explained, but the module still passes.
@@ -543,6 +561,18 @@ def test_live_run_problems_are_explained(learner, name):
     assert r.returncode == 1, r.stdout
     assert "✗ Task 5: Run it on a real model" in r.stdout, r.stdout
     assert message in r.stdout, r.stdout
+
+
+def test_live_run_with_every_turn_summarised_passes(learner):
+    """Long real answers can send every turn over the budget: the summaries show the history was sent."""
+    start(learner, SLUG)
+    sol.write(learner)
+    turns = [call("A long answer.", 2)] * 6
+    summaries = [call("Ada is learning Python.", 2)] * 4
+    sol.write_live_run(learner, turns[:1] + summaries[:3] + turns[1:4] + [call('{"facts": []}', 2)]
+                       + turns[4:5] + summaries[3:] + turns[5:])
+    r = check(learner)
+    assert r.returncode == 0 and "✗" not in r.stdout, r.stdout
 
 
 def test_live_run_without_cached_tokens_passes(learner):
