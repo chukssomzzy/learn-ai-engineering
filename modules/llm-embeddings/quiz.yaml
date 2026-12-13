@@ -1,0 +1,92 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What does an embedding model give back for a text?
+  options:
+    a: A short summary of the text, written by the model
+    b: A list of numbers (a vector), close to the vectors of texts with a similar meaning
+    c: The text's tokens, as a list of token ids
+    d: A score from 0 to 1 saying how good the text is
+  see: lesson.md#what-an-embedding-is
+  salt: 718c21c0
+  answers:
+  - 4db4b2bf95ff9816bdc0b2580070d8a4765db59249a57afdfe3c22b81d80a220
+- id: q2
+  type: token
+  prompt: How many numbers are in each vector that this module's model, `BAAI/bge-small-en-v1.5`,
+    gives back?
+  see: lesson.md#dimensions
+  salt: 22d527f5
+  answers:
+  - 4a1c1e82562384d714fde527ea91c00115c1dce8845b8ff304d994b0cb3870cf
+- id: q3
+  type: choice
+  prompt: Why does `load_model()` pass `revision="5c38ec7..."` to `SentenceTransformer(...)`?
+  options:
+    a: It makes the model download faster
+    b: It picks the model's size, small or large
+    c: It pins one commit of the model on Hugging Face, so the weights, and every score, never change under you
+    d: It makes the model run on the CPU
+  see: lesson.md#the-model-downloaded-once-pinned-on-the-cpu
+  salt: 4d495726
+  answers:
+  - d06695c3b018a245a64f7c2fa9a27ecef40ee34c77fcbef329cc86c84aa0aa3f
+- id: q4
+  type: token
+  prompt: What is the cosine similarity of `np.array([3.0, 4.0])` and `np.array([4.0, 3.0])`? (Give
+    the number.)
+  see: lesson.md#cosine-similarity-and-the-dot-product
+  salt: 352aa9e1
+  answers:
+  - 54d54db382a405ad9622e4f60ddf2dc7d7674f0ae24781d993a4a0da586a28ac
+  - 8fb00d50ed36e5b5823449e007de5faf7e41a3dd319fc0ee99cba5f22bb25e6f
+  - 9b7ccd044c504c5374008799c3cb4189c32441143ee85ea32bc5126bf09a5b96
+- id: q5
+  type: choice
+  prompt: Two vectors are both normalised (each has length 1). What is their cosine similarity?
+  options:
+    a: Their dot product, `a @ b`
+    b: Always 1
+    c: The sum of their lengths
+    d: It can't be worked out without the angle
+  see: lesson.md#cosine-similarity-and-the-dot-product
+  salt: 5d9b4490
+  answers:
+  - e90d8ee1824328499d98612e28c2605b824bda407db10dc0a6f5f10d7640e93a
+- id: q6
+  type: choice
+  prompt: Why are the scores in this lesson printed rounded to 2 places?
+  options:
+    a: The model only works to 2 places
+    b: The last digits differ from one computer to another (chip, threads, float rounding), while
+      the rounded scores and the ranking stay the same
+    c: Python can't print more than 2 places of a float32
+    d: Providers charge for every digit
+  see: lesson.md#why-the-scores-are-rounded
+  salt: 3ee90a8c
+  answers:
+  - b5ed66478da55905d4aaa7cd74e7199e4a3fd87c32fa61b70874d0d7bfe37dff
+- id: q7
+  type: token
+  prompt: With `max_chars=800`, a lesson has three paragraphs of 100, 1,000 and 100 characters, in
+    that order. How many chunks does the course's chunker make?
+  see: lesson.md#chunking-a-lesson
+  salt: b229f299
+  answers:
+  - 7bc5a4ea112442188aea061fc0aba2bb5d712d65459103b909921fd2ab8ee8b7
+  - 14c296013638fc52e0b3cd2cfb85b0272699a2a2e414377fb3be7bd3cc5cce51
+- id: q8
+  type: choice
+  prompt: Your chunks are embedded with `bge-small-en-v1.5`. You want to see whether
+    `gemini-embedding-001` finds the same chunks for a question. What do you do?
+  options:
+    a: Embed the question with Gemini and score it against the bge-small chunk vectors
+    b: Embed the chunks and the question with each model, rank with each, and compare the two
+      rankings
+    c: Compare the two models' scores for the same chunk, since 0.8 means the same in both
+    d: Cut the Gemini vectors to 384 numbers, then compare them with the bge-small ones
+  see: lesson.md#two-models-two-spaces
+  salt: a1162139
+  answers:
+  - 5202230f9d66bfe275d698c8237cb44d0c9c6a950adeec3bfaaf920212d10990

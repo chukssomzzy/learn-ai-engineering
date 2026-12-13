@@ -203,3 +203,13 @@ title = "Tool calling"
 track = "LLM application engineering"
 requires = ["llm-structured-output"]
 live = 'uv run python work/llm-tool-calling/planner.py "Book 3 hours of python the day before my exam."'
+
+[[module]]
+slug = "llm-embeddings"
+title = "Embeddings and search"
+track = "LLM application engineering"
+requires = ["llm-context"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-embeddings/compare.py"
+live_needs = ["LLM_EMBED_MODEL"]
