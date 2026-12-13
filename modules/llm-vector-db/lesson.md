@@ -910,7 +910,8 @@ You'll move the course-lesson search into pgvector, in
 - `compose.yaml`: only comments. You write it in Task 1.
 - `.env.example`: the settings, with placeholders (see *Your .env file*).
 - `search.py`: given code from *Embeddings and search*: `load_lessons()`,
-  `chunk_lesson(lesson)` (chunks of at most 800 characters, on blank lines)
+  `chunk_lesson(lesson)` (chunks of about 800 characters, split on blank lines;
+  a longer paragraph stays whole)
   and `embed(texts)` (the same pinned `bge-small-en-v1.5`). Also
   `database_url()`, and a `main` that runs `index` and searches. You write
   `connect`, `create_table`, `index_chunks`, `search` and `update_lesson`.
