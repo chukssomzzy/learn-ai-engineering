@@ -1,0 +1,3 @@
+# Sam's memory holds facts about you, from your own chats: personal data stays out of Git.
+memory.json
+demo_memory.json

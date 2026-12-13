@@ -203,3 +203,10 @@ title = "Tool calling"
 track = "LLM application engineering"
 requires = ["llm-structured-output"]
 live = 'uv run python work/llm-tool-calling/planner.py "Book 3 hours of python the day before my exam."'
+
+[[module]]
+slug = "llm-context"
+title = "Context engineering and memory"
+track = "LLM application engineering"
+requires = ["llm-tool-calling"]
+live = "uv run python work/llm-context/chat.py --demo"
