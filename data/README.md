@@ -65,9 +65,11 @@ module 39's optional task runs the LangGraph agent on the same set and compares 
   two searches.
 - **Checked against the corpus** (2026-12-18): every `must_say` phrase occurs in the text of
   the lessons the task names, and none occurs in the task's own wording (so an agent that only
-  repeats the question fails). Each named lesson comes back in the top 3 of module 33's
-  in-memory index (bge, 800-character chunks) for the task itself or, for t10 to t12, for a
-  plain question about each half (e.g. "How do I merge a branch into main?").
+  repeats the question fails). With module 33's in-memory index (bge, 800-character chunks),
+  searching for the task itself (or, for t10 to t12, a plain question about each half, e.g.
+  "How do I merge a branch into main?") returns, in its top 3, a chunk of each named lesson
+  that contains each `must_say` phrase. (t09's titles are in four different chunks: that is
+  what `read_lesson` is for.)
 - The tools and how the checks score a run are in `docs/AUTHORING.md`, "Agent modules (37–39):
   the shared contract". Like the corpus, the set is frozen once module 37 ships: lessons print
   its success rates.

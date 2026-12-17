@@ -1,7 +1,7 @@
 {"id": "t01", "task": "Which lesson explains how to get back a commit you reset away, and what command shows the lost commit?", "must_say": ["reflog"], "lessons": ["git-undo"], "tools": ["search_lessons"]}
-{"id": "t02", "task": "I changed two unrelated things in one file. How do I stage only one of them for my next commit?", "must_say": ["git add -p"], "lessons": ["git-commits"], "tools": ["search_lessons"]}
+{"id": "t02", "task": "Before committing, how can I check which lines I've staged?", "must_say": ["git diff --staged"], "lessons": ["git-commits"], "tools": ["search_lessons"]}
 {"id": "t03", "task": "My merge stopped with conflicts and I want to go back to how things were before I started it. What do I run?", "must_say": ["git merge --abort"], "lessons": ["git-conflicts"], "tools": ["search_lessons"]}
-{"id": "t04", "task": "Git won't let me switch branches because I have unfinished edits. How do I put them aside for now?", "must_say": ["git stash"], "lessons": ["git-branches"], "tools": ["search_lessons"]}
+{"id": "t04", "task": "I have half-finished edits and need to switch branches without committing them. What do I do?", "must_say": ["git stash"], "lessons": ["git-branches"], "tools": ["search_lessons"]}
 {"id": "t05", "task": "How do I tell Git to stop tracking a file it already tracks, but keep the file on my disk?", "must_say": ["git rm --cached"], "lessons": ["git-commits"], "tools": ["search_lessons"]}
 {"id": "t06", "task": "How do I look up a key in a Python dictionary without my program crashing when the key is missing?", "must_say": [".get"], "lessons": ["python-dicts"], "tools": ["search_lessons"]}
 {"id": "t07", "task": "When I raise my own exception inside an except block, how do I keep the original error attached to it?", "must_say": ["from err"], "lessons": ["python-errors"], "tools": ["search_lessons"]}

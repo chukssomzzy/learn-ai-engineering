@@ -287,7 +287,9 @@ three different, reproducible runs.
 - The chosen index is recorded as `requests[i]["variant"]` (`None` for a reply without
   variants) and shown in the CLI's request log: `(rule 'search-step', variant 2)`. Match on a
   seed directly with `"when": {"params": {"seed": 2}}`.
-- Real providers: OpenAI documents `seed` as best-effort determinism. Gemini's
+- Real providers: OpenAI's [chat reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+  (checked 2026-12-18) types `seed` as an integer or null, marks it Beta, and promises only a
+  "best effort to sample deterministically". Gemini's
   OpenAI-compatibility page (checked 2026-12-18) doesn't mention `seed` at all, so whether it is
   accepted or ignored there is unverified: a module whose live run sends `seed` must try it on
   Gemini first, and the lesson should not promise that a real model's runs repeat.
@@ -826,6 +828,9 @@ in the `retrieval` group, on the CPU, pinned to one Hub commit, and listed in
   `cross-encoder/ms-marco-MiniLM-L6-v2` (no dash after `L`) and redirects the old name, so the
   canonical name is pinned. Learners write
   `CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2", revision=RERANKER_REVISION, device="cpu")`.
+  Never the old id in a lesson or check: the Hugging Face cache files models under the id
+  asked for, so the old id looks in another folder, finds nothing, and fails with
+  `HF_HUB_OFFLINE=1` even though `course models` fetched the model.
 - **The second embedding model** (`SECOND_MODEL`, `SECOND_REVISION`) is for module 35's optional
   "try a second embedding model". `embed(texts, model=SECOND_MODEL)` keeps its vectors apart
   from bge's. Like bge, it is used without a query prefix and normalised.
@@ -1049,8 +1054,9 @@ Twelve tasks (format and how they were checked: `data/README.md`). For each task
   2026-12-16; `langgraph>=1.3.4` in the `llm` group), with `langgraph-checkpoint` 4.4.1 and
   `langchain-core` 1.9.5. Docs: <https://docs.langchain.com/oss/python/langgraph/interrupts>,
   checked 2026-12-18. It pulls in neither `openai` nor `langchain-openai` (`uv tree` and
-  `uv.lock` checked). It does pull in `langsmith`, which sends nothing unless `LANGSMITH_TRACING`
-  is set: lessons never set it.
+  `uv.lock` checked). It does pull in `langsmith`, whose tracing is off unless one of
+  `LANGSMITH_TRACING`, `LANGSMITH_TRACING_V2`, `LANGCHAIN_TRACING` or `LANGCHAIN_TRACING_V2` is
+  `true` (`langsmith.utils.tracing_is_enabled` in 0.18.0): lessons never set them.
 - **Nodes call the learner's own `httpx` client** (the `call_model` they have had since module
   26, pointed at `LLM_BASE_URL`), not a LangChain chat model: the graph adds control flow and
   state, and the requests stay the ones the learner can read. So no `langchain-openai`.
