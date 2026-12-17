@@ -136,25 +136,204 @@ def tiny_course(root: Path, started: list[str]) -> Path:
     return root
 
 
-@pytest.mark.parametrize("started, needed", [([], "false"), (["git-commits"], "false"),
-                                             (["git-commits", "llm-embeddings"], "true")])
-def test_course_models_needed_reads_needs_models(tmp_path, started, needed):
-    root = tiny_course(tmp_path, started)
+BGE_KEY = f"BAAI--bge-small-en-v1.5-{embeddings.REVISION}"
+RERANKER_KEY = f"cross-encoder--ms-marco-MiniLM-L6-v2-{embeddings.RERANKER_REVISION}"
+SECOND_KEY = f"sentence-transformers--all-MiniLM-L6-v2-{embeddings.SECOND_REVISION}"
+
+
+def tuning_course(root: Path, started: list[str]) -> Path:
+    """tiny_course plus a module that lists its models, as module 35 will."""
+    tiny_course(root, started)
+    with (root / "curriculum.toml").open("a") as f:
+        f.write('\n[[module]]\nslug = "llm-retrieval-tuning"\ntitle = "Tuning"\n'
+                'needs_models = ["reranker", "embedder"]\n')
+    return root
+
+
+@pytest.mark.parametrize("started, needed, models, key", [
+    ([], "false", "", f"hf-{BGE_KEY}"),
+    (["git-commits"], "false", "", f"hf-{BGE_KEY}"),
+    (["git-commits", "llm-embeddings"], "true", "embedder", f"hf-{BGE_KEY}"),  # the key CI always had
+    (["llm-retrieval-tuning"], "true", "embedder,reranker", f"hf-{BGE_KEY}_{RERANKER_KEY}"),
+])
+def test_course_models_needed_reads_needs_models(tmp_path, started, needed, models, key):
+    root = tuning_course(tmp_path, started)
     r = run_course("models", "--needed", "--course-root", str(root), "--work-root", str(root),
                    cwd=root)
     assert r.returncode == 0, r.stderr
-    lines = dict(line.split("=", 1) for line in r.stdout.split())
-    assert lines["needed"] == needed
-    assert lines["cache-key"] == f"hf-BAAI--bge-small-en-v1.5-{embeddings.REVISION}"
+    lines = dict(line.split("=", 1) for line in r.stdout.splitlines())
+    assert lines == {"needed": needed, "models": models, "cache-key": key}
+
+
+def test_course_models_all_needed_covers_every_model(tmp_path):
+    root = tuning_course(tmp_path, [])
+    r = run_course("models", "--all", "--needed", "--course-root", str(root), "--work-root",
+                   str(root), cwd=root)
+    lines = dict(line.split("=", 1) for line in r.stdout.splitlines())
+    assert lines["models"] == "embedder,reranker,second-embedder"
+    assert lines["cache-key"] == f"hf-{BGE_KEY}_{RERANKER_KEY}_{SECOND_KEY}"
 
 
 def test_curriculum_fields_for_the_retrieval_modules(tmp_path):
     from course.config import load_curriculum
 
-    modules = {m.slug: m for m in load_curriculum(tiny_course(tmp_path, []))}
+    modules = {m.slug: m for m in load_curriculum(tuning_course(tmp_path, []))}
     assert modules["llm-embeddings"].needs_models is True
+    assert modules["llm-embeddings"].models == ("embedder",)
     assert modules["llm-embeddings"].live_needs == ("LLM_EMBED_MODEL",)
     assert modules["git-commits"].needs_models is False and modules["git-commits"].live_needs == ()
+    assert modules["git-commits"].models == ()
+    assert modules["llm-retrieval-tuning"].needs_models is True
+    assert modules["llm-retrieval-tuning"].models == ("reranker", "embedder")
+
+
+@pytest.mark.parametrize("value", ['"yes"', "[1]", '[""]'])
+def test_a_bad_needs_models_is_a_clear_error(tmp_path, value):
+    from course.config import load_curriculum
+
+    (tmp_path / "curriculum.toml").write_text(
+        f'[[module]]\nslug = "x"\ntitle = "X"\nneeds_models = {value}\n')
+    with pytest.raises(ValueError, match="needs_models is true, false or a list"):
+        load_curriculum(tmp_path)
+
+
+def test_every_model_named_in_the_curriculum_exists():
+    from course.config import load_curriculum
+
+    for module in load_curriculum(ROOT):
+        for name in module.models:
+            assert name in embeddings.MODELS, (module.slug, name)
+
+
+def test_an_unknown_model_name_is_refused(tmp_path):
+    (tmp_path / "curriculum.toml").write_text(
+        '[[module]]\nslug = "x"\ntitle = "X"\nneeds_models = ["reranker", "rerankr"]\n')
+    (tmp_path / "work" / "x").mkdir(parents=True)
+    r = run_course("models", "--needed", "--course-root", str(tmp_path), "--work-root",
+                   str(tmp_path), cwd=tmp_path)
+    assert r.returncode == 1 and "rerankr" in r.stderr and "second-embedder" in r.stderr
+
+
+# ---------------------------------------------------------------------------------------------
+# Module 35's models: the reranker and the second embedding model
+
+
+def test_the_new_models_are_pinned():
+    assert embeddings.RERANKER == "cross-encoder/ms-marco-MiniLM-L6-v2"
+    assert embeddings.SECOND_MODEL == "sentence-transformers/all-MiniLM-L6-v2"
+    for name, m in embeddings.MODELS.items():
+        assert re.fullmatch(r"[0-9a-f]{40}", m.revision), name
+        assert "model.safetensors" in m.files and "pytorch_model.bin" not in m.files
+    assert list(embeddings.MODELS) == ["embedder", "reranker", "second-embedder"]
+    assert embeddings.hub_model(embeddings.RERANKER).name == "reranker"
+    with pytest.raises(ValueError, match="No course model"):
+        embeddings.hub_model("gpt")
+
+
+def test_course_models_all_is_idempotent():
+    """CI's platform workflow fetches every model (course models --all); a second run fetches
+    nothing, offline."""
+    r = run_course("models", "--all", env={"HF_HUB_OFFLINE": "1"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    for m in embeddings.MODELS.values():
+        assert f"{m.repo} is already here" in r.stdout and m.revision in r.stdout
+
+
+LOAD_OFFLINE = """
+import numpy as np
+from sentence_transformers import CrossEncoder, SentenceTransformer
+from course import embeddings as e
+
+# The course's loaders, from the cache only.
+reranker = e.load_reranker()
+scores = reranker.predict([
+    ("How do I get back a commit I reset away?", "git reflog lists every commit HEAD pointed to, so you can find a lost commit."),
+    ("How do I get back a commit I reset away?", "A dictionary maps keys to values.")])
+second = e.embed(["How do I undo a commit?", "git revert undoes a commit", "A dict maps keys"],
+                 model=e.SECOND_MODEL)
+bge = e.embed(["How do I undo a commit?"])
+# As a learner loads them: by name and revision.
+again = CrossEncoder(e.RERANKER, revision=e.RERANKER_REVISION, device="cpu")
+own = SentenceTransformer(e.SECOND_MODEL, revision=e.SECOND_REVISION, device="cpu")
+print("RERANKER", type(reranker).__name__, scores[0] > scores[1] + 2,
+      abs(float(again.predict([("a", "b")])[0]) - float(reranker.predict([("a", "b")])[0])) < 1e-3)
+print("SECOND", second.shape, second.dtype, bool(np.allclose(np.linalg.norm(second, axis=1), 1, atol=1e-4)),
+      float(second[1] @ second[0]) > float(second[2] @ second[0]) + 0.2,
+      bool(np.allclose(own.encode(["A dict maps keys"], normalize_embeddings=True)[0], second[2], atol=1e-4)),
+      float(second[0] @ bge[0]) < 0.99)
+"""
+
+
+def test_the_reranker_and_second_model_load_offline_at_their_revisions():
+    """Both load from the Hugging Face cache with HF_HUB_OFFLINE=1, through the course's loaders
+    and as a learner writes it (repo id and revision), and behave: the reranker puts the answer
+    first; the second model gives normalised 384-number vectors that rank by meaning."""
+    r = subprocess.run([sys.executable, "-c", LOAD_OFFLINE], capture_output=True, text=True,
+                       timeout=300, env={**os.environ, "PYTHONPATH": str(ROOT / "src"),
+                                         "HF_HUB_OFFLINE": "1"})
+    out = dict(line.split(" ", 1) for line in r.stdout.splitlines() if line.startswith(("RERANKER", "SECOND")))
+    assert out.get("RERANKER") == "CrossEncoder True True", r.stdout + r.stderr
+    assert out.get("SECOND") == "(3, 384) float32 True True True True", r.stdout + r.stderr
+
+
+# ---------------------------------------------------------------------------------------------
+# embed_cached(): vectors kept on disk
+
+
+class CountingModel:
+    def __init__(self):
+        self.calls = []
+
+    def encode(self, texts, **kwargs):
+        self.calls.append(list(texts))
+        rng = np.random.default_rng(len(texts))
+        rows = rng.normal(size=(len(texts), 384)).astype(np.float32)
+        return rows / np.linalg.norm(rows, axis=1, keepdims=True)
+
+
+def test_embed_cached_embeds_only_texts_it_has_never_seen(tmp_path, monkeypatch):
+    model = CountingModel()
+    monkeypatch.setattr(embeddings, "load_model", lambda: model)
+    monkeypatch.setattr(embeddings, "_vectors", {})
+    first = embeddings.embed_cached(["a", "b", "a"], folder=tmp_path)
+    assert model.calls == [["a", "b"]] and first.shape == (3, 384) and first.dtype == np.float32
+    assert np.array_equal(first[0], first[2])
+    monkeypatch.setattr(embeddings, "_vectors", {})  # a new process: only the disk remembers
+    second = embeddings.embed_cached(["b", "c"], folder=tmp_path)
+    assert model.calls == [["a", "b"], ["c"]]  # "b" came from disk
+    assert np.array_equal(second[0], first[1])
+    second[0, 0] = 9.0  # the caller's copy: changing it spoils nothing
+    assert embeddings.embed_cached(["b"], folder=tmp_path)[0, 0] != 9.0
+    files = list(tmp_path.iterdir())
+    assert [f.name for f in files] == [f"BAAI--bge-small-en-v1.5@{embeddings.REVISION}.sqlite"]
+    assert embeddings.embed_cached([], folder=tmp_path).shape == (0, 384)
+
+
+def test_embed_cached_keeps_each_model_apart_and_reads_the_environment(tmp_path, monkeypatch):
+    bge, second = CountingModel(), CountingModel()
+    monkeypatch.setattr(embeddings, "load_model", lambda: bge)
+    monkeypatch.setattr(embeddings, "load_second_model", lambda: second)
+    monkeypatch.setattr(embeddings, "_vectors", {})
+    monkeypatch.setattr(embeddings, "_other_vectors", {})
+    monkeypatch.setenv(embeddings.CACHE_VARIABLE, str(tmp_path / "here"))
+    embeddings.embed_cached(["a"])
+    embeddings.embed_cached(["a"], model=embeddings.SECOND_MODEL)
+    embeddings.embed_cached(["a"], model="second-embedder")
+    assert bge.calls == [["a"]] and second.calls == [["a"]]
+    assert len(list((tmp_path / "here").glob("*.sqlite"))) == 2
+    with pytest.raises(ValueError, match="isn't an embedding model"):
+        embeddings.embed_cached(["a"], model=embeddings.RERANKER)
+
+
+def test_embed_cached_gives_the_same_vectors_as_embed(tmp_path):
+    texts = ["How do I undo my last commit?", "A dictionary maps keys to values"]
+    direct = embeddings.embed(texts)
+    embeddings.embed_cached(texts, folder=tmp_path)
+    from_disk = embeddings.embed_cached(texts, folder=tmp_path)
+    assert from_disk.shape == (2, 384) and from_disk.dtype == np.float32
+    assert np.allclose(from_disk, direct, atol=1e-5)
+    assert embeddings.cache_folder().parts[-2:] == (".cache", "course-embeddings")
+    assert ".cache/" in (ROOT / ".gitignore").read_text().splitlines()
 
 
 # ---------------------------------------------------------------------------------------------
@@ -167,9 +346,11 @@ def test_workflows_cache_the_model_and_grade_offline(name, grade):
     assert flow["env"]["HF_HOME"]
     steps = next(iter(flow["jobs"].values()))["steps"]
     runs = [s.get("run", "") for s in steps]
-    needed = next(i for i, r in enumerate(runs) if "course models --needed" in r)
+    # The platform's own tests need every model, however few modules are started there (--all).
+    extra = " --all" if name == "platform.yml" else ""
+    needed = next(i for i, r in enumerate(runs) if f"course models{extra} --needed" in r)
     cache = next(i for i, s in enumerate(steps) if str(s.get("uses", "")).startswith("actions/cache"))
-    fetch = next(i for i, r in enumerate(runs) if re.search(r"course models\s*$", r.strip()))
+    fetch = next(i for i, r in enumerate(runs) if re.search(rf"course models{extra}\s*$", r.strip()))
     graded = next(i for i, r in enumerate(runs) if grade in r)
     assert needed < cache < fetch < graded
     assert steps[cache]["with"] == {"path": "${{ env.HF_HOME }}",
@@ -392,3 +573,21 @@ def test_the_corpus_is_a_frozen_snapshot_of_eight_lessons():
 def test_the_corpus_file_is_one_json_object_per_line():
     lines = embeddings.CORPUS_FILE.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 8 and all(isinstance(json.loads(line), dict) for line in lines)
+
+
+def test_the_agent_tasks_are_answerable_from_the_lessons_they_name():
+    """data/agent-tasks.jsonl (modules 37 and 39): every phrase the answer must say is in the
+    named lessons, and none is in the task itself, so repeating the question never passes."""
+    lessons = {lesson["slug"]: lesson["text"].lower() for lesson in embeddings.load_corpus()}
+    path = ROOT / "data" / "agent-tasks.jsonl"
+    tasks = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [t["id"] for t in tasks] == [f"t{n:02d}" for n in range(1, 13)]
+    for t in tasks:
+        assert set(t) == {"id", "task", "must_say", "lessons", "tools"}, t["id"]
+        assert t["lessons"] and set(t["lessons"]) <= set(lessons), t["id"]
+        assert "search_lessons" in t["tools"] and set(t["tools"]) <= {"search_lessons", "read_lesson"}
+        for phrase in t["must_say"]:
+            assert any(phrase.lower() in lessons[s] for s in t["lessons"]), (t["id"], phrase)
+            assert phrase.lower() not in t["task"].lower(), (t["id"], phrase)
+    assert sum(len(t["lessons"]) > 1 for t in tasks) >= 3  # multi-step tasks, two lessons
+    assert any("read_lesson" in t["tools"] for t in tasks)

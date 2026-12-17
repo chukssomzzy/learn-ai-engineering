@@ -974,3 +974,155 @@ def test_a_doubled_v1_names_the_endpoint_that_was_asked_for():
     from course.fake_llm import unknown_url_message
     assert "add only /chat/completions" in unknown_url_message("POST", "/v1/v1/chat/completions")
     assert "add only /embeddings" in unknown_url_message("POST", "/v1/v1/embeddings")
+
+
+# --------------------------------------------------------------------------------- seeded variants
+
+TOOLS = [{"type": "function", "function": {"name": "search_lessons", "parameters": {
+    "type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}}]
+VARIANTS = {
+    "rules": [
+        {"name": "search", "when": {"last_user": "lost commit", "last_role": "user"},
+         "reply": {"variants": [
+             {"tool_calls": [{"name": "search_lessons", "arguments": {"query": "lost commit"}}]},
+             {"tool_calls": [{"name": "search_lessons", "arguments": {"query": "reflog"}}]},
+             {"text": "Try the log."}]}},
+        {"name": "answer", "when": {"last_user": "lost commit", "last_role": "tool"},
+         "reply": {"variants": [{"text": "zero"}, {"text": "one"}, {"text": "two"}]}},
+        {"name": "flaky", "when": {"last_user": "flaky"},
+         "replies": [{"variants": [{"error": {"status": 429}}, {"text": "fine"}]}, {"text": "later"}]},
+    ],
+    "default": {"variants": [{"text": "default zero"}, {"json": {"n": 1}}]},
+}
+
+
+def run_agent(server, seed):
+    """A tool loop, as module 37's agent runs one: the same seed on every request. Returns the
+    final answer and the queries it searched for."""
+    msgs = [{"role": "user", "content": "How do I get back a lost commit?"}]
+    extra = {} if seed is None else {"seed": seed}
+    for _ in range(3):
+        r = httpx.post(f"{server.base_url}/chat/completions", headers=AUTH, timeout=10,
+                       json={"model": "course-model", "messages": msgs, "tools": TOOLS, **extra})
+        msg = r.json()["choices"][0]["message"]
+        if not msg.get("tool_calls"):
+            return msg["content"], [json.loads(c["function"]["arguments"])["query"]
+                                    for m in msgs if m.get("tool_calls") for c in m["tool_calls"]]
+        msgs.append({"role": "assistant", "content": None, "tool_calls": msg["tool_calls"]})
+        msgs += [{"role": "tool", "tool_call_id": c["id"], "content": "[]"} for c in msg["tool_calls"]]
+    raise AssertionError("the loop didn't stop")
+
+
+def test_the_seed_picks_a_variant_for_every_step_of_a_tool_loop():
+    with fake_llm(VARIANTS) as server:
+        runs = {seed: run_agent(server, seed) for seed in (1, 2, 3)}
+        assert runs == {1: ("one", ["reflog"]), 2: ("Try the log.", []),
+                        3: ("zero", ["lost commit"])}  # variants[seed % 3]
+        assert [r["variant"] for r in server.model_requests[:2]] == [1, 1]
+        assert server.model_requests[1]["rule"] == "answer"
+        assert run_agent(server, 1) == runs[1]  # the same seed, the same run
+        assert run_agent(server, None) == ("zero", ["lost commit"])  # no seed: the first variant
+
+
+def test_variants_work_in_replies_and_default():
+    with fake_llm(VARIANTS) as server:
+        assert chat(server, "flaky", seed=0).status_code == 429  # replies[0], variant 0
+        assert chat(server, "flaky", seed=0).json()["choices"][0]["message"]["content"] == "later"
+        server.clear()
+        assert chat(server, "flaky", seed=7).json()["choices"][0]["message"]["content"] == "fine"
+        assert chat(server, "anything").json()["choices"][0]["message"]["content"] == "default zero"
+        assert chat(server, "anything", seed=-3).json()["choices"][0]["message"]["content"] == '{"n": 1}'
+        assert server.last_request["rule"] == "default" and server.last_request["variant"] == 1
+
+
+def test_a_seed_that_isnt_an_integer_is_a_400_and_messages_has_no_seed():
+    with fake_llm(VARIANTS) as server:
+        r = chat(server, "anything", seed="2")
+        assert r.status_code == 400 and r.json()["error"]["param"] == "seed"
+        assert "expected an integer" in r.json()["error"]["message"]
+        assert chat(server, "anything", seed=True).status_code == 400
+        r = messages(server, {"model": "course-model", "max_tokens": 50, "seed": 1,
+                              "messages": [{"role": "user", "content": "anything"}]})
+        assert r.json()["content"][0]["text"] == "default zero"
+    with fake_llm(SCRIPT) as server:  # no variants: a seed changes nothing
+        assert chat(server, "hello", seed=5).json()["choices"][0]["message"]["content"].startswith("Hello")
+        assert server.last_request["variant"] is None
+
+
+@pytest.mark.parametrize("reply,words", [
+    ({"variants": []}, "non-empty list"),
+    ({"variants": {"text": "x"}}, "non-empty list"),
+    ({"variants": [{"text": "x"}], "text": "y"}, "'text'"),
+    ({"variants": [{"variants": [{"text": "x"}]}]}, "can't hold"),
+    ({"variants": [{"txt": "x"}]}, "variants[0]"),
+])
+def test_variants_are_checked(reply, words):
+    with pytest.raises(fl.ScriptError) as caught:
+        fl.load_script({"rules": [{"reply": reply}]})
+    assert words in str(caught.value)
+
+
+# --------------------------------------------------------------------------------- in the background
+
+
+def background(course_root: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, "-m", "course", "fake-llm", *args,
+                           "--course-root", str(course_root), "--work-root", str(course_root)],
+                          capture_output=True, text=True, env=course_env(), timeout=120)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process handling")
+def test_background_returns_once_ready_and_stop_stops_it(tmp_path):
+    course_root = make_course(tmp_path)
+    state = course_root / ".cache" / "course-fake-llm"
+    pid = None
+    try:
+        r = background(course_root, "llm-demo", "--background", "--port", "0")
+        assert r.returncode == 0, r.stdout + r.stderr
+        ready = r.stdout.strip().splitlines()[-1]
+        assert ready.startswith(f"{fl.READY} http://127.0.0.1:"), r.stdout
+        base_url = ready.split()[1]
+        port = int(base_url.rsplit(":", 1)[1].split("/")[0])
+        info = json.loads((state / f"port-{port}.json").read_text())
+        pid = info["pid"]
+        assert info["slug"] == "llm-demo" and f"--stop --port {port}" in r.stdout
+        # It answers as soon as the command returns: no sleep, no retry.
+        reply = chat(type("S", (), {"base_url": base_url})(), "hello")
+        assert reply.json()["choices"][0]["message"]["content"] == "Hello! How can I help?"
+        again = background(course_root, "llm-demo", "--background", "--port", str(port))
+        assert again.returncode == 0 and "already running" in again.stdout
+        stopped = background(course_root, "--stop", "--port", str(port))
+        assert stopped.returncode == 0 and "Stopped the fake model for llm-demo" in stopped.stdout
+        with pytest.raises(httpx.ConnectError):
+            chat(type("S", (), {"base_url": base_url})(), "hello")
+        assert not (state / f"port-{port}.json").exists()
+        assert "POST /v1/chat/completions -> 200  (rule 'hello')" in (state / "llm-demo.log").read_text()
+        twice = background(course_root, "--stop", "--port", str(port))
+        assert twice.returncode == 0 and "No fake model is running" in twice.stdout
+    finally:
+        if pid:
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+
+
+def test_background_fails_kindly_when_the_server_cant_start(tmp_path):
+    course_root = make_course(tmp_path)
+    with fake_llm(SCRIPT) as busy:
+        port = busy.server_address[1]
+        r = background(course_root, "llm-demo", "--background", "--port", str(port))
+        assert r.returncode == 1 and f"Port {port} is already in use" in r.stderr
+        assert "didn't start" in r.stderr
+    broken = make_course(tmp_path / "b", script={"rules": [{"reply": {"txt": "x"}}]})
+    r = background(broken, "llm-demo", "--background", "--port", "0")
+    assert r.returncode == 1 and "'txt'" in r.stderr
+
+
+def test_stop_refuses_a_server_it_didnt_start(tmp_path):
+    course_root = make_course(tmp_path)
+    with fake_llm(SCRIPT) as other:
+        other.slug = "llm-demo"  # as `course fake-llm llm-demo` in a learner's terminal
+        r = background(course_root, "--stop", "--port", str(other.server_address[1]))
+        assert r.returncode == 1 and "Ctrl+C" in r.stderr
+        assert chat(other, "hello").status_code == 200  # still running

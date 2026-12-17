@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Where the embedding model is kept between runs (the retrieval modules, 31 onwards).
+  # Where the local models are kept between runs (the retrieval modules, 31 onwards).
   HF_HOME: ~/.cache/huggingface
 
 jobs:
@@ -38,7 +38,7 @@ jobs:
       - name: Install
         run: uv sync --frozen
 
-      - name: Do started modules need the embedding model?
+      - name: Do started modules need a local model (embeddings, reranker)?
         id: models
         run: uv run --no-sync course models --needed >> "$GITHUB_OUTPUT"
 
@@ -48,14 +48,14 @@ jobs:
         env:
           UV_HTTP_TIMEOUT: "300"  # PyTorch's wheel: uv's 30-second default is too tight
 
-      - name: Restore the embedding model
+      - name: Restore the models (keyed on the ones started modules need)
         if: steps.models.outputs.needed == 'true'
         uses: actions/cache@v4
         with:
           path: ${{ env.HF_HOME }}
           key: ${{ steps.models.outputs.cache-key }}
 
-      - name: Download the embedding model (only if it wasn't restored)
+      - name: Download the models (only those not restored)
         if: steps.models.outputs.needed == 'true'
         run: uv run --no-sync course models
 

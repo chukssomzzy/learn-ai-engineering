@@ -3,6 +3,8 @@
 Checks grade learners' code against it, free and offline, and learners can run it themselves:
 
     uv run course fake-llm <slug>          # serves modules/<slug>/fake_llm.json on port 8100
+    uv run course fake-llm <slug> --background   # the same, detached; returns once it answers (CI)
+    uv run course fake-llm --stop          # stops the one --background started
 
 It answers like a real provider, from a per-module JSON "script" (format in docs/AUTHORING.md,
 section "LLM modules: the fake model server"):
@@ -101,6 +103,8 @@ WHEN_KEYS = {
     "message_count", "min_messages", "call", "params",
 }
 REPLY_KINDS = ("text", "json", "tool_calls", "refusal", "error")
+# A reply may instead be {"variants": [reply, ...]}: the request's `seed` picks one (seed % n),
+# and a request without a seed gets the first. See pick_variant().
 REPLY_KEYS = set(REPLY_KINDS) | {"finish_reason", "usage", "delay", "chunk_delay", "model"}
 USAGE_KEYS = {"prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens"}
 ERROR_KEYS = {"status", "message", "type", "code", "param", "retry_after"}
@@ -183,9 +187,19 @@ def check_script(script: Any, where: str = "script") -> None:
         check_reply(script["default"], f"{where}: default")
 
 
-def check_reply(reply: Any, here: str) -> None:
+def check_reply(reply: Any, here: str, *, variants_allowed: bool = True) -> None:
     if not isinstance(reply, dict):
         raise ScriptError(f"{here}: a reply must be a JSON object")
+    if "variants" in reply:
+        if not variants_allowed:
+            raise ScriptError(f"{here}: a variant can't hold \"variants\" of its own")
+        _unknown(reply, {"variants"}, here)
+        variants = reply["variants"]
+        if not isinstance(variants, list) or not variants:
+            raise ScriptError(f"{here}: \"variants\" must be a non-empty list of replies")
+        for k, variant in enumerate(variants):
+            check_reply(variant, f"{here}.variants[{k}]", variants_allowed=False)
+        return
     _unknown(reply, REPLY_KEYS, here)
     kinds = [k for k in REPLY_KINDS if k in reply]
     if not kinds:
@@ -616,6 +630,27 @@ def check_openai_body(body: dict) -> None:
                             "{\"type\": \"function\", \"function\": {\"name\": ..., "
                             "\"parameters\": {...}}}.", param=f"tools[{i}]")
     check_response_format(body.get("response_format"))
+    seed = body.get("seed")
+    if seed is not None and (not isinstance(seed, int) or isinstance(seed, bool)):
+        raise HTTPError(400, f"Invalid type for 'seed': expected an integer, but got "
+                        f"{_json_type(seed)} instead.", param="seed", code="invalid_type")
+
+
+def _json_type(value: Any) -> str:
+    return {bool: "a boolean", str: "a string", float: "a decimal", list: "an array",
+            dict: "an object"}.get(type(value), "something else")
+
+
+def pick_variant(reply: dict | None, seed: Any) -> tuple[dict | None, int | None]:
+    """A reply with "variants" answers with one of them: variants[seed % n], or the first when the
+    request has no seed. Returns the reply to send and the variant's index (None without
+    variants). The same seed always picks the same variant, so a run is reproducible, and seeds
+    1, 2, 3 give an agent eval three different runs of one task."""
+    if not isinstance(reply, dict) or "variants" not in reply:
+        return reply, None
+    variants = reply["variants"]
+    index = seed % len(variants) if isinstance(seed, int) and not isinstance(seed, bool) else 0
+    return variants[index], index
 
 
 def check_response_format(rf: Any) -> None:
@@ -823,6 +858,9 @@ class Handler(BaseHTTPRequestHandler):
         conv = Conversation(self.api, body)
         reply, name = self.server.choose(conv)
         record["rule"] = name
+        # Only OpenAI's API has a seed: on /v1/messages the first variant always answers.
+        reply, record["variant"] = pick_variant(reply, body.get("seed") if self.api == "openai"
+                                                else None)
         if reply is None:
             raise HTTPError(400, no_rule_message(conv), code="no_matching_rule")
         if "error" not in reply:
@@ -1175,7 +1213,7 @@ class FakeLLMServer(ThreadingHTTPServer):
             body = None
         rec = {"method": method, "path": path, "headers": shown, "body": body,
                "raw_body": text if body is None and text else None, "api": api, "key": None,
-               "auth_ok": False, "stream": False, "rule": None, "status": None}
+               "auth_ok": False, "stream": False, "rule": None, "variant": None, "status": None}
         with self.lock:
             self.requests.append(rec)
         return rec
@@ -1196,7 +1234,8 @@ class FakeLLMServer(ThreadingHTTPServer):
 
     def log_line(self, rec: dict) -> None:
         if self.log:
-            rule = f"  (rule {rec['rule']!r})" if rec.get("rule") is not None else ""
+            variant = f", variant {rec['variant']}" if rec.get("variant") is not None else ""
+            rule = f"  (rule {rec['rule']!r}{variant})" if rec.get("rule") is not None else ""
             self.log(f"{rec['method']} {rec['path']} -> {rec['status']}{rule}")
 
     def handle_error(self, request, client_address):
@@ -1286,4 +1325,108 @@ def serve(script_path: Path, slug: str, port: int = PORT) -> int:
     finally:
         server.stopping.set()
         server.server_close()
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------
+# In the background, for CI: `uv run course fake-llm <slug> --background`, then `--stop`
+
+
+def _state_file(state: Path, port: int) -> Path:
+    return state / f"port-{port}.json"
+
+
+def start_background(command: list[str], slug: str, port: int, state: Path, *, cwd: Path,
+                     timeout: float = 90) -> int:
+    """Start `command` (a `course fake-llm <slug> --port <port>`) as a detached process and return
+    once it answers, printing the same `Ready: <base_url>` line last. Its output goes to a log in
+    `state` (.cache/course-fake-llm/ in the course folder), never to a pipe that closes when this
+    returns. `stop_background()` stops it. Returns 0 when it's ready, 1 when it isn't."""
+    import os
+    import subprocess
+
+    if port and _running_slug(port) == slug:
+        print(f"The fake model for {slug} is already running on port {port}.", flush=True)
+        print(f"{READY} http://127.0.0.1:{port}/v1", flush=True)
+        return 0
+    state.mkdir(parents=True, exist_ok=True)
+    log = state / f"{slug}.log"
+    detach = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+              if os.name == "nt" else {"start_new_session": True})
+    with open(log, "wb") as out:
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, cwd=cwd,
+                                env={**os.environ, "PYTHONUNBUFFERED": "1"}, **detach)
+    deadline = time.monotonic() + timeout
+    url, text = None, ""
+    while url is None:
+        text = log.read_text(errors="replace")
+        ready = next((line for line in text.splitlines() if line.startswith(READY)), None)
+        if ready:
+            url = ready[len(READY):].split()[0]
+        elif proc.poll() is not None:
+            print(f"The fake model server for {slug} didn't start:\n{text.strip()}",
+                  file=sys.stderr)
+            return 1
+        elif time.monotonic() > deadline:
+            proc.kill()
+            proc.wait()
+            print(f"The fake model server for {slug} wasn't ready after {timeout:g} seconds, so "
+                  f"I stopped it. What it printed:\n{text.strip()}", file=sys.stderr)
+            return 1
+        else:
+            time.sleep(0.1)
+    real_port = int(url.split("://", 1)[1].split("/", 1)[0].rsplit(":", 1)[1])
+    if _running_slug(real_port) != slug:
+        proc.kill()
+        proc.wait()
+        print(f"The fake model server for {slug} said it was ready on port {real_port}, but "
+              f"nothing answered there, so I stopped it. What it printed:\n{text.strip()}",
+              file=sys.stderr)
+        return 1
+    _state_file(state, real_port).write_text(json.dumps(
+        {"pid": proc.pid, "slug": slug, "port": real_port, "log": str(log)}))
+    stop = "uv run course fake-llm --stop" + (f" --port {real_port}" if real_port != PORT else "")
+    print(f"Fake model server for {slug} running in the background (process {proc.pid}).",
+          flush=True)
+    print(f"  Its log: {log}", flush=True)
+    print(f"  Stop it with:  {stop}", flush=True)
+    print(f"{READY} {url}", flush=True)
+    return 0
+
+
+def stop_background(state: Path, port: int = PORT) -> int:
+    """Stop the fake model that start_background() left running on `port`. Returns 0 when none
+    is running any more (stopping one that already stopped is fine), 1 when one is running that
+    --background didn't start (stop that one with Ctrl+C in its terminal)."""
+    import os
+    import signal
+
+    file = _state_file(state, port)
+    if not file.is_file():
+        running = _running_slug(port)
+        if running:
+            print(f"The fake model for {running} on port {port} wasn't started with "
+                  "--background: stop it with Ctrl+C in its terminal.", file=sys.stderr)
+            return 1
+        print(f"No fake model is running in the background on port {port}.")
+        return 0
+    info = json.loads(file.read_text())
+    if _running_slug(port) == info["slug"]:
+        try:
+            os.kill(info["pid"], signal.SIGTERM)
+        except OSError:
+            pass
+        deadline = time.monotonic() + 10
+        while _running_slug(port) is not None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if _running_slug(port) is not None and hasattr(signal, "SIGKILL"):
+            try:
+                os.kill(info["pid"], signal.SIGKILL)
+            except OSError:
+                pass
+        print(f"Stopped the fake model for {info['slug']} (port {port}).")
+    else:
+        print(f"The fake model for {info['slug']} on port {port} had already stopped.")
+    file.unlink(missing_ok=True)
     return 0

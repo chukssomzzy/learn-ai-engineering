@@ -472,10 +472,18 @@ def cmd_upgrade(args) -> int:
 
 
 def cmd_fake_llm(args) -> int:
-    """Serve a module's fake model (modules/<slug>/fake_llm.json) until Ctrl+C."""
+    """Serve a module's fake model (modules/<slug>/fake_llm.json) until Ctrl+C, or in the
+    background (--background, for CI), or stop a background one (--stop)."""
     from course import fake_llm
 
     roots = _roots(args)
+    state = roots.work / ".cache" / "course-fake-llm"
+    if args.stop:
+        return fake_llm.stop_background(state, args.port)
+    if not args.module:
+        print("Name the module whose fake model to run, e.g.  uv run course fake-llm llm-first-call",
+              file=sys.stderr)
+        return 2
     path = roots.module_dir(args.module) / "fake_llm.json"
     if not path.is_file():
         have = sorted(p.parent.name for p in (roots.course / "modules").glob("*/fake_llm.json"))
@@ -486,6 +494,11 @@ def cmd_fake_llm(args) -> int:
     module = next((m for m in load_curriculum(roots.course) if m.slug == args.module), None)
     if module and ensure_retrieval(roots, module):
         return 1
+    if args.background:
+        command = [sys.executable, "-m", "course", "fake-llm", args.module, "--port", str(args.port),
+                   "--course-root", str(roots.course), "--work-root", str(roots.work)]
+        return fake_llm.start_background(command, args.module, args.port, state, cwd=roots.work,
+                                         timeout=args.wait)
     return fake_llm.serve(path, args.module, args.port)
 
 
@@ -548,36 +561,74 @@ def ensure_retrieval(roots: Roots, module, *, starting: bool = False) -> int:
     return 0
 
 
-def models_needed(roots: Roots) -> bool:
-    """Whether a started module's checks run the embedding model (needs_models in curriculum.toml)."""
-    return any(m.needs_models and grading.is_started(roots, m.slug)
-               for m in load_curriculum(roots.course))
+def _in_model_order(wanted) -> list[str]:
+    """Model names in course.embeddings.MODELS order (names it doesn't know last, sorted)."""
+    from course import embeddings
+
+    wanted = set(wanted)
+    return [n for n in embeddings.MODELS if n in wanted] + sorted(wanted - set(embeddings.MODELS))
+
+
+def models_needed(roots: Roots) -> list[str]:
+    """The local models the started modules' checks run (needs_models in curriculum.toml), by
+    their short names in course.embeddings.MODELS. Empty when no started module needs one."""
+    return _in_model_order(n for m in load_curriculum(roots.course)
+                           if grading.is_started(roots, m.slug) for n in m.models)
+
+
+def models_cache_key(names: list[str]) -> str:
+    """CI's actions/cache key for these models: each repo and its pinned revision, so adding a
+    model or moving a revision downloads afresh. For the embedding model alone it is the key CI
+    has always used (hf-BAAI--bge-small-en-v1.5-<revision>), so learners' caches still hit."""
+    from course import embeddings
+
+    return "hf-" + "_".join(f"{m.repo.replace('/', '--')}-{m.revision}"
+                            for m in map(embeddings.hub_model, names))
 
 
 def cmd_models(args) -> int:
-    """Download the course's pinned embedding model into the Hugging Face cache, once."""
+    """Download the course's pinned local models into the Hugging Face cache, once: the ones the
+    named modules need, or (with none named) the ones the started modules need, or the embedding
+    model when no started module needs any. --all fetches every one (the platform's own CI)."""
     from course import embeddings
 
-    if args.needed:  # for CI: GitHub step outputs, whether to fetch the model, and a cache key
-        needed = models_needed(_roots(args))
-        name = embeddings.MODEL.replace("/", "--")
-        print(f"needed={'true' if needed else 'false'}\ncache-key=hf-{name}-{embeddings.REVISION}")
-        return 0
-    folder = embeddings.cached_path()
-    if folder is not None:
-        size = embeddings.folder_size(folder) / 1e6
-        print(f"The embedding model {embeddings.MODEL} is already here: {folder} ({size:.0f} MB).")
-        return 0
-    print(f"Downloading the embedding model {embeddings.MODEL} (about 130 MB, once)...", flush=True)
-    try:
-        folder = embeddings.download()
-    except AssertionError as err:  # FriendlyFailure
-        print(getattr(err, "friendly", str(err)), file=sys.stderr)
+    roots = _roots(args)
+    if args.all:
+        names = list(embeddings.MODELS)
+    elif args.modules:
+        curriculum = load_curriculum(roots.course)
+        names = _in_model_order(n for key in args.modules for n in find_module(curriculum, key).models)
+    else:
+        names = models_needed(roots)
+    unknown = [n for n in names if n not in embeddings.MODELS]
+    if unknown:
+        print(f"curriculum.toml's needs_models names model(s) the course doesn't have: "
+              f"{', '.join(unknown)}. The models are: {', '.join(embeddings.MODELS)}.",
+              file=sys.stderr)
         return 1
-    size = embeddings.folder_size(folder) / 1e6
-    print(ui.green(f"✓ Saved {embeddings.MODEL} to {folder} ({size:.0f} MB). Checks use it "
-                   "from there, with no network."))
-    return 0
+    if args.needed:  # for CI: GitHub step outputs: whether to fetch models, which, a cache key
+        print(f"needed={'true' if names else 'false'}\nmodels={','.join(names)}\n"
+              f"cache-key={models_cache_key(names or ['embedder'])}")
+        return 0
+    failed = 0
+    for name in names or ["embedder"]:
+        m = embeddings.hub_model(name)
+        folder = embeddings.cached_path(name)
+        if folder is not None:
+            size = embeddings.folder_size(folder) / 1e6
+            print(f"The {m.what} {m.repo} is already here: {folder} ({size:.0f} MB).")
+            continue
+        print(f"Downloading the {m.what} {m.repo} (about {m.about_mb} MB, once)...", flush=True)
+        try:
+            folder = embeddings.download(name)
+        except AssertionError as err:  # FriendlyFailure
+            print(getattr(err, "friendly", str(err)), file=sys.stderr)
+            failed = 1
+            continue
+        size = embeddings.folder_size(folder) / 1e6
+        print(ui.green(f"✓ Saved {m.repo} to {folder} ({size:.0f} MB). Checks use it from "
+                       "there, with no network."))
+    return failed
 
 
 # --------------------------------------------------------------------------- maintainers
@@ -636,8 +687,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_upgrade)
 
     sp = sub.add_parser("fake-llm", help="run a module's fake model server, for trying your code by hand")
-    sp.add_argument("module", help="module name, e.g. llm-first-call")
+    sp.add_argument("module", nargs="?", help="module name, e.g. llm-first-call")
     sp.add_argument("--port", type=int, default=8100, help="port to listen on (default 8100)")
+    sp.add_argument("--background", action="store_true",
+                    help="start it in the background and return once it answers (for CI)")
+    sp.add_argument("--stop", action="store_true", help="stop the one started with --background")
+    sp.add_argument("--wait", type=float, default=90, help=argparse.SUPPRESS)
     roots_args(sp)
     sp.set_defaults(func=cmd_fake_llm)
 
@@ -646,7 +701,9 @@ def build_parser() -> argparse.ArgumentParser:
     roots_args(sp)
     sp.set_defaults(func=cmd_live)
 
-    sp = sub.add_parser("models", help="download the embedding model the retrieval modules use (once)")
+    sp = sub.add_parser("models", help="download the local models the retrieval modules use (once)")
+    sp.add_argument("modules", nargs="*", help="module names or numbers (default: the started ones)")
+    sp.add_argument("--all", action="store_true", help="every model the course uses")
     sp.add_argument("--needed", action="store_true", help=argparse.SUPPRESS)
     roots_args(sp)
     sp.set_defaults(func=cmd_models)
