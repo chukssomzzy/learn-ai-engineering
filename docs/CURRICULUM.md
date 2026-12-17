@@ -102,11 +102,11 @@ Engineering* (the review is in `docs/llm-track-review.md`).
 | 27 | Prompt engineering | Clear instructions, few-shot examples, delimiters, prompt templates, defensive prompting, measuring a prompt | **Ticket classifier:** a zero-shot prompt → few-shot examples → a template with variables → score it on a 20-example eval set → *compare two prompt versions on it* | Built |
 | 28 | Structured output | JSON schemas, Pydantic parsing, schema-enforced output (`response_format`, strict-compatible schemas), replies cut off by the token limit (`finish_reason: "length"`), refusals, retrying invalid output as the fallback | **Email field extractor:** extract one field → a full Pydantic model → send the Pydantic schema as `response_format` → detect a cut-off reply and a refusal → retry on invalid JSON as the fallback → *handle missing fields* → *the same schema through the module 26 adapter* | Built |
 | 29 | Tool calling | Defining tools, running them, the tool loop, several tool calls in one turn (one tool message per id, in order), tool failures and bad arguments sent back as error results | **Study-planner assistant:** one tool → the model picks between two → a multi-step tool loop → several tool calls in one turn, answered in order → tool failures go back as error results, and the loop stops after N in a row (graded offline with recorded replies) → *refuse unsafe tool calls* | Built |
-| 30 | Context engineering and memory | Context budgets, summarising and compacting history, long-term memory, prompt caching | **Long-chat assistant:** keep a conversation inside a token budget → summarise old turns → remember facts across sessions → use prompt caching → *measure what it saves* | Planned |
-| 31 | Embeddings and search | Vectors, cosine similarity, chunking, semantic search, local embedding models (sentence-transformers with `BAAI/bge-small-en-v1.5`, on CPU-only PyTorch) | **Search the course lessons:** embed a sentence → rank chunks by similarity → chunk whole lessons → *recommend related lessons* | Planned |
-| 32 | Vector databases | What a vector store adds, indexing, metadata filters; Postgres with pgvector through Docker Compose (Qdrant as an option) | **Move search into pgvector:** start it with Compose → index the lesson chunks → query with a metadata filter → *update an edited lesson in place* | Planned |
-| 33 | Retrieval-augmented generation (RAG) | Retrieve, augment, generate; citing sources; RAG vs a long context | **Course Q&A bot:** retrieve top chunks → answer from them → cite sources → *say "I don't know" when retrieval is weak* | Planned |
-| 34 | Evals 1: test sets and metrics | Building test sets from real questions, a dev set and a held-out set, retrieval metrics (recall@k), answer metrics, the noise of a small set (standard error, counting flipped answers), synthetic test cases | **Grade your Q&A bot:** a test set → split it into dev and held-out → retrieval metrics → measure the noise of a small set → answer metrics → *generate extra test cases with a model, and check them* | Planned |
+| 30 | Context engineering and memory | Context budgets, summarising and compacting history, long-term memory, prompt caching | **Long-chat assistant:** keep a conversation inside a token budget → summarise old turns → remember facts across sessions → use prompt caching → *measure what it saves* | Built |
+| 31 | Embeddings and search | Vectors, cosine similarity, chunking, semantic search, local embedding models (sentence-transformers with `BAAI/bge-small-en-v1.5`, on CPU-only PyTorch) | **Search the course lessons:** embed a sentence → rank chunks by similarity → chunk whole lessons → *recommend related lessons* | Built |
+| 32 | Vector databases | What a vector store adds, indexing, metadata filters; Postgres with pgvector through Docker Compose (Qdrant as an option) | **Move search into pgvector:** start it with Compose → index the lesson chunks → query with a metadata filter → *update an edited lesson in place* | Built |
+| 33 | Retrieval-augmented generation (RAG) | Retrieve, augment, generate; citing sources; RAG vs a long context | **Course Q&A bot:** retrieve top chunks → answer from them → cite sources → *say "I don't know" when retrieval is weak* | Built |
+| 34 | Evals 1: test sets and metrics | Building test sets from real questions, a dev set and a held-out set, retrieval metrics (recall@k), answer metrics, the noise of a small set (standard error, counting flipped answers), synthetic test cases | **Grade your Q&A bot:** a test set → split it into dev and held-out → retrieval metrics → measure the noise of a small set → answer metrics → *generate extra test cases with a model, and check them* | Built |
 | 35 | Retrieval tuning | Measuring retrieval on a dev set, telling a real gain from noise, chunk size and overlap, structure-aware chunking (headings, sentences), parent/child chunks, contextual chunk headers, query rewriting, hybrid search (keywords plus vectors), reranking, choosing an embedding model | **Make the Q&A bot find the right chunks:** a baseline recall@k → compare chunk sizes and overlaps → split by heading and by sentence → parent/child chunks → add context to each chunk → rewrite the query → hybrid search and rerank → *try a second embedding model*. Every step is measured on the dev set and recorded as beating the noise or not ("no real change" is a valid result); held-out recall@k is reported once, at the end | Planned |
 | 36 | Evals 2: judges and regression gates | LLM-as-judge, checking a judge against human labels, A/B tests of prompts, evals in CI, learning from bad answers | **Guard your Q&A bot:** a judge prompt → check it against 30 human labels → A/B test two prompts → fail CI on a regression → *turn logged bad answers into new test cases* | Planned |
 | 37 | Agents from scratch | Plan-act loops (ReAct), state, stopping conditions, step budgets, evaluating agents (outcome checks, right-tool checks, several runs per task) | **Research agent:** a plan step → act with tools → keep state → stop when done → an agent eval set of 10–15 tasks with outcome and right-tool checks, each run several times, reporting success rate and steps → *a step budget and a final report* → *pass^k* | Planned |
@@ -137,12 +137,17 @@ built in tasks like any module.
 
 ## Build order and totals
 
-Modules 0–29 (30 of 51), the Git capstone and the Python capstone are built and released:
-0–24 and both capstones by v0.11.3, and the first five LLM modules (25–29) in v0.12.0, each
-also run on a real model (Gemini's free tier) before release. Modules are built in course order, each one finished, evaluated by the blind-learner
-workflow (`.claude/workflows/evaluate-module.js`) and released before the next.
+Modules 0–34 (35 of 51), the Git capstone and the Python capstone are built and released:
+0–24 and both capstones by v0.11.3, the first five LLM modules (25–29) in v0.12.0, and modules
+30–34 (context engineering, embeddings, vector databases, RAG, evals 1) in v0.13.0, each LLM
+module also run on a real model (Gemini's free tier) before release. Modules are built in course
+order, each one finished, evaluated by the blind-learner workflow
+(`.claude/workflows/evaluate-module.js`) and released before the next. Modules 35–39 share one
+set of infrastructure (reranker, second embedding model, embedding cache, seeded fake-model
+variants, background fake model for CI, the agent eval set, MCP and LangGraph), built first so
+that they can then be written in parallel.
 
-1. **LLM track:** modules 25 to 50, then the LLM capstone. Before modules 41–43, a short spike times LoRA on SmolLM2-135M and a small classifier fine-tune in real 2-core and 4-core Codespaces, and the training size is set from it.
+1. **LLM track:** modules 35 to 50, then the LLM capstone. Before modules 41–43, a short spike times LoRA on SmolLM2-135M and a small classifier fine-tune in real 2-core and 4-core Codespaces, and the training size is set from it.
 
 ### Open questions
 
@@ -160,6 +165,10 @@ workflow (`.claude/workflows/evaluate-module.js`) and released before the next.
 - [x] Frameworks (39): **decided:** the framework module is about agents (LangGraph), not RAG chains, because that's what 2026 job postings ask for.
 - [x] Fine-tuning (41–43): **decided:** real training on the Codespace CPU (a small classifier, and LoRA on SmolLM2-135M), graded from the dataset, config, loss log and adapter; QLoRA and DPO on a free GPU notebook are optional tasks. Open: the spike's timings decide the step counts.
 - [x] Deployment (50): **decided:** Render's free tier (no card; it sleeps when idle). Hugging Face Spaces now charges for app Spaces.
+- [x] Reranker (35, decided 2026-12-17): **`cross-encoder/ms-marco-MiniLM-L-6-v2`**, a sentence-transformers cross-encoder on the CPU, pinned to one revision (the Hub now names the repo `cross-encoder/ms-marco-MiniLM-L6-v2` and redirects the old name; the course pins the new one).
+- [x] Hybrid search (35, decided 2026-12-17): **BM25 written by hand in Python**, no new dependency, so learners see how keyword scoring works.
+- [x] Evals in CI (36, decided 2026-12-17): the learner's regression gate runs in their own GitHub workflow **on the fake model**, started with `course fake-llm --background`, so no secrets go to GitHub.
+- [x] LangGraph (39, decided 2026-12-17): the graph's nodes call **the learner's own `httpx` client**, not `langchain-openai` or `openai`, so the requests stay the ones they wrote.
 
 ## Sources
 
