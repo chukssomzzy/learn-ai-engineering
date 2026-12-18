@@ -204,9 +204,10 @@ def test_starters_have_every_stub():
         assert sol.AGENT_STARTER.count(stub) == 1, name
     tree = ast.parse(sol.AGENT_STARTER)
     defined = [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
-    assert defined == ["connect", "wait_seconds", "chat", "run_agent", "server_params",
-                       "to_openai_tool", "list_openai_tools", "call_tool", "answer_all", "run",
-                       "first_error", "show", "main"]
+    # The given helpers come first, then the functions the learner writes, then main().
+    assert defined == ["connect", "wait_seconds", "chat", "run_agent", "first_error", "show",
+                       "server_params", "to_openai_tool", "list_openai_tools", "call_tool",
+                       "answer_all", "run", "main"]
     for line in ("async def call_tool(session, name, arguments):",
                  "async def answer_all(session, client, model, tasks):",
                  "async def run(client, model, tasks):"):
