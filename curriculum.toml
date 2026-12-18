@@ -247,3 +247,12 @@ requires = ["llm-rag"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-evals/evals.py"
+
+[[module]]
+slug = "llm-retrieval-tuning"
+title = "Retrieval tuning"
+track = "LLM application engineering"
+requires = ["llm-evals"]
+needs_models = ["embedder", "reranker", "second-embedder"]
+check_timeout = 900
+live = "uv run python work/llm-retrieval-tuning/tune.py --rewrite"
