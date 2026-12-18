@@ -1,0 +1,101 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: An MCP server can offer tools, resources and prompts. Which of the three is meant to be
+    picked by the user, for example as a slash command in a chat app?
+  options:
+    a: Tools
+    b: Resources
+    c: Prompts
+    d: None of them; the model picks all three
+  see: lesson.md#what-mcp-is
+  salt: 111f2096
+  answers:
+  - 1bc2ddeb4de09fac150e7e7eb63d6f184b955dcc1d0ecedf219b200dde418d53
+- id: q2
+  type: choice
+  prompt: While debugging, you add `print("got a search")` inside your stdio server's
+    search_lessons. What happens when a client calls the tool?
+  options:
+    a: The line goes to stdout, which carries the server's messages, so the client gets a line
+      that isn't a valid message
+    b: Nothing; MCP servers ignore print()
+    c: The line is shown to the model as part of the tool's result
+    d: The server writes the line to a log file the client reads later
+  see: lesson.md#transports-stdio-and-streamable-http
+  salt: 9c3c6b22
+  answers:
+  - e8b221913497546f282169f5f0a6bde506942cec2d405c105a1799e4c0a787f1
+- id: q3
+  type: choice
+  prompt: Your team wants one MCP server, running on a shared machine, that everyone's apps
+    connect to over the network. Which transport fits?
+  options:
+    a: stdio, with the command set to the shared machine's address
+    b: JSON-RPC, which MCP uses instead of a transport
+    c: stdio, because it's the only transport MCP has
+    d: Streamable HTTP
+  see: lesson.md#transports-stdio-and-streamable-http
+  salt: 2075d155
+  answers:
+  - 0a2d8804ed17e273a12a3837991280814bebb1b58fe165c536145ce53ecc9d08
+- id: q4
+  type: token
+  prompt: Under the SDK, every message is JSON-RPC. What is the `method` of the request a client
+    sends to run one of a server's tools? (Type the method name.)
+  see: lesson.md#json-rpc-underneath
+  salt: 94e6a69e
+  answers:
+  - 31f83f3ff3aaaf313c2f0d5bcf8d74c805e09b9f09002d48687dbc55d3c8254a
+- id: q5
+  type: choice
+  prompt: Your agent starts the server with StdioServerParameters, without `env`. The server
+    then can't find the embedding model you downloaded to the folder named in HF_HOME. Why?
+  options:
+    a: HF_HOME only works over Streamable HTTP
+    b: A stdio server gets only a few of your environment variables, like HOME and PATH, so
+      HF_HOME must be passed on in `env`
+    c: The server runs on another computer
+    d: MCP servers can't read files
+  see: lesson.md#talking-to-a-server-as-a-client
+  salt: fca6f1b1
+  answers:
+  - a675df4d02299a48e72a9e8f3a6c43cab400ab471c4c44ad5ce93ace850d87fc
+- id: q6
+  type: multi
+  prompt: Which of these are true of the MCP servers you add to an app? (Pick every one that is
+    right, e.g. `a,b`.)
+  options:
+    a: A stdio server runs with your permissions, so it can read your files like any program you
+      start
+    b: MCP runs every server in a sandbox, so a server can't harm your computer
+    c: A server's tool descriptions are text the model reads, so they can carry instructions that
+      try to steer it (prompt injection)
+    d: A tool marked read_only_hint=True is guaranteed to change nothing, whoever wrote the server
+  see: lesson.md#security
+  salt: a21aede7
+  answers:
+  - f13537481a1c451f7ec6639a1ca6f8121e42c898c0426629b45bb4132e5572b2
+- id: q7
+  type: choice
+  prompt: A server's tool `delete_branch` has no annotations at all. What should a careful client
+    assume about it?
+  options:
+    a: That it may change things and may be destructive, so it asks the user before it runs
+    b: That it's read-only, since it says nothing
+    c: That it's safe, because only trusted servers can leave annotations out
+    d: Nothing; without annotations the client can't call it
+  see: lesson.md#security
+  salt: 857f22dc
+  answers:
+  - b27a23db1ea44cbc3731380bd87e3c81f59562cc7b9f8cc50b1808972b941aab
+- id: q8
+  type: token
+  prompt: A chat app (the host) is set up with three MCP servers, all running. How many MCP
+    clients does it have? (A number.)
+  see: lesson.md#what-mcp-is
+  salt: a0988e24
+  answers:
+  - 977c742e728dea67522a99a295b7a2877143952bdcb93fb08b7164b5312f3445
+  - 194c65979195c6ff1a25908e064a2586f19bc912f36d69610e599134035f4895
