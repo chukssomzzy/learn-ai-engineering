@@ -103,8 +103,8 @@ WHEN_KEYS = {
     "message_count", "min_messages", "call", "params",
 }
 REPLY_KINDS = ("text", "json", "tool_calls", "refusal", "error")
-# A reply may instead be {"variants": [reply, ...]}: the request's `seed` picks one (seed % n),
-# and a request without a seed gets the first. See pick_variant().
+# A reply may instead be {"variants": [reply, ...]}: run N of a task gets variants[(N-1) % n],
+# where the server counts runs per task (FakeLLMServer.run_of). See pick_variant().
 REPLY_KEYS = set(REPLY_KINDS) | {"finish_reason", "usage", "delay", "chunk_delay", "model"}
 USAGE_KEYS = {"prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens"}
 ERROR_KEYS = {"status", "message", "type", "code", "param", "retry_after"}
@@ -293,6 +293,12 @@ class Conversation:
         users = [m for m in self.messages if m.get("role") == "user"
                  and not _is_tool_result_message(m)]
         self.last_user = _text_of(users[-1].get("content")) if users else ""
+        # For counting runs: the task is the first message a person wrote, and a request is
+        # "fresh" (it starts a run) while nothing has answered yet: no assistant message, and no
+        # tool result, anywhere in it.
+        self.task = _text_of(users[0].get("content")) if users else ""
+        self.fresh = not any(m.get("role") in ("assistant", "tool") or _is_tool_result_message(m)
+                             for m in self.messages)
         last = self.messages[-1] if self.messages else {}
         self.last_role = "tool" if _is_tool_result_message(last) else last.get("role")
         self.tool_names = [_tool_name(t) for t in body.get("tools") or [] if isinstance(t, dict)]
@@ -630,26 +636,17 @@ def check_openai_body(body: dict) -> None:
                             "{\"type\": \"function\", \"function\": {\"name\": ..., "
                             "\"parameters\": {...}}}.", param=f"tools[{i}]")
     check_response_format(body.get("response_format"))
-    seed = body.get("seed")
-    if seed is not None and (not isinstance(seed, int) or isinstance(seed, bool)):
-        raise HTTPError(400, f"Invalid type for 'seed': expected an integer, but got "
-                        f"{_json_type(seed)} instead.", param="seed", code="invalid_type")
 
 
-def _json_type(value: Any) -> str:
-    return {bool: "a boolean", str: "a string", float: "a decimal", list: "an array",
-            dict: "an object"}.get(type(value), "something else")
-
-
-def pick_variant(reply: dict | None, seed: Any) -> tuple[dict | None, int | None]:
-    """A reply with "variants" answers with one of them: variants[seed % n], or the first when the
-    request has no seed. Returns the reply to send and the variant's index (None without
-    variants). The same seed always picks the same variant, so a run is reproducible, and seeds
-    1, 2, 3 give an agent eval three different runs of one task."""
+def pick_variant(reply: dict | None, run: int | None) -> tuple[dict | None, int | None]:
+    """A reply with "variants" answers with one of them: run N of a task gets variants[(N-1) % n]
+    (a request with no task, so no run, gets the first). Returns the reply to send and the
+    variant's index (None without variants). Running a task 3 times in a row on one server
+    gives 3 different runs, the same 3 every time the server starts afresh."""
     if not isinstance(reply, dict) or "variants" not in reply:
         return reply, None
     variants = reply["variants"]
-    index = seed % len(variants) if isinstance(seed, int) and not isinstance(seed, bool) else 0
+    index = (run - 1) % len(variants) if run else 0
     return variants[index], index
 
 
@@ -856,11 +853,10 @@ class Handler(BaseHTTPRequestHandler):
                             f"access to it. Models here: {', '.join(models)}.",
                             code="model_not_found")
         conv = Conversation(self.api, body)
+        record["run"] = self.server.run_of(conv)
         reply, name = self.server.choose(conv)
         record["rule"] = name
-        # Only OpenAI's API has a seed: on /v1/messages the first variant always answers.
-        reply, record["variant"] = pick_variant(reply, body.get("seed") if self.api == "openai"
-                                                else None)
+        reply, record["variant"] = pick_variant(reply, record["run"])
         if reply is None:
             raise HTTPError(400, no_rule_message(conv), code="no_matching_rule")
         if "error" not in reply:
@@ -1082,7 +1078,7 @@ class FakeLLMServer(ThreadingHTTPServer):
         method, path, headers (lower-case names, keys masked), body (parsed JSON or None),
         raw_body (text, when the body wasn't JSON), api ("openai" | "anthropic"),
         key (the key sent, masked to its last 4 characters), auth_ok, stream, rule (the name or
-        index of the rule that answered), status.
+        index of the rule that answered), run (which run of its task), variant, status.
     """
 
     daemon_threads = True
@@ -1103,6 +1099,10 @@ class FakeLLMServer(ThreadingHTTPServer):
         self._ids = itertools.count(1)
         # "<api>:<model>" -> earlier prompts to that model, as token ids (for prompt_cache)
         self.prompts: dict[str, list[list[int]]] = {}
+        # Runs of each task (see run_of): how often each way of starting one was seen, and the
+        # latest run of each task.
+        self.starts: dict[tuple, int] = {}
+        self.latest_run: dict[tuple, int] = {}
         self.model_error: AssertionError | None = None  # why the embedding model wouldn't load
 
     @property
@@ -1130,12 +1130,14 @@ class FakeLLMServer(ThreadingHTTPServer):
         return self.requests[-1] if self.requests else None
 
     def clear(self) -> None:
-        """Forget the requests so far, and start call counts and reply sequences again."""
+        """Forget the requests so far, and start call counts, reply sequences and run counts again."""
         with self.lock:
             self.requests.clear()
             self.calls = 0
             self.hits.clear()
             self.prompts.clear()
+            self.starts.clear()
+            self.latest_run.clear()
 
     def model_names(self) -> list[str]:
         chat = list(self.script.get("models") or [self.script.get("model", DEFAULT_MODEL)])
@@ -1213,10 +1215,34 @@ class FakeLLMServer(ThreadingHTTPServer):
             body = None
         rec = {"method": method, "path": path, "headers": shown, "body": body,
                "raw_body": text if body is None and text else None, "api": api, "key": None,
-               "auth_ok": False, "stream": False, "rule": None, "variant": None, "status": None}
+               "auth_ok": False, "stream": False, "rule": None, "run": None, "variant": None,
+               "status": None}
         with self.lock:
             self.requests.append(rec)
         return rec
+
+    def run_of(self, conv: Conversation) -> int | None:
+        """Which run of its task this request belongs to (1, 2, 3, ...), or None when it has no
+        task (no message a person wrote).
+
+        The task is the first user message. A fresh request (no assistant message or tool result
+        yet) starts a run: run N is the Nth time this server has seen that same start, meaning
+        the same API, model, system prompt, tool names and task. So a plan call and the tool
+        loop's first call of one run, which differ in system prompt or tools (they must, for the
+        script to answer them differently), each count 1 on the first run and 2 on the second.
+        Every other request belongs to the latest run of its task. Counts live in memory: they
+        start again when the server does (or on clear()), and two runs of one task at the same
+        time can't be told apart."""
+        if not conv.task:
+            return None
+        task = (conv.api, conv.task)
+        with self.lock:
+            if conv.fresh:
+                start = (conv.api, conv.body.get("model"), conv.system, tuple(conv.tool_names),
+                         conv.task)
+                self.starts[start] = self.starts.get(start, 0) + 1
+                self.latest_run[task] = self.starts[start]
+            return self.latest_run.get(task, 1)
 
     def choose(self, conv: Conversation) -> tuple[dict | None, str | int | None]:
         """The reply for this request: the first rule that matches, else the default."""
@@ -1234,7 +1260,8 @@ class FakeLLMServer(ThreadingHTTPServer):
 
     def log_line(self, rec: dict) -> None:
         if self.log:
-            variant = f", variant {rec['variant']}" if rec.get("variant") is not None else ""
+            variant = (f", run {rec['run']}, variant {rec['variant']}"
+                       if rec.get("variant") is not None else "")
             rule = f"  (rule {rec['rule']!r}{variant})" if rec.get("rule") is not None else ""
             self.log(f"{rec['method']} {rec['path']} -> {rec['status']}{rule}")
 

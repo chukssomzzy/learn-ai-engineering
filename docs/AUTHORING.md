@@ -255,44 +255,70 @@ request log and in `requests[i]["rule"]` (the rule's index if it has no name).
 
 The "last user message" is the last one a person wrote: tool results don't count.
 
-**Seeded variants.** Anywhere a reply goes (`reply`, each item of `replies`, `default`), it may
-instead be `{"variants": [<reply>, <reply>, ...]}`. The request's `seed` (OpenAI's own
-parameter, an integer) picks one: `variants[seed % n]`. A request without a seed gets the first.
-So the same request with the same seed always gets the same reply, and different seeds get
-different ones: module 37's agent eval runs each task 3 times with seeds 1, 2 and 3 and gets
-three different, reproducible runs.
+**Variants by run.** Anywhere a reply goes (`reply`, each item of `replies`, `default`), it may
+instead be `{"variants": [<reply>, <reply>, ...]}`. The fake counts how many times each task has
+been run, and run N of a task gets `variants[(N - 1) % n]` on every request of that run. So
+running one task 3 times in a row gets three different runs, the same three every time a fresh
+server does it: that is how module 37's agent eval runs each task 3 times. The learner's code
+sends nothing special: no `seed`, no extra field, no header.
+
+How a request is placed in a run:
+
+1. Its **task** is the first message a person wrote (the first `user` message that isn't only
+   tool results). A request with none has no run and gets the first variant.
+2. A request is **fresh** while nothing has answered yet: no `assistant` message and no tool
+   result anywhere in it (system and user messages only). A fresh request **starts a run**: it
+   is run N where N counts how often this server has seen that same start, meaning the same API,
+   `model`, system prompt, tool names and task.
+3. Every other request belongs to the **latest run of its task**.
+
+So an agent that makes a plan call (`[system: "Make a plan", user: task]`, no tools) and then
+starts its tool loop from the same task (`[system: "You are an agent", user: task, ...]`, with
+tools) is in one run: the two fresh calls differ in system prompt or tools (they must, for the
+script to answer one with a plan and the other with a tool call), so each counts 1 on the first
+run, 2 on the second, and so on. The loop's later calls (assistant and tool messages in them)
+join the latest run.
 
 ```json
-{"name": "search-step", "when": {"last_user": "lost commit", "last_role": "user"},
+{"name": "plan", "when": {"system": "make a plan", "has_tools": false},
+ "reply": {"variants": [{"text": "Search, then answer."}, {"text": "Search for reflog."},
+                        {"text": "Answer from memory."}]}},
+{"name": "answer-step", "when": {"any_message": "lost commit", "last_role": "tool"},
+ "reply": {"variants": [{"text": "git-undo: run git reflog."},
+                        {"text": "The git-undo lesson: git reflog shows it."},
+                        {"text": "git reflog"}]}},
+{"name": "search-step", "when": {"any_message": "lost commit", "has_tools": true},
  "reply": {"variants": [
    {"tool_calls": [{"name": "search_lessons", "arguments": {"query": "get back a lost commit"}}]},
    {"tool_calls": [{"name": "search_lessons", "arguments": {"query": "reflog"}}]},
-   {"text": "Try git log."}]}},
-{"name": "answer-step", "when": {"last_user": "lost commit", "last_role": "tool"},
- "reply": {"variants": [{"text": "git-undo: run git reflog."},
-                        {"text": "The git-undo lesson: git reflog shows it."},
-                        {"text": "git reflog"}]}}
+   {"text": "Try git log."}]}}
 ```
 
-- It works the same for text, `json`, tool calls, errors and refusals, and for every step of a
-  stateless multi-step tool loop (module 29's style: `last_role`, `any_message`,
-  `min_messages` pick the step). Each step's rule picks by the same seed, so a run follows one
-  path: above, seed 3 (`3 % 3 = 0`) searches "get back a lost commit" then answers with variant
-  0; seed 2 answers "Try git log." straight away, without a tool. Give the rules of one scenario
-  the same number of variants so that a seed means one path through all of them.
-- An agent must send the **same `seed` on every request of a run**: the fake has no memory of
-  which run a request belongs to.
-- `seed` that isn't an integer gets OpenAI's 400 (`invalid_type`). `/v1/messages` has no seed
-  (Anthropic's API has none), so there the first variant always answers.
-- The chosen index is recorded as `requests[i]["variant"]` (`None` for a reply without
-  variants) and shown in the CLI's request log: `(rule 'search-step', variant 2)`. Match on a
-  seed directly with `"when": {"params": {"seed": 2}}`.
-- Real providers: OpenAI's [chat reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
-  (checked 2026-12-18) types `seed` as an integer or null, marks it Beta, and promises only a
-  "best effort to sample deterministically". Gemini's
-  OpenAI-compatibility page (checked 2026-12-18) doesn't mention `seed` at all, so whether it is
-  accepted or ignored there is unverified: a module whose live run sends `seed` must try it on
-  Gemini first, and the lesson should not promise that a real model's runs repeat.
+Run 1 plans, searches "get back a lost commit" and answers with variant 0; run 2 searches
+"reflog"; run 3 answers "Try git log." with no tool call (a planned failure); run 4 is run 1
+again.
+
+- It works the same for text, `json`, tool calls, errors and refusals, on `/v1/chat/completions`
+  and `/v1/messages`, and for every step of a stateless multi-step tool loop (module 29's
+  style: `last_role`, `any_message`, `min_messages` pick the step). Give every rule of one
+  scenario the same number of variants (3, for 3 runs per task), so a run takes one path
+  through all of them, and a second pass of the eval on a long-running `course fake-llm` gives
+  the same results as the first.
+- **Runs must be sequential.** Two runs of the same task at the same time (threads, `asyncio`)
+  can't be told apart; different tasks at once are fine.
+- **The counts live in memory.** They start again when the server starts (each check's
+  `fake_llm()` is fresh) and on `clear()`. A learner's long-running `course fake-llm` keeps
+  counting across runs of their script, which is why scenarios use 3 variants.
+- Each request records `requests[i]["run"]` (its run, or `None` without a task) and
+  `requests[i]["variant"]` (the index that answered, `None` for a reply without variants). The
+  CLI's request log shows both for a variant reply: `(rule 'search-step', run 2, variant 1)`.
+- **Never send `seed`.** OpenAI's [chat reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+  (checked 2026-12-18) has it (an integer, Beta, "best effort" determinism), but **Gemini's
+  OpenAI-compatible endpoint rejects it** with a 400 ("Invalid JSON payload received. Unknown
+  name \"seed\": Cannot find field.", tried with a real call 2026-12-18). The fake ignores
+  `seed`, like any field it doesn't use; a check may fail kindly if a learner's request body
+  has one, since their live run would fail on Gemini. Lessons don't promise that a real model's
+  runs repeat.
 
 `call` and `replies` count from when the server started. A check's server is fresh each time,
 but a learner's `uv run course fake-llm` keeps running, so a second run of their script carries
@@ -468,7 +494,7 @@ The server it yields (`FakeLLMServer`) has:
 - `model_requests`: only those sent to `/v1/chat/completions` or `/v1/messages`.
 - `embedding_requests`: only those sent to `/v1/embeddings`.
 - `last_request`, and `clear()` to forget the requests and restart call counts, `replies`
-  sequences and the simulated prompt cache.
+  sequences, run counts (variants by run) and the simulated prompt cache.
 
 Each recorded request is a dict:
 
@@ -483,7 +509,8 @@ Each recorded request is a dict:
 | `auth_ok` | whether the key was accepted |
 | `stream` | whether `stream` was true |
 | `rule` | the name (or index) of the rule that answered, `"default"`, or `None` |
-| `variant` | the index of the variant that answered (see seeded variants), or `None` |
+| `run` | which run of its task the request belongs to (see variants by run), or `None` |
+| `variant` | the index of the variant that answered (see variants by run), or `None` |
 | `status` | the HTTP status sent back |
 
 Judge what was **sent** (`body`), not the learner's printed output alone. For a missing key,
@@ -1008,13 +1035,18 @@ Twelve tasks (format and how they were checked: `data/README.md`). For each task
 - **Outcome check**: every `must_say` phrase is in the final answer, ignoring case.
 - **Right-tool check**: every tool in `tools` was called at least once, and every slug in
   `lessons` is the `lesson` of at least one chunk a `search_lessons` call returned.
-- **Runs per task: 3, with seeds 1, 2 and 3** (`seed` on every request of the run, see
-  [seeded variants](#the-script-modulesslugfake_llmjson)). Report the success rate (outcome and
-  right-tool both pass) over all 36 runs, the mean number of model calls (steps) per run, and,
-  for module 37's optional pass^k, the share of tasks where all 3 runs pass.
-- Module 37's `fake_llm.json` scripts each task's runs with variants: most seeds succeed, and a
-  few fail in a planned way (a wrong search, giving up early, a loop that hits the step budget),
-  so the reported rate is a known number below 100% and a check can compare it exactly.
+- **Runs per task: 3: run each task 3 times in a row**, one run finished before the next starts,
+  and never in parallel (the fake tells runs apart by counting them, see
+  [variants by run](#the-script-modulesslugfake_llmjson)). The agent's requests carry nothing
+  that marks the run: **never send `seed`**, which Gemini's OpenAI-compatible endpoint rejects
+  with a 400. Report the success rate (outcome and right-tool both pass) over all 36 runs, the
+  mean number of model calls (steps) per run, and, for module 37's optional pass^k, the share of
+  tasks where all 3 runs pass.
+- Module 37's `fake_llm.json` scripts each task's 3 runs with 3 variants per rule: most runs
+  succeed, and a few fail in a planned way (a wrong search, giving up early, a loop that hits
+  the step budget), so the reported rate is a known number below 100% and a check can compare it
+  exactly. A plan call must differ from the tool loop's first call in system prompt or tools
+  (it does anyway, so the script can answer it with a plan), or the two count as two runs.
 
 ### MCP (module 38)
 
@@ -1068,8 +1100,10 @@ Twelve tasks (format and how they were checked: `data/README.md`). For each task
   with `result["__interrupt__"]`; `graph.invoke(Command(resume=value), config)` with the same
   thread id carries on, and `interrupt()` returns `value`. The node runs again from its start
   on resume, so nothing before `interrupt()` may have side effects. (Tried with 1.3.4.)
-- Checks drive the graph with the fake model and `seed`, exactly like module 37's agent, and
-  module 39's optional task runs both agents on `data/agent-tasks.jsonl`.
+- Checks drive the graph with the fake model, 3 runs of each task in a row, exactly like module
+  37's agent, and module 39's optional task runs both agents on `data/agent-tasks.jsonl`. When
+  comparing the two agents on one fake server, run one agent's 36 runs, then `clear()` (or use
+  a fresh server) before the other's, so both see runs 1 to 3 of each task.
 
 ### Shared names
 
@@ -1077,7 +1111,7 @@ Twelve tasks (format and how they were checked: `data/README.md`). For each task
 |---|---|
 | `search_lessons`, `read_lesson` | the tools above |
 | `data/agent-tasks.jsonl` | the eval set, read with `json.loads` per line |
-| seeds `1, 2, 3` | the runs per task |
+| 3 runs in a row, no `seed` | the runs per task (`requests[i]["run"]` is 1, 2, 3) |
 | `needs_models` | `true` for 37–39 (they search with bge); 35 adds `"reranker"` |
 | `course.embeddings`: `RERANKER`, `load_reranker()`, `SECOND_MODEL`, `load_second_model()`, `embed_cached()` | module 35 (see [The local models](#the-local-models-embedder-reranker-second-embedder)) |
 

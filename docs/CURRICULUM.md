@@ -143,7 +143,7 @@ Modules 0–34 (35 of 51), the Git capstone and the Python capstone are built an
 module also run on a real model (Gemini's free tier) before release. Modules are built in course
 order, each one finished, evaluated by the blind-learner workflow
 (`.claude/workflows/evaluate-module.js`) and released before the next. Modules 35–39 share one
-set of infrastructure (reranker, second embedding model, embedding cache, seeded fake-model
+set of infrastructure (reranker, second embedding model, embedding cache, per-run fake-model
 variants, background fake model for CI, the agent eval set, MCP and LangGraph), built first so
 that they can then be written in parallel.
 
