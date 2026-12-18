@@ -150,8 +150,8 @@ and server agree on a protocol version (`2025-11-25`) and what each supports.
 That's how MCP worked until its newest version, `2026-07-28`, which drops the
 handshake: every request carries its own version and the client's
 capabilities, and a client may ask a server what it supports with
-`server/discover` first. The spec calls servers that answer both "dual-era".
-The server you'll build with the Python SDK answers both, so
+`server/discover` first. A server can answer clients of both kinds. The
+server you'll build with the Python SDK does, so
 `await session.initialize()`, which this module uses, works with it. The
 `tools/call` request and its result look the same either way.
 
@@ -930,8 +930,11 @@ your key, or the messages you sent.
    uv run course live llm-mcp
    ```
 
-   Then a summary: how many requests, which model, how many tokens. If the
-   model hits its rate limit, `chat` waits and tries again.
+   It prints the model's name, then, for each task, the steps your agent took
+   (each tool call, with what it gave back), its answer, and the two checks:
+   `outcome` and `right tools`. Then a summary: how many requests, which
+   model, how many tokens. If the model hits its rate limit, `chat` waits and
+   tries again.
 4. **Compare it with the fake.** With the fake model running, ask t01 on the
    fake: the question at the top of this lesson. Then open
    `work/llm-mcp/live_run.json` and read it with *What to notice* below.
