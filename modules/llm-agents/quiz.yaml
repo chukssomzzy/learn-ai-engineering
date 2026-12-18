@@ -1,0 +1,107 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: What makes a program an agent, rather than a workflow that calls a model?
+  options:
+    a: It calls a model more than once
+    b: The model chooses the steps at run time (which tool to call, and when it's done), and
+      the code runs them
+    c: It uses a framework built for agents
+    d: It has a system prompt that says "You are an agent"
+  see: lesson.md#what-an-agent-is-and-isnt
+  salt: 657bacea
+  answers:
+  - 6376ae7936591089905113a4ee4553c6364b15c5fc925f346efce891bcff3bb5
+- id: q2
+  type: choice
+  prompt: The plan request comes back with `content` set to `None` and a `"refusal"` instead.
+    What should make_plan() do?
+  options:
+    a: Raise an error, because the model refused
+    b: Send the same request again until it gives a plan
+    c: Give back a copy of FALLBACK_PLAN, so the agent can still go on
+    d: Give back an empty list, so the loop skips the plan
+  see: lesson.md#plans
+  salt: 07be1ca9
+  answers:
+  - 4438af145d2c963b320d0892528d24b7a8e8602be789afb4c22fd8c0a1958f9d
+- id: q3
+  type: choice
+  prompt: The model's message asks for two searches in one turn. What must the next request's
+    messages end with?
+  options:
+    a: The model's message as it came, then one tool message per call, in the order of the
+      calls
+    b: One tool message holding both results, then the model's message
+    c: The model's message, then a user message with both results
+    d: Only the tool message for the first call; the model asks again for the second
+  see: lesson.md#the-loop-react
+  salt: bffc6992
+  answers:
+  - a999bfd151185e964d20fe22c2c2c3ec68cdd7ed6d7cbed645a79181d57642d5
+- id: q4
+  type: choice
+  prompt: 'The model calls `search_lessons` with `{"k": 3, "query": "git stash"}`, and the
+    state already has a step with `search_lessons` and `{"query": "git stash", "k": 3}`. What
+    does the agent do?'
+  options:
+    a: Runs the search again, because the arguments are in another order
+    b: Stops the run with the status "gave_up"
+    c: Skips the call, and sends no tool message for it
+    d: 'Doesn''t run it, sends back `{"error": REPEATED}` as its result, and records it as a
+      step'
+  see: lesson.md#repeated-calls
+  salt: bd588a8d
+  answers:
+  - be98d46cbb9a8fa5520a489f8e7e6e5ee329148959a353645170f068f7b79025
+- id: q5
+  type: choice
+  prompt: The loop has made max_steps model calls, and the model still hasn't answered. What
+    should run_agent() give back?
+  options:
+    a: The state, with the last thought as its "answer" and the status "done"
+    b: The state, with "answer" None and the status "gave_up"
+    c: It should raise an error and give back nothing
+    d: The state, after one more model call without tools to force an answer
+  see: lesson.md#stopping
+  salt: 6a893801
+  answers:
+  - 6b72d4e12d9abcaef3774e63a955c44e15a04f621dee89cfe2e9effb696bf08b
+- id: q6
+  type: choice
+  prompt: 'An agent answers a task right, from memory, without calling any tool. The task lists
+    `"tools": ["search_lessons"]` and `"lessons": ["git-undo"]`. Which check fails?'
+  options:
+    a: The outcome check
+    b: Both checks
+    c: The right-tools check
+    d: Neither, because the answer is right
+  see: lesson.md#evaluating-an-agent
+  salt: cd823094
+  answers:
+  - 97e48a52a09b6b16325bd6b2e3adb4111b198dbf9c6aeb8bcf72c57671392da8
+- id: q7
+  type: token
+  prompt: A task passed 2 of its 3 runs. What is its pass^2, the chance that 2 runs picked from
+    the 3 both passed? Give a number like 0.25, to 2 decimal places.
+  see: lesson.md#when-every-run-must-pass
+  salt: 40f307ff
+  answers:
+  - 50dfb45732a971c5a1e072a23b1c3734390c67b3605dc87628a574f5ac265ce1
+  - d4875c434f51126079fa21e467fde6e58f2f2a5cd41f1090a8d40287da47bef2
+  - 59b1c9e24fb716ed3fae29497bed784b7ceb5efb5c96f88b7bf1c4adbbb02754
+  - 7cf5ec97816223399bcf1640d79e918070f6dc2493243ebf886150dd49f9fc5f
+  - 98d88068e4c4b82e03224cf2f5bd8d8923bcac7bf2a8c08daae6b86d5e969575
+- id: q8
+  type: choice
+  prompt: Why does an agent's fifth model call usually cost more tokens than its first?
+  options:
+    a: Each call sends the whole conversation so far, every earlier call and result included
+    b: The provider charges more for each call in a row
+    c: The tools get slower as the agent runs
+    d: The plan grows by one step after each call
+  see: lesson.md#cost-and-latency-per-step
+  salt: 9e893328
+  answers:
+  - 305f3388f4692eee0ea32702ef07be6c84508813132b0373db0e658f5d2a31d0
