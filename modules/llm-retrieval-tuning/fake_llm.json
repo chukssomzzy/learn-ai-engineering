@@ -1,0 +1,148 @@
+{
+  "description": "Query rewriting for module 35 (retrieval tuning), Task 6: a recorded search query for each of the 13 dev questions that a lesson answers (q20's first request is rate-limited, to show the retry). Anything else gets a generic query.",
+  "model": "course-model",
+  "rules": [
+    {
+      "name": "q20-merge-abort",
+      "when": {
+        "system": "search query",
+        "last_user": "How do I cancel a merge that went wrong?"
+      },
+      "replies": [
+        {
+          "error": {
+            "status": 429,
+            "message": "Too many requests: slow down.",
+            "retry_after": 1
+          }
+        },
+        {
+          "text": "git merge --abort cancel a merge with conflicts"
+        }
+      ]
+    },
+    {
+      "name": "q15-own-exception",
+      "when": {
+        "system": "search query",
+        "last_user": "How do I make my own exception type?"
+      },
+      "reply": {
+        "text": "custom exception class inherits from Exception, raise"
+      }
+    },
+    {
+      "name": "q11-stash",
+      "when": {
+        "system": "search query",
+        "last_user": "Where can I put my unfinished changes before switching branches?"
+      },
+      "reply": {
+        "text": "\"git stash save uncommitted changes before switching branch\""
+      }
+    },
+    {
+      "name": "q27-tmp-path",
+      "when": {
+        "system": "search query",
+        "last_user": "How do I give a test a temporary folder?"
+      },
+      "reply": {
+        "text": "pytest tmp_path fixture temporary directory\n\nThis query matches the lesson on pytest fixtures."
+      }
+    },
+    {
+      "name": "q07-try-except",
+      "when": {
+        "system": "search query",
+        "last_user": "How do I catch an error so my program doesn't crash?"
+      },
+      "reply": {
+        "text": "try except catch an exception error handling"
+      }
+    },
+    {
+      "name": "q06-reflog",
+      "when": {
+        "system": "search query",
+        "last_user": "I ran git reset --hard and lost a commit. How do I get it back?"
+      },
+      "reply": {
+        "text": "git reflog recover lost commit after git reset --hard"
+      }
+    },
+    {
+      "name": "q12-sort-by-value",
+      "when": {
+        "system": "search query",
+        "last_user": "How do I sort a dictionary by value?"
+      },
+      "reply": {
+        "text": "sort dictionary by value sorted() key function"
+      }
+    },
+    {
+      "name": "q16-fast-forward",
+      "when": {
+        "system": "search query",
+        "last_user": "What's the difference between a fast-forward and a merge commit?"
+      },
+      "reply": {
+        "text": "fast-forward merge vs merge commit with two parents"
+      }
+    },
+    {
+      "name": "q10-parametrize",
+      "when": {
+        "system": "search query",
+        "last_user": "How do I run the same test with many inputs?"
+      },
+      "reply": {
+        "text": "pytest parametrize one test many inputs"
+      }
+    },
+    {
+      "name": "q26-gitignore",
+      "when": {
+        "system": "search query",
+        "last_user": "How do I keep a password file out of Git?"
+      },
+      "reply": {
+        "text": ".gitignore ignore a file with secrets"
+      }
+    },
+    {
+      "name": "q30-finally",
+      "when": {
+        "system": "search query",
+        "last_user": "What does finally do?"
+      },
+      "reply": {
+        "text": "try except finally block always runs"
+      }
+    },
+    {
+      "name": "q22-isinstance",
+      "when": {
+        "system": "search query",
+        "last_user": "How can I check if a variable is an integer?"
+      },
+      "reply": {
+        "text": "isinstance check the type of a value int"
+      }
+    },
+    {
+      "name": "q17-set-vs-list",
+      "when": {
+        "system": "search query",
+        "last_user": "When should I use a set instead of a list?"
+      },
+      "reply": {
+        "text": "set vs list unique items fast membership test"
+      }
+    }
+  ],
+  "default": {
+    "text": "course lessons search"
+  }
+}
