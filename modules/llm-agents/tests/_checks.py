@@ -137,14 +137,15 @@ def agent():
     module = load_solution(AGENT_FILE)
     missing = [name for name in GIVEN_AGENT if not hasattr(module, name)]
     if missing:
-        fail(f"Your agent.py has no {', '.join(missing)}. It came with the starter file: keep it "
-             "as it was. (To get the starter back, copy it from "
-             "modules/llm-agents/starter/agent.py.)", see=PROJECT)
+        fail(f"Your agent.py has no {', '.join(missing)}. It came with the starter file, ready-made: "
+             "copy that definition from modules/llm-agents/starter/agent.py into your agent.py, "
+             "where it was, and keep your own code as it is.", see=PROJECT)
     for name, value in starter_values().items():
         if getattr(module, name) != value:
             fail(f"Keep {name} in agent.py as the starter has it. The fake model's recorded "
-                 "replies, and the checks, expect the starter's value. (Copy it back from "
-                 "modules/llm-agents/starter/agent.py.)", see=PROJECT)
+                 "replies, and the checks, expect the starter's value: copy that one line (or "
+                 f"block), `{name} = ...`, from modules/llm-agents/starter/agent.py over yours.",
+                 see=PROJECT)
     names = [tool.get("function", {}).get("name") for tool in module.TOOLS] \
         if isinstance(module.TOOLS, list) else None
     if names != ["search_lessons", "read_lesson"]:
@@ -162,9 +163,9 @@ def evals():
     module = load_solution(EVALS_FILE)
     missing = [name for name in GIVEN_EVALS if not hasattr(module, name)]
     if missing:
-        fail(f"Your evals.py has no {', '.join(missing)}. It came with the starter file: keep it "
-             "as it was. (To get the starter back, copy it from "
-             "modules/llm-agents/starter/evals.py.)", see=PROJECT)
+        fail(f"Your evals.py has no {', '.join(missing)}. It came with the starter file, ready-made: "
+             "copy that definition from modules/llm-agents/starter/evals.py into your evals.py, "
+             "where it was, and keep your own code as it is.", see=PROJECT)
     if module.RUNS != 3:
         fail(f"Keep RUNS = 3 in evals.py (yours: {module.RUNS!r}). The fake model records 3 runs "
              "of each task, and the lesson's numbers are for 3.", see=RUNS)

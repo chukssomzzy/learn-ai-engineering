@@ -39,7 +39,10 @@ def test_live_run_planned_and_used_tools():
            "go on from its plan into the loop: run `uv run course live llm-agents` again (finish "
            "Task 4 first) and commit the new live_run.json.", see=TASK6)
     previews = [str(c.get("reply_preview") or "") for c in loop]
-    expect(any("search_lessons(" in p for p in previews),
+    # A preview is the first 300 characters (a long thought can push the call off the end), so a
+    # request with 5 messages or more counts too: it carries a tool call and its result.
+    answered = [c for c in loop if (c.get("message_count") or 0) >= 5]
+    expect(any("search_lessons(" in p for p in previews) or answered,
            "In your live run the model never called search_lessons: none of its replies is a "
            "tool call like search_lessons({...}). Some small models ignore tools. Read Real models, "
            "try another model, run `uv run course live llm-agents` again, and commit the new "

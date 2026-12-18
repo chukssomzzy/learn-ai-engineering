@@ -486,6 +486,19 @@ def test_live_run_problems_are_explained(warm, learner, name):
     assert message in r.stdout, r.stdout
 
 
+def test_a_long_thought_that_hides_the_tool_call_still_passes_task_6(warm, learner):
+    """A preview is 300 characters: a wordy thought can push the call off its end."""
+    start(learner, SLUG)
+    agent, evals = sol.upto(5)
+    sol.write(learner, agent, evals)
+    thought = "I'll look through the lessons for this. " * 10
+    calls = [dict(c, reply_preview=thought[:300]) if c["message_count"] >= 3 else c
+             for c in sol.LIVE_CALLS]
+    sol.write_live_run(learner, calls)
+    r = check(learner)
+    assert "✓ Task 6: Run it on a real model" in r.stdout, r.stdout
+
+
 def test_live_command_in_curriculum():
     import shlex
     import tomllib

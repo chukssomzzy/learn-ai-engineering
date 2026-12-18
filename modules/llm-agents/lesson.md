@@ -693,7 +693,9 @@ loads.
 ## Reading an error
 
 Read a traceback from the bottom up: the last line says **what** went wrong,
-the `File` lines above it say **where**. These are the ones you'll meet:
+the `File` lines above it say **where**. These are the ones you'll meet (run
+from `agent.py` itself, an error from the model API reads `AgentError: ...`;
+from `evals.py`, which imports the agent, `agent.AgentError: ...`):
 
 | Last line | What it usually means |
 |---|---|
@@ -756,7 +758,10 @@ uv run course check llm-agents
 ```
 
 The checks don't use your fake model or your `.env`: they start their own fake
-model, afresh for each check. Each task gets a ✓ when its checks pass. The
+model, afresh for each check. The first check on this computer embeds the
+lessons, so it takes about half a minute; the vectors are then kept in a cache
+(`.cache/` in the course folder, which Git ignores), and later checks take a
+few seconds. Each task gets a ✓ when its checks pass. The
 checker points at the next unfinished task and explains what's wrong.
 
 ### Task 1: Make a plan
