@@ -247,3 +247,12 @@ requires = ["llm-rag"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-evals/evals.py"
+
+[[module]]
+slug = "llm-agents"
+title = "Agents from scratch"
+track = "LLM application engineering"
+requires = ["llm-judges"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-agents/evals.py --live"

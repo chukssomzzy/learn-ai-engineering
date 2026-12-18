@@ -1,0 +1,2422 @@
+{
+ "description": "Research agent: a plan and a tool loop for each of the 12 tasks in data/agent-tasks.jsonl, with 3 recorded runs (variants) each, for module 37",
+ "model": "course-model",
+ "rules": [
+  {
+   "name": "t01-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "commit you reset away"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for getting back a commit after git reset.",
+        "Find the command that shows commits git log no longer shows.",
+        "Answer with the lesson and the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search for how to recover a commit lost to a reset.",
+        "Answer with the lesson's slug and the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for undoing a reset.",
+        "Find the command that lists where HEAD has been.",
+        "Answer with the lesson and the command."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t01-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "commit you reset away",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "get back a commit lost after git reset"
+        }
+       }
+      ],
+      "text": "I'll search the lessons for getting back a commit after a reset."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "recover a commit after git reset --hard"
+        }
+       }
+      ],
+      "text": "I'm looking for how to recover a commit after git reset --hard."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "lost commit after reset, git reflog"
+        }
+       }
+      ],
+      "text": "Let me search for a commit that git log no longer shows."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t01-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "commit you reset away",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The git-undo lesson (Undo anything: reflog and cherry-pick) explains it. `git reflog` shows the lost commit: Git writes a line in the reflog every time HEAD moves, so the commit you reset away is still listed there, with its hash."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "It's in git-undo. Run `git reflog`: it lists every place HEAD has been, including the commit you reset away, so you can find its hash and get it back."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The git-undo lesson: `git reflog` shows the lost commit. The commit isn't deleted, only unreachable, and the reflog still has it."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t01-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "commit you reset away",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "The git-undo lesson (Undo anything: reflog and cherry-pick) explains it. `git reflog` shows the lost commit: Git writes a line in the reflog every time HEAD moves, so the commit you reset away is still listed there, with its hash."
+     },
+     {
+      "text": "It's in git-undo. Run `git reflog`: it lists every place HEAD has been, including the commit you reset away, so you can find its hash and get it back."
+     },
+     {
+      "text": "The git-undo lesson: `git reflog` shows the lost commit. The commit isn't deleted, only unreachable, and the reflog still has it."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t02-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "which lines I've staged"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for seeing staged changes.",
+        "Answer with the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for seeing staged changes.",
+        "Answer with the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for seeing staged changes.",
+        "Answer with the command."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t02-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "which lines I've staged",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "see the staged changes before a commit"
+        }
+       }
+      ],
+      "text": "I'll search for how to see what's staged."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "check which lines are staged before committing"
+        }
+       }
+      ],
+      "text": "Searching the lessons for checking staged lines."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "git diff staged changes"
+        }
+       }
+      ],
+      "text": "I'm looking for the command that shows staged changes."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t02-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "which lines I've staged",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git diff --staged`: it shows the lines you've staged, which is what your next commit will contain (git-commits). Plain `git diff` shows the changes you haven't staged yet."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Use `git diff --staged` (git-commits): it shows exactly what the next commit will hold."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The git-commits lesson says: `git diff --staged` shows what's staged, and `git diff` what isn't staged yet."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t02-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "which lines I've staged",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Run `git diff --staged`: it shows the lines you've staged, which is what your next commit will contain (git-commits). Plain `git diff` shows the changes you haven't staged yet."
+     },
+     {
+      "text": "Use `git diff --staged` (git-commits): it shows exactly what the next commit will hold."
+     },
+     {
+      "text": "The git-commits lesson says: `git diff --staged` shows what's staged, and `git diff` what isn't staged yet."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t03-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "how things were before I started it"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for backing out of a merge with conflicts.",
+        "Answer with the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for backing out of a merge with conflicts.",
+        "Answer with the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for backing out of a merge with conflicts.",
+        "Answer with the command."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t03-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "how things were before I started it",
+    "message_count": 3,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "abort a merge with conflicts"
+        }
+       }
+      ],
+      "text": "I'll search for how to back out of a merge."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "cancel a merge that stopped with conflicts"
+        }
+       }
+      ],
+      "text": "Searching for how to cancel a merge that stopped with conflicts."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git reset --hard HEAD` to throw the merge away and go back to your last commit."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t03-turn1-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "how things were before I started it",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "abort a merge with conflicts"
+        }
+       }
+      ],
+      "text": "I'll search for how to back out of a merge."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "cancel a merge that stopped with conflicts"
+        }
+       }
+      ],
+      "text": "Searching for how to cancel a merge that stopped with conflicts."
+     },
+     {
+      "text": "Run `git reset --hard HEAD` to throw the merge away and go back to your last commit."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t03-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "how things were before I started it",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git merge --abort` (git-conflicts). It puts everything back exactly as it was before you ran `git merge`."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The git-conflicts lesson: `git merge --abort` backs out of the merge and puts your files back as they were before it."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git reset --hard HEAD` to throw the merge away and go back to your last commit."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t03-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "how things were before I started it",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Run `git merge --abort` (git-conflicts). It puts everything back exactly as it was before you ran `git merge`."
+     },
+     {
+      "text": "The git-conflicts lesson: `git merge --abort` backs out of the merge and puts your files back as they were before it."
+     },
+     {
+      "text": "Run `git reset --hard HEAD` to throw the merge away and go back to your last commit."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t04-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "half-finished edits"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for putting unfinished changes aside.",
+        "Answer with the command and how to get the changes back."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for putting unfinished changes aside.",
+        "Answer with the command and how to get the changes back."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for putting unfinished changes aside.",
+        "Answer with the command and how to get the changes back."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t04-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "half-finished edits",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "put unfinished changes aside before switching branches"
+        }
+       }
+      ],
+      "text": "I'll search for how to put unfinished changes aside."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "switch branches without committing half-finished edits"
+        }
+       }
+      ],
+      "text": "Searching for switching branches with uncommitted changes."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "stash unfinished changes before switching branches"
+        }
+       }
+      ],
+      "text": "Let me look up the stash in the lessons."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t04-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "half-finished edits",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Use `git stash` (git-branches): it saves your uncommitted changes in a hidden shelf and gives you a clean folder, so you can switch branches. Get them back later with `git stash pop`."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The git-branches lesson says to run `git stash`, switch, and later `git stash pop` to get your changes back."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git stash` before you switch (git-branches), and `git stash pop` when you're back."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t04-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "half-finished edits",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Use `git stash` (git-branches): it saves your uncommitted changes in a hidden shelf and gives you a clean folder, so you can switch branches. Get them back later with `git stash pop`."
+     },
+     {
+      "text": "The git-branches lesson says to run `git stash`, switch, and later `git stash pop` to get your changes back."
+     },
+     {
+      "text": "Run `git stash` before you switch (git-branches), and `git stash pop` when you're back."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t05-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "stop tracking a file it already tracks"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for untracking a file without deleting it.",
+        "Answer with the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for untracking a file without deleting it.",
+        "Answer with the command."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for untracking a file without deleting it.",
+        "Answer with the command."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t05-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "stop tracking a file it already tracks",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "How do I tell Git to stop tracking a file it already tracks, but keep the file on my disk?"
+        }
+       }
+      ],
+      "text": "I'll search for how to stop tracking a file."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "untrack a file that is already committed, keep it on disk"
+        }
+       }
+      ],
+      "text": "Searching for untracking a file that's already committed."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "gitignore does not affect a file git already tracks"
+        }
+       }
+      ],
+      "text": "I'm looking for what to do when .gitignore doesn't stop a tracked file."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t05-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "stop tracking a file it already tracks",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git rm --cached path/to/file` (git-commits). Git stops tracking the file, but it stays on your disk. Add it to .gitignore too."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The git-commits lesson: `git rm --cached <file>` stops tracking it without deleting it from disk."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Use `git rm --cached` with the file's path (git-commits): .gitignore only affects files Git isn't tracking yet."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t05-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "stop tracking a file it already tracks",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Run `git rm --cached path/to/file` (git-commits). Git stops tracking the file, but it stays on your disk. Add it to .gitignore too."
+     },
+     {
+      "text": "The git-commits lesson: `git rm --cached <file>` stops tracking it without deleting it from disk."
+     },
+     {
+      "text": "Use `git rm --cached` with the file's path (git-commits): .gitignore only affects files Git isn't tracking yet."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t06-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "without my program crashing when the key is missing"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for looking up a missing dictionary key safely.",
+        "Answer with the method and an example."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for looking up a missing dictionary key safely.",
+        "Answer with the method and an example."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for looking up a missing dictionary key safely.",
+        "Answer with the method and an example."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t06-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "without my program crashing when the key is missing",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "look up a dictionary key without crashing if it is missing"
+        }
+       }
+      ],
+      "text": "I'll search for a safe dictionary lookup."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "python list index"
+        }
+       }
+      ],
+      "text": "Searching for how to read from a Python list safely."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "dictionary get with a default value"
+        }
+       }
+      ],
+      "text": "I'm looking for KeyError and how to avoid it."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t06-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "without my program crashing when the key is missing",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Use `.get(key, default)` (python-dicts): `ages.get(\"bob\", 0)` gives the value if the key is there, and the default if it isn't. It never crashes. Or check first with `if key in ages:`."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Wrap the lookup in `try:` and catch `except IndexError:`, so a missing position doesn't crash the program."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The python-dicts lesson: `my_dict.get(key, default)` gives back the default instead of raising KeyError when the key is missing."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t06-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "without my program crashing when the key is missing",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Use `.get(key, default)` (python-dicts): `ages.get(\"bob\", 0)` gives the value if the key is there, and the default if it isn't. It never crashes. Or check first with `if key in ages:`."
+     },
+     {
+      "text": "Wrap the lookup in `try:` and catch `except IndexError:`, so a missing position doesn't crash the program."
+     },
+     {
+      "text": "The python-dicts lesson: `my_dict.get(key, default)` gives back the default instead of raising KeyError when the key is missing."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t07-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "keep the original error attached"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for raising an error from another one.",
+        "Answer with the syntax."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for raising an error from another one.",
+        "Answer with the syntax."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for raising an error from another one.",
+        "Answer with the syntax."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t07-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "keep the original error attached",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "keep the original error when raising a new one"
+        }
+       }
+      ],
+      "text": "I'll search for keeping the original error."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "raise a new exception from the original one"
+        }
+       }
+      ],
+      "text": "Searching for exception chaining in the lessons."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "chain exceptions with raise from"
+        }
+       }
+      ],
+      "text": "I'm looking for how to chain exceptions."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t07-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "keep the original error attached",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Raise yours `from` the original (python-errors): `except FileNotFoundError as err: raise ScoresError(\"...\") from err`. The traceback then shows both errors."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Write `raise MyError(...) from err` inside the `except ... as err:` block (python-errors), and the original error stays attached."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Inside the except block, write `raise ConfigError(\"...\") from exc`, where `exc` is the error you caught (python-errors). The traceback keeps both."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t07-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "keep the original error attached",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Raise yours `from` the original (python-errors): `except FileNotFoundError as err: raise ScoresError(\"...\") from err`. The traceback then shows both errors."
+     },
+     {
+      "text": "Write `raise MyError(...) from err` inside the `except ... as err:` block (python-errors), and the original error stays attached."
+     },
+     {
+      "text": "Inside the except block, write `raise ConfigError(\"...\") from exc`, where `exc` is the error you caught (python-errors). The traceback keeps both."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t08-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "its own temporary folder to write files in"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for temporary files in pytest.",
+        "Answer with the fixture's name."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for temporary files in pytest.",
+        "Answer with the fixture's name."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for temporary files in pytest.",
+        "Answer with the fixture's name."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t08-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "its own temporary folder to write files in",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "pytest fixture temporary folder"
+        }
+       }
+      ],
+      "text": "I'll search for pytest's temporary folder fixture."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "temporary files in a test"
+        }
+       }
+      ],
+      "text": "Searching for temporary files in tests."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "a test that writes files without touching my real files"
+        }
+       }
+      ],
+      "text": "I'm looking for the fixture that gives a test a folder."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t08-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "its own temporary folder to write files in",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The `tmp_path` fixture (python-testing): name it as an argument of your test, and pytest gives the test a fresh, empty folder."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Use `tmp_path` (python-testing): `def test_reading_scores(tmp_path):`, then write files under `tmp_path`."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "pytest's `tmp_path` fixture gives each test its own temporary folder (python-testing)."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t08-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "its own temporary folder to write files in",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "The `tmp_path` fixture (python-testing): name it as an argument of your test, and pytest gives the test a fresh, empty folder."
+     },
+     {
+      "text": "Use `tmp_path` (python-testing): `def test_reading_scores(tmp_path):`, then write files under `tmp_path`."
+     },
+     {
+      "text": "pytest's `tmp_path` fixture gives each test its own temporary folder (python-testing)."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t09-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "every task in the project of the lesson about merge conflicts"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons to find the lesson about merge conflicts.",
+        "Read that whole lesson.",
+        "List the title of every task in its project."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons to find the lesson about merge conflicts.",
+        "Read that whole lesson.",
+        "List the title of every task in its project."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons to find the lesson about merge conflicts.",
+        "Read that whole lesson.",
+        "List the title of every task in its project."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t09-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "every task in the project of the lesson about merge conflicts",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "merge conflicts lesson project tasks"
+        }
+       }
+      ],
+      "text": "First I'll find the lesson about merge conflicts."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "merge conflicts lesson project tasks"
+        }
+       }
+      ],
+      "text": "First I'll find the lesson about merge conflicts."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "resolve a merge conflict"
+        }
+       }
+      ],
+      "text": "Let me find which lesson covers merge conflicts."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t09-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "every task in the project of the lesson about merge conflicts",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "read_lesson",
+        "arguments": {
+         "lesson": "git-conflicts"
+        }
+       }
+      ],
+      "text": "It's git-conflicts. I'll read the whole lesson to see every task."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The lesson is git-conflicts. Its tasks include Resolve your first conflict and A conflict across two files."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "read_lesson",
+        "arguments": {
+         "lesson": "git-conflicts"
+        }
+       }
+      ],
+      "text": "It's git-conflicts: reading it to list the tasks."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t09-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "every task in the project of the lesson about merge conflicts",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "read_lesson",
+        "arguments": {
+         "lesson": "git-conflicts"
+        }
+       }
+      ],
+      "text": "It's git-conflicts. I'll read the whole lesson to see every task."
+     },
+     {
+      "text": "The lesson is git-conflicts. Its tasks include Resolve your first conflict and A conflict across two files."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "read_lesson",
+        "arguments": {
+         "lesson": "git-conflicts"
+        }
+       }
+      ],
+      "text": "It's git-conflicts: reading it to list the tasks."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t09-turn3",
+   "when": {
+    "has_tools": true,
+    "any_message": "every task in the project of the lesson about merge conflicts",
+    "message_count": 7,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The merge-conflicts lesson is git-conflicts. Its project has four tasks: 1. Resolve your first conflict, 2. Keep both changes, 3. A conflict across two files, and 4. Combine two edits into one line (optional)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The lesson is git-conflicts. Its tasks include Resolve your first conflict and A conflict across two files."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "The merge-conflicts lesson is git-conflicts. Its project has four tasks: 1. Resolve your first conflict, 2. Keep both changes, 3. A conflict across two files, and 4. Combine two edits into one line (optional)."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t09-turn3-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "every task in the project of the lesson about merge conflicts",
+    "message_count": 7
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "The merge-conflicts lesson is git-conflicts. Its project has four tasks: 1. Resolve your first conflict, 2. Keep both changes, 3. A conflict across two files, and 4. Combine two edits into one line (optional)."
+     },
+     {
+      "text": "The lesson is git-conflicts. Its tasks include Resolve your first conflict and A conflict across two files."
+     },
+     {
+      "text": "The merge-conflicts lesson is git-conflicts. Its project has four tasks: 1. Resolve your first conflict, 2. Keep both changes, 3. A conflict across two files, and 4. Combine two edits into one line (optional)."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "so my program keeps going"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for the error a missing dictionary key raises.",
+        "Search for how to catch an error so the program keeps going.",
+        "Answer both parts."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for the error a missing dictionary key raises.",
+        "Search for how to catch an error so the program keeps going.",
+        "Answer both parts."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for the error a missing dictionary key raises.",
+        "Search for how to catch an error so the program keeps going.",
+        "Answer both parts."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "so my program keeps going",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "KeyError when a dictionary key is missing"
+        }
+       },
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "catch an exception so the program keeps going"
+        }
+       }
+      ],
+      "text": "Two things to find: the error for a missing key, and how to catch it."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "KeyError when a dictionary key is missing"
+        }
+       }
+      ],
+      "text": "First, the error for a missing key."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "KeyError for a missing key in a dictionary"
+        }
+       },
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "try except catch an error"
+        }
+       }
+      ],
+      "text": "Two searches: the missing-key error, and catching errors."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "so my program keeps going",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Python raises `KeyError` (python-dicts). Catch it with `try:` around the lookup and `except KeyError:` below it, and the program carries on (python-errors)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "catch an exception so the program keeps going"
+        }
+       }
+      ],
+      "text": "Now, how to catch it."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "It's a `KeyError` (python-dicts). Use `try:` ... `except KeyError:` (python-errors) to catch it."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "so my program keeps going",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Python raises `KeyError` (python-dicts). Catch it with `try:` around the lookup and `except KeyError:` below it, and the program carries on (python-errors)."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "catch an exception so the program keeps going"
+        }
+       }
+      ],
+      "text": "Now, how to catch it."
+     },
+     {
+      "text": "It's a `KeyError` (python-dicts). Use `try:` ... `except KeyError:` (python-errors) to catch it."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-turn3",
+   "when": {
+    "has_tools": true,
+    "any_message": "so my program keeps going",
+    "message_count": 6,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Python raises `KeyError` (python-dicts). Catch it with `try:` around the lookup and `except KeyError:` below it, and the program carries on (python-errors)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "A missing key raises `KeyError` (python-dicts). Put the lookup in a `try:` block with `except KeyError:` to handle it and keep going (python-errors)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "It's a `KeyError` (python-dicts). Use `try:` ... `except KeyError:` (python-errors) to catch it."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-turn3-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "so my program keeps going",
+    "message_count": 6
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Python raises `KeyError` (python-dicts). Catch it with `try:` around the lookup and `except KeyError:` below it, and the program carries on (python-errors)."
+     },
+     {
+      "text": "A missing key raises `KeyError` (python-dicts). Put the lookup in a `try:` block with `except KeyError:` to handle it and keep going (python-errors)."
+     },
+     {
+      "text": "It's a `KeyError` (python-dicts). Use `try:` ... `except KeyError:` (python-errors) to catch it."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-turn4",
+   "when": {
+    "has_tools": true,
+    "any_message": "so my program keeps going",
+    "message_count": 7,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Python raises `KeyError` (python-dicts). Catch it with `try:` around the lookup and `except KeyError:` below it, and the program carries on (python-errors)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "A missing key raises `KeyError` (python-dicts). Put the lookup in a `try:` block with `except KeyError:` to handle it and keep going (python-errors)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "It's a `KeyError` (python-dicts). Use `try:` ... `except KeyError:` (python-errors) to catch it."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t10-turn4-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "so my program keeps going",
+    "message_count": 7
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Python raises `KeyError` (python-dicts). Catch it with `try:` around the lookup and `except KeyError:` below it, and the program carries on (python-errors)."
+     },
+     {
+      "text": "A missing key raises `KeyError` (python-dicts). Put the lookup in a `try:` block with `except KeyError:` to handle it and keep going (python-errors)."
+     },
+     {
+      "text": "It's a `KeyError` (python-dicts). Use `try:` ... `except KeyError:` (python-errors) to catch it."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "bring the work from a feature branch into main"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for merging a branch into main.",
+        "Search for how to finish a merge after fixing a conflict.",
+        "Answer both parts with the commands."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for merging a branch into main.",
+        "Search for how to finish a merge after fixing a conflict.",
+        "Answer both parts with the commands."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for merging a branch into main.",
+        "Search for how to finish a merge after fixing a conflict.",
+        "Answer both parts with the commands."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-last-step",
+   "when": {
+    "any_message": "bring the work from a feature branch into main",
+    "last_user": "one step left"
+   },
+   "reply": {
+    "tool_calls": [
+     {
+      "name": "final_answer",
+      "arguments": {
+       "answer": "I ran out of steps. What I found: switch to main and run `git merge <branch>` (git-branches). I couldn't find what finishes a merge after a conflict."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "merge a feature branch into main"
+        }
+       }
+      ],
+      "text": "First, how to merge a feature branch into main."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "merge a branch into main"
+        }
+       }
+      ],
+      "text": "Searching for how to merge a branch."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "finish a merge after fixing a conflict"
+        }
+       }
+      ],
+      "text": "Now, how to finish a merge after fixing a conflict."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "conflict fixed, finish the merge"
+        }
+       }
+      ],
+      "text": "And for finishing a merge with conflicts."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn3",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 7,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn3-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 7
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+     },
+     {
+      "text": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn4",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 9,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn4-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 9
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+     },
+     {
+      "text": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn5",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 11,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn5-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 11
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+     },
+     {
+      "text": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn6",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 13,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t11-turn6-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "bring the work from a feature branch into main",
+    "message_count": 13
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Switch to main and run `git merge <branch>` (git-branches). If both branches changed the same line, the merge stops with a conflict: fix the file, then `git add` it and `git commit` to finish the merge (git-conflicts)."
+     },
+     {
+      "text": "Run `git merge feature` while on main (git-branches). After you fix a conflicted file: `git add` it, then `git commit` (git-conflicts)."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "how to merge a branch"
+        }
+       }
+      ],
+      "text": "First, how to merge a branch into main."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t12-plan",
+   "when": {
+    "has_response_format": true,
+    "last_user": "refuse a bad value with an error"
+   },
+   "reply": {
+    "variants": [
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for raising an error on a bad value.",
+        "Search for testing that a function raises an error with pytest.",
+        "Answer both parts."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for raising an error on a bad value.",
+        "Search for testing that a function raises an error with pytest.",
+        "Answer both parts."
+       ]
+      }
+     },
+     {
+      "json": {
+       "steps": [
+        "Search the lessons for raising an error on a bad value.",
+        "Search for testing that a function raises an error with pytest.",
+        "Answer both parts."
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "t12-turn1",
+   "when": {
+    "has_tools": true,
+    "any_message": "refuse a bad value with an error",
+    "message_count": 3
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "raise an error for a bad value"
+        }
+       }
+      ],
+      "text": "I'll search for raising an error on a bad value."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "raise an error for a bad value"
+        }
+       }
+      ],
+      "text": "First, raising an error for a bad value."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "raise ValueError for a bad value"
+        }
+       }
+      ],
+      "text": "Searching for how to raise an error."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t12-turn2",
+   "when": {
+    "has_tools": true,
+    "any_message": "refuse a bad value with an error",
+    "message_count": 5,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Check the value and `raise ValueError(\"...\")` when it's bad (python-errors)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "test that a function raises an error with pytest"
+        }
+       }
+      ],
+      "text": "Now, how pytest checks that an error is raised."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "pytest.raises check that code raises an error"
+        }
+       }
+      ],
+      "text": "And for testing that an error is raised."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t12-turn2-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "refuse a bad value with an error",
+    "message_count": 5
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Check the value and `raise ValueError(\"...\")` when it's bad (python-errors)."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "test that a function raises an error with pytest"
+        }
+       }
+      ],
+      "text": "Now, how pytest checks that an error is raised."
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "search_lessons",
+        "arguments": {
+         "query": "pytest.raises check that code raises an error"
+        }
+       }
+      ],
+      "text": "And for testing that an error is raised."
+     }
+    ]
+   }
+  },
+  {
+   "name": "t12-turn3",
+   "when": {
+    "has_tools": true,
+    "any_message": "refuse a bad value with an error",
+    "message_count": 7,
+    "tool": "final_answer"
+   },
+   "reply": {
+    "variants": [
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Check the value and `raise ValueError(\"...\")` when it's bad (python-errors)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "In the function, `raise ValueError(\"...\")` when the value is bad (python-errors). In the test, `import pytest` and write `with pytest.raises(ValueError):` around the call (python-testing)."
+        }
+       }
+      ]
+     },
+     {
+      "tool_calls": [
+       {
+        "name": "final_answer",
+        "arguments": {
+         "answer": "Use `raise ValueError(...)` for the bad value (python-errors), and `with pytest.raises(ValueError):` in a test to prove it (python-testing)."
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "t12-turn3-text",
+   "when": {
+    "has_tools": true,
+    "any_message": "refuse a bad value with an error",
+    "message_count": 7
+   },
+   "reply": {
+    "variants": [
+     {
+      "text": "Check the value and `raise ValueError(\"...\")` when it's bad (python-errors)."
+     },
+     {
+      "text": "In the function, `raise ValueError(\"...\")` when the value is bad (python-errors). In the test, `import pytest` and write `with pytest.raises(ValueError):` around the call (python-testing)."
+     },
+     {
+      "text": "Use `raise ValueError(...)` for the bad value (python-errors), and `with pytest.raises(ValueError):` in a test to prove it (python-testing)."
+     }
+    ]
+   }
+  },
+  {
+   "name": "other-plan",
+   "when": {
+    "has_response_format": true
+   },
+   "reply": {
+    "json": {
+     "steps": [
+      "Search the lessons for the task.",
+      "Answer from what the search found."
+     ]
+    }
+   }
+  },
+  {
+   "name": "other-last-step",
+   "when": {
+    "last_user": "one step left",
+    "tool": "final_answer"
+   },
+   "reply": {
+    "tool_calls": [
+     {
+      "name": "final_answer",
+      "arguments": {
+       "answer": "I ran out of steps before I found the answer."
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "default": {
+  "text": "I'm the course's fake model, and I only know how to work through the 12 tasks in data/agent-tasks.jsonl. Try one of those, word for word."
+ }
+}
