@@ -1,0 +1,107 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: You cut the lessons into chunks a new way, so every chunk id changes. Why can the same
+    test set still grade the new chunks?
+  options:
+    a: The test set is rebuilt automatically from the new chunk ids
+    b: Each label is a lesson and a phrase, and a chunk is relevant if it's from that lesson and
+      contains the phrase, so the labels don't depend on how the lessons were cut
+    c: The embedding model remembers which chunk answered each question
+    d: It can't; the test set must be labelled again for every chunking
+  see: lesson.md#tuning-needs-a-dev-set
+  salt: f5e50298
+  answers:
+  - f52696d9b333fe922d417134d36be50b0eb967a5d7d5a7a76970e04277f0f5a9
+- id: q2
+  type: choice
+  prompt: A change fixed 5 dev questions at recall@5 and broke none. `coin_chance(5, 0)` is
+    0.0625. What's your verdict?
+  options:
+    a: Beats the noise, because nothing broke
+    b: No real change, because a change that does nothing gives a split this uneven more than 5
+      times in 100
+    c: Worse, because the score is still below 1
+    d: No verdict is possible without the held-out set
+  see: lesson.md#a-real-gain-or-noise
+  salt: 99bb6427
+  answers:
+  - 05ae3e0cf0bf3cc29c4ce87bcd456f2f656b3e037be160ab1552324ec5f0a783
+- id: q3
+  type: token
+  prompt: Your baseline finds the right chunk in the top 5 for 11 of the 13 dev questions. At
+    recall@5, how many questions can a change fix, at most? Give a whole number.
+  see: lesson.md#a-real-gain-or-noise
+  salt: d08bbe43
+  answers:
+  - baae102675062ec8bc22e8f3edf97913873c322d2ecb041f98c9a3dca327edbc
+  - a3720c4d65362cca56f15c614d165b3737531254d8bd539bbe9d00abea8ebfa1
+- id: q4
+  type: choice
+  prompt: While cutting a lesson at its headings, why do you keep track of the lines that start
+    with three backticks?
+  options:
+    a: Code blocks are left out of the chunks
+    b: The embedding model can't read backticks
+    c: Each code block becomes a chunk of its own
+    d: Inside a code block, a line starting with `#` is a comment, not a heading, so it must not
+      start a new section
+  see: lesson.md#headings-not-code-comments
+  salt: 3ac944ab
+  answers:
+  - 033ed3470a58fb4a9fec679564a4200ff66f2b4149225b4433205dda84bad505
+- id: q5
+  type: choice
+  prompt: In BM25, why does a word that's in almost every chunk, like "git", add almost nothing to
+    a chunk's score?
+  options:
+    a: Its inverse document frequency (IDF) is low, because a word in most chunks says little
+      about which chunk answers
+    b: Length normalisation removes common words
+    c: The tokenizer drops words shorter than four letters
+    d: k1 caps every word's term frequency at 1
+  see: lesson.md#keyword-search-bm25
+  salt: ffb74cda
+  answers:
+  - f9cc9ba8be2467bfebab18b6c5fe5646baa1443561e4c047d95ea00205de2514
+- id: q6
+  type: choice
+  prompt: Why does reciprocal rank fusion combine the two searches' ranks, not their scores?
+  options:
+    a: Ranks are faster to compute than scores
+    b: A cosine similarity and a BM25 score aren't on the same scale, so adding them makes no sense;
+      ranks are comparable
+    c: Scores are rounded to 2 places, so they're too rough
+    d: BM25 doesn't give scores, only ranks
+  see: lesson.md#hybrid-search-reciprocal-rank-fusion
+  salt: cf31b755
+  answers:
+  - 69046ddbbe400de5a1aa67f3755204c44016f75663b6e58d60d948abdbc0bcaa
+- id: q7
+  type: choice
+  prompt: Why does the reranker score only the first stage's top 20 chunks, and not every chunk?
+  options:
+    a: The cross-encoder runs once per (question, chunk) pair at search time, with nothing computed
+      ahead, so scoring every chunk for every question would be far too slow
+    b: The cross-encoder can only read 20 texts in its life
+    c: Chunks below 20 are never relevant
+    d: The licence of the reranker forbids more
+  see: lesson.md#reranking-with-a-cross-encoder
+  salt: 1e471751
+  answers:
+  - bd0d41f13e1791ca1aa1af93eb9d1fc621186bacb98a61ceca79a4a7baaee6c1
+- id: q8
+  type: choice
+  prompt: You scored the held-out set, didn't like a number, changed the chunker, and scored it
+    again. What happened?
+  options:
+    a: Nothing; the held-out set can be scored as often as you like
+    b: The held-out questions moved into the dev set
+    c: The held-out set became a second dev set, so you no longer have an honest number for
+      questions you haven't tuned on
+    d: The embedding cache is now wrong
+  see: lesson.md#the-held-out-set-once
+  salt: e38cfd72
+  answers:
+  - 764e9a7697053de7ffbf21d5d61ec13bd0d78b6e6f1ecaf2758a0ab45c1e2ca2
