@@ -1,0 +1,105 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: 'The state says `messages: Annotated[list, operator.add]`, and a node gives back
+    `{"messages": [message]}`. What happens to the state''s messages?'
+  options:
+    a: They're replaced by a list holding only `message`
+    b: '`message` is added to the start of the list'
+    c: '`message` is added to the end of the list'
+    d: Nothing; a node can't change a key that has a reducer
+  see: lesson.md#state-and-reducers
+  salt: e45d453c
+  answers:
+  - 52fedaf92dd2b93e75b9d4474c675849c183b1361d2f315199cd5289d539f381
+- id: q2
+  type: choice
+  prompt: Why does this module's state use `operator.add` for its messages, and not LangGraph's
+    `add_messages`?
+  options:
+    a: '`add_messages` only works with Anthropic models'
+    b: '`add_messages` turns the message dictionaries into LangChain message objects, which `chat()`
+      can''t send'
+    c: '`operator.add` keeps only the last message, which saves tokens'
+    d: '`add_messages` was removed in LangGraph 1.0'
+  see: lesson.md#state-and-reducers
+  salt: 6223b843
+  answers:
+  - d7f84c0fe003d6b0b17ba3c4ae7d6e527af9b58fc644e12813c58d506c572f06
+- id: q3
+  type: choice
+  prompt: A graph's routing never sends it to `END`, so it keeps looping until it reaches LangGraph's
+    recursion limit. What happens then?
+  options:
+    a: LangGraph quietly gives back the state so far, as if the graph had reached `END`
+    b: 'LangGraph stops the run and raises a `GraphRecursionError`; you can set the limit for a run
+      by passing `{"recursion_limit": n}` in the config to `invoke`'
+    c: LangGraph sends the model a message asking it to finish, then ends the run
+    d: Nothing; the limit only prints a warning, and the graph keeps running
+  see: lesson.md#a-loop-in-a-graph
+  salt: f77cbe4d
+  answers:
+  - cde3387673dd620c86779e1db1bce961faa921fe7957a40961bb9709fb7e2f49
+- id: q4
+  type: choice
+  prompt: The supervisor's schema gives `next` an `"enum"` of `researcher`, `writer` and `done`,
+    in strict mode. What does that buy you?
+  options:
+    a: The model answers faster, because the reply is shorter
+    b: The supervisor no longer needs a system prompt
+    c: LangGraph adds the edges to the three nodes by itself
+    d: On a provider that enforces strict mode, the model can only give back one of those three
+      words, so your routing code can read it
+  see: lesson.md#routing-with-structured-output
+  salt: 8c6c57b4
+  answers:
+  - 8cd6a782760fce8571d6c04f8972b315775b780e83980f4107182582f76f0572
+- id: q5
+  type: choice
+  prompt: The `approve` node calls `interrupt(...)`, and you resume the graph with
+    `Command(resume=...)`. What runs?
+  options:
+    a: '`approve` again from its first line; this time `interrupt(...)` gives back your decision'
+    b: '`approve` from the line after `interrupt(...)`, as if it had never stopped'
+    c: The whole graph again, from `START`
+    d: Only the node after `approve`; `approve` itself is skipped
+  see: lesson.md#a-human-in-the-loop
+  salt: 233a4ee8
+  answers:
+  - 7612bf91300566b70a40f8e31009ec69e30b61e3df6a210bad417a207f602120
+- id: q6
+  type: token
+  prompt: To resume a paused run, you pass the same config to `invoke`. Which key, inside
+    `"configurable"`, names the run so the checkpointer finds its saved state?
+  see: lesson.md#a-human-in-the-loop
+  salt: 47fcc8c6
+  answers:
+  - 48280cecedf88ea111e269d833c579fa8cd21566a3886186b4b924e1f50570a7
+- id: q7
+  type: choice
+  prompt: On task `t10`, the single agent takes 3 model calls and the team takes 7, with the same
+    answer. When does splitting an agent into a team earn its cost?
+  options:
+    a: Always; more agents check each other's work, so the answers get better
+    b: When the task needs more than one search
+    c: When the roles really differ, like a worker that needs its own tools, permissions or
+      context, and a measurement shows it helps
+    d: Never; a team is always slower and less accurate than one agent
+  see: lesson.md#when-multi-agent-isnt-worth-it
+  salt: d6341fec
+  answers:
+  - 7e6ee27908f2f691b34fa92e6094160956b7486c052c01684944eac5c9a6eff5
+- id: q8
+  type: choice
+  prompt: In this module, what does LangGraph do, and what doesn't it?
+  options:
+    a: It sends the model requests for you, through `langchain-openai`, and you write the loop
+    b: It runs the graph, its state and its interrupts; every model request still goes through
+      your own `chat()`
+    c: It replaces the tools with its own search
+    d: It makes the model more accurate, so the agent passes more tasks
+  see: lesson.md#what-a-framework-adds
+  salt: 7baa09ff
+  answers:
+  - 2328434ca9b3f7031444f8b47fcfdfa27cae631bd4c5e2f66c875a6f61e1ed81
