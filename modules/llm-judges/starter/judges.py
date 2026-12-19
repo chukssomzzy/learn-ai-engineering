@@ -20,6 +20,8 @@ import bot  # the Q&A bot, ready-made: bot.answer(), bot.chat(), bot.chunks_by_i
 HERE = Path(__file__).parent  # work/llm-judges/
 ANSWERS = HERE / "answers.jsonl"  # 30 of the bot's answers, each labelled by a person
 LIVE_SAMPLE = 10  # Task 5: how many answers the real model judges (the first 10)
+# Task 5: tune your rubric on a01 to a20 (the live run's 10 are among them); a21 to a30 are
+# held out, to judge once, at the end (see the lesson's "Cohen's kappa").
 
 # Task 1: the shape of the judge's reply, sent as response_format. Ready-made.
 VERDICT = {
@@ -229,6 +231,14 @@ def report_judge(entries):
     missing = [i for i in results if i not in judged]
     if missing:
         print(f"  not judged (no verdict it could read): {', '.join(missing)}")
+    if not judged:
+        print("  No verdict could be read for any answer, so there's nothing to count.")
+        first = next(iter(results.values()), None)
+        if isinstance(first, dict):
+            print(f"  The first answer's reason: {first.get('reason')}")
+        print("  Is the fake model running, and is it this module's? With a real model, does it")
+        print("  take response_format? (See the lesson's \"Reading an error\".)")
+        return
     table = confusion(judged, human)
     agree = table["good"]["good"] + table["bad"]["bad"]
     print(f"  {'agreement':<22}{agreement(table):.2f}  ({agree} of {len(judged)})")

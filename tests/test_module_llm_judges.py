@@ -244,6 +244,19 @@ def test_reference_numbers(reference, starter_bot):
     assert 1 / 15 > 0.05  # "one question lost is more than the threshold"
 
 
+def test_report_without_any_verdict_explains_instead_of_crashing(reference, capsys):
+    """A judge whose replies can never be read: the report says so, no ZeroDivisionError."""
+    g = reference
+    saved = g["judge_all"]
+    g["judge_all"] = lambda entries: {e["id"]: {"verdict": None, "reason": "couldn't read it"} for e in entries}
+    try:
+        g["report_judge"](answers()[:10])
+    finally:
+        g["judge_all"] = saved
+    out = capsys.readouterr().out
+    assert "No verdict could be read for any answer" in out and "couldn't read it" in out, out
+
+
 def test_fake_llm_banner_in_the_lesson():
     r = subprocess.Popen([sys.executable, "-m", "course", "fake-llm", SLUG, "--port", "0"], cwd=ROOT,
                          stdout=subprocess.PIPE, text=True, env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
@@ -486,6 +499,10 @@ MISTAKES = {
     "human_first": (dict(T2, confusion=swap(C["confusion"], "table[verdict][human[entry_id]]",
                                             "table[human[entry_id]][verdict]")), ("put the human label first",)),
     "agreement_count": (dict(T2, agreement=swap(C["agreement"], ") / total", ")")), ("that's how many agree",)),
+    "agreement_over_30": (dict(T2, agreement=swap(C["agreement"], ") / total", ") / 30")),
+                          ("not by 30",)),
+    "kappa_over_30": (dict(T2, kappa=swap(C["kappa"], 'total = sum(table["good"].values()) + sum(table["bad"].values())\n    observed',
+                                          "total = 30\n    observed")), ("never a fixed 30",)),
     "kappa_no_divide": (dict(T2, kappa=swap(C["kappa"], "(observed - expected) / (1 - expected)",
                                             "observed - expected")), ("that's observed - expected",)),
     "kappa_good_only": (dict(T2, kappa=swap(C["kappa"], " + (1 - judge_good) * (1 - human_good)", "")),
@@ -531,6 +548,19 @@ GATE_MISTAKES = {
                     "runs gate.py --save"),
     "ignores_failure": (swap(WORKFLOW, "llm-judges/gate.py\n", "llm-judges/gate.py || true\n"), None, True,
                         "ignores its failure"),
+    "or_exit_zero": (swap(WORKFLOW, "llm-judges/gate.py\n", "llm-judges/gate.py || exit 0\n"), None, True,
+                     "ignores its failure"),
+    "piped": (swap(WORKFLOW, "llm-judges/gate.py\n", "llm-judges/gate.py | tee gate.log\n"), None, True,
+              "goes through a pipe"),
+    "exit_zero": (swap(WORKFLOW, "llm-judges/gate.py\n", "llm-judges/gate.py; exit 0\n"), None, True,
+                  "runs `exit 0`"),
+    "step_continue_on_error": (swap(WORKFLOW, GATE_STEP, GATE_STEP + "        continue-on-error: true\n"), None,
+                               True, "step has `continue-on-error`"),
+    "job_continue_on_error": (swap(WORKFLOW, "    timeout-minutes: 10\n",
+                                   "    timeout-minutes: 10\n    continue-on-error: true\n"), None, True,
+                              "job has `continue-on-error`"),
+    "port_mismatch": (swap(WORKFLOW, "llm-judges --background\n", "llm-judges --background --port 8101\n"), None,
+                      True, "starts the fake model on port 8101"),
     "secret_key": (swap(WORKFLOW, "LLM_API_KEY: course-test-key", "LLM_API_KEY: ${{ secrets.GEMINI_KEY }}"),
                    None, True, "uses a secret"),
     "no_env": (swap(WORKFLOW, "      LLM_BASE_URL: http://127.0.0.1:8100/v1\n", ""), None, True,
@@ -573,7 +603,7 @@ def test_gate_checks_accept_another_way_of_writing_the_workflow(learner):
     """`on: [push]`, localhost, the settings on the step, a newer setup-uv: all fine."""
     start(learner, SLUG)
     sol.write(learner, **T4)
-    workflow = swap(WORKFLOW, "on:\n  push:\n", "on: [push, workflow_dispatch]\n")
+    workflow = swap(WORKFLOW, "on:\n  push:\n  pull_request:\n", "on: [push, workflow_dispatch]\n")
     workflow = swap(workflow, "    env:\n      LLM_BASE_URL: http://127.0.0.1:8100/v1\n      LLM_API_KEY: "
                               "course-test-key\n      LLM_MODEL: course-model\n", "")
     workflow = swap(workflow, "        run: uv run --no-sync python work/llm-judges/gate.py\n",
@@ -581,6 +611,22 @@ def test_gate_checks_accept_another_way_of_writing_the_workflow(learner):
                     "          LLM_BASE_URL: http://localhost:8100/v1/\n          LLM_API_KEY: course-test-key\n"
                     "          LLM_MODEL: course-model\n")
     workflow = swap(workflow, "setup-uv@v6", "setup-uv@v7")
+    sol.write_gate_files(learner, workflow=workflow)
+    r = check(learner)
+    assert "✓ Task 4: Fail CI on a regression" in r.stdout, r.stdout
+
+
+def test_gate_checks_accept_one_run_block_a_port_and_a_comment(learner):
+    """The fake model and the gate in one `run:` (start first), on another port, and the word
+    "secrets." in comments: all fine."""
+    start(learner, SLUG)
+    sol.write(learner, **T4)
+    workflow = swap(WORKFLOW, "name: Evals\n", "# Evals: this gate needs no secrets.API_KEY at all.\nname: Evals\n")
+    workflow = swap(workflow, "127.0.0.1:8100", "127.0.0.1:8101")
+    workflow = swap(workflow, "      - name: Start the fake model\n" + START + "\n      - name: Regression gate\n" + GATE_STEP,
+                    "      - name: Start the fake model, then run the gate\n        run: |\n"
+                    "          uv run --no-sync course fake-llm llm-judges --background --port 8101  # secrets.none\n"
+                    "          uv run --no-sync python work/llm-judges/gate.py\n")
     sol.write_gate_files(learner, workflow=workflow)
     r = check(learner)
     assert "✓ Task 4: Fail CI on a regression" in r.stdout, r.stdout
@@ -621,6 +667,8 @@ LIVE_MISTAKES = {
     "fake_model": ([call('{"verdict": "good", "reason": "ok"}', model="course-model")] * 10, {},
                    "from a run on the course's fake model"),
     "rate_limited": ([call("error: quota exceeded", status=429)] * 3, {}, "429 is a free-tier rate limit"),
+    "bad_gateway": ([call("couldn't reach localhost:11434: Connection refused", status=502)] * 10, {},
+                    "502 means `course live` couldn't reach your provider"),
     "too_few": (sol.LIVE_CALLS[:5], {}, "this task needs at least 10"),
     "not_verdicts": ([call("This answer looks correct and well cited to me.")] * 10, {},
                      "look like a verdict"),

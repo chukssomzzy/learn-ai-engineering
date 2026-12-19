@@ -23,6 +23,8 @@ RESULTS = "work/llm-retrieval-tuning/results.json"
 STUBS = {m.group(1): m.group(0) for m in re.finditer(
     r"^def (\w+)\(.*?\n    raise NotImplementedError\n", STARTER, re.MULTILINE | re.DOTALL)}
 
+WHY = "best recall@5 and MRR on the dev set, though nothing beat the noise"  # final_choice()'s
+
 CODE = {
     "vector_search": '''def vector_search(index, question, k):
     """Task 1: the k closest chunks, best first, without their scores."""
@@ -149,6 +151,10 @@ CODE = {
     order = sorted(range(len(candidates)), key=lambda i: scores[i], reverse=True)
     return [candidates[i] for i in order[:k]]
 ''',
+    "final_choice": f'''def final_choice():
+    """Task 5: the final pipeline, and why."""
+    return "rerank", "{WHY}"
+''',
     "rewrite_query": '''def rewrite_query(question):
     """Task 6: the model's search query for the question."""
     messages = [{"role": "system", "content": REWRITE}, {"role": "user", "content": question}]
@@ -178,7 +184,7 @@ CODE = {
 TASKS = {1: ["vector_search", "measure"], 2: ["chunk_words", "verdict"],
          3: ["split_sections", "chunk_sections"],
          4: ["bm25_index", "bm25_scores", "bm25_search", "rrf", "hybrid_search"],
-         5: ["rerank_search"], 6: ["rewrite_query", "rewritten_cases"],
+         5: ["rerank_search", "final_choice"], 6: ["rewrite_query", "rewritten_cases"],
          7: ["second_model_result"]}
 REQUIRED = [name for task, names in TASKS.items() if task != 7 for name in names]
 
@@ -284,7 +290,8 @@ def results(task: int = 7) -> dict:
     if task >= 7:
         dev["second model"] = entry(SECOND_RANKS, DEV_RANKS["rerank"][0])
     if task >= 5:
-        log["held_out"] = {"baseline": entry(HELD_OUT_RANKS["baseline"]),
+        log["held_out"] = {"pipeline": "rerank", "why": WHY,
+                           "baseline": entry(HELD_OUT_RANKS["baseline"]),
                            "final": entry(HELD_OUT_RANKS["final"], HELD_OUT_RANKS["baseline"])}
     return log
 

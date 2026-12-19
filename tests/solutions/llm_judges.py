@@ -255,6 +255,7 @@ name: Evals
 
 on:
   push:
+  pull_request:
 
 permissions:
   contents: read
