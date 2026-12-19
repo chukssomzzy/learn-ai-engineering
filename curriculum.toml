@@ -292,6 +292,13 @@ check_timeout = 300
 live = "uv run python work/llm-agent-frameworks/live.py --yes"
 
 [[module]]
+slug = "llm-open-models"
+title = "Open models: Hugging Face and Ollama"
+track = "LLM application engineering"
+requires = ["llm-agent-frameworks"]
+live = "uv run python work/llm-open-models/golocal.py compare"
+
+[[module]]
 slug = "llm-training-basics"
 title = "Training basics"
 track = "LLM application engineering"
