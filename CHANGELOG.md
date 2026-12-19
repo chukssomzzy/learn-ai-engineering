@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.13.0...v0.14.0) (2026-12-19)
+
+
+### Features
+
+* **llm-retrieval-tuning:** module 35, Retrieval tuning: measure every chunking and retrieval change against the noise ([#70](https://github.com/chukssomzzy/learn-ai-engineering/issues/70)) ([a3f6685](https://github.com/chukssomzzy/learn-ai-engineering/commit/a3f66853adfe9343dbe2a7d6b68b450971a74039))
+* reranker, second embedder, embedding cache, per-run fake variants, MCP and LangGraph for modules 35–39 ([#69](https://github.com/chukssomzzy/learn-ai-engineering/issues/69)) ([55a9e9d](https://github.com/chukssomzzy/learn-ai-engineering/commit/55a9e9dd563ed889a28584fa0b0de202cfb4187a))
+
 ## [0.13.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.12.1...v0.13.0) (2026-12-13)
 
 
