@@ -10,8 +10,10 @@ Change it when a decision changes.
   Git modules interleaved once there is real code to version → **LLM application
   engineering** (APIs, structured output, tool calling, RAG, agents, evals,
   deployment). ML training is out of scope.
-- A module takes 1–3 hours and is always *read → quiz → project*. Each track ends
-  in a capstone.
+- A module takes 1–3 hours and is always *read → quiz → project*. Later LLM
+  modules, where one project builds a pipeline or a team of agents and ends
+  with a real-model run, may take up to about 4 hours; say so in the lesson's
+  intro. Each track ends in a capstone.
 - Order lives in `curriculum.toml`. Module folders are named by slug, not number,
   so modules can be inserted without renaming.
 

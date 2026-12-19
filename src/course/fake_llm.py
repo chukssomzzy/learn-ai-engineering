@@ -3,6 +3,8 @@
 Checks grade learners' code against it, free and offline, and learners can run it themselves:
 
     uv run course fake-llm <slug>          # serves modules/<slug>/fake_llm.json on port 8100
+    uv run course fake-llm <slug> --background   # the same, detached; returns once it answers (CI)
+    uv run course fake-llm --stop          # stops the one --background started
 
 It answers like a real provider, from a per-module JSON "script" (format in docs/AUTHORING.md,
 section "LLM modules: the fake model server"):
@@ -101,6 +103,8 @@ WHEN_KEYS = {
     "message_count", "min_messages", "call", "params",
 }
 REPLY_KINDS = ("text", "json", "tool_calls", "refusal", "error")
+# A reply may instead be {"variants": [reply, ...]}: run N of a task gets variants[(N-1) % n],
+# where the server counts runs per task (FakeLLMServer.run_of). See pick_variant().
 REPLY_KEYS = set(REPLY_KINDS) | {"finish_reason", "usage", "delay", "chunk_delay", "model"}
 USAGE_KEYS = {"prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_tokens"}
 ERROR_KEYS = {"status", "message", "type", "code", "param", "retry_after"}
@@ -183,9 +187,19 @@ def check_script(script: Any, where: str = "script") -> None:
         check_reply(script["default"], f"{where}: default")
 
 
-def check_reply(reply: Any, here: str) -> None:
+def check_reply(reply: Any, here: str, *, variants_allowed: bool = True) -> None:
     if not isinstance(reply, dict):
         raise ScriptError(f"{here}: a reply must be a JSON object")
+    if "variants" in reply:
+        if not variants_allowed:
+            raise ScriptError(f"{here}: a variant can't hold \"variants\" of its own")
+        _unknown(reply, {"variants"}, here)
+        variants = reply["variants"]
+        if not isinstance(variants, list) or not variants:
+            raise ScriptError(f"{here}: \"variants\" must be a non-empty list of replies")
+        for k, variant in enumerate(variants):
+            check_reply(variant, f"{here}.variants[{k}]", variants_allowed=False)
+        return
     _unknown(reply, REPLY_KEYS, here)
     kinds = [k for k in REPLY_KINDS if k in reply]
     if not kinds:
@@ -279,6 +293,12 @@ class Conversation:
         users = [m for m in self.messages if m.get("role") == "user"
                  and not _is_tool_result_message(m)]
         self.last_user = _text_of(users[-1].get("content")) if users else ""
+        # For counting runs: the task is the first message a person wrote, and a request is
+        # "fresh" (it starts a run) while nothing has answered yet: no assistant message, and no
+        # tool result, anywhere in it.
+        self.task = _text_of(users[0].get("content")) if users else ""
+        self.fresh = not any(m.get("role") in ("assistant", "tool") or _is_tool_result_message(m)
+                             for m in self.messages)
         last = self.messages[-1] if self.messages else {}
         self.last_role = "tool" if _is_tool_result_message(last) else last.get("role")
         self.tool_names = [_tool_name(t) for t in body.get("tools") or [] if isinstance(t, dict)]
@@ -618,6 +638,18 @@ def check_openai_body(body: dict) -> None:
     check_response_format(body.get("response_format"))
 
 
+def pick_variant(reply: dict | None, run: int | None) -> tuple[dict | None, int | None]:
+    """A reply with "variants" answers with one of them: run N of a task gets variants[(N-1) % n]
+    (a request with no task, so no run, gets the first). Returns the reply to send and the
+    variant's index (None without variants). Running a task 3 times in a row on one server
+    gives 3 different runs, the same 3 every time the server starts afresh."""
+    if not isinstance(reply, dict) or "variants" not in reply:
+        return reply, None
+    variants = reply["variants"]
+    index = (run - 1) % len(variants) if run else 0
+    return variants[index], index
+
+
 def check_response_format(rf: Any) -> None:
     if rf is None:
         return
@@ -821,8 +853,10 @@ class Handler(BaseHTTPRequestHandler):
                             f"access to it. Models here: {', '.join(models)}.",
                             code="model_not_found")
         conv = Conversation(self.api, body)
+        record["run"] = self.server.run_of(conv)
         reply, name = self.server.choose(conv)
         record["rule"] = name
+        reply, record["variant"] = pick_variant(reply, record["run"])
         if reply is None:
             raise HTTPError(400, no_rule_message(conv), code="no_matching_rule")
         if "error" not in reply:
@@ -1044,7 +1078,7 @@ class FakeLLMServer(ThreadingHTTPServer):
         method, path, headers (lower-case names, keys masked), body (parsed JSON or None),
         raw_body (text, when the body wasn't JSON), api ("openai" | "anthropic"),
         key (the key sent, masked to its last 4 characters), auth_ok, stream, rule (the name or
-        index of the rule that answered), status.
+        index of the rule that answered), run (which run of its task), variant, status.
     """
 
     daemon_threads = True
@@ -1065,6 +1099,10 @@ class FakeLLMServer(ThreadingHTTPServer):
         self._ids = itertools.count(1)
         # "<api>:<model>" -> earlier prompts to that model, as token ids (for prompt_cache)
         self.prompts: dict[str, list[list[int]]] = {}
+        # Runs of each task (see run_of): how often each way of starting one was seen, and the
+        # latest run of each task.
+        self.starts: dict[tuple, int] = {}
+        self.latest_run: dict[tuple, int] = {}
         self.model_error: AssertionError | None = None  # why the embedding model wouldn't load
 
     @property
@@ -1092,12 +1130,14 @@ class FakeLLMServer(ThreadingHTTPServer):
         return self.requests[-1] if self.requests else None
 
     def clear(self) -> None:
-        """Forget the requests so far, and start call counts and reply sequences again."""
+        """Forget the requests so far, and start call counts, reply sequences and run counts again."""
         with self.lock:
             self.requests.clear()
             self.calls = 0
             self.hits.clear()
             self.prompts.clear()
+            self.starts.clear()
+            self.latest_run.clear()
 
     def model_names(self) -> list[str]:
         chat = list(self.script.get("models") or [self.script.get("model", DEFAULT_MODEL)])
@@ -1175,10 +1215,34 @@ class FakeLLMServer(ThreadingHTTPServer):
             body = None
         rec = {"method": method, "path": path, "headers": shown, "body": body,
                "raw_body": text if body is None and text else None, "api": api, "key": None,
-               "auth_ok": False, "stream": False, "rule": None, "status": None}
+               "auth_ok": False, "stream": False, "rule": None, "run": None, "variant": None,
+               "status": None}
         with self.lock:
             self.requests.append(rec)
         return rec
+
+    def run_of(self, conv: Conversation) -> int | None:
+        """Which run of its task this request belongs to (1, 2, 3, ...), or None when it has no
+        task (no message a person wrote).
+
+        The task is the first user message. A fresh request (no assistant message or tool result
+        yet) starts a run: run N is the Nth time this server has seen that same start, meaning
+        the same API, model, system prompt, tool names and task. So a plan call and the tool
+        loop's first call of one run, which differ in system prompt or tools (they must, for the
+        script to answer them differently), each count 1 on the first run and 2 on the second.
+        Every other request belongs to the latest run of its task. Counts live in memory: they
+        start again when the server does (or on clear()), and two runs of one task at the same
+        time can't be told apart."""
+        if not conv.task:
+            return None
+        task = (conv.api, conv.task)
+        with self.lock:
+            if conv.fresh:
+                start = (conv.api, conv.body.get("model"), conv.system, tuple(conv.tool_names),
+                         conv.task)
+                self.starts[start] = self.starts.get(start, 0) + 1
+                self.latest_run[task] = self.starts[start]
+            return self.latest_run.get(task, 1)
 
     def choose(self, conv: Conversation) -> tuple[dict | None, str | int | None]:
         """The reply for this request: the first rule that matches, else the default."""
@@ -1196,7 +1260,9 @@ class FakeLLMServer(ThreadingHTTPServer):
 
     def log_line(self, rec: dict) -> None:
         if self.log:
-            rule = f"  (rule {rec['rule']!r})" if rec.get("rule") is not None else ""
+            variant = (f", run {rec['run']}, variant {rec['variant']}"
+                       if rec.get("variant") is not None else "")
+            rule = f"  (rule {rec['rule']!r}{variant})" if rec.get("rule") is not None else ""
             self.log(f"{rec['method']} {rec['path']} -> {rec['status']}{rule}")
 
     def handle_error(self, request, client_address):
@@ -1286,4 +1352,108 @@ def serve(script_path: Path, slug: str, port: int = PORT) -> int:
     finally:
         server.stopping.set()
         server.server_close()
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------
+# In the background, for CI: `uv run course fake-llm <slug> --background`, then `--stop`
+
+
+def _state_file(state: Path, port: int) -> Path:
+    return state / f"port-{port}.json"
+
+
+def start_background(command: list[str], slug: str, port: int, state: Path, *, cwd: Path,
+                     timeout: float = 90) -> int:
+    """Start `command` (a `course fake-llm <slug> --port <port>`) as a detached process and return
+    once it answers, printing the same `Ready: <base_url>` line last. Its output goes to a log in
+    `state` (.cache/course-fake-llm/ in the course folder), never to a pipe that closes when this
+    returns. `stop_background()` stops it. Returns 0 when it's ready, 1 when it isn't."""
+    import os
+    import subprocess
+
+    if port and _running_slug(port) == slug:
+        print(f"The fake model for {slug} is already running on port {port}.", flush=True)
+        print(f"{READY} http://127.0.0.1:{port}/v1", flush=True)
+        return 0
+    state.mkdir(parents=True, exist_ok=True)
+    log = state / f"{slug}.log"
+    detach = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+              if os.name == "nt" else {"start_new_session": True})
+    with open(log, "wb") as out:
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, cwd=cwd,
+                                env={**os.environ, "PYTHONUNBUFFERED": "1"}, **detach)
+    deadline = time.monotonic() + timeout
+    url, text = None, ""
+    while url is None:
+        text = log.read_text(errors="replace")
+        ready = next((line for line in text.splitlines() if line.startswith(READY)), None)
+        if ready:
+            url = ready[len(READY):].split()[0]
+        elif proc.poll() is not None:
+            print(f"The fake model server for {slug} didn't start:\n{text.strip()}",
+                  file=sys.stderr)
+            return 1
+        elif time.monotonic() > deadline:
+            proc.kill()
+            proc.wait()
+            print(f"The fake model server for {slug} wasn't ready after {timeout:g} seconds, so "
+                  f"I stopped it. What it printed:\n{text.strip()}", file=sys.stderr)
+            return 1
+        else:
+            time.sleep(0.1)
+    real_port = int(url.split("://", 1)[1].split("/", 1)[0].rsplit(":", 1)[1])
+    if _running_slug(real_port) != slug:
+        proc.kill()
+        proc.wait()
+        print(f"The fake model server for {slug} said it was ready on port {real_port}, but "
+              f"nothing answered there, so I stopped it. What it printed:\n{text.strip()}",
+              file=sys.stderr)
+        return 1
+    _state_file(state, real_port).write_text(json.dumps(
+        {"pid": proc.pid, "slug": slug, "port": real_port, "log": str(log)}))
+    stop = "uv run course fake-llm --stop" + (f" --port {real_port}" if real_port != PORT else "")
+    print(f"Fake model server for {slug} running in the background (process {proc.pid}).",
+          flush=True)
+    print(f"  Its log: {log}", flush=True)
+    print(f"  Stop it with:  {stop}", flush=True)
+    print(f"{READY} {url}", flush=True)
+    return 0
+
+
+def stop_background(state: Path, port: int = PORT) -> int:
+    """Stop the fake model that start_background() left running on `port`. Returns 0 when none
+    is running any more (stopping one that already stopped is fine), 1 when one is running that
+    --background didn't start (stop that one with Ctrl+C in its terminal)."""
+    import os
+    import signal
+
+    file = _state_file(state, port)
+    if not file.is_file():
+        running = _running_slug(port)
+        if running:
+            print(f"The fake model for {running} on port {port} wasn't started with "
+                  "--background: stop it with Ctrl+C in its terminal.", file=sys.stderr)
+            return 1
+        print(f"No fake model is running in the background on port {port}.")
+        return 0
+    info = json.loads(file.read_text())
+    if _running_slug(port) == info["slug"]:
+        try:
+            os.kill(info["pid"], signal.SIGTERM)
+        except OSError:
+            pass
+        deadline = time.monotonic() + 10
+        while _running_slug(port) is not None and time.monotonic() < deadline:
+            time.sleep(0.1)
+        if _running_slug(port) is not None and hasattr(signal, "SIGKILL"):
+            try:
+                os.kill(info["pid"], signal.SIGKILL)
+            except OSError:
+                pass
+        print(f"Stopped the fake model for {info['slug']} (port {port}).")
+    else:
+        print(f"The fake model for {info['slug']} on port {port} had already stopped.")
+    file.unlink(missing_ok=True)
     return 0

@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 env:
-  HF_HOME: ~/.cache/huggingface  # where the embedding model is kept (see "models" below)
+  HF_HOME: ~/.cache/huggingface  # where the local models are kept (see "models" below)
 
 jobs:
   test:
@@ -49,15 +49,16 @@ jobs:
           enable-cache: true
           python-version: ${{ matrix.python }}
       - run: uv sync --frozen --all-groups  # the retrieval group too: its tests run the model
-      # The embedding model (course.embeddings), kept between runs and keyed on its pinned
-      # revision, downloaded once here so that four xdist workers never race to fetch it.
+      # Every local model (course.embeddings.MODELS: the embedding model, the reranker and the
+      # second embedding model), kept between runs and keyed on their pinned revisions,
+      # downloaded once here so that four xdist workers never race to fetch them.
       - id: models
-        run: uv run course models --needed >> "$GITHUB_OUTPUT"
+        run: uv run course models --all --needed >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: ${{ env.HF_HOME }}
           key: ${{ steps.models.outputs.cache-key }}
-      - run: uv run course models
+      - run: uv run course models --all
       # The shard is chosen from the committed .test_durations before any test runs; only then
       # is the file overwritten with this shard's own times (--clean-durations drops the rest).
       - run: >-

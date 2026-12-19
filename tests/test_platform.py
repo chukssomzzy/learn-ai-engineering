@@ -61,7 +61,9 @@ def test_upgrade_replaces_course_files_only(learner, upstream):
     own_workflow = learner / ".github/workflows/package-ci.yml"
     own_workflow.parent.mkdir(parents=True, exist_ok=True)
     own_workflow.write_text("name: My package\n")
-    commit_all(learner, "My workflow")
+    evals = learner / ".github/workflows/evals.yml"  # module 36's regression gate
+    evals.write_text("name: Evals\n")
+    commit_all(learner, "My workflows")
 
     lesson = upstream / "modules/python-functions/lesson.md"
     lesson.write_text(lesson.read_text() + "\nNew section in v0.2.0.\n")
@@ -73,7 +75,9 @@ def test_upgrade_replaces_course_files_only(learner, upstream):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "New section in v0.2.0." in (learner / "modules/python-functions/lesson.md").read_text()
     assert (learner / "work/python-functions/solution.py").read_text() == solution
-    assert own_workflow.read_text() == "name: My package\n"  # a learner's own workflow survives
+    assert own_workflow.read_text() == "name: My package\n"  # a learner's own workflows survive
+    assert evals.read_text() == "name: Evals\n"
+    assert (learner / ".github/workflows/check.yml").is_file()  # the course's own are delivered
     settings = (learner / "course.toml").read_text()
     assert 'version = "v0.2.0"' in settings and 'repo = "ada/my-course"' in settings
     assert 'upstream = "' + str(upstream) in settings  # learner's own settings kept

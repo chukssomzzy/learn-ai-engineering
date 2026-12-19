@@ -26,9 +26,13 @@ class Module:
     # Variables the live run needs in the root .env besides the usual three, e.g.
     # ("LLM_EMBED_MODEL",). `course live` refuses kindly, before running, when one is missing.
     live_needs: tuple[str, ...] = field(default_factory=tuple)
-    # Whether the module's checks run the course's embedding model (course.embeddings), so CI
-    # downloads it (`uv run course models`) once a learner starts the module.
+    # Whether the module's checks run any of the course's local models (course.embeddings), so
+    # `course start` installs PyTorch and CI downloads them (`uv run course models`) once a
+    # learner starts the module. `models` says which, by their short names in
+    # course.embeddings.MODELS: curriculum.toml's `needs_models = true` means ("embedder",), and
+    # a list, e.g. `needs_models = ["embedder", "reranker"]`, names them.
     needs_models: bool = False
+    models: tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -62,6 +66,17 @@ def find_repo_root(start: Path | None = None) -> Path:
     )
 
 
+def _models(entry: dict) -> tuple[str, ...]:
+    """curriculum.toml's needs_models: true (the embedding model), false, or a list of names."""
+    given = entry.get("needs_models", False)
+    if isinstance(given, bool):
+        return ("embedder",) if given else ()
+    if isinstance(given, list) and all(isinstance(n, str) and n for n in given):
+        return tuple(dict.fromkeys(given))
+    raise ValueError(f"curriculum.toml: module {entry.get('slug')!r}: needs_models is true, false "
+                     "or a list of model names, e.g. [\"embedder\", \"reranker\"]")
+
+
 def load_curriculum(course_root: Path) -> list[Module]:
     data = tomllib.loads((course_root / "curriculum.toml").read_text())
     return [
@@ -74,7 +89,8 @@ def load_curriculum(course_root: Path) -> list[Module]:
             check_timeout=int(m.get("check_timeout", 120)),
             live=m.get("live"),
             live_needs=tuple(m.get("live_needs", [])),
-            needs_models=bool(m.get("needs_models", False)),
+            needs_models=bool(_models(m)),
+            models=_models(m),
         )
         for m in data.get("module", [])
     ]

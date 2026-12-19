@@ -11,7 +11,9 @@
    Two keys for LLM modules: `needs_models = true` when the checks run the course's
    embedding model (`course start` then installs PyTorch, refusing on Intel Macs, and CI
    installs it and fetches the model, see
-   [Retrieval modules](#retrieval-modules-3135-the-shared-contract)), and
+   [Retrieval modules](#retrieval-modules-3135-the-shared-contract)), or a list naming the local
+   models the checks run, e.g. `needs_models = ["embedder", "reranker"]` (see
+   [The local models](#the-local-models-embedder-reranker-second-embedder)), and
    `live_needs = ["LLM_EMBED_MODEL"]` when the live run needs more than the usual three
    variables (see [Live runs](#live-runs-uv-run-course-live-slug)).
    `requires` never blocks: a module whose `requires` lists an optional module (module 32 lists
@@ -253,6 +255,71 @@ request log and in `requests[i]["rule"]` (the rule's index if it has no name).
 
 The "last user message" is the last one a person wrote: tool results don't count.
 
+**Variants by run.** Anywhere a reply goes (`reply`, each item of `replies`, `default`), it may
+instead be `{"variants": [<reply>, <reply>, ...]}`. The fake counts how many times each task has
+been run, and run N of a task gets `variants[(N - 1) % n]` on every request of that run. So
+running one task 3 times in a row gets three different runs, the same three every time a fresh
+server does it: that is how module 37's agent eval runs each task 3 times. The learner's code
+sends nothing special: no `seed`, no extra field, no header.
+
+How a request is placed in a run:
+
+1. Its **task** is the first message a person wrote (the first `user` message that isn't only
+   tool results). A request with none has no run and gets the first variant.
+2. A request is **fresh** while nothing has answered yet: no `assistant` message and no tool
+   result anywhere in it (system and user messages only). A fresh request **starts a run**: it
+   is run N where N counts how often this server has seen that same start, meaning the same API,
+   `model`, system prompt, tool names and task.
+3. Every other request belongs to the **latest run of its task**.
+
+So an agent that makes a plan call (`[system: "Make a plan", user: task]`, no tools) and then
+starts its tool loop from the same task (`[system: "You are an agent", user: task, ...]`, with
+tools) is in one run: the two fresh calls differ in system prompt or tools (they must, for the
+script to answer one with a plan and the other with a tool call), so each counts 1 on the first
+run, 2 on the second, and so on. The loop's later calls (assistant and tool messages in them)
+join the latest run.
+
+```json
+{"name": "plan", "when": {"system": "make a plan", "has_tools": false},
+ "reply": {"variants": [{"text": "Search, then answer."}, {"text": "Search for reflog."},
+                        {"text": "Answer from memory."}]}},
+{"name": "answer-step", "when": {"any_message": "lost commit", "last_role": "tool"},
+ "reply": {"variants": [{"text": "git-undo: run git reflog."},
+                        {"text": "The git-undo lesson: git reflog shows it."},
+                        {"text": "git reflog"}]}},
+{"name": "search-step", "when": {"any_message": "lost commit", "has_tools": true},
+ "reply": {"variants": [
+   {"tool_calls": [{"name": "search_lessons", "arguments": {"query": "get back a lost commit"}}]},
+   {"tool_calls": [{"name": "search_lessons", "arguments": {"query": "reflog"}}]},
+   {"text": "Try git log."}]}}
+```
+
+Run 1 plans, searches "get back a lost commit" and answers with variant 0; run 2 searches
+"reflog"; run 3 answers "Try git log." with no tool call (a planned failure); run 4 is run 1
+again.
+
+- It works the same for text, `json`, tool calls, errors and refusals, on `/v1/chat/completions`
+  and `/v1/messages`, and for every step of a stateless multi-step tool loop (module 29's
+  style: `last_role`, `any_message`, `min_messages` pick the step). Give every rule of one
+  scenario the same number of variants (3, for 3 runs per task), so a run takes one path
+  through all of them, and a second pass of the eval on a long-running `course fake-llm` gives
+  the same results as the first.
+- **Runs must be sequential.** Two runs of the same task at the same time (threads, `asyncio`)
+  can't be told apart; different tasks at once are fine.
+- **The counts live in memory.** They start again when the server starts (each check's
+  `fake_llm()` is fresh) and on `clear()`. A learner's long-running `course fake-llm` keeps
+  counting across runs of their script, which is why scenarios use 3 variants.
+- Each request records `requests[i]["run"]` (its run, or `None` without a task) and
+  `requests[i]["variant"]` (the index that answered, `None` for a reply without variants). The
+  CLI's request log shows both for a variant reply: `(rule 'search-step', run 2, variant 1)`.
+- **Never send `seed`.** OpenAI's [chat reference](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+  (checked 2026-12-18) has it (an integer, Beta, "best effort" determinism), but **Gemini's
+  OpenAI-compatible endpoint rejects it** with a 400 ("Invalid JSON payload received. Unknown
+  name \"seed\": Cannot find field.", tried with a real call 2026-12-18). The fake ignores
+  `seed`, like any field it doesn't use; a check may fail kindly if a learner's request body
+  has one, since their live run would fail on Gemini. Lessons don't promise that a real model's
+  runs repeat.
+
 `call` and `replies` count from when the server started. A check's server is fresh each time,
 but a learner's `uv run course fake-llm` keeps running, so a second run of their script carries
 on from call N+1. Prefer stateless conditions (`last_role`, `message_count`, `last_user`) for
@@ -427,7 +494,7 @@ The server it yields (`FakeLLMServer`) has:
 - `model_requests`: only those sent to `/v1/chat/completions` or `/v1/messages`.
 - `embedding_requests`: only those sent to `/v1/embeddings`.
 - `last_request`, and `clear()` to forget the requests and restart call counts, `replies`
-  sequences and the simulated prompt cache.
+  sequences, run counts (variants by run) and the simulated prompt cache.
 
 Each recorded request is a dict:
 
@@ -442,6 +509,8 @@ Each recorded request is a dict:
 | `auth_ok` | whether the key was accepted |
 | `stream` | whether `stream` was true |
 | `rule` | the name (or index) of the rule that answered, `"default"`, or `None` |
+| `run` | which run of its task the request belongs to (see variants by run), or `None` |
+| `variant` | the index of the variant that answered (see variants by run), or `None` |
 | `status` | the HTTP status sent back |
 
 Judge what was **sent** (`body`), not the learner's printed output alone. For a missing key,
@@ -464,6 +533,37 @@ and prints one line per request. The line that starts with `Ready:` comes last, 
 Tests can run it with `--port 0` and read the real port from that line. If the port is taken,
 it says so and suggests `--port 8101`. Lessons tell learners to start it in a second terminal,
 as python-http does with its fake weather API.
+
+**In the background, for CI** (module 36's regression gate runs in the learner's own GitHub
+workflow, on the fake, with no secrets):
+
+```yaml
+      - run: uv run --no-sync course fake-llm llm-judges --background
+      - run: uv run --no-sync python work/llm-judges/gate.py   # the learner's evals
+      - if: always()
+        run: uv run --no-sync course fake-llm --stop
+```
+
+- `--background` starts the same server as a detached process and returns only once it answers
+  (it waits for the `Ready:` line, then checks that the port answers with this module's
+  `X-Course-Fake` header). It prints `Ready: <base_url>` last, like the foreground command, so
+  `--port 0` works too. It exits 1, printing the server's own output, if the server fails (the
+  port is taken, the script is broken) or isn't ready within 90 seconds (an `embedding_models`
+  script loads the model first). If this module's fake is already running on that port, it says
+  so and exits 0.
+- The server's output goes to `.cache/course-fake-llm/<slug>.log` in the course folder (the
+  root `.gitignore` ignores `.cache/`); add `cat .cache/course-fake-llm/*.log` to a failure step
+  to see its request log. Its process id is in `.cache/course-fake-llm/port-<port>.json`.
+- `--stop` (with `--port <n>` for another port) stops the one `--background` started and exits
+  0, also when it had already stopped. It refuses (exit 1) to stop a server it didn't start,
+  e.g. one running in a learner's terminal. GitHub kills leftover processes when a job ends
+  anyway, so the stop step is tidiness.
+- A module whose fake has `embedding_models`, or whose evals embed, needs the `retrieval` group
+  and the model in the learner's workflow too: copy the install, cache and `course models`
+  steps from `check.yml`.
+- `course upgrade` replaces only the course's own three workflows
+  (`.github/workflows/check.yml`, `platform.yml`, `release-please.yml`), never a learner's
+  `evals.yml` (`tests/test_platform.py` checks it).
 
 ### Counting tokens: `course.tokenizer`
 
@@ -733,19 +833,81 @@ vectors = embed(texts)          # np.ndarray, shape (len(texts), 384), float32, 
   are unaffected.
   (`course.embeddings.intel_mac()` makes the decision; tests monkeypatch it.)
 
+### The local models: embedder, reranker, second-embedder
+
+Module 35 adds two models to the embedding model. All three are sentence-transformers models,
+in the `retrieval` group, on the CPU, pinned to one Hub commit, and listed in
+`course.embeddings.MODELS` under the short names `needs_models` uses:
+
+| Name | Repo and revision | Load it | Download |
+|---|---|---|---|
+| `embedder` | `BAAI/bge-small-en-v1.5` @ `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a` | `load_model()`, `embed(texts)` | 134 MB |
+| `reranker` | `cross-encoder/ms-marco-MiniLM-L6-v2` @ `233902d25c440f23af6f7d6e94d2946bac0bee0a` (2026-08-09) | `load_reranker()` | 92 MB |
+| `second-embedder` | `sentence-transformers/all-MiniLM-L6-v2` @ `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` (2026-06-01), 384 numbers | `load_second_model()`, `embed(texts, model=SECOND_MODEL)` | 92 MB |
+
+(Sizes measured in the Hugging Face cache, safetensors weights only.)
+
+- **The reranker** is `RERANKER`, a `sentence_transformers.CrossEncoder`.
+  `load_reranker().predict([(query, chunk_text), ...])` gives one raw score per pair (the
+  model's logit: higher is a better answer, often negative, not a probability: the repo's
+  config sets an identity activation); `.rank(query, texts, top_k=...)` sorts them. The owner
+  chose `cross-encoder/ms-marco-MiniLM-L-6-v2`; the Hub has renamed that repo to
+  `cross-encoder/ms-marco-MiniLM-L6-v2` (no dash after `L`) and redirects the old name, so the
+  canonical name is pinned. Learners write
+  `CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2", revision=RERANKER_REVISION, device="cpu")`.
+  Never the old id in a lesson or check: the Hugging Face cache files models under the id
+  asked for, so the old id looks in another folder, finds nothing, and fails with
+  `HF_HUB_OFFLINE=1` even though `course models` fetched the model.
+- **The second embedding model** (`SECOND_MODEL`, `SECOND_REVISION`) is for module 35's optional
+  "try a second embedding model". `embed(texts, model=SECOND_MODEL)` keeps its vectors apart
+  from bge's. Like bge, it is used without a query prefix and normalised.
+- **`needs_models` names them**: `needs_models = ["embedder", "reranker"]` (or with
+  `"second-embedder"`, if a check of the optional task runs it). `needs_models = true` still
+  means `["embedder"]`. Any of them makes `course start` install the `retrieval` group.
+- **`uv run course models`** downloads what the started modules need (the embedder if none
+  needs any), `uv run course models <slug>` what one module needs, `--all` every model. Each is
+  skipped if it's already in the cache.
+
+### The embedding cache: `embed_cached()`
+
+Embedding the 256 chunks takes 7 to 13 seconds on an Apple-silicon Mac (see the timings above)
+and longer on a 2-core Codespace, and module 35 re-chunks the corpus many ways. `course.embeddings.embed_cached(texts, model=MODEL)` returns exactly what
+`embed(texts, model)` does (float32, rows of length 1), but also keeps each vector on disk, so
+a chunk that didn't change is never embedded twice, in any process:
+
+```python
+from course.embeddings import embed_cached, SECOND_MODEL
+vectors = embed_cached([c["text"] for c in chunks])              # bge
+other = embed_cached([c["text"] for c in chunks], model=SECOND_MODEL)
+```
+
+- Vectors are keyed by the model, its revision and the SHA-256 of the text, in one SQLite file
+  per model and revision: `.cache/course-embeddings/<repo>@<revision>.sqlite` in the course
+  folder (`.gitignore` ignores `.cache/`). Set `COURSE_EMBEDDINGS_CACHE` to put it elsewhere,
+  or pass `folder=`. Deleting the folder is always safe.
+- Several processes (pytest-xdist workers) may share it: SQLite locks it.
+- Compare its vectors with `embed()`'s by ranking or `np.allclose`, never `==`: a text embedded
+  in a different batch can differ in the last digits.
+
 ### CI
 
 - `curriculum.toml`: give modules 31 to 35 (and any later module whose checks call `embed()`
-  or start the fake with `embedding_models`) **`needs_models = true`**.
+  or start the fake with `embedding_models`) **`needs_models`**: `true`, or the list of models.
 - **Learners' CI** (`check.yml`) installs the default groups (`uv sync --frozen`), so Git-only
   and Python-only learners' CI stays as fast as before. Then
-  `uv run --no-sync course models --needed` says whether a started module has `needs_models`;
-  only then does it run `uv sync --frozen --group retrieval`, restore the model from
-  `actions/cache` (keyed on the model and revision) and run `uv run --no-sync course models`.
-  Grading runs with `HF_HUB_OFFLINE=1`, so checks never download. Every `uv run` there has
-  `--no-sync`, so the environment graded is exactly what the install steps made.
-- **Platform tests** (`platform.yml`) install every group (`uv sync --frozen --all-groups`),
-  restore and fetch the model the same way, then run pytest with `HF_HUB_OFFLINE=1`.
+  `uv run --no-sync course models --needed` prints `needed`, `models` (the started modules'
+  models, comma-separated) and `cache-key`; only when `needed` is true does it run
+  `uv sync --frozen --group retrieval`, restore the models from `actions/cache` and run
+  `uv run --no-sync course models`, which fetches the started modules' models that weren't
+  restored. The key names every needed model's repo and revision
+  (`hf-<repo>-<revision>_<repo>-<revision>...`, `/` written `--`), so starting module 35 adds
+  the reranker to the key and downloads once more; with the embedder alone it is still
+  `hf-BAAI--bge-small-en-v1.5-<revision>`, so existing caches hit. Grading runs with
+  `HF_HUB_OFFLINE=1`, so checks never download. Every `uv run` there has `--no-sync`, so the
+  environment graded is exactly what the install steps made.
+- **Platform tests** (`platform.yml`) install every group (`uv sync --frozen --all-groups`), and
+  use `course models --all --needed` and `course models --all`, so every model is cached and
+  fetched however few modules are started, then run pytest with `HF_HUB_OFFLINE=1`.
 
 ### Hosted embeddings, for the live runs
 
@@ -823,6 +985,135 @@ CPUs differ in the last digits of a float (thread count, instruction set), so:
   top k) and use **margins** (`score_a > score_b + 0.02`), never exact floats.
 - Lessons print scores **rounded to 2 decimal places**, and checks never compare a learner's
   printed score with more digits than that.
+
+## Agent modules (37–39): the shared contract
+
+Module 37 builds a research agent over the course lessons by hand, module 38 exposes its search
+as an MCP server and calls it as a client, and module 39 rebuilds the agent in LangGraph and
+compares the two. They share the tools, the eval set and how a run is scored, so follow this
+exactly: each module's given code is the one before's reference solution.
+
+### The tools
+
+Two tools, the same in every agent module, sent to the model in OpenAI's `tools` shape (module
+29). Their search is module 33's in-memory index (`index.py` given code: `build_index()`,
+`search(index, query, k)`, bge, 800-character chunks), built once per process.
+
+```json
+[{"type": "function", "function": {
+   "name": "search_lessons",
+   "description": "Search the course lessons. Returns the k chunks closest in meaning to the query, best first.",
+   "parameters": {"type": "object",
+                  "properties": {"query": {"type": "string", "description": "What to look for"},
+                                 "k": {"type": "integer", "description": "How many chunks (default 3)"}},
+                  "required": ["query"]}}},
+ {"type": "function", "function": {
+   "name": "read_lesson",
+   "description": "The whole text of one lesson, by its slug (e.g. git-undo).",
+   "parameters": {"type": "object",
+                  "properties": {"lesson": {"type": "string", "description": "The lesson's slug"}},
+                  "required": ["lesson"]}}}]
+```
+
+- `search_lessons(query: str, k: int = 3) -> list[dict]`: each result is
+  `{"id": "git-undo#8", "lesson": "git-undo", "title": "Undo anything: reflog and cherry-pick",
+  "score": 0.7959, "text": "..."}`, best first: index.py's `(score, chunk)` pairs, with the
+  score rounded to 4 places and `track` left out. The tool result sent back to the model is
+  `json.dumps` of that list.
+- `read_lesson(lesson: str) -> str`: the lesson's whole Markdown from
+  `data/course-lessons.jsonl`. An unknown slug returns an error string, not an exception:
+  `"No lesson called 'gti-undo'. Lessons: git-commits, git-branches, git-undo, git-conflicts,
+  python-functions, python-dicts, python-errors, python-testing."`, sent back as the tool result
+  (module 29: failures go back to the model as results).
+- Agents record each step (`{"tool", "arguments", "result"}`) so a check can see which tools ran
+  and which lessons the searches returned.
+
+### The eval set: `data/agent-tasks.jsonl`
+
+Twelve tasks (format and how they were checked: `data/README.md`). For each task:
+
+- **Outcome check**: every `must_say` phrase is in the final answer, ignoring case.
+- **Right-tool check**: every tool in `tools` was called at least once, and every slug in
+  `lessons` is the `lesson` of at least one chunk a `search_lessons` call returned.
+- **Runs per task: 3: run each task 3 times in a row**, one run finished before the next starts,
+  and never in parallel (the fake tells runs apart by counting them, see
+  [variants by run](#the-script-modulesslugfake_llmjson)). The agent's requests carry nothing
+  that marks the run: **never send `seed`**, which Gemini's OpenAI-compatible endpoint rejects
+  with a 400. Report the success rate (outcome and right-tool both pass) over all 36 runs, the
+  mean number of model calls (steps) per run, and, for module 37's optional pass^k, the share of
+  tasks where all 3 runs pass.
+- Module 37's `fake_llm.json` scripts each task's 3 runs with 3 variants per rule: most runs
+  succeed, and a few fail in a planned way (a wrong search, giving up early, a loop that hits
+  the step budget), so the reported rate is a known number below 100% and a check can compare it
+  exactly. A plan call must differ from the tool loop's first call in system prompt or tools
+  (it does anyway, so the script can answer it with a plan), or the two count as two runs.
+
+### MCP (module 38)
+
+- **SDK**: the official [`mcp`](https://pypi.org/project/mcp/) package, **2.3.0** (released
+  2026-10-02; `mcp>=2.3.0` in the `llm` group). Docs: <https://py.sdk.modelcontextprotocol.io/v2/>,
+  checked 2026-12-18. **Version 2 renamed `FastMCP`**: the server class is
+  `from mcp.server.mcpserver import MCPServer` (importing `mcp.server.fastmcp` raises an error
+  that points at the [migration guide](https://py.sdk.modelcontextprotocol.io/v2/migration/#fastmcp-renamed-to-mcpserver)),
+  and result fields are snake_case in Python (`tool.input_schema`, `result.is_error`,
+  `result.structured_content`, `resource_templates`, `uri_template`, `mime_type`); the JSON on
+  the wire is unchanged. Tutorials written for 1.x won't run: lessons say so.
+- **Server**: `mcp = MCPServer("course-search")`, then `@mcp.tool()` on `search_lessons` and
+  `read_lesson` (type hints and the docstring become the tool's schema; a returned list arrives
+  as `structured_content == {"result": [...]}`, and as one JSON text block per item in
+  `content`), `@mcp.resource("lesson://{slug}")`
+  for a lesson, `@mcp.prompt()` for a prompt, and `mcp.run()` (stdio is the default transport).
+- **Client**: `from mcp import ClientSession, StdioServerParameters, stdio_client`, then
+  `async with stdio_client(params) as (read, write), ClientSession(read, write) as session:`,
+  `await session.initialize()`, `list_tools()`, `call_tool(name, arguments)`,
+  `list_resource_templates()`, `read_resource(uri)`, `list_prompts()`, `get_prompt(name, args)`.
+  Protocol version negotiated: `2025-11-25`. (Tried end to end with 2.3.0: tool, resource
+  template and prompt over stdio.)
+- **Transport: stdio only.** No ports, so checks run in parallel safely.
+- **How checks start a learner's server**: as the client does, with
+  `StdioServerParameters(command=sys.executable, args=[str(work_dir() / "server.py")], cwd=..., env=...)`
+  (never `uv run`, which may sync). **The server process gets only `HOME`, `LOGNAME`, `PATH`,
+  `SHELL`, `TERM` and `USER` from the parent** (`mcp.client.stdio.get_default_environment()`),
+  so pass everything else it needs in `env`: `HF_HOME`, `HF_HUB_OFFLINE`, `COURSE_TORCH_THREADS`,
+  and `PYTHONPATH` (when set). `sys.executable` is the course's virtual environment's Python,
+  so the server imports the same packages without `VIRTUAL_ENV`. A learner's own client needs the same `env` for
+  the server to find the model offline. Give checks a timeout: the server loads bge (8 to 16
+  seconds) before it answers.
+
+### LangGraph (module 39)
+
+- **Version**: [`langgraph`](https://pypi.org/project/langgraph/) **1.3.4** (released
+  2026-12-16; `langgraph>=1.3.4` in the `llm` group), with `langgraph-checkpoint` 4.4.1 and
+  `langchain-core` 1.9.5. Docs: <https://docs.langchain.com/oss/python/langgraph/interrupts>,
+  checked 2026-12-18. It pulls in neither `openai` nor `langchain-openai` (`uv tree` and
+  `uv.lock` checked). It does pull in `langsmith`, whose tracing is off unless one of
+  `LANGSMITH_TRACING`, `LANGSMITH_TRACING_V2`, `LANGCHAIN_TRACING` or `LANGCHAIN_TRACING_V2` is
+  `true` (`langsmith.utils.tracing_is_enabled` in 0.18.0): lessons never set them.
+- **Nodes call the learner's own `httpx` client** (the `call_model` they have had since module
+  26, pointed at `LLM_BASE_URL`), not a LangChain chat model: the graph adds control flow and
+  state, and the requests stay the ones the learner can read. So no `langchain-openai`.
+- **API used**: `from langgraph.graph import StateGraph, START, END`, a `TypedDict` state,
+  `add_node`, `add_edge`, `add_conditional_edges`, `compile(checkpointer=...)`.
+- **Human in the loop**: `from langgraph.types import interrupt, Command` and
+  `from langgraph.checkpoint.memory import InMemorySaver`. A node calls `interrupt(payload)`;
+  `graph.invoke(state, config)` (with `config = {"configurable": {"thread_id": "..."}}`) returns
+  with `result["__interrupt__"]`; `graph.invoke(Command(resume=value), config)` with the same
+  thread id carries on, and `interrupt()` returns `value`. The node runs again from its start
+  on resume, so nothing before `interrupt()` may have side effects. (Tried with 1.3.4.)
+- Checks drive the graph with the fake model, 3 runs of each task in a row, exactly like module
+  37's agent, and module 39's optional task runs both agents on `data/agent-tasks.jsonl`. When
+  comparing the two agents on one fake server, run one agent's 36 runs, then `clear()` (or use
+  a fresh server) before the other's, so both see runs 1 to 3 of each task.
+
+### Shared names
+
+| Name | Where |
+|---|---|
+| `search_lessons`, `read_lesson` | the tools above |
+| `data/agent-tasks.jsonl` | the eval set, read with `json.loads` per line |
+| 3 runs in a row, no `seed` | the runs per task (`requests[i]["run"]` is 1, 2, 3) |
+| `needs_models` | `true` for 37–39 (they search with bge); 35 adds `"reranker"` |
+| `course.embeddings`: `RERANKER`, `load_reranker()`, `SECOND_MODEL`, `load_second_model()`, `embed_cached()` | module 35 (see [The local models](#the-local-models-embedder-reranker-second-embedder)) |
 
 ## Releasing
 

@@ -19,3 +19,7 @@ evaluations/
 
 # Your real model key (LLM track), here or in any folder. NEVER commit it.
 .env
+
+# Caches the course writes in its own folder: vectors embed_cached() keeps, and the log of a
+# fake model started with `course fake-llm --background`. Safe to delete.
+.cache/
