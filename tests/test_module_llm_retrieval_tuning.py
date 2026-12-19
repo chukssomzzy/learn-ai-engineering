@@ -273,6 +273,8 @@ def test_lesson_pure_examples(reference, checks):
               "text": "# A sample lesson\n\nThe intro.\n\n## Saving work\n\nCommit often.\n\n```bash\n"
                       "# a comment, not a heading\ngit commit\n```\n\n## Undoing work\n\nUse git revert."}
     assert f">>> split_sections(sample)\n{g['split_sections'](sample)}\n" in LESSON
+    headers = [chunk["header"] for chunk in g["chunk_sections"](sample, header=True)]
+    assert f"chunk_sections(sample, header=True)]\n{headers}\n" in LESSON
     lessons = g["load_lessons"](ROOT / "data/course-lessons.jsonl")
     undo = next(lesson for lesson in lessons if lesson["slug"] == "git-undo")
     chunk = g["chunk_sections"](undo, header=True)[8]
@@ -309,9 +311,14 @@ def test_lesson_rewrite_examples(reference):
     assert f"switching branches?\")\n{stash!r}\n" in LESSON
 
 
-# The lesson's examples that embed: computed in one process, in a learner's work folder (with
-# the reference solution and the fake model), then looked for in the lesson.
-EXAMPLES = r'''
+# The lesson's examples that embed: computed in a learner's work folder (with the reference
+# solution and the fake model), in two processes, then looked for in the lesson. On CI each one
+# embeds and reranks on one CPU core for minutes (the report alone embeds five chunkings of the
+# corpus), longer than the 300 seconds the platform workflow allows a test: hence their own
+# timeouts, and the subprocess's a little shorter, so that a slow run fails with its output
+# instead of taking its pytest-xdist worker down.
+EXAMPLES_TIMEOUT = 900
+SETUP = r'''
 import contextlib, io, json, sys
 sys.path.insert(0, "work/llm-retrieval-tuning")
 import tune
@@ -327,6 +334,8 @@ def shown(fn, *args):
 Q = "How do I make my own exception type?"
 dev, held_out = split(load_test_set())
 dev = answerable(dev)
+'''
+AT_THE_PROMPT = SETUP + r'''
 index = build_index(chunk_all(chunk_lesson))
 out["show_search"] = shown(show, search(index, Q, 3))
 out["show_vector"] = shown(show, vector_search(index, Q, 3))
@@ -343,25 +352,38 @@ out["predict"] = repr([round(float(s), 2) for s in load_reranker().predict([
 reranked = measure(index, dev, rerank_search)
 out["rerank_baseline"] = repr((round(reranked["recall@5"], 2), round(reranked["mrr"], 2)))
 out["lessons"] = repr([lesson["slug"] for lesson in load_lessons()][:3])
-out["report"] = shown(tune.main, [])
+case = next(case for case in dev if case["id"] == "q06")
+out["miss_case"] = repr((case["question"], case["lesson"], case["phrase"]))
+out["miss_show"] = shown(show, rerank_search(final, case["question"], 5))
+out["miss_rank"] = repr(first_relevant_rank(vector_search(final, case["question"], 50), case))
 out["held_out"] = shown(tune.main, ["--held-out"])
 out["again"] = shown(tune.main, ["--held-out"])
 out["rewrite"] = shown(tune.main, ["--rewrite"])
 print(json.dumps(out))
 '''
+REPORT = SETUP + r'''
+out["report"] = shown(tune.main, [])
+print(json.dumps(out))
+'''
 
 
-def test_lesson_examples_are_what_the_code_gives(learner, warm_cache):
+def examples(learner, code):
+    """Run code in the learner's folder, with the reference solution, against the fake model."""
     start(learner, SLUG)
     sol.write_only(learner, **sol.CODE)
     with fake_llm(SCRIPT, api_key=KEY) as server:
         env = {**os.environ, "LLM_BASE_URL": server.base_url, "LLM_API_KEY": KEY,
                "LLM_MODEL": "course-model", "PYTHONPATH": str(learner / "src")}
         env.pop("COURSE_EMBEDDINGS_CACHE", None)
-        r = subprocess.run([sys.executable, "-c", EXAMPLES], cwd=learner, env=env,
-                           capture_output=True, text=True, timeout=1500)
+        r = subprocess.run([sys.executable, "-c", code], cwd=learner, env=env,
+                           capture_output=True, text=True, timeout=EXAMPLES_TIMEOUT - 60)
     assert r.returncode == 0, r.stderr
-    out = json.loads(r.stdout.strip().splitlines()[-1])
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.timeout(EXAMPLES_TIMEOUT)
+def test_lesson_examples_at_the_prompt_are_what_the_code_gives(learner, warm_cache):
+    out = examples(learner, AT_THE_PROMPT)
     assert f"3))\n{out['show_search']}```" in LESSON, out["show_search"]
     assert f"3))\n{out['show_vector']}>>> result" in LESSON, out["show_vector"]
     assert f"\n{out['r5_mrr']}\n" in LESSON and f">>> result[\"ranks\"]\n{out['ranks']}\n" in LESSON
@@ -371,7 +393,20 @@ def test_lesson_examples_are_what_the_code_gives(learner, warm_cache):
     assert f"])   # rounded\n{out['predict']}\n" in LESSON
     assert f"\n{out['rerank_baseline']}\n" in LESSON
     assert f"\n{out['lessons']}\n" in LESSON
-    report = out["report"]
+    assert f"\n{out['miss_case']}\n" in LESSON, out["miss_case"]
+    assert f"5))\n{out['miss_show']}>>> first_relevant_rank" in LESSON, out["miss_show"]
+    assert f"50), case)\n{out['miss_rank']}\n" in LESSON, out["miss_rank"]
+    assert f"\n{out['held_out']}```" in LESSON, out["held_out"]
+    assert "You've already scored the held-out set" in out["again"]
+    rewrite = out["rewrite"]
+    assert rewrite.split("\n\n")[-1].strip() in LESSON, rewrite
+    for line in rewrite.splitlines()[:4]:
+        assert line in LESSON, line
+
+
+@pytest.mark.timeout(EXAMPLES_TIMEOUT)
+def test_lesson_report_is_what_the_code_gives(learner, warm_cache):
+    report = examples(learner, REPORT)["report"]
     top = report.replace("\nsecond model", "\nSECOND").split("\nSECOND")[0]
     assert f"$ uv run python work/{SLUG}/tune.py\n{top.rstrip()}\n\nTask 7 (optional) isn't written yet.\n```" \
         in LESSON, report
@@ -379,12 +414,6 @@ def test_lesson_examples_are_what_the_code_gives(learner, warm_cache):
     assert f"...\n{tail}```" in LESSON, tail
     for block in report.split("\n\n")[1:-1]:
         assert block.strip() in LESSON, block
-    assert f"\n{out['held_out']}```" in LESSON, out["held_out"]
-    assert "You've already scored the held-out set" in out["again"]
-    rewrite = out["rewrite"]
-    assert rewrite.split("\n\n")[-1].strip() in LESSON, rewrite
-    for line in rewrite.splitlines()[:4]:
-        assert line in LESSON, line
     log = json.loads((learner / sol.RESULTS).read_text())
     expected = sol.results()
     for name, entry in expected["dev"].items():
@@ -497,7 +526,8 @@ MISTAKES = {
                                                 '"recall@3": recall_at_k(ranks, 1)')),
                            sol.results(1), ("recall@3 is the same as its recall@1",)),
     "no_results": (task(1), None, ("There's no work/llm-retrieval-tuning/results.json yet",)),
-    "edited_results": (task(1), edited(sol.results(1), "baseline", "recall@5", 0.99), ("Was it edited by hand?",)),
+    "edited_results": (task(1), edited(sol.results(1), "baseline", "recall@5", 0.99),
+                       ("Either results.json was edited by hand, or your measure() works it out wrong",)),
     # Task 2
     "no_overlap": (task(2, chunk_words=swap(C["chunk_words"], "start = start + size - overlap", "start = start + size")),
                    sol.results(2), ("no overlap",)),
@@ -545,6 +575,9 @@ MISTAKES = {
     "header_always": (task(3, chunk_sections=swap(C["chunk_sections"], "    if header:\n", "    if True:\n")),
                       sol.results(3), ("header=False by default",)),
     # Task 4
+    "length_is_distinct_words": (task(4, bm25_index=swap(C["bm25_index"], "lengths = [sum(count.values()) for count in counts]",
+                                                         "lengths = [len(count) for count in counts]")),
+                                 sol.results(4), ("not len(counts), which is the number of different words",)),
     "df_counts_every_time": (task(4, bm25_index=swap(C["bm25_index"], "df.update(count.keys())", "df.update(count)")),
                              sol.results(4), ("counts a word once for each time it appears",)),
     "idf_without_one": (task(4, bm25_scores=swap(C["bm25_scores"], "math.log(1 + (", "math.log((")),
@@ -559,6 +592,13 @@ MISTAKES = {
     "constant_k1": (task(4, bm25_scores=swap(C["bm25_scores"], "tf * (k1 + 1) / (tf + k1 * (1 - b + b",
                                              "tf * (K1 + 1) / (tf + K1 * (1 - B + B")),
                     sol.results(4), ("Use the parameters k1 and b",)),
+    "bm25_sorts_pairs": (task(4, bm25_search=swap(C["bm25_search"],
+                                                  "    order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)\n"
+                                                  "    return [index[\"chunks\"][i] for i in order if scores[i] > 0][:k]\n",
+                                                  "    pairs = sorted(zip(scores, index[\"chunks\"]), reverse=True)\n"
+                                                  "    return [chunk for score, chunk in pairs if score > 0][:k]\n")),
+                         sol.results(4), ("Python can't put two dictionaries in order",
+                                          "order = sorted(range(len(scores))")),
     "bm25_keeps_zero": (task(4, bm25_search=swap(C["bm25_search"], " if scores[i] > 0", "")),
                         sol.results(4), ("Leave out chunks that score 0",)),
     "rrf_ranks_from_0": (task(4, rrf=swap(C["rrf"], ", start=1", "")), sol.results(4), ("your ranks start at 0",)),
@@ -575,6 +615,13 @@ MISTAKES = {
     "rerank_own_first_stage": (task(5, rerank_search=swap(C["rerank_search"], "candidates = first_stage(index",
                                                           "candidates = vector_search(index")),
                                sol.results(5), ("never called first_stage",)),
+    "rerank_reads_text": (task(5, rerank_search=swap(C["rerank_search"], "(question, search_text(chunk))",
+                                                     "(question, chunk[\"text\"])")),
+                          sol.results(5), ("so the reranker never saw the headers",)),
+    "choice_not_an_experiment": (task(5, final_choice=swap(C["final_choice"], 'return "rerank"', 'return "reranker"')),
+                                 sol.results(5), ("isn't one of the experiments in the report",)),
+    "choice_without_reason": (task(5, final_choice=swap(C["final_choice"], f'"{sol.WHY}"', '""')),
+                              sol.results(5), ("but gave no reason",)),
     "no_held_out": (task(5), sol.results(4) | {"dev": {**sol.results(5)["dev"]}}, ("no held-out results yet",)),
     # Task 6
     "no_system_prompt": (task(6, rewrite_query=swap(C["rewrite_query"], '[{"role": "system", "content": REWRITE}, ', "[")),

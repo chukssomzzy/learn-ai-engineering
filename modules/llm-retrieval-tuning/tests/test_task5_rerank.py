@@ -1,8 +1,9 @@
 """Rerank"""
 
-from _checks import (DEV_IDS, EXPERIMENTS, HELD_OUT, HELD_OUT_AGAIN, HELD_OUT_IDS, RERANK, TASK5, baseline_index,
-                     check_entry, check_experiments, chunk_list, dev_cases, ids, lessons,
-                     read_results, ref_rerank, ref_section_chunks, ref_vector, run, solution)
+from _checks import (DEV_IDS, EXPERIMENTS, HELD_OUT, HELD_OUT_AGAIN, HELD_OUT_IDS, HEADERS, PIPELINES,
+                     RERANK, TASK5, baseline_index, check_entry, check_experiments, chunk_list,
+                     dev_cases, ids, lessons, read_results, ref_rerank, ref_section_chunks,
+                     ref_vector, run, solution)
 
 from course.testing import expect, fail
 
@@ -58,6 +59,60 @@ def test_rerank_search_orders_by_the_reranker():
                f"the first stage's 20 candidates gives {want[:4]}... Score (question, "
                "search_text(chunk)) for each candidate, and sort by the scores, best first.",
                see=RERANK)
+
+
+# Two candidates: by its text alone, the plain one answers better; with its header, the other one
+# does (the reranker scores them about -0.3 and -10.6 by text, and -0.3 and 7.8 by search text).
+QUESTION = "How do I make my own exception type?"
+HEADED = [{"id": "e#0", "lesson": "e", "title": "Errors", "track": "Test",
+           "text": "Python has many exception types: ValueError, TypeError and KeyError are the "
+                   "common ones."},
+          {"id": "e#1", "lesson": "e", "title": "Errors", "track": "Test",
+           "header": "Errors › Making your own exception type",
+           "text": "It takes two lines. Then raise it like any other."}]
+
+
+def test_rerank_search_reads_the_headers():
+    """rerank_search() scores each candidate's search_text(), header included"""
+    s = solution()
+
+    def two_candidates(index, question, k):
+        return [dict(chunk) for chunk in HEADED]
+
+    index = {"chunks": HEADED, "vectors": None}
+    got = ids(chunk_list(run(s, "rerank_search", index, QUESTION, 2, two_candidates, task="Task 5",
+                             see=TASK5), "rerank_search(index, question, 2)", TASK5))
+    want = ids(ref_rerank(QUESTION, HEADED))
+    if got == want[::-1]:
+        fail("rerank_search() scored each candidate's chunk[\"text\"] alone, so the reranker never "
+             "saw the headers. Score (question, search_text(chunk)): search_text() puts the header "
+             "in front of the text, and the header often says what a chunk is about.", see=HEADERS)
+    expect(got == want,
+           f"rerank_search() ordered two candidates, one with a header, as {got}, but the reranker "
+           f"on (question, search_text(chunk)) gives {want}.", see=RERANK)
+
+
+def test_final_pipeline_is_chosen():
+    """final_choice() picks one of your experiments, with a reason"""
+    s = solution()
+    got = run(s, "final_choice", task="Task 5", see=TASK5)
+    if not isinstance(got, tuple) or len(got) != 2:
+        fail(f"final_choice() gave back {got!r:.80}, but it should give back a pair: the name of "
+             "the experiment you pick and one line on why, like `return \"hybrid\", \"...\"`.",
+             see=TASK5)
+    name, why = got
+    if name not in PIPELINES:
+        fail(f"final_choice() picked {name!r}, which isn't one of the experiments in the report: "
+             f"{', '.join(PIPELINES)}. Write its name exactly as the report does.", see=TASK5)
+    if not isinstance(why, str) or not why.strip():
+        fail(f"final_choice() picked {name!r} but gave no reason. Say in one line why: what the "
+             "dev set showed, and how far you trust it.", see=TASK5)
+    expect("\n" not in why.strip(),
+           "final_choice()'s reason runs over several lines: keep it to one.", see=TASK5)
+    log = read_results("Task 5", TASK5)
+    expect(name in log["dev"],
+           f"final_choice() picked {name!r}, but results.json has no {name!r} result: pick one of "
+           "the experiments you ran, and run tune.py if you haven't since.", see=TASK5)
 
 
 def test_experiment_is_recorded():

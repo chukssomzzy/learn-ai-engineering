@@ -27,20 +27,24 @@
 
 <details><summary>Hint 1: a # line inside a code block started a section</summary>Before you test for a heading, flip <code>in_code = not in_code</code> when <code>line.lstrip().startswith("```")</code>, and only test for a heading when <code>not in_code</code>. The <code>.lstrip()</code> matters: some code blocks are indented inside numbered steps.</details>
 <details><summary>Hint 2: the first section is missing</summary>Start with <code>heading = lesson["title"]</code>, so the lines before the first <code>##</code> heading make a section too. Add a section only when its lines hold some text: <code>if "\n".join(lines).strip():</code>.</details>
-<details><summary>Hint 3: chunk_sections</summary>Make a list of <code>(heading, piece)</code>: a section of at most <code>max_chars</code> is one piece; a longer one gives <code>pack(split_sentences(text), max_chars, " ")</code>. Then <code>chunks = make_chunks(lesson, [piece for heading, piece in pieces])</code>, and with <code>header</code>, set <code>chunk["header"] = lesson["title"] + SEPARATOR + heading</code> for each chunk and its heading (<code>zip</code> them).</details>
+<details><summary>Hint 3: chunk_sections</summary>Keep two lists, <code>texts = []</code> and <code>headings = []</code>. For each section: a section of at most <code>max_chars</code> is one piece; a longer one gives <code>pack(split_sentences(text), max_chars, " ")</code>. For each piece, <code>texts.append(piece)</code> and <code>headings.append(heading)</code>. Then <code>chunks = make_chunks(lesson, texts)</code>, and with <code>header</code>: <code>for chunk, heading in zip(chunks, headings): chunk["header"] = lesson["title"] + SEPARATOR + heading</code>.</details>
 
 ## Task 4: Hybrid search
 
-<details><summary>Hint 1: df counts a word too often</summary><code>df</code> is the number of chunks that have the word, not how often it appears. Update it once per chunk with the chunk's distinct words: <code>df.update(counts.keys())</code>.</details>
-<details><summary>Hint 2: negative scores</summary>Use <code>idf = math.log(1 + (n - df + 0.5) / (df + 0.5))</code>: the <code>1 +</code> inside the log keeps it above 0.</details>
-<details><summary>Hint 3: a repeated query word counts twice</summary>Loop over <code>set(tokenize(query))</code>, so each query word counts once.</details>
-<details><summary>Hint 4: hybrid_search</summary><code>by_id = {chunk["id"]: chunk for chunk in index["chunks"]}</code>. Fuse <code>[[c["id"] for c in vector_search(index, question, DEPTH)], [c["id"] for c in bm25_search(index, question, DEPTH)]]</code> with <code>rrf()</code>, then return <code>[by_id[chunk_id] for chunk_id in fused[:k]]</code>.</details>
+<details><summary>Hint 1: a chunk's length</summary>A chunk's length is how many words it has, repeats included: <code>sum(counts.values())</code>. <code>len(counts)</code> is the number of <em>different</em> words, too few for "stash the stash" (3 words).</details>
+<details><summary>Hint 2: df counts a word too often</summary><code>df</code> is the number of chunks that have the word, not how often it appears. Update it once per chunk with the chunk's distinct words: <code>df.update(counts.keys())</code>.</details>
+<details><summary>Hint 3: negative scores</summary>Use <code>idf = math.log(1 + (n - df + 0.5) / (df + 0.5))</code>: the <code>1 +</code> inside the log keeps it above 0.</details>
+<details><summary>Hint 4: a repeated query word counts twice</summary>Loop over <code>set(tokenize(query))</code>, so each query word counts once.</details>
+<details><summary>Hint 5: bm25_search, and "'&lt;' not supported between instances of 'dict' and 'dict'"</summary>Sorting <code>(score, chunk)</code> pairs crashes when two scores tie: Python goes on to compare the two chunks, and dictionaries have no order. Sort the positions instead: <code>scores = bm25_scores(index["bm25"], question)</code>, <code>order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)</code>, then <code>return [index["chunks"][i] for i in order if scores[i] &gt; 0][:k]</code>.</details>
+<details><summary>Hint 6: hybrid_search</summary><code>by_id = {chunk["id"]: chunk for chunk in index["chunks"]}</code>. Fuse <code>[[c["id"] for c in vector_search(index, question, DEPTH)], [c["id"] for c in bm25_search(index, question, DEPTH)]]</code> with <code>rrf()</code>, then return <code>[by_id[chunk_id] for chunk_id in fused[:k]]</code>.</details>
 
 ## Task 5: Rerank
 
 <details><summary>Hint 1: the reranker never sees more than k chunks</summary>Ask the first stage for <code>CANDIDATES</code> (20), not <code>k</code>: <code>candidates = first_stage(index, question, CANDIDATES)</code>. Keep <code>k</code> only at the end.</details>
 <details><summary>Hint 2: the worst chunks come first</summary>A higher reranker score is a better answer: sort with <code>reverse=True</code>.</details>
-<details><summary>Hint 3: --held-out says you already scored it</summary>That's on purpose: you look once. Only if a bug in your code spoiled the run, delete the <code>"held_out"</code> part of <code>results.json</code>, fix the bug, and run it again.</details>
+<details><summary>Hint 3: the reranker never sees the headers</summary>Score <code>(question, search_text(chunk))</code>, not <code>chunk["text"]</code>: <code>search_text()</code> puts the header in front of the text.</details>
+<details><summary>Hint 4: final_choice</summary>Two values, in one <code>return</code>: an experiment's name exactly as the report prints it, and one line on why. For example <code>return "sections + header", "best MRR on dev without a reranker; nothing beat the noise"</code>. Pick the one your evidence supports best, not this one.</details>
+<details><summary>Hint 5: --held-out says you already scored it</summary>That's on purpose: you look once. Only if a bug in your code spoiled the run, delete the <code>"held_out"</code> part of <code>results.json</code>, fix the bug, and run it again.</details>
 
 ## Task 6: Run it on a real model
 
