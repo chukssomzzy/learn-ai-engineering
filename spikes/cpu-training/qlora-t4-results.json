@@ -1,0 +1,9 @@
+{"gpu": "Tesla T4", "model": "HuggingFaceTB/SmolLM2-1.7B@effd688a12921b4cc83e3312b6feb579f70f9c71",
+ "versions": {"torch": "2.14.1+cu130", "transformers": "5.27.1", "peft": "0.22.0", "trl": "1.20.0", "bitsandbytes": "0.51.0"},
+ "load_seconds": 61.0, "eval_seconds_per_model": 48.4, "train_seconds": 133.4, "steps": 110, "peak_gpu_gb": 2.02,
+ "loss_log": [2.2031, 1.9012, 1.4951, 1.3079, 1.2276, 1.153, 1.2252, 1.1314, 1.1486, 1.2271, 1.1523, 1.0197, 0.9507, 1.0641, 0.8792, 0.9312, 0.8885, 1.1587, 0.9852, 0.9025, 0.9556, 0.8894],
+ "held_out": 109,
+ "base_zero_shot": {"valid_json": 0.174, "lesson_accuracy": 0.0},
+ "base_three_shot": {"valid_json": 0.963, "lesson_accuracy": 0.11},
+ "tuned": {"valid_json": 0.991, "lesson_accuracy": 0.624},
+ "note": "Run by the owner on Colab's free T4, 2026-12-19. pip warned that pyarrow 26 (pulled in by datasets) conflicts with Colab's preinstalled cudf; harmless here, but pin pyarrow<24 in the course notebook."}

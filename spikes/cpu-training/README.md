@@ -87,3 +87,14 @@ a 3-shot base clearly (48% against 25%, about 6 points of standard error each at
 The free-text answer is made up: 135M learns the format, not the facts. On routing, the
 classifier wins (74%), more cheaply. A Codespace is about 3 times slower than this Mac: 300
 steps take about 10 minutes there.
+
+## GPU: QLoRA on a free Colab T4 (2026-12-19, `qlora_spike.ipynb`)
+
+SmolLM2-1.7B (ungated, Apache 2.0) in 4 bits, LoRA r=16 on all linear layers, TRL `SFTTrainer`
+with a prompt/completion dataset (loss on the completion only), 2 epochs = 110 steps at batch 8.
+Loading took 1 minute, training 2.2 minutes, scoring 48 s per model, peak GPU memory 2 GB.
+Held-out (109): base zero-shot 0% right lesson; base 3-shot 11%; **tuned 62%**, 99% valid JSON.
+Pinned versions that work together on Colab's torch 2.14.1: transformers 5.27.1, peft 0.22.0,
+trl 1.20.0, bitsandbytes 0.51.0, accelerate 1.16.0. `datasets` pulls pyarrow 26, which pip
+reports as a conflict with Colab's cudf: harmless, but pin `pyarrow<24` in the course notebook.
+Full record: `qlora-t4-results.json`.
