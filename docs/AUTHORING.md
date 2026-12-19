@@ -1150,8 +1150,11 @@ onnxruntime builds for Intel Macs any more:
   `cli.py`) in **one** `uv sync --group ... --group ...` naming every group any started module
   needs, because `uv sync` removes each group it isn't asked for: `uv sync --group multimodal`
   alone would take PyTorch away from a learner on module 43. A retrieval-only install keeps its
-  old messages word for word. Intel Macs are refused for either group, with the Codespace
-  message.
+  old messages word for word. Learners who installed `retrieval` before peft joined it (anyone
+  on modules 31–39 today) get one more `uv sync` at their next `start`, `check`, `fake-llm` or
+  `live`, with a message saying peft is new (about 2 MB), not that something removed their
+  packages; offline, that sync fails and the command stops, as for any missing group. Intel
+  Macs are refused for either group, with the Codespace message.
 - **CI**: `course models --needed` prints `groups=--group retrieval --group multimodal` (empty
   when none), and `check.yml` runs `uv sync --frozen ${{ steps.models.outputs.groups }}`
   when it isn't empty; see [CI](#ci). `platform.yml` installs `--all-groups`.
@@ -1187,14 +1190,21 @@ in order), fetched by `uv run course models`, loaded from the cache with `HF_HUB
   that's expected; say so in the lesson. Labels: `finetune_labels()` (the eight slugs, sorted).
 - **Whisper** is faster-whisper (CTranslate2, no PyTorch), `device="cpu"`,
   `compute_type="int8"`: `segments, info = load_whisper().transcribe(path, language="en")`.
-  On Apple silicon CTranslate2 logs a tip about its MPS backend; ignore it.
+  Learners write `WhisperModel(WHISPER, revision=WHISPER_REVISION, device="cpu",
+  compute_type="int8")` (repo id and revision: tested offline). Never `WhisperModel("tiny")` in
+  a lesson or check: it asks for the repo's newest commit, which `course models` didn't cache,
+  and fails with `HF_HUB_OFFLINE=1` (the same trap as the reranker's old id). On Apple silicon
+  CTranslate2 logs a tip about its MPS backend; ignore it.
 - **The voice** is sherpa-onnx's Kitten TTS nano (fp16, 24 kHz). sherpa-onnx 2 dropped
   espeak-ng, so the Kitten model needs a word list: `lexicon-en-us.txt`, from sherpa-onnx's
   `tts-models` GitHub release, pinned by SHA-256 (`TTS_LEXICON`) and kept in
   `$HF_HOME/course-files/<sha256>/` so CI's cache keeps it. Words not in it (e.g. "reflog")
   are skipped: write spoken test sentences from ordinary words. A sentence takes about half a
   second; `load_tts().generate(text, sid=0, speed=1.0)`, then
-  `sherpa_onnx.write_wave(path, audio.samples, audio.sample_rate)`. (piper-tts was ruled out:
+  `sherpa_onnx.write_wave(path, audio.samples, audio.sample_rate)`. Learners call `load_tts()`
+  rather than build sherpa-onnx's config themselves (the optional task is about using speech,
+  not configuring one engine); if a lesson shows the config, take the paths from
+  `cached_path("kitten-tts")` and `extra_path(TTS_LEXICON)`. (piper-tts was ruled out:
   GPL-3.0. The lexicon's spellings come from CMUdict plus a list that is probably espeak-ng's,
   which is GPL-3.0: the file is downloaded, never committed.)
 - Tests: a round trip (the voice says a sentence, Whisper writes it back) runs in about 3
@@ -1202,8 +1212,8 @@ in order), fetched by `uv run course models`, loaded from the cache with `HF_HUB
 
 ### The dataset: `data/finetune-questions.jsonl`
 
-459 questions labelled with the lesson that answers them, `{"id", "question", "lesson",
-"answer", "split"}`, 369 `train` and 90 `held_out`, frozen like the corpus; how it was made and
+435 questions labelled with the lesson that answers them, `{"id", "question", "lesson",
+"answer", "split"}`, 348 `train` and 87 `held_out`, frozen like the corpus; how it was made and
 the counts per lesson are in [data/README.md](../data/README.md). Read it with
 `load_finetune_questions(split=None)`. The split is the spike's (stratified, seed 0, 20 % held
 out), so its numbers stay comparable. Rules for modules 41–43:

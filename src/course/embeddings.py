@@ -293,6 +293,14 @@ def install_command(groups) -> str:
     return "uv sync " + " ".join(f"--group {g}" for g in groups)
 
 
+def missing_packages(name: str) -> list[str]:
+    """The packages of an on-demand group that can't be imported (without importing any)."""
+    import importlib.util
+
+    importlib.invalidate_caches()
+    return [p for p in GROUPS[name].packages if importlib.util.find_spec(p) is None]
+
+
 def group_installed(name: str) -> bool:
     """Whether an on-demand group's packages can be imported (without importing them)."""
     if name == "retrieval":
@@ -498,8 +506,9 @@ def load_classifier(labels):
 def load_whisper():
     """faster-whisper's tiny Whisper model at its pinned revision, on the CPU with 8-bit weights
     (compute_type="int8"), loaded once per process. `segments, info = load_whisper().transcribe(
-    "question.wav", language="en")`; each segment has `.text`. Learners load it from the folder
-    `uv run course models` filled: WhisperModel(<that folder>, device="cpu", compute_type="int8")."""
+    "question.wav", language="en")`; each segment has `.text`. Learners write
+    WhisperModel(WHISPER, revision=WHISPER_REVISION, device="cpu", compute_type="int8"): a bare
+    WhisperModel("tiny") asks for the repo's newest commit, which isn't cached, and fails offline."""
     folder = _folder("whisper-tiny")
     from faster_whisper import WhisperModel
 
