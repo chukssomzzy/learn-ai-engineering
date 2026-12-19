@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -1155,3 +1156,223 @@ def test_stop_refuses_a_server_it_didnt_start(tmp_path):
         r = background(course_root, "--stop", "--port", str(other.server_address[1]))
         assert r.returncode == 1 and "Ctrl+C" in r.stderr
         assert chat(other, "hello").status_code == 200  # still running
+
+
+# ------------------------------------------------------------- image and audio parts (module 44)
+
+PNG = fl.base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(24)).decode()
+JPEG = fl.base64.b64encode(b"\xff\xd8\xff\xe0" + bytes(24)).decode()
+WAV = fl.base64.b64encode(b"RIFF\x24\x00\x00\x00WAVEfmt " + bytes(24)).decode()
+
+PARTS_SCRIPT = {
+    "model": "course-model",
+    "rules": [
+        {"name": "describe", "when": {"has_image": True, "last_user": "describe"},
+         "reply": {"text": "A diagram of three commits."}},
+        {"name": "transcribe", "when": {"has_audio": True}, "reply": {"text": "git reflog"}},
+        {"name": "text-only", "when": {"has_image": False, "has_audio": False},
+         "reply": {"text": "No picture or sound."}},
+    ],
+}
+
+
+@pytest.fixture
+def parts_llm():
+    with fake_llm(PARTS_SCRIPT) as server:
+        yield server
+
+
+def image(url):
+    return {"type": "image_url", "image_url": {"url": url}}
+
+
+def audio(data, fmt="wav"):
+    return {"type": "input_audio", "input_audio": {"data": data, "format": fmt}}
+
+
+def test_image_and_audio_parts_are_matched_and_recorded(parts_llm):
+    r = chat(parts_llm, [{"type": "text", "text": "Please describe this"},
+                         image(f"data:image/png;base64,{PNG}")])
+    assert r.status_code == 200
+    assert r.json()["choices"][0]["message"]["content"].startswith("A diagram")
+    rec = parts_llm.last_request
+    assert rec["rule"] == "describe" and rec["images"] == [{"mime": "image/png", "bytes": 32}]
+    assert rec["audio"] == []
+
+    r = chat(parts_llm, [{"type": "text", "text": "What is said?"}, audio(WAV)])
+    assert r.json()["choices"][0]["message"]["content"] == "git reflog"
+    assert parts_llm.last_request["audio"] == [{"format": "wav", "bytes": 40}]
+
+    r = chat(parts_llm, [{"type": "text", "text": "describe"}])  # text parts only
+    assert r.json()["choices"][0]["message"]["content"] == "No picture or sound."
+    assert parts_llm.last_request["images"] == [] and parts_llm.last_request["rule"] == "text-only"
+    chat(parts_llm, "describe")  # plain string content
+    assert parts_llm.last_request["rule"] == "text-only"
+
+
+def test_an_image_in_an_earlier_message_still_counts(parts_llm):
+    body = {"model": "course-model", "messages": [
+        {"role": "user", "content": [{"type": "text", "text": "Look"},
+                                     image(f"data:image/jpeg;base64,{JPEG}")]},
+        {"role": "assistant", "content": "I see it."},
+        {"role": "user", "content": "describe it"}]}
+    r = httpx.post(f"{parts_llm.base_url}/chat/completions", json=body, headers=AUTH, timeout=10)
+    assert r.status_code == 200 and parts_llm.last_request["rule"] == "describe"
+    assert parts_llm.last_request["images"] == [{"mime": "image/jpeg", "bytes": 28}]
+
+
+@pytest.mark.parametrize("part,param,words", [
+    (image("data:image/png;base64,@@not base64@@"), "content[1].image_url.url", "isn't valid base64"),
+    (image(f"data:image/png,{PNG}"), "content[1].image_url.url", "isn't a base64 data URL"),
+    (image("https://example.com/commits.png"), "content[1].image_url.url", "not a web address"),
+    (image(f"data:image/gif;base64,{PNG}"), "content[1].image_url.url", "image/gif isn't an image type"),
+    (image(f"data:image/jpeg;base64,{PNG}"), "content[1].image_url.url", "aren't that kind of image"),
+    ({"type": "image_url", "image_url": "data:image/png;base64,x"}, "content[1].image_url.url",
+     "Missing required parameter"),
+    (audio(WAV, "audio/wav"), "content[1].input_audio.format", "not a MIME type"),
+    (audio(f"data:audio/wav;base64,{WAV}"), "content[1].input_audio.data", "without a data: prefix"),
+    (audio(PNG), "content[1].input_audio.data", "aren't that kind of file"),
+    (audio(""), "content[1].input_audio.data", "empty"),
+    ({"type": "input_audio", "input_audio": {"data": WAV}}, "content[1].input_audio",
+     "Missing required parameter"),
+    ({"type": "video_url", "video_url": {"url": "x"}}, "content[1].type", "Invalid value: 'video_url'"),
+    ({"text": "no type"}, "content[1].type", "Missing required parameter"),
+    ({"type": "text"}, "content[1].text", "Missing required parameter"),
+])
+def test_malformed_parts_get_openai_shaped_400s(parts_llm, part, param, words):
+    r = chat(parts_llm, [{"type": "text", "text": "describe"}, part])
+    assert r.status_code == 400, r.text
+    error = r.json()["error"]
+    assert set(error) == {"message", "type", "param", "code"}
+    assert error["type"] == "invalid_request_error" and error["param"] == f"messages[0].{param}"
+    assert words in error["message"], error["message"]
+    assert parts_llm.last_request["status"] == 400
+
+
+def test_only_user_messages_carry_images(parts_llm):
+    body = {"model": "course-model", "messages": [
+        {"role": "system", "content": [image(f"data:image/png;base64,{PNG}")]},
+        {"role": "user", "content": "describe"}]}
+    r = httpx.post(f"{parts_llm.base_url}/chat/completions", json=body, headers=AUTH, timeout=10)
+    assert r.status_code == 400 and "system message's content parts are: 'text'" in r.text
+
+
+def test_new_matchers_are_accepted_by_the_script_checker():
+    fl.load_script(PARTS_SCRIPT)
+    with pytest.raises(fl.ScriptError, match="'has_picture'"):
+        fl.load_script({"rules": [{"when": {"has_picture": True}, "reply": {"text": "x"}}]})
+
+
+# ----------------------------------------------------------------- Ollama's own API (module 40)
+
+# The real smollm2 tags (registry.ollama.ai manifests and https://ollama.com/library/smollm2).
+OLLAMA_SCRIPT = {
+    "model": "course-model",
+    "default": {"text": "hi"},
+    "ollama_models": [
+        {"name": "smollm2:360m-instruct-q4_K_M", "size": 270603315, "parameter_size": "361.82M",
+         "quantization_level": "Q4_K_M", "parameter_count": 361821120, "context_length": 8192,
+         "digest": "4ca41655e80ee494d564982eb1480e01af4ca817575c149b54f4c2aa0d225cc8",
+         "license": "Apache License\nVersion 2.0, January 2004"},
+        {"name": "smollm2:360m-instruct-q8_0", "size": 386417713, "parameter_size": "361.82M",
+         "quantization_level": "Q8_0"},
+        {"name": "smollm2:360m-instruct-fp16", "size": 725566512, "parameter_size": "361.82M",
+         "quantization_level": "F16"},
+    ],
+}
+
+
+@pytest.fixture
+def ollama():
+    with fake_llm(OLLAMA_SCRIPT) as server:
+        yield server
+
+
+def test_api_tags_lists_the_models_as_ollama_does(ollama):
+    r = httpx.get(f"{ollama.url}/api/tags", timeout=10)  # no key: a local Ollama has none
+    assert r.status_code == 200
+    models = r.json()["models"]
+    assert [m["name"] for m in models] == [m["name"] for m in OLLAMA_SCRIPT["ollama_models"]]
+    first = models[0]
+    assert set(first) == {"name", "model", "modified_at", "size", "digest", "details"}
+    assert first["model"] == first["name"] and first["size"] == 270603315
+    assert first["digest"] == OLLAMA_SCRIPT["ollama_models"][0]["digest"]
+    assert re.fullmatch(r"[0-9a-f]{64}", models[1]["digest"])
+    assert first["details"] == {"parent_model": "", "format": "gguf", "family": "llama",
+                                "families": ["llama"], "parameter_size": "361.82M",
+                                "quantization_level": "Q4_K_M"}
+    sizes = sorted((m["size"], m["details"]["quantization_level"]) for m in models)
+    assert [q for _, q in sizes] == ["Q4_K_M", "Q8_0", "F16"]  # fewer bits, smaller file
+    assert ollama.ollama_requests == [ollama.last_request] and ollama.model_requests == []
+
+
+def test_api_show_describes_one_model(ollama):
+    r = httpx.post(f"{ollama.url}/api/show", json={"model": "smollm2:360m-instruct-q4_K_M"},
+                   timeout=10)
+    assert r.status_code == 200
+    show = r.json()
+    assert {"license", "parameters", "template", "details", "model_info", "capabilities",
+            "modified_at"} <= set(show)
+    assert show["details"]["quantization_level"] == "Q4_K_M"
+    assert show["model_info"]["general.parameter_count"] == 361821120
+    assert show["model_info"]["general.file_type"] == 15  # GGUF's number for Q4_K_M
+    assert show["model_info"]["llama.context_length"] == 8192
+    assert show["license"].startswith("Apache License")
+
+
+@pytest.mark.parametrize("method,path,body,status,words", [
+    ("POST", "/api/show", {"model": "llama3.2"}, 404, "model 'llama3.2' not found"),
+    ("POST", "/api/show", {}, 400, "model is required"),
+    ("GET", "/api/show", None, 405, "takes POST"),
+    ("POST", "/api/tags", {}, 405, "takes GET"),
+    ("POST", "/api/generate", {"model": "x"}, 404, "/v1/chat/completions"),
+])
+def test_ollama_errors_have_ollamas_shape(ollama, method, path, body, status, words):
+    r = httpx.request(method, f"{ollama.url}{path}", json=body, timeout=10)
+    assert r.status_code == status
+    assert list(r.json()) == ["error"] and isinstance(r.json()["error"], str)
+    assert words in r.json()["error"]
+
+
+def test_a_name_without_a_tag_means_latest():
+    script = {"default": {"text": "x"}, "ollama_models": [
+        {"name": "smollm2", "size": 1, "parameter_size": "1M", "quantization_level": "Q4_0"}]}
+    with fake_llm(script) as server:
+        assert httpx.get(f"{server.url}/api/tags").json()["models"][0]["name"] == "smollm2:latest"
+        assert httpx.post(f"{server.url}/api/show", json={"model": "smollm2:latest"}).status_code == 200
+        assert httpx.post(f"{server.url}/api/show", json={"model": "smollm2"}).status_code == 200
+
+
+def test_a_script_without_ollama_models_serves_no_ollama_api(llm):
+    r = httpx.get(f"{llm.url}/api/tags", timeout=10)
+    assert r.status_code == 404 and "only the OpenAI-compatible endpoints" in r.json()["error"]
+
+
+@pytest.mark.parametrize("models,words", [
+    ({}, "must be a list"),
+    ([{"name": "a", "size": 1, "parameter_size": "1M"}], "missing quantization_level"),
+    ([{"name": "a", "size": "big", "parameter_size": "1M", "quantization_level": "Q4_0"}],
+     "\"size\" must be a whole number"),
+    ([{"name": "a", "size": 1, "parameter_size": "1M", "quantization_level": "Q4_0", "sise": 2}],
+     "'sise'"),
+    ([{"name": "a", "size": 1, "parameter_size": "1M", "quantization_level": "Q4_0"},
+      {"name": "a:latest", "size": 1, "parameter_size": "1M", "quantization_level": "Q4_0"}],
+     "listed twice"),
+])
+def test_ollama_models_mistakes_are_named(models, words):
+    with pytest.raises(fl.ScriptError) as caught:
+        fl.load_script({"default": {"text": "x"}, "ollama_models": models})
+    assert words in str(caught.value)
+
+
+def test_ollama_model_names_never_count_as_fake(tmp_path, monkeypatch):
+    """A live run against a real Ollama answers as smollm2:360m: that name must not be one the
+    fake answers as, or expect_live_run would call the real run fake."""
+    from course.testing import fake_model_names
+
+    module = tmp_path / "modules" / "llm-open-models"
+    module.mkdir(parents=True)
+    (module / "fake_llm.json").write_text(json.dumps(OLLAMA_SCRIPT))
+    monkeypatch.setenv("COURSE_MODULE_DIR", str(module))
+    names = fake_model_names()
+    assert "course-model" in names and not any(n.startswith("smollm2") for n in names)

@@ -33,6 +33,10 @@ class Module:
     # a list, e.g. `needs_models = ["embedder", "reranker"]`, names them.
     needs_models: bool = False
     models: tuple[str, ...] = field(default_factory=tuple)
+    # On-demand dependency groups (course.embeddings.GROUPS) the checks need beyond those of
+    # `models`, e.g. `needs_groups = ["retrieval"]` for a module that trains with PyTorch but
+    # downloads no model. A module's groups are these plus each of its models' group.
+    groups: tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -77,6 +81,15 @@ def _models(entry: dict) -> tuple[str, ...]:
                      "or a list of model names, e.g. [\"embedder\", \"reranker\"]")
 
 
+def _groups(entry: dict) -> tuple[str, ...]:
+    """curriculum.toml's needs_groups: a list of on-demand dependency group names."""
+    given = entry.get("needs_groups", [])
+    if isinstance(given, list) and all(isinstance(n, str) and n for n in given):
+        return tuple(dict.fromkeys(given))
+    raise ValueError(f"curriculum.toml: module {entry.get('slug')!r}: needs_groups is a list of "
+                     "dependency group names, e.g. [\"retrieval\"]")
+
+
 def load_curriculum(course_root: Path) -> list[Module]:
     data = tomllib.loads((course_root / "curriculum.toml").read_text())
     return [
@@ -91,6 +104,7 @@ def load_curriculum(course_root: Path) -> list[Module]:
             live_needs=tuple(m.get("live_needs", [])),
             needs_models=bool(_models(m)),
             models=_models(m),
+            groups=_groups(m),
         )
         for m in data.get("module", [])
     ]

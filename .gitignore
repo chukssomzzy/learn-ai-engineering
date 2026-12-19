@@ -23,3 +23,17 @@ evaluations/
 # Caches the course writes in its own folder: vectors embed_cached() keeps, and the log of a
 # fake model started with `course fake-llm --background`. Safe to delete.
 .cache/
+
+# Model files (modules 40-44): weights go to the Hugging Face Hub, Git LFS or an artifact store;
+# commit the script, its config and its results. Hugging Face's Trainer writes checkpoint-*/
+# folders; Ollama keeps its models in .ollama/ if you mount that into the folder.
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.pth
+checkpoints/
+checkpoint-*/
+.ollama/
+# ...except the small LoRA adapter module 43 commits (its adapter_config.json isn't ignored).
+!work/llm-finetune/adapter/adapter_model.safetensors

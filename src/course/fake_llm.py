@@ -14,6 +14,10 @@ section "LLM modules: the fake model server"):
     POST /v1/messages           Anthropic-style Messages API, for the adapter task (no streaming)
     POST /v1/embeddings         OpenAI-compatible embeddings: real vectors from the course's model
                                 (course.embeddings, BAAI/bge-small-en-v1.5, 384 numbers)
+    GET  /api/tags, POST /api/show   Ollama's own API, for module 40: the script's ollama_models
+
+Chat messages may carry image and audio content parts (module 44); they are checked as a
+provider would (check_content_parts) and recorded, and rules can match on them.
 
 Standard library only. Course-owned: modules never copy it into starter/, so it can't go stale.
 
@@ -62,6 +66,8 @@ Wire shapes, checked on 2026-12-11 against the providers' own docs:
 
 from __future__ import annotations
 
+import base64
+import binascii
 import itertools
 import json
 import math
@@ -92,15 +98,33 @@ class ScriptError(ValueError):
 
 
 TOP_KEYS = {"model", "models", "api_keys", "rules", "default", "description", "embedding_models",
-            "prompt_cache"}
+            "prompt_cache", "ollama_models"}
 PROMPT_CACHE_KEYS = {"min_tokens", "block"}
+# Module 40: the models Ollama's own API (GET /api/tags, POST /api/show) lists. Shapes from
+# https://docs.ollama.com/api/tags and https://docs.ollama.com/api-reference/show-model-details.
+OLLAMA_REQUIRED = {"name", "size", "parameter_size", "quantization_level"}
+OLLAMA_KEYS = OLLAMA_REQUIRED | {"digest", "format", "family", "families", "parameter_count",
+                                 "context_length", "modified_at", "template", "parameters",
+                                 "license", "capabilities"}
+# GGUF's general.file_type number for each quantisation (llama.cpp's LLAMA_FTYPE_MOSTLY_*).
+GGUF_FILE_TYPES = {"F32": 0, "F16": 1, "Q4_0": 2, "Q4_1": 3, "Q8_0": 7, "Q5_0": 8, "Q5_1": 9,
+                   "Q2_K": 10, "Q3_K_S": 11, "Q3_K_M": 12, "Q3_K_L": 13, "Q4_K_S": 14,
+                   "Q4_K_M": 15, "Q5_K_S": 16, "Q5_K_M": 17, "Q6_K": 18, "BF16": 32}
+# Module 44: what a chat message's content parts may carry. The image types and audio formats
+# Gemini documents (https://ai.google.dev/gemini-api/docs/image-understanding#supported-formats,
+# .../docs/audio#supported-formats); its OpenAI-compatible endpoint takes images as base64 data
+# URLs and audio as input_audio {data, format} (https://ai.google.dev/gemini-api/docs/openai).
+IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/heic", "image/heif")
+AUDIO_FORMATS = ("wav", "mp3", "aiff", "aac", "ogg", "flac")
+PART_TYPES = {"user": ("text", "image_url", "input_audio"), "system": ("text",),
+              "developer": ("text",), "assistant": ("text", "refusal"), "tool": ("text",)}
 # OpenAI's limit on inputs in one embeddings request (its API reference: "must not exceed ... 2048").
 MAX_EMBEDDING_INPUTS = 2048
 RULE_KEYS = {"name", "when", "reply", "replies"}
 WHEN_KEYS = {
     "api", "model", "last_user", "last_user_regex", "system", "has_system", "any_message",
     "has_tools", "tool", "has_response_format", "response_format_type", "stream", "last_role",
-    "message_count", "min_messages", "call", "params",
+    "message_count", "min_messages", "call", "params", "has_image", "has_audio",
 }
 REPLY_KINDS = ("text", "json", "tool_calls", "refusal", "error")
 # A reply may instead be {"variants": [reply, ...]}: run N of a task gets variants[(N-1) % n],
@@ -154,6 +178,7 @@ def check_script(script: Any, where: str = "script") -> None:
     if keys is not None and not (isinstance(keys, list) and keys
                                  and all(isinstance(k, str) and k for k in keys)):
         raise ScriptError(f"{where}: \"api_keys\" must be a non-empty list of keys")
+    check_ollama_models(script.get("ollama_models"), where)
     rules = script.get("rules", [])
     if not isinstance(rules, list):
         raise ScriptError(f"{where}: \"rules\" must be a list")
@@ -240,6 +265,33 @@ def check_reply(reply: Any, here: str, *, variants_allowed: bool = True) -> None
             raise ScriptError(f"{here}: \"{key}\" is a number of seconds, 0 to {MAX_DELAY:g}")
 
 
+def check_ollama_models(models: Any, where: str) -> None:
+    if models is None:
+        return
+    if not isinstance(models, list):
+        raise ScriptError(f"{where}: \"ollama_models\" must be a list of models")
+    names = set()
+    for i, m in enumerate(models):
+        here = f"{where}: ollama_models[{i}]"
+        if not isinstance(m, dict):
+            raise ScriptError(f"{here}: each model must be a JSON object")
+        _unknown(m, OLLAMA_KEYS, here)
+        missing = sorted(OLLAMA_REQUIRED - set(m))
+        if missing:
+            raise ScriptError(f"{here}: missing {', '.join(missing)}")
+        for key in ("name", "parameter_size", "quantization_level"):
+            if not isinstance(m[key], str) or not m[key]:
+                raise ScriptError(f"{here}: \"{key}\" must be a string")
+        for key in ("size", "parameter_count", "context_length"):
+            if key in m and not (isinstance(m[key], int) and not isinstance(m[key], bool)
+                                 and m[key] > 0):
+                raise ScriptError(f"{here}: \"{key}\" must be a whole number above 0")
+        name = ollama_name(m["name"])
+        if name in names:
+            raise ScriptError(f"{here}: {name!r} is listed twice")
+        names.add(name)
+
+
 def _unknown(obj: dict, allowed: set, here: str) -> None:
     extra = sorted(set(obj) - allowed)
     if extra:
@@ -302,6 +354,11 @@ class Conversation:
         last = self.messages[-1] if self.messages else {}
         self.last_role = "tool" if _is_tool_result_message(last) else last.get("role")
         self.tool_names = [_tool_name(t) for t in body.get("tools") or [] if isinstance(t, dict)]
+        # Content parts (module 44): whether any message carries an image or audio.
+        parts = [p for m in self.messages if isinstance(m.get("content"), list)
+                 for p in m["content"] if isinstance(p, dict)]
+        self.has_image = any(p.get("type") in ("image_url", "image") for p in parts)
+        self.has_audio = any(p.get("type") == "input_audio" for p in parts)
         # Set by the server when the script simulates prompt caching: {"prompt", "cached"} tokens.
         self.prompt_cache: dict | None = None
 
@@ -350,6 +407,10 @@ def matches(when: dict, conv: Conversation, call: int) -> bool:
         if key == "call" and call != want:
             return False
         if key == "params" and any(body.get(k, _MISSING) != v for k, v in want.items()):
+            return False
+        if key == "has_image" and conv.has_image != bool(want):
+            return False
+        if key == "has_audio" and conv.has_audio != bool(want):
             return False
     return True
 
@@ -555,6 +616,8 @@ class HTTPError(Exception):
                    retry_after=error.get("retry_after"))
 
     def body(self, api: str, request_id: str) -> dict:
+        if api == "ollama":  # https://docs.ollama.com/api/errors: {"error": "<message>"}
+            return {"error": self.message}
         if api == "anthropic":
             return {"type": "error",
                     "error": {"type": self.type or ANTHROPIC_ERROR_TYPES.get(
@@ -636,6 +699,184 @@ def check_openai_body(body: dict) -> None:
                             "{\"type\": \"function\", \"function\": {\"name\": ..., "
                             "\"parameters\": {...}}}.", param=f"tools[{i}]")
     check_response_format(body.get("response_format"))
+
+
+_DATA_URL = re.compile(r"data:(?P<mime>[^;,]*)(?P<b64>;base64)?,(?P<data>.*)", re.DOTALL)
+
+
+def _base64_bytes(data: Any, where: str, what: str) -> bytes:
+    if not isinstance(data, str) or not data:
+        raise HTTPError(400, f"Invalid '{where}': it must be the {what}'s bytes as base64 text, and "
+                        "it is empty or not a string.", param=where)
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPError(400, f"Invalid '{where}': it isn't valid base64. Encode the file's bytes "
+                        "with base64.b64encode(data).decode(\"ascii\") (b64encode, not "
+                        "encodebytes, which adds line breaks), and send that text.",
+                        param=where, code="invalid_base64") from None
+    if not raw:
+        raise HTTPError(400, f"Invalid '{where}': the {what} is empty (0 bytes).", param=where)
+    return raw
+
+
+def _looks_like(raw: bytes, kind: str) -> bool:
+    """Whether the bytes start the way a file of this kind does (its 'magic number'). Kinds
+    without a reliable signature (HEIC, HEIF, AAC) always pass."""
+    signatures = {
+        "image/png": raw.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg": raw.startswith(b"\xff\xd8\xff"),
+        "image/webp": raw[:4] == b"RIFF" and raw[8:12] == b"WEBP",
+        "wav": raw[:4] == b"RIFF" and raw[8:12] == b"WAVE",
+        "mp3": raw.startswith(b"ID3") or (len(raw) > 1 and raw[0] == 0xFF and raw[1] & 0xE0 == 0xE0),
+        "flac": raw.startswith(b"fLaC"),
+        "ogg": raw.startswith(b"OggS"),
+        "aiff": raw[:4] == b"FORM" and raw[8:12] in (b"AIFF", b"AIFC"),
+    }
+    return signatures.get(kind, True)
+
+
+def check_content_parts(body: dict) -> tuple[list[dict], list[dict]]:
+    """Check every message whose content is a list of parts, as /v1/chat/completions does, and
+    return what it carries: ([{"mime", "bytes"}] for each image, [{"format", "bytes"}] for each
+    audio clip). A user message may hold text, image_url and input_audio parts; system and
+    developer messages only text; assistant messages text and refusal; tool messages text.
+
+    Images must be base64 data URLs of a type Gemini reads (PNG, JPEG, WEBP, HEIC, HEIF): Gemini's
+    OpenAI-compatible endpoint documents only those, not web addresses. Audio is
+    {"data": <base64>, "format": "wav"} (or mp3, aiff, aac, ogg, flac). The bytes must decode and,
+    where the type has a signature, start like that type, so a check can teach each mistake."""
+    images: list[dict] = []
+    audio: list[dict] = []
+    for i, msg in enumerate(body.get("messages") or []):
+        content = msg.get("content") if isinstance(msg, dict) else None
+        if not isinstance(content, list):
+            continue
+        allowed = PART_TYPES.get(msg.get("role"), ("text",))
+        for j, part in enumerate(content):
+            here = f"messages[{i}].content[{j}]"
+            kind = part.get("type") if isinstance(part, dict) else None
+            if not isinstance(kind, str):
+                raise HTTPError(400, f"Missing required parameter: '{here}.type'. Each part of a "
+                                "message's content is an object with a \"type\": \"text\", "
+                                "\"image_url\" or \"input_audio\".", param=f"{here}.type",
+                                code="missing_required_parameter")
+            if kind not in allowed:
+                listed = ", ".join(f"'{t}'" for t in allowed)
+                raise HTTPError(400, f"Invalid value: '{kind}'. Supported values for a "
+                                f"{msg.get('role')} message's content parts are: {listed}.",
+                                param=f"{here}.type", code="invalid_value")
+            if kind in ("text", "refusal"):
+                if not isinstance(part.get(kind), str):
+                    raise HTTPError(400, f"Missing required parameter: '{here}.{kind}': a "
+                                    f"\"{kind}\" part needs its text in \"{kind}\".",
+                                    param=f"{here}.{kind}", code="missing_required_parameter")
+            elif kind == "image_url":
+                images.append(_image_part(part, here))
+            else:
+                audio.append(_audio_part(part, here))
+    return images, audio
+
+
+def _image_part(part: dict, here: str) -> dict:
+    image = part.get("image_url")
+    url = image.get("url") if isinstance(image, dict) else None
+    if not isinstance(url, str):
+        raise HTTPError(400, f"Missing required parameter: '{here}.image_url.url'. An image part "
+                        "is {\"type\": \"image_url\", \"image_url\": {\"url\": "
+                        "\"data:image/png;base64,...\"}}.", param=f"{here}.image_url.url",
+                        code="missing_required_parameter")
+    if url.startswith(("http://", "https://")):
+        raise HTTPError(400, f"Invalid '{here}.image_url.url': send the image itself, as a base64 "
+                        "data URL (data:image/png;base64,...), not a web address. Gemini's "
+                        "OpenAI-compatible endpoint documents only data URLs.",
+                        param=f"{here}.image_url.url", code="invalid_image_url")
+    found = _DATA_URL.fullmatch(url)
+    if not found or not found["b64"]:
+        raise HTTPError(400, f"Invalid '{here}.image_url.url': it isn't a base64 data URL. Write "
+                        "data:, the MIME type, ;base64, then the base64 text, e.g. "
+                        "f\"data:image/png;base64,{b64}\".", param=f"{here}.image_url.url",
+                        code="invalid_image_url")
+    mime = found["mime"].lower()
+    if mime not in IMAGE_TYPES:
+        raise HTTPError(400, f"Invalid '{here}.image_url.url': {mime or 'no MIME type'!s} isn't an "
+                        f"image type the model reads. Use one of: {', '.join(IMAGE_TYPES)}.",
+                        param=f"{here}.image_url.url", code="invalid_image_format")
+    raw = _base64_bytes(found["data"], f"{here}.image_url.url", "image")
+    if not _looks_like(raw, mime):
+        raise HTTPError(400, f"Unable to process the image in '{here}': its data URL says {mime}, "
+                        "but the bytes aren't that kind of image. Read the file in binary mode "
+                        "(open(path, \"rb\")) and give the MIME type that matches the file.",
+                        param=f"{here}.image_url.url", code="invalid_image")
+    return {"mime": mime, "bytes": len(raw)}
+
+
+def _audio_part(part: dict, here: str) -> dict:
+    clip = part.get("input_audio")
+    if not isinstance(clip, dict) or "data" not in clip or "format" not in clip:
+        raise HTTPError(400, f"Missing required parameter: '{here}.input_audio'. An audio part is "
+                        "{\"type\": \"input_audio\", \"input_audio\": {\"data\": <base64 text>, "
+                        "\"format\": \"wav\"}}.", param=f"{here}.input_audio",
+                        code="missing_required_parameter")
+    fmt = clip["format"]
+    if fmt not in AUDIO_FORMATS:
+        raise HTTPError(400, f"Invalid value: {fmt!r} for '{here}.input_audio.format'. Supported "
+                        f"values are: {', '.join(AUDIO_FORMATS)} (the format's name, not a MIME "
+                        "type).", param=f"{here}.input_audio.format", code="invalid_value")
+    if isinstance(clip["data"], str) and clip["data"].startswith("data:"):
+        raise HTTPError(400, f"Invalid '{here}.input_audio.data': send only the base64 text, "
+                        "without a data: prefix (the format goes in \"format\").",
+                        param=f"{here}.input_audio.data", code="invalid_base64")
+    raw = _base64_bytes(clip["data"], f"{here}.input_audio.data", "audio")
+    if not _looks_like(raw, fmt):
+        raise HTTPError(400, f"Unable to process the audio in '{here}': \"format\" says {fmt}, but "
+                        "the bytes aren't that kind of file. Read it in binary mode and name its "
+                        "real format.", param=f"{here}.input_audio.data", code="invalid_audio")
+    return {"format": fmt, "bytes": len(raw)}
+
+
+def ollama_name(name: str) -> str:
+    """A model name as Ollama files it: a name without a tag means its ':latest' tag."""
+    return name if ":" in name else f"{name}:latest"
+
+
+def ollama_details(m: dict) -> dict:
+    family = m.get("family", "llama")
+    return {"parent_model": "", "format": m.get("format", "gguf"), "family": family,
+            "families": m.get("families", [family]), "parameter_size": m["parameter_size"],
+            "quantization_level": m["quantization_level"]}
+
+
+def ollama_summary(m: dict) -> dict:
+    """One model in GET /api/tags."""
+    import hashlib
+
+    name = ollama_name(m["name"])
+    return {"name": name, "model": name,
+            "modified_at": m.get("modified_at", "2026-12-19T10:00:00.000000000Z"),
+            "size": m["size"],
+            "digest": m.get("digest") or hashlib.sha256(name.encode()).hexdigest(),
+            "details": ollama_details(m)}
+
+
+def ollama_show(m: dict) -> dict:
+    """POST /api/show for one model (without "verbose": the big tokenizer arrays are left out, as
+    Ollama does)."""
+    family = m.get("family", "llama")
+    info: dict[str, Any] = {"general.architecture": family}
+    if m.get("parameter_count"):
+        info["general.parameter_count"] = m["parameter_count"]
+    if m["quantization_level"] in GGUF_FILE_TYPES:
+        info["general.file_type"] = GGUF_FILE_TYPES[m["quantization_level"]]
+    info["general.quantization_version"] = 2
+    if m.get("context_length"):
+        info[f"{family}.context_length"] = m["context_length"]
+    out = {"license": m.get("license", ""), "parameters": m.get("parameters", ""),
+           "template": m.get("template", ""), "details": ollama_details(m), "model_info": info,
+           "capabilities": m.get("capabilities", ["completion"]),
+           "modified_at": m.get("modified_at", "2026-12-19T10:00:00.000000000Z")}
+    out["licenses"] = [out["license"]] if out["license"] else []
+    return out
 
 
 def pick_variant(reply: dict | None, run: int | None) -> tuple[dict | None, int | None]:
@@ -787,11 +1028,14 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length > 0 else b""
-        api = "anthropic" if path.rstrip("/") == "/v1/messages" else "openai"
+        api = ("anthropic" if path.rstrip("/") == "/v1/messages" else
+               "ollama" if path.startswith("/api/") else "openai")
         record = self.server.record(method, path, self.headers, raw, api)
         self.record, self.api = record, api
         try:
-            if path in ("/v1/chat/completions", "/v1/messages"):
+            if api == "ollama":
+                self._ollama(method, path, record)
+            elif path in ("/v1/chat/completions", "/v1/messages"):
                 if method != "POST":
                     raise HTTPError(405, f"{path} takes POST requests, not {method}.")
                 self._model_request(path, record)
@@ -847,6 +1091,8 @@ class Handler(BaseHTTPRequestHandler):
                             "and the Content-Type header application/json.")
         record["stream"] = bool(body.get("stream"))
         (check_anthropic_body if self.api == "anthropic" else check_openai_body)(body)
+        if self.api == "openai":
+            record["images"], record["audio"] = check_content_parts(body)
         models = self.server.script.get("models")
         if models and body["model"] not in models:
             raise HTTPError(404, f"The model `{body['model']}` does not exist or you do not have "
@@ -921,6 +1167,36 @@ class Handler(BaseHTTPRequestHandler):
             "model": model,
             "usage": {"prompt_tokens": tokens, "total_tokens": tokens},
         })
+
+    def _ollama(self, method: str, path: str, record: dict) -> None:
+        """Ollama's own API (module 40): GET /api/tags lists the script's ollama_models, POST
+        /api/show describes one. No key, as on a local Ollama; errors are {"error": "..."}."""
+        models = self.server.script.get("ollama_models")
+        endpoint = path.rstrip("/")
+        if endpoint not in ("/api/tags", "/api/show"):
+            raise HTTPError(404, f"404 page not found: {method} {path}. The course's fake model "
+                            "answers only /api/tags and /api/show of Ollama's own API; chat goes "
+                            "to the OpenAI-compatible /v1/chat/completions.")
+        if models is None:
+            raise HTTPError(404, f"This module's fake model doesn't serve Ollama's own API ({path}): "
+                            "only the OpenAI-compatible endpoints under /v1.")
+        want = "GET" if endpoint == "/api/tags" else "POST"
+        if method != want:
+            raise HTTPError(405, f"{endpoint} takes {want} requests, not {method}.")
+        record["auth_ok"] = True
+        if endpoint == "/api/tags":
+            return self._send_json(200, {"models": [ollama_summary(m) for m in models]})
+        body = record["body"]
+        if not isinstance(body, dict):
+            raise HTTPError(400, "invalid request body: send one JSON object, like "
+                            "{\"model\": \"smollm2:360m\"}, with json=...")
+        name = body.get("model") or body.get("name")
+        if not isinstance(name, str) or not name:
+            raise HTTPError(400, "model is required")
+        found = next((m for m in models if ollama_name(m["name"]) == ollama_name(name)), None)
+        if found is None:
+            raise HTTPError(404, f"model '{name}' not found")
+        self._send_json(200, ollama_show(found))
 
     def _models(self, path: str) -> None:
         names = self.server.model_names()
@@ -1076,9 +1352,11 @@ class FakeLLMServer(ThreadingHTTPServer):
 
     `requests` lists every request it got, oldest first, each a dict:
         method, path, headers (lower-case names, keys masked), body (parsed JSON or None),
-        raw_body (text, when the body wasn't JSON), api ("openai" | "anthropic"),
+        raw_body (text, when the body wasn't JSON), api ("openai" | "anthropic" | "ollama"),
         key (the key sent, masked to its last 4 characters), auth_ok, stream, rule (the name or
-        index of the rule that answered), run (which run of its task), variant, status.
+        index of the rule that answered), run (which run of its task), variant, images and audio
+        (what a chat request's content parts carried: [{"mime", "bytes"}], [{"format",
+        "bytes"}]), status.
     """
 
     daemon_threads = True
@@ -1124,6 +1402,11 @@ class FakeLLMServer(ThreadingHTTPServer):
     def embedding_requests(self) -> list[dict]:
         """Only the requests sent to /v1/embeddings."""
         return [r for r in self.requests if r["path"] == "/v1/embeddings"]
+
+    @property
+    def ollama_requests(self) -> list[dict]:
+        """Only the requests sent to Ollama's own API (/api/tags, /api/show)."""
+        return [r for r in self.requests if r["api"] == "ollama"]
 
     @property
     def last_request(self) -> dict | None:
@@ -1216,7 +1499,7 @@ class FakeLLMServer(ThreadingHTTPServer):
         rec = {"method": method, "path": path, "headers": shown, "body": body,
                "raw_body": text if body is None and text else None, "api": api, "key": None,
                "auth_ok": False, "stream": False, "rule": None, "run": None, "variant": None,
-               "status": None}
+               "images": [], "audio": [], "status": None}
         with self.lock:
             self.requests.append(rec)
         return rec
@@ -1343,6 +1626,9 @@ def serve(script_path: Path, slug: str, port: int = PORT) -> int:
     if script.get("embedding_models"):
         print(f"  Embeddings:                 {server.base_url}/embeddings, with "
               f"{', '.join(script['embedding_models'])}", flush=True)
+    if script.get("ollama_models") is not None:
+        print(f"  Ollama's own API:           {server.url}/api/tags and {server.url}/api/show "
+              "(no key)", flush=True)
     print(f"  {key_line}. It never calls a real model.", flush=True)
     print(f"{READY} {server.base_url}  (press Ctrl+C to stop it)", flush=True)
     try:

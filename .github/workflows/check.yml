@@ -32,19 +32,21 @@ jobs:
           enable-cache: true
           python-version: "3.12"
 
-      # The default groups: everything but `retrieval` (PyTorch and sentence-transformers, about
-      # 300 MB), which only the retrieval modules' checks use. It comes next, once you start one.
+      # The default groups: everything but the on-demand ones, `retrieval` (PyTorch,
+      # sentence-transformers and peft, about 300 MB) and `multimodal` (faster-whisper and
+      # sherpa-onnx), which only some modules' checks use. They come next, once you start one.
       # `uv run --no-sync` from here on: the environment is exactly what these steps installed.
       - name: Install
         run: uv sync --frozen
 
-      - name: Do started modules need a local model (embeddings, reranker)?
+      - name: Do started modules need local models or extra packages?
         id: models
         run: uv run --no-sync course models --needed >> "$GITHUB_OUTPUT"
 
-      - name: Install PyTorch and sentence-transformers
-        if: steps.models.outputs.needed == 'true'
-        run: uv sync --frozen --group retrieval
+      # One sync with every group they need (`uv sync` removes the groups it isn't given).
+      - name: Install the extra packages (PyTorch, faster-whisper...)
+        if: steps.models.outputs.groups != ''
+        run: uv sync --frozen ${{ steps.models.outputs.groups }}
         env:
           UV_HTTP_TIMEOUT: "300"  # PyTorch's wheel: uv's 30-second default is too tight
 
