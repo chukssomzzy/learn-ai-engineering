@@ -51,6 +51,18 @@ def test_is_repeat():
                f"is_repeat(state, {name!r}, {arguments}) gave {got!r} for {what}, but it should be "
                f"{want}. Look through state[\"steps\"] for a step whose \"tool\" is name AND whose "
                "\"arguments\" equal arguments.", see=REPEATS)
+    run(a, "record_step", state, "read_lesson", {"lesson": "git-undo"}, "# Undo anything...",
+        task="Task 3", see=TASK4)
+    got = run(a, "is_repeat", state, "search_lessons", {"query": "git stash", "k": 3}, task="Task 4",
+              see=TASK4)
+    expect(got is True,
+           f"is_repeat() gave {got!r} for a call that matches the FIRST step, after another call "
+           "came in between. A repeat is the same call as any earlier step, not just the last "
+           "one: look through every step in state[\"steps\"].", see=REPEATS)
+    got = run(a, "is_repeat", state, "read_lesson", {"lesson": "git-undo"}, task="Task 4", see=TASK4)
+    expect(got is True,
+           f"is_repeat() gave {got!r} for a call that matches the last step, but it should be True.",
+           see=REPEATS)
     empty = run(a, "new_state", "T", ["Search."], task="Task 3", see=TASK4)
     expect(run(a, "is_repeat", empty, "search_lessons", {"query": "x"}, task="Task 4", see=TASK4) is False,
            "is_repeat() on a state with no steps should be False.", see=REPEATS)
@@ -95,6 +107,51 @@ def test_text_answer_ends_the_run_too():
            f"When the model answers with text and calls no tool, that's the answer too: \"answer\" "
            f"should be 'Use git stash.' and \"status\" \"done\", but they're {short(state['answer'])} "
            f"and {state['status']!r}.", see=STOPPING)
+    expect(state["model_calls"] == 2,
+           f"The state says {state['model_calls']} model calls, but there were 2: the plan and the "
+           "text answer. Add 1 to \"model_calls\" right after every chat() in the loop, before you "
+           "look at the message, so the call that answers counts too.", see=STOPPING)
+
+
+def test_spots_a_repeat_that_isnt_the_last_call():
+    """run_agent() never runs a call it made before, even with another call in between (A, B, A)"""
+    a = agent()
+    first = {"name": "search_lessons", "arguments": {"query": "git stash"}}
+    other = {"name": "search_lessons", "arguments": {"query": "git stash pop"}}
+    script = {"rules": [
+        {"when": {"has_response_format": True}, "reply": {"json": {"steps": ["Search.", "Answer."]}}},
+        {"when": {"has_tools": True, "message_count": 3}, "reply": {"tool_calls": [first]}},
+        {"when": {"has_tools": True, "message_count": 5}, "reply": {"tool_calls": [other]}},
+        {"when": {"has_tools": True, "message_count": 7}, "reply": {"tool_calls": [first]}},
+        {"when": {"has_tools": True, "message_count": 9},
+         "reply": {"tool_calls": [{"name": "final_answer", "arguments": {"answer": "Use git stash."}}]}},
+    ], "default": {"text": "Use git stash."}}
+    searches = []
+    real = a.FUNCTIONS["search_lessons"]
+
+    def counting(*args, **kwargs):
+        searches.append(kwargs or args)
+        return real(*args, **kwargs)
+
+    a.FUNCTIONS["search_lessons"] = counting
+    try:
+        with fake(script):
+            state = run(a, "run_agent", "How do I stash?", task="Task 4", see=TASK4)
+    finally:
+        a.FUNCTIONS["search_lessons"] = real
+    expect_state(state, "for a run that searches A, then B, then A again", TASK4)
+    if len(searches) > 2:
+        fail("The model searched for \"git stash\", then \"git stash pop\", then \"git stash\" "
+             f"again, and run_agent() ran {len(searches)} searches. The third is a repeat of the "
+             "first, even with another call in between: is_repeat() should look through every "
+             "step, not just the last one.", see=REPEATS)
+    expect(len(state["steps"]) == 3 and state["steps"][2]["result"] == {"error": a.REPEATED},
+           f"The state's steps are {short([s['tool'] for s in state['steps']])}. The third call "
+           "repeats the first: record it as a step, with {\"error\": REPEATED} as its result.",
+           see=REPEATS)
+    expect(state["status"] == "done" and state["answer"] == "Use git stash.",
+           f"After final_answer, \"status\" should be \"done\" and \"answer\" 'Use git stash.', but "
+           f"they're {state['status']!r} and {short(state['answer'])}.", see=STOPPING)
 
 
 def test_gives_up_at_the_step_limit_and_spots_repeats():
