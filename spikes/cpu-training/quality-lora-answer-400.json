@@ -1,0 +1,48 @@
+{
+  "rows": 544,
+  "train": 435,
+  "held_out": 109,
+  "threads": 2,
+  "fields": [
+    "lesson",
+    "answer"
+  ],
+  "lora": {
+    "steps": 400,
+    "batch": 4,
+    "lr": 0.0005,
+    "longest_example_tokens": 91,
+    "train_minutes": 5.1,
+    "eval_minutes_per_model": 2.7,
+    "held_out": 64,
+    "base_zero_shot": {
+      "valid_json": 0.0,
+      "lesson_accuracy": 0.0,
+      "examples": [
+        "The lesson is a quick-forward merge.",
+        "HEAD is a Git topic.",
+        "origin/main:"
+      ]
+    },
+    "base_three_shot": {
+      "valid_json": 0.953,
+      "lesson_accuracy": 0.234,
+      "examples": [
+        "{\"lesson\": \"git-commits\", \"answer\": \"You can use the fast-forward merge to merge the latest commit from the previous bra",
+        "{\"lesson\": \"git-commits\", \"answer\": \"The HEAD branch is the current branch.\"}",
+        "{\"lesson\": \"git-conflicts\", \"answer\": \"They are conflict markers written by Git to show your version, the separation lin"
+      ]
+    },
+    "tuned": {
+      "valid_json": 0.938,
+      "lesson_accuracy": 0.484,
+      "examples": [
+        "{\"lesson\": \"git-branches\", \"answer\": \"A fast-forward merge allows Git to merge the latest commit without waiting for the",
+        "{\"lesson\": \"git-commits\", \"answer\": \"HEAD is the most recent commit, so you can use HEAD~1 to see the latest commit with",
+        "{\"lesson\": \"git-undo\", \"answer\": \"They represent the current commit's main branch, which is the branch you are currently"
+      ]
+    },
+    "loss_first_25_mean": 2.303,
+    "loss_last_25_mean": 1.134
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "rows": 544,
+  "train": 435,
+  "held_out": 109,
+  "threads": 2,
+  "fields": [
+    "lesson"
+  ],
+  "lora": {
+    "steps": 300,
+    "batch": 4,
+    "lr": 0.0005,
+    "longest_example_tokens": 54,
+    "train_minutes": 3.3,
+    "eval_minutes_per_model": 2.4,
+    "held_out": 64,
+    "base_zero_shot": {
+      "valid_json": 0.0,
+      "lesson_accuracy": 0.0,
+      "examples": [
+        "The lesson is a quick-forward merge.",
+        "HEAD is a Git topic.",
+        "origin/main:"
+      ]
+    },
+    "base_three_shot": {
+      "valid_json": 0.875,
+      "lesson_accuracy": 0.25,
+      "examples": [
+        "{\"lesson\": \"git-fast-forward\"}",
+        "{\"lesson\": \"git-commits\"}",
+        "{\"master\": \"master\"}"
+      ]
+    },
+    "tuned": {
+      "valid_json": 1.0,
+      "lesson_accuracy": 0.484,
+      "examples": [
+        "{\"lesson\": \"git-branches\"}",
+        "{\"lesson\": \"git-undo\"}",
+        "{\"lesson\": \"git-undo\"}"
+      ]
+    },
+    "loss_first_25_mean": 1.754,
+    "loss_last_25_mean": 0.06
+  }
+}

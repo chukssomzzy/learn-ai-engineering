@@ -1,0 +1,26 @@
+{
+  "rows": 544,
+  "train": 435,
+  "held_out": 109,
+  "threads": 2,
+  "classifier": {
+    "accuracy_before": 0.083,
+    "accuracy_after": 0.743,
+    "steps": 224,
+    "minutes": 1.4,
+    "first_losses": [
+      2.073,
+      2.0776,
+      2.0731,
+      2.0555,
+      2.0873
+    ],
+    "last_losses": [
+      0.3318,
+      0.2177,
+      0.265,
+      0.1465,
+      0.1921
+    ]
+  }
+}

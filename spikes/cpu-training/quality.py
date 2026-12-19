@@ -83,8 +83,11 @@ def classifier(train, held, labels, epochs, batch=16):
 PROMPT = "Question: {q}\nReply with JSON naming the lesson that answers it.\nJSON:"
 
 
+FIELDS = ["lesson", "answer"]
+
+
 def target(row):
-    return " " + json.dumps({"lesson": row["lesson"], "answer": row["answer"]}, ensure_ascii=False)
+    return " " + json.dumps({k: row[k] for k in FIELDS}, ensure_ascii=False)
 
 
 def lora(train, held, labels, steps, batch, lr, seq_len, eval_n):
@@ -174,8 +177,12 @@ def main():
     ap.add_argument("--epochs", type=int, default=3)
     ap.add_argument("--eval-n", type=int, default=64)
     ap.add_argument("--skip-classifier", action="store_true")
+    ap.add_argument("--skip-lora", action="store_true")
+    ap.add_argument("--lesson-only", action="store_true", help="the completion is just the lesson")
     args = ap.parse_args()
     torch.manual_seed(0)
+    if args.lesson_only:
+        FIELDS[:] = ["lesson"]
     rows = [json.loads(l) for l in open(args.data, encoding="utf-8")]
     labels = sorted({r["lesson"] for r in rows})
     train, held = split(rows)
@@ -185,7 +192,10 @@ def main():
         print("classifier (MiniLM, full fine-tune, 8 lessons)", flush=True)
         results["classifier"] = classifier(train, held, labels, args.epochs)
         Path(args.out).write_text(json.dumps(results, indent=2) + "\n")
-    print("LoRA (SmolLM2-135M, question -> JSON)", flush=True)
+    if args.skip_lora:
+        return
+    print(f"LoRA (SmolLM2-135M, question -> JSON with {FIELDS})", flush=True)
+    results["fields"] = FIELDS
     results["lora"] = lora(train, held, labels, args.steps, args.batch, args.lr, 128, args.eval_n)
     Path(args.out).write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(results, indent=2))

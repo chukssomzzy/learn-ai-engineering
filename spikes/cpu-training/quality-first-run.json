@@ -1,0 +1,64 @@
+{
+  "rows": 544,
+  "train": 435,
+  "held_out": 109,
+  "threads": 2,
+  "classifier": {
+    "accuracy_before": 0.083,
+    "accuracy_after": 0.569,
+    "steps": 84,
+    "minutes": 0.2,
+    "first_losses": [
+      2.073,
+      2.0776,
+      2.0731,
+      2.0555,
+      2.0873
+    ],
+    "last_losses": [
+      1.1817,
+      1.3656,
+      1.3062,
+      1.2796,
+      1.294
+    ]
+  },
+  "lora": {
+    "steps": 150,
+    "batch": 4,
+    "lr": 0.0005,
+    "longest_example_tokens": 91,
+    "train_minutes": 1.4,
+    "eval_minutes_per_model": 2.5,
+    "held_out": 64,
+    "base_zero_shot": {
+      "valid_json": 0.0,
+      "lesson_accuracy": 0.0,
+      "examples": [
+        "The lesson is a quick-forward merge.",
+        "HEAD is a Git topic.",
+        "origin/main:"
+      ]
+    },
+    "base_three_shot": {
+      "valid_json": 0.953,
+      "lesson_accuracy": 0.234,
+      "examples": [
+        "{\"lesson\": \"git-commits\", \"answer\": \"You can use the fast-forward merge to merge the latest commit from the previous bra",
+        "{\"lesson\": \"git-commits\", \"answer\": \"The HEAD branch is the current branch.\"}",
+        "{\"lesson\": \"git-conflicts\", \"answer\": \"They are conflict markers written by Git to show your version, the separation lin"
+      ]
+    },
+    "tuned": {
+      "valid_json": 0.922,
+      "lesson_accuracy": 0.281,
+      "examples": [
+        "{\"lesson\": \"git-commits\", \"answer\": \"A fast-forward merge is a merge that runs in less than 10 seconds, which is faster ",
+        "{\"lesson\": \"git-commits\", \"answer\": \"HEAD is the current branch's head, which is the branch that you are currently worki",
+        "{\"lesson\": \"git-undo\", \"answer\": \"They are the locations where the main branch is currently located.\"}"
+      ]
+    },
+    "loss_first_25_mean": 2.295,
+    "loss_last_25_mean": 1.324
+  }
+}

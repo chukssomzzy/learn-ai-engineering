@@ -65,3 +65,25 @@ machine is only about 1.15× faster.
 - Classifier, full fine-tune, 3 epochs of 16 steps: MiniLM 1.5 s a step, bge-small 2.8 s.
   Both reached 100% held-out accuracy: Git vs Python is too easy a task.
 - Generation: about 21 tokens a second, so evaluating base vs tuned is cheap.
+
+## Quality (2026-12-19, `quality.py`, on a Mac with 2 threads)
+
+The task: `questions.jsonl`, 544 beginner questions written by Gemini from the eight corpus
+lessons, each labelled with its lesson. A stratified split (seed 0) holds out 109; LoRA is
+scored on the first 64 of them. The labels are noisy, because the Git lessons overlap.
+
+| Run | Held-out result |
+|---|---|
+| Classifier, MiniLM full fine-tune, 3 epochs (12 s) | 8% → 57% accuracy |
+| Classifier, 8 epochs (about 30 s) | 8% → 74%, still rising |
+| SmolLM2-135M base, zero-shot | 0% valid JSON |
+| SmolLM2-135M base, 3 examples in the prompt | 88–95% valid JSON, 23–25% right lesson |
+| LoRA, `{"lesson", "answer"}`, 150 steps | 92% valid, 28%: no real gain |
+| LoRA, `{"lesson", "answer"}`, 400 steps (5.1 min) | 94% valid, 48% |
+| LoRA, `{"lesson"}` only, 300 steps (3.3 min) | 100% valid, 48%; training loss 0.06, so it overfits |
+
+What it means for module 43: LoRA needs about 300 steps (about 2–3 epochs of 435 examples) to beat
+a 3-shot base clearly (48% against 25%, about 6 points of standard error each at 64 questions).
+The free-text answer is made up: 135M learns the format, not the facts. On routing, the
+classifier wins (74%), more cheaply. A Codespace is about 3 times slower than this Mac: 300
+steps take about 10 minutes there.
