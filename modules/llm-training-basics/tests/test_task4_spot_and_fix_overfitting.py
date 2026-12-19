@@ -82,21 +82,29 @@ def test_patience_counts_from_the_best_epoch():
     """with patience, fit() counts only the epochs since the best one"""
     s = solution()
     train, val, _ = small_data(40, 16)
-    scripted = iter([1.0, 0.9, 0.95, 0.8, 0.85, 0.86, 0.7, 0.75, 0.76, 0.77, 0.78, 0.79, 0.8, 0.81])
-    real = s.evaluate
+    script = [1.0, 0.9, 0.95, 0.8, 0.85, 0.86, 0.7, 0.75, 0.76, 0.77, 0.78, 0.79, 0.8, 0.81]
+    real_evaluate, real_train_epoch = s.evaluate, s.train_epoch
+    epochs = []
+
+    def counting_train_epoch(*args, **kwargs):
+        epochs.append(len(epochs) + 1)
+        return real_train_epoch(*args, **kwargs)
 
     def scripted_evaluate(model, x, y):
-        # The validation loss follows the script above; the training data is measured for real.
-        return (next(scripted), 0.5) if x is val[0] else real(model, x, y)
+        # The validation loss of epoch n is script[n - 1], however often evaluate is called in
+        # an epoch; the training data is measured for real.
+        if x is val[0]:
+            return script[min(len(epochs), len(script)) - 1], 0.5
+        return real_evaluate(model, x, y)
 
-    s.evaluate = scripted_evaluate
+    s.evaluate, s.train_epoch = scripted_evaluate, counting_train_epoch
     try:
         model = new_model(s, train[0].shape[1], hidden=8, task="Task 4")
         opt = torch.optim.AdamW(model.parameters(), lr=0.001)
         history = run(s, "fit", model, opt, train, val, epochs=14, batch_size=16, patience=3,
                       seed=0, task="Task 4", see=TASK4)
     finally:
-        s.evaluate = real
+        s.evaluate, s.train_epoch = real_evaluate, real_train_epoch
     expect(len(history) == 10,
            "With validation losses 1.0, 0.9, 0.95, 0.8, 0.85, 0.86, 0.7, 0.75, 0.76, 0.77, ... and "
            f"patience=3, training should stop at epoch 10 (3 epochs after the best, 0.7 at epoch 7), "

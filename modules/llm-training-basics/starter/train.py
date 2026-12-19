@@ -190,7 +190,8 @@ def load_checkpoint(path, hidden=HIDDEN, dropout=DROPOUT):
 # Task 5: the request's text. Fill in {lessons} and {questions} with str.format.
 LABEL_PROMPT = (
     "Which of these lessons answers each question below? The lessons: {lessons}.\n"
-    "Reply with JSON: a label for every question, with the question's id.\n\n"
+    "Reply with JSON only, a label for every question, with the question's id, like this:\n"
+    '{{"labels": [{{"id": "n01", "lesson": "git-commits"}}]}}\n\n'
     "{questions}")
 
 # Task 5: the JSON schema the reply must follow, sent as response_format.

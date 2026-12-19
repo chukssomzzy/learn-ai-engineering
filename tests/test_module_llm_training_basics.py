@@ -198,10 +198,12 @@ def parse(text):
 
 def close_numbers(got, lesson_text, tolerance=0.05):
     """The run printed about what the lesson shows: the same summary numbers, and the same table
-    rows where both show the epoch (another computer may stop an epoch or two apart)."""
+    rows where both show the epoch. Another computer may stop an epoch or two apart, and past 60
+    epochs the table shows every 4th epoch rather than every 3rd, so only a few rows (epoch 1 at
+    least) need to line up."""
     (got_rows, got_other), (want_rows, want_other) = parse(got), parse(lesson_text)
     shared = set(got_rows) & set(want_rows)
-    if len(shared) < 0.8 * len(want_rows) or len(got_other) != len(want_other):
+    if len(shared) < min(3, len(want_rows)) or len(got_other) != len(want_other):
         return False
     pairs = list(zip(got_other, want_other)) + [p for e in shared for p in zip(got_rows[e], want_rows[e])]
     return all(abs(a - b) <= tolerance for a, b in pairs)
@@ -311,12 +313,15 @@ def test_lesson_training_runs_match(learner):
     r = sol.run_script(learner, "--save")
     assert r.returncode == 0, r.stderr
     assert "the same predictions for the 20 new questions: True" in r.stdout
-    assert r.stdout.strip().splitlines()[-2] in LESSON, r.stdout
+    shape = re.compile(r"Saved a checkpoint after epoch \d+ to work/llm-training-basics/checkpoints/"
+                       r"lesson_finder\.pt \(\d+ KB\)\.")
+    assert shape.search(r.stdout) and shape.search(LESSON), r.stdout
     with fake_llm(SCRIPT, api_key=KEY) as server:
         r = sol.run_script(learner, "--label", env={"LLM_BASE_URL": server.base_url,
                                                     "LLM_API_KEY": KEY, "LLM_MODEL": "course-model"})
     assert r.returncode == 0, r.stderr
-    assert close_numbers(r.stdout, lesson_block("### What --label prints")), r.stdout
+    # one prediction more or less moves the agreement by 1/19: allow two
+    assert close_numbers(r.stdout, lesson_block("### What --label prints"), 0.11), r.stdout
 
 
 def test_main_says_which_task_is_next(learner):
@@ -568,3 +573,16 @@ def test_live_run_problems_are_explained(learner, name):
     assert r.returncode == 1, r.stdout
     assert "✗ Task 5: Run it on a real model" in r.stdout, r.stdout
     assert message in r.stdout, r.stdout
+
+
+def test_live_run_after_the_schema_fallback_passes(learner):
+    """A model that refuses the JSON schema answers 400; chat() asks again without it. That run's
+    record (400, 200, 400, 200: 4 calls) passes, with long fenced replies, as real models send."""
+    long_reply = "```json\n" + json.dumps({"labels": [{"id": f"n{i:02d}", "lesson": "git-commits"}
+                                                     for i in range(1, 11)]}) + "\n```"
+    calls = [call("error: response_format not supported", status=400), call(long_reply[:300])] * 2
+    start(learner, SLUG)
+    sol.write_only(learner, 5, run=True)
+    sol.write_live_run(learner, calls)
+    r = check(learner)
+    assert "✓ Task 5: Run it on a real model" in r.stdout, r.stdout
