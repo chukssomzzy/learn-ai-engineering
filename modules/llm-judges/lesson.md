@@ -443,10 +443,12 @@ labelled answers:
 Ten answers make a rough number (see *Evals 1*'s *The noise of a small set*),
 so label fresh answers when you can. The 0.68 above is honest: it's the judge
 before any change, tuned on none of the 30. In Task 5, where your rubric
-matters, tune on a01 to a20 and hold out a21 to a30. (You've already read a24's
-disagreement here, so they're not perfectly fresh for you. On a real project,
-split before you read anything.) That loop, change, measure on the tuning
-answers, read, is how a judge gets good.
+matters, tune on a01 to a20 and hold out a21 to a30: simply the first 20 and
+the last 10, with about the same share of bad answers (7 of 20, 3 of 10). You've
+already read a24's disagreement here, so they're not perfectly fresh for you.
+On a real project, split at random with a seed, as in *Evals 1*, and before you
+read anything. That loop, change, measure on the tuning answers, read, is how a
+judge gets good.
 
 ## How judges go wrong
 
@@ -1102,13 +1104,16 @@ committed baseline (it must pass, exit 0) and once with a baseline whose
 `"good"` is 0.2 higher (it must fail, exit 1). They also read your committed
 workflow:
 
+- it has one job, which checks out your code (`actions/checkout`), sets up uv
+  (`astral-sh/setup-uv`) and installs the packages (`uv sync`), in that order;
 - it runs on push;
 - it starts this module's fake model with `--background` before the gate, in
   an earlier step or on an earlier line of the same `run:`;
 - its `LLM_BASE_URL` uses the port the fake model was started on (8100, unless
   you add `--port`);
-- it runs `gate.py` without `--save`, and with nothing that hides a failure: no
-  `|| ...` or pipe (`|`) after it, no `exit 0`, no `continue-on-error`;
+- it runs `gate.py` without `--save`, with no `if:` on its step, and with
+  nothing that hides a failure: no `|| ...` or pipe (`|`) after it, no
+  `exit 0`, no `continue-on-error`;
 - it uses no secrets (`${{ secrets.NAME }}`). The word in a comment is fine.
 
 **If the push of the workflow is refused.** GitHub only lets a login push a
@@ -1212,13 +1217,13 @@ free tiers' limits, and the bot waits and tries again when it hears 429.
    it printed (agreement, kappa, the table and the disagreements, on 10
    answers), then a summary: how many requests, which model, how many tokens.
 
-   **If the run fails** (an error instead of the report, or `no call
-   succeeded`), it still saves `live_run.json`, with the failed calls in it
-   (unless you already have one with a successful call: that one is kept). Don't
-   commit it: fix the cause (see the statuses below step 5) and run it again. A
-   failed record that does get committed, for example by a later
-   `git add work/llm-judges`, fails this task's check, and the check says which
-   status the calls got and what it means.
+   **If no call succeeds** (the run ends with `no call succeeded`), it still
+   saves `live_run.json`, with the failed calls in it (unless you already have
+   one with a successful call: that one is kept). Don't commit that record: fix
+   the cause (see the statuses below step 5) and run it again. A failed record
+   that does get committed, for example by a later `git add work/llm-judges`,
+   fails this task's check, and the check says which status the calls got and
+   what it means.
 4. **Compare it with the fake.** On the same 10 answers (`a01` to `a10`), the
    fake judge agrees 9 times. How often does your real model agree? Read its
    disagreements, and its reasons: is it too lenient, or too strict? Which
