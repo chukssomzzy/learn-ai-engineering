@@ -1222,10 +1222,17 @@ out), so its numbers stay comparable. Rules for modules 41–43:
   ids scored.
 - The labels are somewhat noisy (the Git lessons overlap): checks use margins over a baseline,
   never "100 %".
-- The spike's prompt for SmolLM2 was `"Question: {q}\nReply with JSON naming the lesson that
-  answers it.\nJSON:"`, completed by a space and `{"lesson": "<slug>", "answer": "<answer>"}`,
-  with the loss on the completion only; it scored valid JSON and the right `lesson`.
-  Use the same format in training and evaluation.
+- **The training format** modules 42 and 43 share, character for character, in training and
+  evaluation alike:
+
+  ```python
+  PROMPT = "Question: {question}\nReply with JSON naming the lesson that answers it.\nJSON:"
+  completion = " " + json.dumps({"lesson": lesson})   # module 43 adds tokenizer.eos_token
+  ```
+
+  The loss counts the completion only. The spike also tried `{"lesson", "answer"}`: the
+  135M model learned the format but made the answers up, and the lesson label was learned no
+  better, so the course trains on the lesson alone (module 42's lesson uses that result).
 
 ### The fake: image and audio parts (module 44)
 
