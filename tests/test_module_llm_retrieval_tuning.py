@@ -296,6 +296,36 @@ def test_lesson_pure_examples(reference, checks):
     assert "`['git', 'reset', 'hard']`" in LESSON
 
 
+def test_every_pipeline_final_choice_may_pick(reference, checks, monkeypatch):
+    """pipeline() builds the index and names the search of every experiment in the report, so
+    --held-out and --rewrite run whichever final_choice() picks (no embedding here)."""
+    g = reference
+    assert g["PIPELINES"] == checks.PIPELINES
+    monkeypatch.setitem(g, "build_index", lambda chunks, model=None: {"chunks": chunks})
+    counts = {"baseline": 256, "words 100/0": 284, "words 100/25": 373, "words 200/50": 188}
+    searches = {"BM25": "bm25_search", "hybrid": "hybrid_search", "rerank": "rerank_search"}
+    for name in g["PIPELINES"]:
+        index, search_fn = g["pipeline"](name)
+        assert len(index["chunks"]) == counts.get(name, 300), name
+        assert search_fn.__name__ == searches.get(name, "vector_search"), name
+        assert ("bm25" in index) == (name in searches or name == "sections + header"), name
+        headed = any(chunk.get("header") for chunk in index["chunks"])
+        assert headed == (name not in counts and name != "sections"), name
+    with pytest.raises(ValueError):
+        g["pipeline"]("reranker")
+
+
+def test_another_final_choice_passes(learner, warm_cache):
+    """The lesson picks "rerank"; a learner may pick another experiment, with a reason."""
+    start(learner, SLUG)
+    log = sol.results()
+    log["held_out"]["pipeline"] = "sections + header"
+    sol.write(learner, log, final_choice=swap(C["final_choice"], 'return "rerank"', 'return "sections + header"'))
+    sol.write_live_run(learner)
+    r = check(learner)
+    assert r.returncode == 0, r.stdout
+
+
 def test_lesson_rewrite_examples(reference):
     """The examples that call the fake model."""
     g = reference

@@ -9,7 +9,7 @@ from course.testing import expect, fail
 
 
 def test_second_model_result():
-    """second_model_result() measures the final pipeline with the chunks embedded by MiniLM"""
+    """second_model_result() measures the reranked pipeline with the chunks embedded by MiniLM"""
     s = solution()
     undo = next(lesson for lesson in lessons() if lesson["slug"] == "git-undo")
     chunks = ref_section_chunks(undo, header=True)
@@ -41,7 +41,7 @@ def test_second_model_result():
            "SECOND_MODEL, build_index(chunks, model=SECOND_MODEL).", see=MODELS)
     expect(reranked and set(reranked) == {s.SECOND_MODEL},
            "second_model_result() didn't search with rerank_search on the second model's index. "
-           "Measure the final pipeline: measure(index, cases, rerank_search).", see=TASK7)
+           "Measure the reranked pipeline: measure(index, cases, rerank_search).", see=TASK7)
     index = real_build(chunks, model=s.SECOND_MODEL)
     want = {}
     for case in cases:
@@ -49,7 +49,7 @@ def test_second_model_result():
         want[case["id"]] = ref_rank(ref_rerank(case["question"], candidates)[:10], case)
     expect(isinstance(got, dict) and got.get("ranks") == want,
            f"second_model_result() gave the ranks {got.get('ranks') if isinstance(got, dict) else got!r:.120}, "
-           f"but the final pipeline on MiniLM's index gives {want}. Measure it with "
+           f"but the reranked pipeline on MiniLM's index gives {want}. Measure it with "
            "measure(index, cases, rerank_search).", see=TASK7)
 
 
