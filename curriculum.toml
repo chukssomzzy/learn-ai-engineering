@@ -281,3 +281,12 @@ requires = ["llm-agents"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-mcp/live.py"
+
+[[module]]
+slug = "llm-agent-frameworks"
+title = "Agent frameworks and multi-agent"
+track = "LLM application engineering"
+requires = ["llm-mcp"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-agent-frameworks/live.py --yes"
