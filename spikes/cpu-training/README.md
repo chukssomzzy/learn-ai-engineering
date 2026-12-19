@@ -34,8 +34,14 @@ end. Stop or delete both Codespaces afterwards, so they stop using your free hou
 
 - `--quick`: tiny sizes, about 3 minutes, to check the script runs.
 - `--steps N`: timed LoRA steps per setting (default 6).
+- `--resume`: keep the stages already in `--out` and run only the rest (after a crash, or
+  to retry stages that were killed or skipped).
 - `--budget M`: minutes. Bigger LoRA settings that would run past M are skipped and recorded
   as skipped (default 45).
+
+Each stage runs in its own process and the results file is saved after every stage. If a
+stage runs out of memory, Linux's out-of-memory killer stops only that process: it's
+recorded as `killed` and the rest go on. Each stage's `peak_mb` is its own peak.
 
 ## Already found (on a Mac, 2 threads)
 

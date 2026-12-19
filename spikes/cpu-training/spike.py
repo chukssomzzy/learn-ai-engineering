@@ -20,7 +20,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import multiprocessing
 import os
+import queue
 import platform
 import random
 import resource
@@ -82,6 +84,8 @@ def machine() -> dict:
         for line in meminfo.read_text().splitlines():
             if line.startswith("MemTotal"):
                 info["ram_gb"] = round(int(line.split()[1]) / 1024 / 1024, 1)
+            if line.startswith("MemAvailable"):
+                info["ram_available_gb"] = round(int(line.split()[1]) / 1024 / 1024, 1)
     return info
 
 
@@ -338,18 +342,48 @@ def generate_and_merge(quick: bool) -> dict:
 # ---------------------------------------------------------------------------------------------
 
 
-def stage(name: str, fn, *args, **kwargs):
-    log(f"\n== {name}")
-    start = time.perf_counter()
+def _child(results, fn, args, kwargs):
+    """Run one stage in its own process: its peak_mb is then that stage's own peak."""
     try:
         result = fn(*args, **kwargs)
-    except Exception as err:  # keep going: one failing stage shouldn't lose the others
+    except Exception as err:
         result = {"error": f"{type(err).__name__}: {err}"}
+    results.put(result)
+
+
+def stage(name: str, fn, *args, **kwargs):
+    """Run fn in a child process, record its result, and save the results file at once. If the
+    out-of-memory killer stops the child, that stage is recorded as killed and the rest go on."""
+    done = RESULTS["stages"].get(name)
+    if done and not any(key in done for key in ("error", "killed", "skipped")):
+        log(f"\n== {name}: already measured (--resume)")
+        return done
+    log(f"\n== {name}")
+    start = time.perf_counter()
+    context = multiprocessing.get_context("spawn")
+    results = context.Queue()
+    child = context.Process(target=_child, args=(results, fn, args, kwargs))
+    child.start()
+    child.join()
+    try:
+        result = results.get(timeout=10)
+    except queue.Empty:
+        code = child.exitcode
+        why = " (signal 9: most likely out of memory)" if code == -9 else ""
+        result = {"killed": f"the process ended with code {code}{why}"}
     result["wall_seconds"] = round(time.perf_counter() - start, 1)
     RESULTS["stages"][name] = result
+    save()
     for key, value in result.items():
         log(f"   {key}: {value}")
     return result
+
+
+OUT = Path("spike-results.json")
+
+
+def save() -> None:
+    OUT.write_text(json.dumps(RESULTS, indent=2) + "\n")
 
 
 def main(argv=None) -> int:
@@ -359,7 +393,14 @@ def main(argv=None) -> int:
     parser.add_argument("--steps", type=int, default=6, help="timed LoRA steps per setting")
     parser.add_argument("--budget", type=float, default=45,
                         help="minutes: skip bigger LoRA settings that would run past this")
+    parser.add_argument("--resume", action="store_true",
+                        help="keep the stages already measured in --out, run only the rest")
     args = parser.parse_args(argv)
+
+    global OUT
+    OUT = Path(args.out)
+    if args.resume and OUT.exists():
+        RESULTS["stages"] = json.loads(OUT.read_text()).get("stages", {})
 
     steps = 2 if args.quick else args.steps
     RESULTS["machine"] = machine()
@@ -387,6 +428,7 @@ def main(argv=None) -> int:
             if used + estimate > args.budget:
                 RESULTS["stages"][name] = {"skipped": f"estimated {estimate:.1f} min, "
                                            f"{used:.1f} of {args.budget:g} min used"}
+                save()
                 log(f"\n== {name}: skipped (estimated {estimate:.1f} min)")
                 continue
         # bfloat16 can be ~50x slower on CPUs without native bf16 maths: time only 2 steps of it
@@ -396,15 +438,15 @@ def main(argv=None) -> int:
             per_token = result["seconds_per_step"] / (batch * seq_len)
 
     RESULTS["total_minutes"] = round((time.perf_counter() - total) / 60, 1)
-    Path(args.out).write_text(json.dumps(RESULTS, indent=2) + "\n")
+    save()
     log(f"\nDone in {RESULTS['total_minutes']} min. Results: {args.out}")
     log("\nSummary (seconds per step -> minutes for 100 / 200 steps):")
     for name, result in RESULTS["stages"].items():
         if "seconds_per_step" in result:
             log(f"  {name}: {result['seconds_per_step']} s -> {result['minutes_for_100_steps']} / "
                 f"{result['minutes_for_200_steps']} min, peak {result.get('peak_mb')} MB")
-        elif "error" in result:
-            log(f"  {name}: ERROR {result['error']}")
+        elif "error" in result or "killed" in result:
+            log(f"  {name}: {'ERROR ' + result['error'] if 'error' in result else 'KILLED ' + result['killed']}")
     return 0
 
 
