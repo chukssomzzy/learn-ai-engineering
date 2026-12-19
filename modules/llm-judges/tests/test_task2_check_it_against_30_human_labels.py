@@ -9,6 +9,13 @@ from course.testing import expect, fail
 TABLE = {"good": {"good": 19, "bad": 3}, "bad": {"good": 1, "bad": 7}}
 # A judge that says "good" to everything, on 20 good and 10 bad answers.
 ALWAYS_GOOD = {"good": {"good": 20, "bad": 10}, "bad": {"good": 0, "bad": 0}}
+# Checks of other sizes, so a function that divides by 30 instead of the table's total shows.
+TABLE_20 = {"good": {"good": 11, "bad": 2}, "bad": {"good": 3, "bad": 4}}
+TABLE_10 = {"good": {"good": 5, "bad": 1}, "bad": {"good": 1, "bad": 3}}
+
+
+def total(table):
+    return sum(table["good"].values()) + sum(table["bad"].values())
 
 
 def test_judge_all():
@@ -74,6 +81,17 @@ def test_agreement():
     expect(close(got, 26 / 30),
            f"agreement() gave {got!r} for the table {TABLE}, but it should be 26 / 30 = 0.867: "
            "good-good plus bad-bad, over all four cells.", see=TRUST)
+    for table in (TABLE_20, TABLE_10):
+        got = run(s, "agreement", table, task="Task 2", see=TASK2)
+        agree = table["good"]["good"] + table["bad"]["bad"]
+        if close(got, agree / 30):
+            fail(f"agreement() gave {got:.3f} for a table of {total(table)} answers ({table}): "
+                 f"that's {agree} / 30. Divide by this table's own total, all four cells added up, "
+                 "not by 30: a live run judges 10 answers.", see=TRUST)
+        expect(close(got, ref_agreement(table)),
+               f"agreement() gave {got!r} for the table {table}, but it should be {agree} / "
+               f"{total(table)} = {ref_agreement(table):.3f}: good-good plus bad-bad, over all four "
+               "cells.", see=TRUST)
 
 
 def test_kappa():
@@ -104,6 +122,13 @@ def test_kappa():
            f"26 / 30; expected is 22/30 × 20/30 + 8/30 × 10/30 = {expected:.3f}; kappa is "
            "(observed - expected) / (1 - expected). P(judge good) is the \"good\" row's total over "
            "all; P(human good) is the \"good\" column's.", see=KAPPA)
+    for table in (TABLE_20, TABLE_10):
+        got = run(s, "kappa", table, task="Task 2", see=TASK2)
+        want = ref_kappa(table)
+        expect(close(got, want),
+               f"kappa() gave {got!r} for a table of {total(table)} answers ({table}), but it "
+               f"should be {want:.3f}. Work every share out of this table's own total, all four "
+               "cells added up, never a fixed 30: a live run judges 10 answers.", see=KAPPA)
 
 
 def test_disagreements():
