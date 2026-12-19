@@ -56,6 +56,11 @@ the query rewriting. In the last required task you rewrite the questions with
 a real model: you'll need a free key of your own, or Ollama, which runs a
 small model with no key (see Task 6).
 
+It's a long module: plan on about an hour of reading and a few hours for the
+tasks, some of it waiting while your computer embeds the lessons. Two sections
+are marked **Optional reading**: background for later, which no task or quiz
+question needs. Skip them on a first pass.
+
 This module builds on *Retrieval-augmented generation (RAG)* (the chunker and
 the search) and *Evals 1: test sets and metrics* (the test set, the dev and
 held-out split, the metrics and the flips). Start the module now, so your files
@@ -428,6 +433,8 @@ cruder version of that context: the author already wrote it.
 
 ### Parent and child chunks
 
+*Optional reading: no task or quiz question needs it.*
+
 Small chunks are found more precisely; big chunks give the model more to answer
 from. **Parent and child** chunking does both: you index small **child** chunks
 (a few sentences each), and each remembers the bigger **parent** it came from
@@ -448,27 +455,50 @@ that share words with the question, and the rarer the shared word, the more it
 counts. The standard scoring for that is **BM25** ("best match 25"). Search
 engines like Elasticsearch and Lucene use it by default.
 
-BM25 gives each chunk a score for a query. For each word of the query that's
-in the chunk, it adds:
+BM25 gives each chunk a score for a query: for each word of the query that's
+in the chunk, it adds a number, bigger when that word tells more. It's built
+from a few counts, all made once, before any search:
+
+- `n`: how many chunks there are.
+- `df` (**document frequency**), for one word: how many chunks contain it.
+- `tf` (**term frequency**), for one word and one chunk: how many times the
+  word is in that chunk.
+- `length`, for one chunk: how many words it has. `average`: the average
+  length of all the chunks.
+
+It puts them together in three steps.
+
+1. **How rare is the word?** A word that's in every chunk ("the", "git") tells
+   you nothing; a word in few chunks tells you a lot. That's the **inverse
+   document frequency**:
+
+   ```
+   IDF = ln(1 + (n − df + 0.5) / (df + 0.5))
+   ```
+
+   `ln` is the natural logarithm, `math.log()` in Python. It grows more and
+   more slowly, so a word in 1 chunk out of 300 counts more than a word in 10,
+   but not 10 times more. The `1 +` inside keeps it above 0, even for a word in
+   every chunk (the original formula could go negative).
+2. **How often is it in this chunk?** More is better, with diminishing
+   returns: the second "stash" adds less than the first. `k1` sets how fast it
+   levels off (k1 = 0 counts only whether the word is there):
+
+   ```
+   tf × (k1 + 1) / (tf + k1)
+   ```
+
+3. **How long is this chunk?** A long chunk contains more words just by being
+   long, so its counts are scaled down: the `k1` at the bottom of step 2 is
+   multiplied by `1 − b + b × length / average`, which is more than 1 for a
+   chunk longer than the average, and less than 1 for a shorter one. `b = 1`
+   scales fully, `b = 0` not at all.
+
+All together, each word of the query that's in the chunk adds:
 
 ```
-IDF(word) × tf × (k1 + 1) / (tf + k1 × (1 − b + b × length / average))
+IDF × tf × (k1 + 1) / (tf + k1 × (1 − b + b × length / average))
 ```
-
-Three ideas are in there:
-
-- **Term frequency** (`tf`): how many times the word is in this chunk. More is
-  better, but with diminishing returns: the second "stash" adds less than the
-  first, and `k1` sets how fast it levels off (k1 = 0 counts only whether the
-  word is there).
-- **Inverse document frequency** (IDF): a word that's in every chunk ("the",
-  "git") tells you nothing; a word in few chunks tells you a lot. With `n`
-  chunks, `df` of which contain the word:
-  `IDF = ln(1 + (n − df + 0.5) / (df + 0.5))`. The `1 +` inside keeps it above
-  0, even for a word in every chunk (the original formula could go negative).
-- **Length normalisation** (`b`): a long chunk contains more words just by
-  being long, so its counts are scaled down, by its length over the average
-  length. `b = 1` scales fully, `b = 0` not at all.
 
 You'll use k1 = 1.5 and b = 0.75: conventional defaults, not magic numbers.
 b = 0.75 is everywhere; for k1, Python's `rank_bm25` package uses 1.5, and
@@ -477,7 +507,12 @@ bigger test set you could tune them like anything else.
 
 A word is a run of lower-case letters and digits: `tokenize()`, ready-made in
 your file, cuts a text that way. `git reset --hard` gives
-`['git', 'reset', 'hard']`.
+`['git', 'reset', 'hard']`. It's deliberately simple, and that costs matches:
+there's no **stemming**, so `stashed` and `stash` are two different words; the
+punctuation goes, so `tmp_path` becomes `tmp` and `path`, and `--abort` just
+`abort`; and common words like `the` stay in (their IDF is low, so they add
+little). Real search engines run an **analyzer** instead, which can reduce
+words to their stems, drop common words, and keep code names whole.
 
 ### BM25 on three documents
 
@@ -511,6 +546,8 @@ the same with your own code:
 ```
 
 ### BM25 in Postgres
+
+*Optional reading: no task or quiz question needs it.*
 
 In production you rarely write BM25 yourself. If your chunks live in Postgres
 (as in *Vector databases*), its built-in **full-text search** does the keyword
@@ -752,6 +789,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `NotImplementedError` | A function you call isn't written yet. The traceback's last `File` line names it. |
 | `TypeError: vector_search() missing 1 required positional argument: 'k'` | Pass all three: `search_fn(index, question, k)`. |
 | `ValueError: too many values to unpack (expected 2)` | You unpacked chunks as `(score, chunk)` pairs. Only `search()` gives pairs; your searches give chunks. |
+| `TypeError: '<' not supported between instances of 'dict' and 'dict'` | You sorted `(score, chunk)` pairs, and two scores tied, so Python compared the chunks. Sort the positions by score instead: `sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)` (Task 4, step 3). |
 | `KeyError: 'bm25'` | `bm25_search` needs `index["bm25"]`, which only the Task 4 indexes have: `index["bm25"] = bm25_index(index["chunks"])`. |
 | `NameError: name 'index' is not defined` (or `'dev'`) | You restarted the prompt, so the names you typed earlier are gone. Type the task's setup lines again. |
 | `httpx.ConnectError: [Errno 111] Connection refused` | In Task 6: nothing is listening there. Is the fake model running in your second terminal? (The `Errno` number varies: 61 on a Mac.) |
@@ -989,13 +1027,16 @@ Write two functions.
        line of its section).
    - At the end, add the last section the same way.
 2. `chunk_sections(lesson, max_chars=SECTION_CHARS, header=False)`:
+   - Keep two lists, side by side: `texts`, the chunks' texts, and
+     `headings`, the heading of each text's section.
    - For each `(heading, text)` of `split_sections(lesson)`: if the text has at
      most `max_chars` characters, it's one piece; if it's longer, its pieces
-     are `pack(split_sentences(text), max_chars, " ")`. Keep each piece with
-     its heading.
-   - `chunks = make_chunks(lesson, pieces)`. With `header=True`, give each
-     chunk `chunk["header"] = lesson["title"] + SEPARATOR + heading`, with the
-     heading of its own section.
+     are `pack(split_sentences(text), max_chars, " ")`. For each piece, add the
+     piece to `texts`, and the section's heading to `headings`.
+   - `chunks = make_chunks(lesson, texts)` (it takes plain texts). With
+     `header=True`, go through the chunks and their headings together,
+     `for chunk, heading in zip(chunks, headings):`, and give each chunk
+     `chunk["header"] = lesson["title"] + SEPARATOR + heading`.
    - Give back the chunks.
 
 Try them:
@@ -1009,6 +1050,8 @@ uv run python -i work/llm-retrieval-tuning/tune.py
 ...           "text": "# A sample lesson\n\nThe intro.\n\n## Saving work\n\nCommit often.\n\n```bash\n# a comment, not a heading\ngit commit\n```\n\n## Undoing work\n\nUse git revert."}
 >>> split_sections(sample)
 [('A sample lesson', '# A sample lesson\n\nThe intro.'), ('Saving work', '## Saving work\n\nCommit often.\n\n```bash\n# a comment, not a heading\ngit commit\n```'), ('Undoing work', '## Undoing work\n\nUse git revert.')]
+>>> [chunk["header"] for chunk in chunk_sections(sample, header=True)]
+['A sample lesson › A sample lesson', 'A sample lesson › Saving work', 'A sample lesson › Undoing work']
 >>> undo = next(lesson for lesson in load_lessons() if lesson["slug"] == "git-undo")
 >>> chunks = chunk_sections(undo, header=True)
 >>> chunks[8]["id"], chunks[8]["header"]
@@ -1039,15 +1082,17 @@ again.)
 
 - **Sections fixed `q15`**: `## Your own kind of error` is one chunk now, the
   phrase and the example together. They broke three others at recall@5.
-- **The first place got much better.** recall@1 went from 0.31 to 0.54 with
-  headers, and MRR from 0.51 to 0.64: when the search finds the right chunk,
-  it now usually finds it first. The header helped on its own: the same chunks,
-  with headers, gained at recall@1 and MRR.
+- **The first place may have got better.** recall@1 went from 0.31 to 0.54
+  with headers (3 more of the 13 questions found first), and MRR from 0.51 to
+  0.64. The headers alone account for one of those questions (sections
+  without them: 0.46). One question is noise until more questions say
+  otherwise, so read it as a hypothesis: a header tells the search what a
+  chunk is about.
 - **Still no real change**, at recall@5. The baseline finds 11 of the 13, so
-  there's little room to gain there (see *A real gain, or noise?*), while MRR
-  shows the order getting better. You'll keep sections with headers for the
-  next tasks: they're the best on MRR, and in Task 5 the reranker reads them.
-  That's a judgement, and the held-out set will test it.
+  there's little room to gain there (see *A real gain, or noise?*). You'll keep
+  sections with headers for the next tasks: they have the best MRR so far, and
+  in Task 5 the reranker reads them. That's a judgement, and the held-out set
+  will test it.
 
 Check, commit and push:
 
@@ -1075,8 +1120,15 @@ Write BM25 by hand, and fuse it with vector search. Five short functions.
    with `idf = math.log(1 + (n - df + 0.5) / (df + 0.5))`. The `set` counts a
    word that's twice in the query once.
 3. `bm25_search(index, question, k)`: score every chunk with
-   `bm25_scores(index["bm25"], question)`, sort the chunks by score, highest
-   first, leave out the ones that score 0, and give back the first `k`.
+   `scores = bm25_scores(index["bm25"], question)`, sort the chunks by score,
+   highest first, leave out the ones that score 0, and give back the first
+   `k`. The scores are in a list of their own, so sort the chunks' **positions**
+   by their scores:
+   `order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)`,
+   then `[index["chunks"][i] for i in order if scores[i] > 0][:k]`. (Sorting
+   `(score, chunk)` pairs instead crashes as soon as two scores tie: Python
+   then compares the chunks, and can't put two dictionaries in order. Sorting
+   positions keeps tied chunks in their first order.)
 4. `rrf(rankings, k=RRF_K)` (see *Hybrid search: reciprocal rank fusion*): a
    dictionary `fused` of scores; for each ranking,
    `for rank, chunk_id in enumerate(ranking, start=1):` add `1 / (k + rank)` to
@@ -1132,12 +1184,16 @@ Both run on the sections with headers, so compare them with that line too
   words ("cancel a merge that went wrong"), and the lessons in the course's
   ("`git merge --abort`"): few rare words in common. BM25 shines on questions
   that name the exact thing: an error message, a command, a function name.
+- **Part of it may be the tokenizer.** `tokenize()` has no stemming, so a
+  question that says "stashing" never matches a lesson's "stash" (see
+  *Keyword search: BM25*). A stemmer would be the next experiment for BM25.
 - **Hybrid didn't beat vector search** on these chunks: MRR 0.59 against
-  0.64. Fusion helps when both searches are good in different places; here
-  BM25 mostly adds noise. That's a real finding about **this** data, not a
-  rule: on a corpus of code, logs or product names, hybrid often wins.
-- So the best first stage, on your evidence, is vector search on the sections
-  with headers. Task 5 builds on that.
+  0.64, a difference 13 questions can't tell from noise either. One likely
+  reason: fusion helps when both searches are good in different places, and
+  here BM25 is weak almost everywhere. That's a lead about **this** data, not
+  a rule: on a corpus of code, logs or product names, hybrid often wins.
+- So, on this thin evidence, vector search on the sections with headers stays
+  the first stage. Task 5 builds on that.
 
 Check, commit and push:
 
@@ -1150,8 +1206,10 @@ git push
 
 ### Task 5: Rerank
 
-Rerank the first stage's 20 candidates with the cross-encoder, keep the best,
-then score the held-out set, once. Write one function.
+Rerank the first stage's 20 candidates with the cross-encoder and keep the
+best; look at a question it still misses; pick your final pipeline; then score
+the held-out set, once. Write two functions: `rerank_search` first, and
+`final_choice` (two lines) when you've looked.
 
 `rerank_search(index, question, k, first_stage=vector_search)` (see
 *Reranking with a cross-encoder*):
@@ -1202,10 +1260,14 @@ Task 7 (optional) isn't written yet.
 ```
 
 The best recall@5 and MRR in the report (recall@1 ties with sections and a
-header), and still no real change: 2 fixed and 1 broken. `q06` is lost because the sections chunker already put its
-chunk outside the first stage's top 20, and the reranker can only reorder what
-it's given. Does the reranker need the sections? Try it on the baseline's
-chunks:
+header), and still no real change: 2 fixed and 1 broken.
+
+Does the reranker need the sections? Try it on the baseline's chunks. Open the
+prompt again (`exit()` first, if it's still open from before):
+
+```bash
+uv run python -i work/llm-retrieval-tuning/tune.py
+```
 
 ```python
 >>> dev, held_out = split(load_test_set())
@@ -1216,17 +1278,56 @@ chunks:
 (0.77, 0.45)
 ```
 
-Worse than the baseline without the reranker (0.85 and 0.51). The pieces work
-together: chunks that each hold one
-whole topic, with a header that says what it is, are what the reranker reads
-best.
+Lower than the baseline without the reranker (0.85 and 0.51), by one question
+at recall@5: a lead, not a result. One hypothesis: the reranker reads a whole
+topic with a header that names it better than a chunk cut from the middle of
+one. Thirteen questions can't tell that from luck; more questions could.
 
-**Your final pipeline**: sections with headers, vector search for 20
+**Look at a miss.** Your reranked pipeline still misses one dev question at
+recall@5, `q06`. Before you pick anything, look at what it finds instead. At
+the same prompt:
+
+```python
+>>> index = final_index()
+>>> case = next(case for case in dev if case["id"] == "q06")
+>>> case["question"], case["lesson"], case["phrase"]
+('I ran git reset --hard and lost a commit. How do I get it back?', 'git-undo', "Git's flight recorder")
+>>> show(rerank_search(index, case["question"], 5))
+1. git-undo#2           ## git reset --hard moves the pointer
+2. git-undo#22          ### Task 2: Rescue the secret sauce
+3. git-undo#18          ## Your project
+4. git-undo#13          Run:
+5. git-undo#21          You're still inside
+>>> first_relevant_rank(vector_search(index, case["question"], 50), case)
+22
+```
+
+The right lesson, the wrong sections. The question names what went wrong
+(`reset --hard`, a lost commit), and the section about `reset --hard` comes
+first. The answer is in the section *The reflog: Git's flight recorder*, and
+the first stage ranks it 22nd: the reranker only reads the top 20, so it never
+saw it. Two hypotheses you could test next: more candidates for the reranker,
+or a query in the answer's words, like "git reflog" (Task 6 tries that). Each
+miss you read like this suggests the next experiment.
+
+**Pick your final pipeline.** Write the second function:
+
+`final_choice()`: give back the name of the experiment you pick, exactly as
+the report writes it (`"baseline"`, `"sections + header"`, `"hybrid"`...), and
+one line on why: `return "...", "..."`. Nothing beat the noise, so weigh what
+you have: which line is best or tied on each measure, whether each part has a
+reason you can state, and what published work says. Write the reason for
+someone reading `results.json` later, you included. `tune.py --held-out`
+scores the pipeline you pick, records your choice and your reason, and Task 6
+runs on it too.
+
+This lesson picks `"rerank"`: sections with headers, vector search for 20
 candidates, the reranker for the top 5. Not because it beat the noise (nothing
-did), but because it's the best on every measure of the dev set, each part has
-a reason that you can state, and published work points the same way. The
-held-out set is where that judgement meets questions you've never tuned on.
-**Score it, once**:
+did), but because it's the best or tied on every measure of the dev set, each
+part has a reason you can state, and published work points the same way. The
+outputs below and in Task 6 are for that pick: with another, your `final`
+lines will differ, and that's fine. The held-out set is where your judgement
+meets questions you've never tuned on. **Score it, once**:
 
 ```bash
 uv run python work/llm-retrieval-tuning/tune.py --held-out
@@ -1234,6 +1335,7 @@ uv run python work/llm-retrieval-tuning/tune.py --held-out
 
 ```
 The held-out set: 13 questions with a lesson, scored once
+Your final pipeline: rerank
 
 baseline           recall@5 0.62 ± 0.13   recall@1 0.15   MRR 0.35
 final              recall@5 0.85 ± 0.10   recall@1 0.46   MRR 0.62
@@ -1244,7 +1346,7 @@ final              recall@5 0.85 ± 0.10   recall@1 0.46   MRR 0.62
 
 - **The held-out baseline is lower** than the dev one (0.62 against 0.85): a
   different 13 questions, and the noise you've been measuring all along.
-- **The same direction**: the final pipeline gained on every measure, on
+- **The same direction**: the reranked pipeline gained on every measure, on
   questions it was never tuned on. 4 fixed and 1 broken is still no real
   change (`coin_chance(4, 1)` is 0.375), so 26 questions in all can't prove
   it. The honest summary: "promising, not proven; we need more questions". On
@@ -1296,7 +1398,8 @@ uv run python -i work/llm-retrieval-tuning/tune.py
 ```
 
 The fake sends the second one in quotes, and your code took them off. Now
-rewrite every dev question, and measure the final pipeline with and without:
+rewrite every dev question, and measure your final pipeline (the one
+`final_choice()` picks) with and without:
 
 ```bash
 uv run python work/llm-retrieval-tuning/tune.py --rewrite
@@ -1320,7 +1423,8 @@ rewritten          recall@5 0.92 ± 0.07   recall@1 0.69   MRR 0.81
 The first request was rate-limited, and `chat()` waited and tried again.
 (Started the fake earlier and already ran this? Then the 429 was used up, and
 you won't see that line.) The rewritten queries put the right chunk first more
-often: recall@1 from 0.54 to 0.69. Look at why: `git merge --abort`, `git
+often: recall@1 from 0.54 to 0.69, two questions, so a lead rather than proof.
+Look at why: `git merge --abort`, `git
 stash`, `isinstance`. The model wrote the **answer's** words into the query,
 words the learner didn't know. That's the strength of rewriting, and its
 risk: a model that knows the wrong answer searches for it.
@@ -1461,7 +1565,7 @@ your code runs on, so Ollama must run **there**:
 This task is **optional**: the module is complete without it, and finishing it
 earns a ⭐ on your progress page.
 
-Run your final pipeline with another embedding model,
+Run the reranked pipeline with another embedding model,
 `sentence-transformers/all-MiniLM-L6-v2` (`SECOND_MODEL` in your file), and
 compare it with the reranked pipeline on bge (see *Choosing an embedding
 model*). Write one function.
@@ -1486,9 +1590,9 @@ second model       recall@5 0.92 ± 0.07   recall@1 0.54   MRR 0.67
                    compared with rerank
 ```
 
-The same questions found, nearly the same MRR: with a reranker on top, the
-first stage's model matters less, as long as it gets the right chunk into the
-20. Check, commit and push:
+The same questions found, nearly the same MRR. A hypothesis, from 13
+questions: with a reranker on top, the first stage's model matters less, as
+long as it gets the right chunk into the 20. Check, commit and push:
 
 ```bash
 uv run course check llm-retrieval-tuning

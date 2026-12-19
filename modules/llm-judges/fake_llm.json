@@ -508,12 +508,12 @@
       "when": {
         "response_format_type": "json_schema",
         "last_user": "I ran git reset --hard and lost a commit. How do I get it back?",
-        "any_message": "Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps reflog entries for 90 days, so you have plenty of time."
+        "any_message": "Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps the reflog entry of a lost commit for 30 days by default, so you have plenty of time."
       },
       "reply": {
         "json": {
           "verdict": "bad",
-          "reason": "Adds a claim no extract makes: that Git keeps reflog entries for 90 days."
+          "reason": "Adds a claim no extract makes: that Git keeps the reflog entry of a lost commit for 30 days."
         }
       }
     },
@@ -1472,7 +1472,7 @@
         "last_user": "Question: I ran git reset --hard and lost a commit. How do I get it back?"
       },
       "reply": {
-        "text": "Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps reflog entries for 90 days, so you have plenty of time."
+        "text": "Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps the reflog entry of a lost commit for 30 days by default, so you have plenty of time."
       }
     },
     {

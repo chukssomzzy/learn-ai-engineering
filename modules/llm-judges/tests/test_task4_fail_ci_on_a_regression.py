@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -13,7 +14,7 @@ from course.testing import expect, expect_no_keys_committed, fail, git, git_ok, 
 
 WORKFLOW_FILE = ".github/workflows/evals.yml"
 BASELINE_FILE = "work/llm-judges/baseline.json"
-FAKE_URLS = ("http://127.0.0.1:8100/v1", "http://localhost:8100/v1")
+FAKE_PORT = 8100  # the fake model's port, unless the workflow starts it with --port
 
 
 def test_regressions():
@@ -201,13 +202,29 @@ def steps_of(data):
     return job, steps
 
 
+def run_lines(step):
+    """The lines of a step's `run:`, with comments, blank lines and backslash line breaks taken out."""
+    text = str(step.get("run") or "").replace("\\\n", " ")
+    lines = (re.sub(r"(^|\s)#.*$", "", line).strip() for line in text.splitlines())
+    return [line for line in lines if line]
+
+
 def find(steps, test):
-    return next((i for i, step in enumerate(steps) if test(step)), None)
+    """Where the first step that passes test is: (step, 0), so it sorts with find_line's."""
+    return next(((i, 0) for i, step in enumerate(steps) if test(step)), None)
 
 
-def runs(step, *words):
-    command = str(step.get("run") or "")
-    return all(word in command for word in words)
+def find_line(steps, *words):
+    """Where the first `run:` line holding all these words is: (step, line), or None."""
+    for i, step in enumerate(steps):
+        for j, line in enumerate(run_lines(step)):
+            if all(word in line for word in words):
+                return i, j
+    return None
+
+
+def truthy(value):
+    return value not in (None, False, "false", "False", 0, "")
 
 
 def test_workflow_runs_the_gate():
@@ -216,8 +233,8 @@ def test_workflow_runs_the_gate():
     on = data.get("on", data.get(True))  # YAML 1.1 reads a bare `on` as True
     pushed = on == "push" or (isinstance(on, list) and "push" in on) or (isinstance(on, dict) and "push" in on)
     expect(pushed,
-           f"{WORKFLOW_FILE} doesn't run on push. Start it with `on:` and, under it, `push:`, so "
-           "every push runs the gate.", see=WORKFLOW)
+           f"{WORKFLOW_FILE} doesn't run on push. Start it with `on:` and, under it, `push:` and "
+           "`pull_request:`, so every push runs the gate.", see=WORKFLOW)
     job, steps = steps_of(data)
     checkout = find(steps, lambda st: str(st.get("uses", "")).startswith("actions/checkout@"))
     expect(checkout is not None,
@@ -227,12 +244,12 @@ def test_workflow_runs_the_gate():
     expect(setup is not None,
            "The workflow never installs uv. Add the step `- uses: astral-sh/setup-uv@v6`, with "
            "`python-version: \"3.12\"`, as in your check.yml.", see=WORKFLOW)
-    install = find(steps, lambda st: runs(st, "uv sync"))
+    install = find_line(steps, "uv sync")
     expect(install is not None,
            "The workflow never installs the course's packages. Add a step that runs "
            "`uv sync --frozen`.", see=WORKFLOW)
-    start = find(steps, lambda st: runs(st, "fake-llm", "llm-judges", "--background"))
-    if start is None and find(steps, lambda st: runs(st, "fake-llm", "llm-judges")) is not None:
+    start = find_line(steps, "fake-llm", "llm-judges", "--background")
+    if start is None and find_line(steps, "fake-llm", "llm-judges") is not None:
         fail("The workflow starts the fake model without --background, so that step would wait "
              "forever for Ctrl+C. Run `uv run --no-sync course fake-llm llm-judges --background`.",
              see=WORKFLOW)
@@ -240,20 +257,38 @@ def test_workflow_runs_the_gate():
            "The workflow never starts the fake model. Add a step that runs "
            "`uv run --no-sync course fake-llm llm-judges --background` before the gate.",
            see=WORKFLOW)
-    gate_step = find(steps, lambda st: runs(st, "work/llm-judges/gate.py"))
-    expect(gate_step is not None,
+    gate_at = find_line(steps, "work/llm-judges/gate.py")
+    expect(gate_at is not None,
            "The workflow never runs the gate. Add a step that runs "
            "`uv run --no-sync python work/llm-judges/gate.py`.", see=WORKFLOW)
-    expect(checkout < install < start < gate_step and setup < install,
-           "The workflow's steps are in the wrong order. Steps run top to bottom: check out, set "
-           "up uv, install, start the fake model, then the gate.", see=WORKFLOW)
-    step = steps[gate_step]
-    expect("--save" not in str(step.get("run")),
+    expect(checkout < install < start < gate_at and setup < install,
+           "The workflow's steps are in the wrong order. Steps run top to bottom: check out "
+           "(actions/checkout), set up uv (astral-sh/setup-uv), install (`uv sync --frozen`), "
+           "start the fake model, then the gate. Starting the fake model and running the gate in "
+           "one `run:` is fine too, with the fake-llm line first.", see=WORKFLOW)
+    step = steps[gate_at[0]]
+    line = run_lines(step)[gate_at[1]]
+    after = line[line.index("work/llm-judges/gate.py"):]
+    expect("--save" not in after,
            "The workflow runs gate.py --save, which overwrites the baseline and always passes. "
            "In CI, run plain `gate.py`: it compares with the committed baseline.", see=GATES)
-    expect(not step.get("continue-on-error") and "|| true" not in str(step.get("run")),
-           "The gate's step ignores its failure (continue-on-error or `|| true`), so a regression "
-           "would never fail CI. Remove that: the step's exit code IS the gate.", see=GATES)
+    expect("||" not in after,
+           "The gate's step ignores its failure: `||` after gate.py runs the command after it "
+           "whenever the gate fails, and the step passes. A regression would never fail CI. "
+           "Remove it: the step's exit code IS the gate.", see=GATES)
+    expect("|" not in after,
+           "The gate's output goes through a pipe (`gate.py | ...`). The step's exit code is then "
+           "the last command's in the pipe, not the gate's, so a regression could pass. Run "
+           "gate.py on its own line.", see=GATES)
+    expect(not any(re.search(r"\bexit\s+0\b", text) for text in run_lines(step)),
+           "The gate's step runs `exit 0`, which says \"passed\" whatever the gate found. Remove "
+           "it: the step's exit code must be the gate's.", see=GATES)
+    expect(not truthy(step.get("continue-on-error")),
+           "The gate's step has `continue-on-error`, so GitHub marks the run green even when the "
+           "gate fails. Remove that line: the step's exit code IS the gate.", see=GATES)
+    expect(not truthy(job.get("continue-on-error")),
+           "The workflow's job has `continue-on-error`, so a failed gate never fails the run. "
+           "Remove that line: the gate's exit code must fail CI.", see=GATES)
     expect(step.get("if") in (None, "success()"),
            "The gate's step has an `if:`. Leave it out, so the gate runs on every push.",
            see=WORKFLOW)
@@ -262,10 +297,20 @@ def test_workflow_runs_the_gate():
         if isinstance(scope, dict):
             env.update(scope)
     url = str(env.get("LLM_BASE_URL", "")).rstrip("/")
-    expect(url in FAKE_URLS,
+    started = run_lines(steps[start[0]])[start[1]]
+    port = re.search(r"--port[= ]+(\d+)", started)
+    port = int(port.group(1)) if port else FAKE_PORT
+    fakes = (f"http://127.0.0.1:{port}/v1", f"http://localhost:{port}/v1")
+    other = re.fullmatch(r"http://(127\.0\.0\.1|localhost):(\d+)/v1", url)
+    if other and int(other.group(2)) != port:
+        fail(f"The workflow starts the fake model on port {port}, but LLM_BASE_URL is {url}, "
+             f"port {other.group(2)}: the gate would ask a port where nothing is listening. Use "
+             f"LLM_BASE_URL: http://127.0.0.1:{port}/v1 (or leave --port out, and use 8100 in "
+             "both).", see=WORKFLOW)
+    expect(url in fakes,
            f"The gate's step has LLM_BASE_URL {env.get('LLM_BASE_URL')!r}. In CI there's no .env "
            "(Git ignores it), so set the three settings in the workflow's `env:`, pointing at the "
-           "fake model it started: LLM_BASE_URL: http://127.0.0.1:8100/v1.", see=WORKFLOW)
+           f"fake model it started: LLM_BASE_URL: {fakes[0]}.", see=WORKFLOW)
     expect(env.get("LLM_API_KEY") == "course-test-key" and env.get("LLM_MODEL") == "course-model",
            "Set LLM_API_KEY: course-test-key and LLM_MODEL: course-model in the workflow's `env:`, "
            "next to LLM_BASE_URL: the fake model's settings, which are no secret.", see=WORKFLOW)
@@ -274,8 +319,10 @@ def test_workflow_runs_the_gate():
 def test_workflow_holds_no_secrets():
     """the workflow uses no secrets: the fake model needs none"""
     text, _ = read_workflow()
-    expect("secrets." not in text,
-           f"{WORKFLOW_FILE} uses a secret (`secrets.`). The gate runs on the fake model, which "
-           "needs no key: take the secret out. Real-model evals run by hand (`uv run course "
-           "live`), never in this gate.", see=GATES)
+    # Only a ${{ ... secrets ... }} expression uses one: the word in a comment is harmless.
+    used = re.search(r"\$\{\{[^}]*\bsecrets\b[^}]*\}\}", text)
+    if used:
+        fail(f"{WORKFLOW_FILE} uses a secret (`{used.group(0)}`). The gate runs on the fake model, "
+             "which needs no key: take the secret out. Real-model evals run by hand (`uv run "
+             "course live`), never in this gate.", see=GATES)
     expect_no_keys_committed(paths=[".github"], see=GATES)
