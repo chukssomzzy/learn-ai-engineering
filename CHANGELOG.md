@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.14.0...v0.15.0) (2026-12-19)
+
+
+### Features
+
+* **llm-agent-frameworks:** module 39, Agent frameworks: the research agent in LangGraph, a supervisor team and human approval ([#74](https://github.com/chukssomzzy/learn-ai-engineering/issues/74)) ([76d51c6](https://github.com/chukssomzzy/learn-ai-engineering/commit/76d51c61b677be9f0fc113b059c1dd05d709f8c8))
+* **llm-agents:** module 37, Agents from scratch: a research agent over the lessons, and an agent eval ([#72](https://github.com/chukssomzzy/learn-ai-engineering/issues/72)) ([ca30825](https://github.com/chukssomzzy/learn-ai-engineering/commit/ca3082524bb87192cd2531f04f3c43361ad1011e))
+* **llm-judges:** module 36, Evals 2: an LLM judge checked against human labels, A/B tests and a CI regression gate ([#71](https://github.com/chukssomzzy/learn-ai-engineering/issues/71)) ([f34752f](https://github.com/chukssomzzy/learn-ai-engineering/commit/f34752f6cf98e2517564ff3394bf0a29de169573))
+* **llm-mcp:** module 38, MCP: the course search as an MCP server, called from an agent ([#73](https://github.com/chukssomzzy/learn-ai-engineering/issues/73)) ([63ca30e](https://github.com/chukssomzzy/learn-ai-engineering/commit/63ca30e58dae72312ba12e5792c0e532f014925a))
+
 ## [0.14.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.13.0...v0.14.0) (2026-12-19)
 
 
