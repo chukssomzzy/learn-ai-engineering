@@ -113,47 +113,6 @@ def test_text_answer_ends_the_run_too():
            "look at the message, so the call that answers counts too.", see=STOPPING)
 
 
-def test_spots_a_repeat_that_isnt_the_last_call():
-    """run_agent() never runs a call it made before, even with another call in between (A, B, A)"""
-    a = agent()
-    first = {"name": "search_lessons", "arguments": {"query": "git stash"}}
-    other = {"name": "search_lessons", "arguments": {"query": "git stash pop"}}
-    script = {"rules": [
-        {"when": {"has_response_format": True}, "reply": {"json": {"steps": ["Search.", "Answer."]}}},
-        {"when": {"has_tools": True, "message_count": 3}, "reply": {"tool_calls": [first]}},
-        {"when": {"has_tools": True, "message_count": 5}, "reply": {"tool_calls": [other]}},
-        {"when": {"has_tools": True, "message_count": 7}, "reply": {"tool_calls": [first]}},
-        {"when": {"has_tools": True, "message_count": 9},
-         "reply": {"tool_calls": [{"name": "final_answer", "arguments": {"answer": "Use git stash."}}]}},
-    ], "default": {"text": "Use git stash."}}
-    searches = []
-    real = a.FUNCTIONS["search_lessons"]
-
-    def counting(*args, **kwargs):
-        searches.append(kwargs or args)
-        return real(*args, **kwargs)
-
-    a.FUNCTIONS["search_lessons"] = counting
-    try:
-        with fake(script):
-            state = run(a, "run_agent", "How do I stash?", task="Task 4", see=TASK4)
-    finally:
-        a.FUNCTIONS["search_lessons"] = real
-    expect_state(state, "for a run that searches A, then B, then A again", TASK4)
-    if len(searches) > 2:
-        fail("The model searched for \"git stash\", then \"git stash pop\", then \"git stash\" "
-             f"again, and run_agent() ran {len(searches)} searches. The third is a repeat of the "
-             "first, even with another call in between: is_repeat() should look through every "
-             "step, not just the last one.", see=REPEATS)
-    expect(len(state["steps"]) == 3 and state["steps"][2]["result"] == {"error": a.REPEATED},
-           f"The state's steps are {short([s['tool'] for s in state['steps']])}. The third call "
-           "repeats the first: record it as a step, with {\"error\": REPEATED} as its result.",
-           see=REPEATS)
-    expect(state["status"] == "done" and state["answer"] == "Use git stash.",
-           f"After final_answer, \"status\" should be \"done\" and \"answer\" 'Use git stash.', but "
-           f"they're {state['status']!r} and {short(state['answer'])}.", see=STOPPING)
-
-
 def test_gives_up_at_the_step_limit_and_spots_repeats():
     """run_agent() gives up at the step limit, and never runs a repeated call again (t11, run 3)"""
     a = agent()
@@ -200,3 +159,45 @@ def test_gives_up_at_the_step_limit_and_spots_repeats():
     expect(len(state["steps"]) == a.MAX_STEPS,
            f"The state has {len(state['steps'])} steps for 6 tool calls. A repeated call is still a "
            "step: record_step() it, with its error result.", see=REPEATS)
+
+
+def test_spots_a_repeat_that_isnt_the_last_call():
+    """run_agent() never runs a call it made before, even with another call in between (A, B, A)"""
+    a = agent()
+    first = {"name": "search_lessons", "arguments": {"query": "git stash"}}
+    other = {"name": "search_lessons", "arguments": {"query": "git stash pop"}}
+    script = {"rules": [
+        {"when": {"has_response_format": True}, "reply": {"json": {"steps": ["Search.", "Answer."]}}},
+        {"when": {"has_tools": True, "message_count": 3}, "reply": {"tool_calls": [first]}},
+        {"when": {"has_tools": True, "message_count": 5}, "reply": {"tool_calls": [other]}},
+        {"when": {"has_tools": True, "message_count": 7}, "reply": {"tool_calls": [first]}},
+        {"when": {"has_tools": True, "message_count": 9},
+         "reply": {"tool_calls": [{"name": "final_answer", "arguments": {"answer": "Use git stash."}}]}},
+    ], "default": {"text": "Use git stash."}}
+    searches = []
+    real = a.FUNCTIONS["search_lessons"]
+
+    def counting(*args, **kwargs):
+        searches.append(kwargs or args)
+        return real(*args, **kwargs)
+
+    a.FUNCTIONS["search_lessons"] = counting
+    try:
+        with fake(script):
+            state = run(a, "run_agent", "How do I stash?", task="Task 4", see=TASK4)
+    finally:
+        a.FUNCTIONS["search_lessons"] = real
+    expect_state(state, "for a run that searches A, then B, then A again", TASK4)
+    if len(searches) > 2:
+        fail("The model searched for \"git stash\", then \"git stash pop\", then \"git stash\" "
+             f"again, and run_agent() ran {len(searches)} searches. The third repeats the first, "
+             "even with another call in between. Before running a call, run_agent() should check "
+             "is_repeat(state, name, arguments), and is_repeat() should look through every step, "
+             "not just the last one.", see=REPEATS)
+    expect(len(state["steps"]) == 3 and state["steps"][2]["result"] == {"error": a.REPEATED},
+           f"The state's steps are {short([s['tool'] for s in state['steps']])}. The third call "
+           "repeats the first: record it as a step, with {\"error\": REPEATED} as its result.",
+           see=REPEATS)
+    expect(state["status"] == "done" and state["answer"] == "Use git stash.",
+           f"After final_answer, \"status\" should be \"done\" and \"answer\" 'Use git stash.', but "
+           f"they're {state['status']!r} and {short(state['answer'])}.", see=STOPPING)

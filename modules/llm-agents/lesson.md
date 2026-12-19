@@ -389,8 +389,9 @@ A loop needs a way out. An agent has three:
 3. **It goes round in circles.** See *Repeated calls*.
 
 There's a fourth way out, one you don't choose: **the model API fails**
-mid-run. A 429 after every retry, a 500, a dropped connection: `chat()` raises
-`AgentError`, and `run_agent` stops right there. The state lives inside
+mid-run. A 429 after every retry, or a 500: `chat()` raises `AgentError`. A
+dropped connection or a timeout raises an `httpx` error instead (see *Reading
+an error*). Either way, `run_agent` stops right there. The state lives inside
 `run_agent`, so it goes too: the steps so far, the trace, the model calls you
 paid for. In this project, let the error rise: the checks read it to tell you
 what went wrong. A real agent keeps what it has. Once the project is done, in
@@ -401,7 +402,7 @@ a copy of your agent (the checks expect the error to rise), the pattern is a
     try:
         for step in range(max_steps):
             ...  # the loop, as it is
-    except AgentError as err:
+    except (AgentError, httpx.HTTPError) as err:
         state["status"] = "error"
         state["error"] = str(err)
         return state
@@ -747,9 +748,9 @@ from `evals.py`, which imports the agent, `agent.AgentError: ...`):
 | `ModuleNotFoundError: No module named 'sentence_transformers'` | The retrieval packages aren't installed (a plain `uv sync` removes them). In the course folder: `uv sync --group retrieval`. |
 | `NameError: name 'state' is not defined` (or `'plan'`, `'records'`) | You restarted the prompt, so the names you typed earlier are gone. Type the example's first lines again. |
 
-An `AgentError` in the middle of a run ends `run_agent` there, and the state,
-with its trace, is lost with it. For how a real agent keeps it, see the end of
-*Stopping*.
+An `AgentError` (or an `httpx` error) in the middle of a run ends
+`run_agent` there, and the state, with its trace, is lost with it. For how a
+real agent keeps it, see the end of *Stopping*.
 
 ## Your project
 
@@ -1162,17 +1163,20 @@ your code runs on, so Ollama must run **there**:
    - **On your own computer** (Mac, Windows or Linux), use the normal
      installer from [ollama.com/download](https://ollama.com/download). It
      starts Ollama for you. On a Mac or Windows, open the Ollama app's
-     settings and move the context length slider to 16k. On Linux (or if
-     you'd rather), stop Ollama and run the command above in a terminal.
+     settings and move the context length slider up, to 16k or more. On
+     Linux, stop the Ollama the installer started
+     (`sudo systemctl stop ollama`), then run the command above in a
+     terminal.
 
    Why `OLLAMA_CONTEXT_LENGTH`? It's the context window, in tokens (*How LLMs
    work, for builders*). Ollama's default is only 4,096 tokens on most
    machines, and an agent's conversation grows with every step: one
    `read_lesson` result alone can be 8,000 tokens. When the conversation no
-   longer fits, Ollama drops its earliest messages without an error, so the
-   model can lose its task and its plan, and seem to wander. Ollama's guide
-   suggests at least 64,000 for agents; a bigger window needs more memory,
-   and 16,384 is enough for these two tasks.
+   longer fits, Ollama cuts it down to fit, without an error, so the model
+   can lose part of what it was told (its task, its plan) and seem to wander.
+   16,384 holds a plan, a few searches and one whole lesson. Ollama's own
+   guide suggests 64,000 or more for agents: use more if your machine has
+   the memory, since a bigger window needs more of it.
 2. Pull a small model: `ollama pull llama3.2:3b` (about 2.0 GB).
 3. In the `.env` at the top of the course folder (make it and check Git
    ignores it as in step 2, if you haven't yet):
