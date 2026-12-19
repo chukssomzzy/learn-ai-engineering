@@ -37,7 +37,7 @@ AGENT_STUBS = {
     "call_tool": _between(AGENT_STARTER, "async def call_tool(", "async def answer_all("),
     "answer_all": _between(AGENT_STARTER, "async def answer_all(", "async def run("),
     "run": _between(AGENT_STARTER, "async def run(", "# Task 3: lesson_list"),
-    "task3": "# Task 3: lesson_list and prompt_text go here.\n",
+    "task3": "# Task 3: lesson_list, lesson_resource and prompt_text go here.\n",
     "is_risky": "# Optional Task 5: is_risky goes here.\n",
 }
 
@@ -190,6 +190,10 @@ ANSWER_ALL = '''async def answer_all(session, client, model, tasks):
         if task.startswith("/plan "):
             topic = task.removeprefix("/plan ").strip()
             task = await prompt_text(session, "study_plan", {"topic": topic})
+        elif task.startswith("@"):
+            slug, _, question = task.removeprefix("@").partition(" ")
+            text = await lesson_resource(session, slug)
+            task = f"{question}\\n\\nThe lesson {slug}:\\n{text}"
         results.append(await run_agent(client, model, task, session, tools, system=system))
     return results
 
@@ -206,6 +210,11 @@ RUN = '''async def run(client, model, tasks):
 
 TASK3 = '''async def lesson_list(session):
     result = await session.read_resource("lessons://list")
+    return result.contents[0].text
+
+
+async def lesson_resource(session, slug):
+    result = await session.read_resource(f"lesson://{slug}")
     return result.contents[0].text
 
 

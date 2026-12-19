@@ -9,9 +9,21 @@ TOOLS = ("search_lessons", "read_lesson")
 RUN_IT = f"uv run course live {SLUG}"
 
 
-def asked_for_a_tool(call):
-    """True if this reply asked for a tool. The record's preview writes a tool call as
-    name(arguments); some providers say finish_reason "stop" even then."""
+FIRST = 2  # run_agent's first request for a task: the system message and the task
+
+
+def sent_a_result(call):
+    """True if this request carried a tool's result back to the model. run_agent starts a task
+    with 2 messages, and only adds more after a reply that asked for a tool: that reply, then
+    each tool's result. So 4 or more messages means the model asked, and your client answered,
+    whatever the reply's text or finish_reason said (a chatty model may write a long text
+    before its tool call, and some providers say "stop" even then)."""
+    return (call.get("message_count") or 0) >= FIRST + 2
+
+
+def looks_like_a_tool_call(call):
+    """A reply whose preview shows a tool call: name(arguments), or finish_reason "tool_calls".
+    Only used to choose the message when no result went back."""
     preview = call.get("reply_preview") or ""
     return call.get("finish_reason") == "tool_calls" or any(f"{name}(" in preview for name in TOOLS)
 
@@ -36,18 +48,25 @@ def test_live_run_used_the_mcp_tools():
         fail(f"Your live run called {other[0]}, but live.py only talks to the model at "
              f"/chat/completions. Keep live.py as the starter has it, run `{RUN_IT}` again, and "
              "commit the new live_run.json.", see=TASK4)
-    if not any(asked_for_a_tool(call) for call in ok):
-        answers = "; ".join(repr((call.get("reply_preview") or "")[:80]) for call in ok[:3])
-        fail(f"In your live run, the model never asked for a tool: it answered with text straight "
-             f"away ({answers}). Both tasks need search_lessons. Does answer_all pass the tools "
-             "from list_openai_tools(session) to run_agent? If it does, the model chose not to: "
-             "some small models never use tools. Pick one that supports tools (see Real models), "
-             f"run `{RUN_IT}` again, and commit the new live_run.json.", see=TASK4)
-    first = record["calls"].index(next(c for c in ok if asked_for_a_tool(c)))
-    after = record["calls"][first + 1:]
-    if not any(call.get("status") == 200 for call in after):
-        why = (f" The provider answered {after[0].get('status')}: "
-               f"{(after[0].get('reply_preview') or '')[:120]!r}." if after else "")
+    chats = [call for call in record["calls"] if str(call.get("path")).endswith("/chat/completions")]
+    if any(sent_a_result(call) for call in ok):
+        return
+    sent = [call for call in chats if sent_a_result(call)]
+    if sent:
+        why = (f" The provider answered {sent[0].get('status')}: "
+               f"{(sent[0].get('reply_preview') or '')[:120]!r}.")
         fail("In your live run, the model asked for a tool, but the tool's result never got back "
-             f"to it: no request after that one was answered.{why} Read what `{RUN_IT}` "
+             f"to it: the request that carried it wasn't answered.{why} Read what `{RUN_IT}` "
              "printed, fix that, run it again, and commit the new live_run.json.", see=TASK4)
+    if any(looks_like_a_tool_call(call) for call in ok):
+        fail("In your live run, the model asked for a tool, but the tool's result never got back "
+             "to it: no request after that one carried a tool result. Did the run stop with an "
+             f"error there? Read what `{RUN_IT}` printed, fix that, run it again, and commit the "
+             "new live_run.json.", see=TASK4)
+    answers = "; ".join(repr((call.get("reply_preview") or "")[:80]) for call in ok[:3])
+    fail(f"In your live run, the model never asked for a tool: no request carried a tool's result "
+         f"back to it (that takes {FIRST + 2} messages or more, and every request had fewer), and "
+         f"it answered with text ({answers}). Both tasks need search_lessons. Does answer_all pass "
+         "the tools from list_openai_tools(session) to run_agent? If it does, the model chose "
+         "not to: some small models never use tools. Pick one that supports tools (see Real "
+         f"models), run `{RUN_IT}` again, and commit the new live_run.json.", see=TASK4)

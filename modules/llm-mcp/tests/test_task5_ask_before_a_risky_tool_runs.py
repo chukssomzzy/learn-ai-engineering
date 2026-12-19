@@ -107,10 +107,12 @@ async def _sync(func):
 
 
 def test_call_tool_asks_first():
-    """call_tool() asks before a risky tool, runs it only on "y", and never asks for a read-only one"""
+    """call_tool() asks before a risky tool, runs it only on y or yes, and never asks for a read-only one"""
     module = agent()
     call_tool = get_function(module, "call_tool")
-    for answer, runs in (("n", False), ("y", True)):
+    # Just pressing Enter ("") is no: the capital N in [y/N] says so. Case and spaces don't matter.
+    for answer, runs in (("n", False), ("y", True), ("", False), ("maybe", False), ("no", False),
+                         ("Y", True), (" yes ", True), ("YES", True)):
         made = stub()
         run = drive(f"call_tool(session, \"save_note\", ...), answering {answer!r}",
                     lambda _: in_process(made.server, lambda s: call_tool(
@@ -122,7 +124,9 @@ def test_call_tool_asks_first():
         ran = any(name == "save_note" for name, _ in made.calls)
         if ran != runs:
             did = "ran" if ran else "didn't run"
-            fail(f"{run.what} {did} the tool. Run it only when the answer is y.", see=TASK5)
+            fail(f"{run.what} {did} the tool. Run it only when the answer is y or yes, in any case "
+                 "and with spaces around it: answer.strip().lower() in (\"y\", \"yes\"). Anything "
+                 "else, even just pressing Enter, means no.", see=TASK5)
         if not runs and (not isinstance(run.value, str) or "save_note" not in run.value):
             fail(f"{run.what} gave back {run.value!r}. Tell the model what happened, as text that "
                  "names the tool: f\"The user said no, so {name} didn't run.\"", see=TASK5)

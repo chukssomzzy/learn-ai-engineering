@@ -86,6 +86,9 @@ PLAN_ANSWER = ("A study plan for merge conflicts:\n1. Read *Branches* (git-branc
                "merge joins two branches.\n2. Read *Merge conflicts* (git-conflicts): why Git "
                "stops, and how to read the markers.\n3. Do the git-conflicts project, which "
                "resolves four conflicts in a practice repo.")
+ATTACHED = "@git-undo What is the first heading of this lesson?"
+ATTACHED_ANSWER = ("The lesson you attached, git-undo, starts with the heading \"Undo anything: "
+                   "reflog and cherry-pick\".")
 NOTE = "Save a note called reflog that says: git reflog lists every commit HEAD has pointed at."
 NOTE_SAVED = "Done: your note reflog is saved."
 NOTE_DECLINED = "OK: I didn't save the note."
@@ -101,7 +104,8 @@ RESULT_KEYS = {"id", "lesson", "title", "score", "text"}
 # Which task each function of agent.py belongs to, for "not written yet" messages.
 OWNER = {name: ("Task 2", TASK2) for name in (
     "server_params", "to_openai_tool", "list_openai_tools", "call_tool", "answer_all", "run")}
-OWNER.update({"lesson_list": ("Task 3", TASK3), "prompt_text": ("Task 3", TASK3),
+OWNER.update({"lesson_list": ("Task 3", TASK3), "lesson_resource": ("Task 3", TASK3),
+              "prompt_text": ("Task 3", TASK3),
               "is_risky": ("Task 5", TASK5)})
 AGENT_GIVEN = ("AgentError", "chat", "connect", "run_agent", "show", "first_error", "SYSTEM",
                "PASSED_ON", "HERE", "MAX_STEPS")
@@ -289,6 +293,12 @@ STUB_LESSONS = ("git-commits: Commits and history\ngit-undo: Undo anything: refl
                 "own server)")
 
 
+# lesson://git-undo on the checks' server: the real first heading (the fake model answers when
+# it arrives in the task), then a line only this server has.
+STUB_LESSON = ("# Undo anything: reflog and cherry-pick\n\n(This is lesson://git-undo from the checks' "
+               "own server.)")
+
+
 def stub_prompt(topic):
     return (f"Make a study plan for {topic}: this prompt comes from the checks' own server. "
             "Search the lessons first.")
@@ -312,7 +322,7 @@ class Stub:
 
 def stub():
     """A small MCP server with the agent's two tools (giving known results), one more tool, a
-    risky tool, a resource and a prompt. Its calls are recorded."""
+    risky tool, a resource, a resource template and a prompt. Its calls are recorded."""
     check_packages()
     made = Stub(MCPServer("checks-stub"))
     mcp = made.server
@@ -349,6 +359,12 @@ def stub():
     def list_lessons() -> str:
         """The lessons (the checks' list)."""
         return STUB_LESSONS
+
+    @mcp.resource("lesson://{slug}")
+    def lesson_text(slug: str) -> str:
+        """One lesson (the checks' copy: only git-undo)."""
+        made.calls.append(("lesson://", {"slug": slug}))
+        return STUB_LESSON if slug == "git-undo" else f"No lesson called {slug!r}."
 
     @mcp.prompt()
     def study_plan(topic: str) -> str:
@@ -480,8 +496,8 @@ def explain_crash(run):
             + "Run `uv run python work/llm-mcp/server.py` yourself to see its error.", see=READING)
     if type(exc).__name__ == "MCPError" and re.match(r"Unknown (resource|prompt)", message):
         fail(head + "Your agent asked your server for a resource or prompt the server doesn't "
-             "have. Task 3 adds lessons://list and study_plan to server.py: write those too, with "
-             "exactly those names.", see=TASK3)
+             "have. Task 3 adds lessons://list and study_plan to server.py, and lesson://{slug}: "
+             "write those too, with exactly those names.", see=TASK3)
     if type(exc).__name__ == "AgentError":
         m = re.match(r"the model API answered (\d+)", message)
         if m and m.group(1) == "400":
@@ -519,7 +535,7 @@ def explain_crash(run):
     if isinstance(exc, NameError):
         m = re.search(r"name '(\w+)' is not defined", message)
         name = m.group(1) if m else ""
-        if name in ("lesson_list", "prompt_text"):
+        if name in ("lesson_list", "lesson_resource", "prompt_text"):
             fail(head + f"Task 3 asks you to write {name}(...) in agent.py, as an async function.",
                  see=TASK3)
         if name == "is_risky":
