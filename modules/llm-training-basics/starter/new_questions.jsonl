@@ -1,0 +1,20 @@
+{"id": "n01", "question": "Before staging, how do I check which lines of a file I've changed?"}
+{"id": "n02", "question": "What makes a commit message good?"}
+{"id": "n03", "question": "How do I make Git stop showing my .tmp files as untracked?"}
+{"id": "n04", "question": "Git won't let me switch branches because of my uncommitted edits, and I'm not ready to commit them. What can I do?"}
+{"id": "n05", "question": "I'm done with a feature branch that's already in main. How do I get rid of it?"}
+{"id": "n06", "question": "I ran git reset --hard and my last commit is gone. Can I get it back?"}
+{"id": "n07", "question": "How do I copy a single commit from another branch onto mine?"}
+{"id": "n08", "question": "There's a spelling mistake in the message of the commit I just made, and I haven't pushed. Can I change it?"}
+{"id": "n09", "question": "After a merge, my file has a line of equals signs between two versions of a paragraph. What is that?"}
+{"id": "n10", "question": "I'm halfway through a merge with conflicts everywhere and want to give up. What do I run?"}
+{"id": "n11", "question": "Why can't Git combine two branches that edited the same line?"}
+{"id": "n12", "question": "My function prints the right number but the variable I store it in is None. Why?"}
+{"id": "n13", "question": "How do I run the same code for every name in a list of names?"}
+{"id": "n14", "question": "How do I look up a key that might not be there without getting a KeyError?"}
+{"id": "n15", "question": "How can I count how often each word shows up in a text?"}
+{"id": "n16", "question": "How do I find the items that two collections have in common?"}
+{"id": "n17", "question": "How do I stop my program from crashing when someone types letters instead of a number?"}
+{"id": "n18", "question": "I want some code to run whether or not my try block fails. Where do I put it?"}
+{"id": "n19", "question": "My function should refuse a negative price. How do I check that in pytest?"}
+{"id": "n20", "question": "I want to check my function against ten pairs of input and expected output without copying the test ten times. How?"}

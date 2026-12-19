@@ -290,3 +290,12 @@ requires = ["llm-mcp"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-agent-frameworks/live.py --yes"
+
+[[module]]
+slug = "llm-training-basics"
+title = "Training basics"
+track = "LLM application engineering"
+requires = ["llm-open-models"]
+needs_groups = ["retrieval"]
+check_timeout = 300
+live = "uv run python work/llm-training-basics/train.py --label"
