@@ -1,0 +1,124 @@
+{
+  "description": "Research agent with MCP tools: recorded replies for module 38 (llm-mcp). The task (last_user) picks the scenario; last_role and message_count pick the step, so every rule is stateless. A final answer comes only when the text it needs (any_message) really arrived in a tool result, or, for a lesson the user attached (\"@git-undo ...\"), in the task itself.",
+  "model": "course-model",
+  "rules": [
+    {
+      "name": "no-tools",
+      "when": {"has_tools": false},
+      "reply": {"text": "I can't look anything up: no tools came with this request."}
+    },
+    {
+      "name": "reset-answer",
+      "when": {"last_user": "get back a commit you reset away", "last_role": "tool",
+               "any_message": "flight recorder"},
+      "reply": {"text": "The *Undo anything: reflog and cherry-pick* lesson (git-undo) explains it. A commit you reset away isn't deleted: `git reflog`, Git's flight recorder, still lists it, so you can find its hash and bring it back."}
+    },
+    {
+      "name": "reset-not-found",
+      "when": {"last_user": "get back a commit you reset away", "last_role": "tool"},
+      "reply": {"text": "I couldn't find that in what the search gave back."}
+    },
+    {
+      "name": "reset-search",
+      "when": {"last_user": "get back a commit you reset away", "tool": "search_lessons"},
+      "reply": {"tool_calls": [{"id": "call_reset_search", "name": "search_lessons",
+                                "arguments": {"query": "get back a commit after git reset"}}]}
+    },
+    {
+      "name": "tasks-answer",
+      "when": {"last_user": "every task in the project of the lesson about merge conflicts",
+               "last_role": "tool", "min_messages": 6,
+               "any_message": "Combine two edits into one line"},
+      "reply": {"text": "The project of *Merge conflicts* (git-conflicts) has four tasks: Resolve your first conflict; Keep both changes; A conflict across two files; Combine two edits into one line."}
+    },
+    {
+      "name": "tasks-read",
+      "when": {"last_user": "every task in the project of the lesson about merge conflicts",
+               "last_role": "tool", "message_count": 4, "any_message": "git-conflicts",
+               "tool": "read_lesson"},
+      "reply": {"tool_calls": [{"id": "call_tasks_read", "name": "read_lesson",
+                                "arguments": {"lesson": "git-conflicts"}}]}
+    },
+    {
+      "name": "tasks-not-found",
+      "when": {"last_user": "every task in the project of the lesson about merge conflicts",
+               "last_role": "tool"},
+      "reply": {"text": "I couldn't find the task titles in what the tools gave back."}
+    },
+    {
+      "name": "tasks-search",
+      "when": {"last_user": "every task in the project of the lesson about merge conflicts",
+               "tool": "search_lessons"},
+      "reply": {"tool_calls": [{"id": "call_tasks_search", "name": "search_lessons",
+                                "arguments": {"query": "merge conflicts project tasks"}}]}
+    },
+    {
+      "name": "heading-answer",
+      "when": {"last_user": "first heading of the git-undo lesson", "last_role": "tool",
+               "any_message": "# Undo anything: reflog and cherry-pick"},
+      "reply": {"text": "The git-undo lesson starts with the heading \"Undo anything: reflog and cherry-pick\"."}
+    },
+    {
+      "name": "heading-not-found",
+      "when": {"last_user": "first heading of the git-undo lesson", "last_role": "tool"},
+      "reply": {"text": "I couldn't read that lesson."}
+    },
+    {
+      "name": "heading-read",
+      "when": {"last_user": "first heading of the git-undo lesson", "tool": "read_lesson"},
+      "reply": {"tool_calls": [{"id": "call_heading_read", "name": "read_lesson",
+                                "arguments": {"lesson": "git-undo"}}]}
+    },
+    {
+      "name": "attached-answer",
+      "when": {"last_user": "first heading of this lesson",
+               "last_user_regex": "(?m)^# Undo anything: reflog and cherry-pick$"},
+      "reply": {"text": "The lesson you attached, git-undo, starts with the heading \"Undo anything: reflog and cherry-pick\"."}
+    },
+    {
+      "name": "attached-missing",
+      "when": {"last_user": "first heading of this lesson"},
+      "reply": {"text": "No lesson came with your question, so I can't tell which one you mean."}
+    },
+    {
+      "name": "plan-answer",
+      "when": {"last_user_regex": "(?is)study plan.*merge conflicts", "last_role": "tool",
+               "any_message": "common ancestor"},
+      "reply": {"text": "A study plan for merge conflicts:\n1. Read *Branches* (git-branches) to see how a merge joins two branches.\n2. Read *Merge conflicts* (git-conflicts): why Git stops, and how to read the markers.\n3. Do the git-conflicts project, which resolves four conflicts in a practice repo."}
+    },
+    {
+      "name": "plan-not-found",
+      "when": {"last_user_regex": "(?is)study plan.*merge conflicts", "last_role": "tool"},
+      "reply": {"text": "I couldn't find lessons about that."}
+    },
+    {
+      "name": "plan-search",
+      "when": {"last_user_regex": "(?is)study plan.*merge conflicts", "tool": "search_lessons"},
+      "reply": {"tool_calls": [{"id": "call_plan_search", "name": "search_lessons",
+                                "arguments": {"query": "merge conflicts"}}]}
+    },
+    {
+      "name": "note-saved",
+      "when": {"last_user": "save a note called reflog", "last_role": "tool",
+               "any_message": "Saved reflog.md"},
+      "reply": {"text": "Done: your note reflog is saved."}
+    },
+    {
+      "name": "note-declined",
+      "when": {"last_user": "save a note called reflog", "last_role": "tool"},
+      "reply": {"text": "OK: I didn't save the note."}
+    },
+    {
+      "name": "note-save",
+      "when": {"last_user": "save a note called reflog", "tool": "save_note"},
+      "reply": {"tool_calls": [{"id": "call_note_save", "name": "save_note",
+                                "arguments": {"title": "reflog", "text": "git reflog lists every commit HEAD has pointed at."}}]}
+    },
+    {
+      "name": "note-no-tool",
+      "when": {"last_user": "save a note called reflog"},
+      "reply": {"text": "I can't save notes: I have no tool for that."}
+    }
+  ],
+  "default": {"text": "I'm the course's fake model for llm-mcp, and I only know the questions in its lesson. Try: What is the first heading of the git-undo lesson?"}
+}

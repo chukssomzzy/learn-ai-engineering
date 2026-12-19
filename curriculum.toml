@@ -272,3 +272,12 @@ requires = ["llm-judges"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-agents/evals.py --live"
+
+[[module]]
+slug = "llm-mcp"
+title = "MCP: servers and clients"
+track = "LLM application engineering"
+requires = ["llm-agents"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-mcp/live.py"
