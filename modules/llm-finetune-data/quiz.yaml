@@ -1,0 +1,102 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: A help bot must answer questions with the facts in the course's lessons, which are
+    edited every week, and say which lesson each answer came from. What fits best?
+  options:
+    a: Fine-tune a small model on question and answer pairs, so it knows the answers
+    b: RAG, so the model reads this week's lesson text for each question and can cite it
+    c: A longer system prompt with every lesson's facts written into it
+    d: Fine-tune once a year, when the lessons are most stable
+  see: lesson.md#when-rag-is-better
+  salt: 44833e5e
+  answers:
+  - 497c8e55e8bf3f36f11d2e8a14b6f1f2ef2b18276898583c2e77090d20e186de
+- id: q2
+  type: choice
+  prompt: In the course's spike, what happened when SmolLM2-135M was fine-tuned to reply with
+    the lesson and a one-sentence answer?
+  options:
+    a: It learned the answers' format, and made the facts up
+    b: It learned every answer word for word
+    c: It stopped writing JSON at all
+    d: It refused to answer questions it hadn't seen
+  see: lesson.md#what-fine-tuning-changes
+  salt: 2b47f745
+  answers:
+  - 9b8b68412c40d0aba64ebff36eae8657e676d4893e23e182590c0e714f8fb4e7
+- id: q3
+  type: token
+  prompt: Using this module's normalise() (lower case, only letters, digits and spaces, single
+    spaces), what is normalise("Don't  PANIC!")?
+  see: lesson.md#duplicates-exact-normalised-and-near
+  salt: f8755b5a
+  answers:
+  - d888d37ab24093619084657f197ae30e37e4b5563433f4c2b7133341fff85ca8
+- id: q4
+  type: choice
+  prompt: Why does leakage (test questions in the training data) matter?
+  options:
+    a: It makes training slower
+    b: The model then can't learn the other questions
+    c: The model gets those test questions right from memory, so its test score is higher than
+      what it will really do on new questions
+    d: It breaks the JSON format of the training file
+  see: lesson.md#leakage
+  salt: 983c4560
+  answers:
+  - 2a60e59483a702bd8410c4f32514586a88832818a3ed280ed4e39e7dab1ba86b
+- id: q5
+  type: choice
+  prompt: What does a stratified train/validation split do?
+  options:
+    a: It puts the hardest questions in validation
+    b: It sorts the rows by length before cutting
+    c: It uses a new random seed for every lesson
+    d: It gives the same share of each lesson's rows to validation, so validation has every
+      lesson in the same proportions as train
+  see: lesson.md#splits-train-validation-and-held-out
+  salt: 6c2209f9
+  answers:
+  - 6a75d150f0fee05995fb745fcfb175d395bda6bb69535711a65ccd9a4aa87900
+- id: q6
+  type: multi
+  prompt: Which of these are risks of synthetic data (training data a model writes), as the
+    lesson describes them?
+  options:
+    a: "It's narrow, with questions like the seeds, in the generating model's favourite words"
+    b: A wrong label the model is sure of passes every filter, and gets learned
+    c: The generating model's terms may restrict training on its output
+    d: json.loads can never read a model's reply
+    e: It always contains your held-out questions
+  see: lesson.md#the-risks
+  salt: 2585e6e2
+  answers:
+  - 265ae74228e83812bd251fbfdc2102f3c2f4cc249f8a12c46ca79ad2d69a6fc7
+- id: q7
+  type: choice
+  prompt: Why must a fine-tuned model be used with exactly the same prompt format it was
+    trained with?
+  options:
+    a: Because the training file is only valid JSON in that format
+    b: It has learned one pattern of text; asked in other words or through another template,
+      it's back to guessing
+    c: Because providers refuse requests in any other format
+    d: It doesn't matter, as long as the question is the same
+  see: lesson.md#the-same-format-in-training-and-use
+  salt: 79d4b8df
+  answers:
+  - 4008569e37ff7ef0b95770b9b24064ce1fdf2524f13d7cf4de5bc1fc48fb7e80
+- id: q8
+  type: choice
+  prompt: In this module's pipeline, where do the questions a model writes go?
+  options:
+    a: Into train only, so that validation measures the model on real learners' questions
+    b: Into validation only, since the model never trained on them
+    c: Half into train and half into validation
+    d: Into the held-out set, to make it bigger
+  see: lesson.md#splits-train-validation-and-held-out
+  salt: e8010da8
+  answers:
+  - ad7e89a821562ff130b184d7abd9874d84bd43fe8d0740b0aa7ce1b447edd146

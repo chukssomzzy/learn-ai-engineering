@@ -290,3 +290,10 @@ requires = ["llm-mcp"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-agent-frameworks/live.py --yes"
+
+[[module]]
+slug = "llm-finetune-data"
+title = "Fine-tuning vs RAG, and the data"
+track = "LLM application engineering"
+requires = ["llm-training-basics"]
+live = "uv run python work/llm-finetune-data/prepare.py --live"
