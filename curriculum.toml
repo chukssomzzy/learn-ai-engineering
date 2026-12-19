@@ -290,3 +290,13 @@ requires = ["llm-mcp"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-agent-frameworks/live.py --yes"
+
+[[module]]
+slug = "llm-multimodal"
+title = "Multimodal AI"
+track = "LLM application engineering"
+requires = ["llm-open-models"]
+optional = true
+needs_models = ["whisper-tiny", "kitten-tts"]
+check_timeout = 300
+live = "uv run python work/llm-multimodal/assistant.py"

@@ -1,0 +1,21 @@
+{
+  "description": "Multimodal assistant: replies for module 44. A request with audio gets a transcript, one with an image gets the screenshot's description, and a question about a rejected push gets an answer that uses the description when it was sent.",
+  "model": "course-model",
+  "models": ["course-model"],
+  "rules": [
+    {"name": "hear-audio", "when": {"has_audio": true},
+     "reply": {"text": "Why was my push rejected, and how do I fix it?",
+               "usage": {"prompt_tokens": 140, "completion_tokens": 12}}},
+    {"name": "describe-screenshot", "when": {"has_image": true},
+     "reply": {"text": "A terminal. The command `git push origin main` failed with \"! [rejected] main -> main (fetch first)\" and \"error: failed to push some refs\". The hints say the remote contains work that you do not have locally, and suggest running `git pull` before pushing again.",
+               "usage": {"prompt_tokens": 1166, "completion_tokens": 64}}},
+    {"name": "answer-with-screenshot",
+     "when": {"any_message": "description of the screenshot", "last_user_regex": "(?i)(push|reject)"},
+     "reply": {"text": "Your push was rejected because someone pushed new commits to main that you don't have yet. Run `git pull` to bring them in (fix any conflicts if Git asks), then run `git push` again.",
+               "usage": {"prompt_tokens": 152, "completion_tokens": 44}}},
+    {"name": "answer-without-screenshot", "when": {"last_user_regex": "(?i)(push|reject)"},
+     "reply": {"text": "I can't see what happened, so this is a guess: a push is often rejected when the remote has commits you don't have. Send me the error message and I can say more.",
+               "usage": {"prompt_tokens": 60, "completion_tokens": 38}}}
+  ],
+  "default": {"text": "I'm the course's fake model. I only know the screenshot and the spoken question in work/llm-multimodal/: send the screenshot as an image, or ask why the push was rejected."}
+}
