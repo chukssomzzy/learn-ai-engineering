@@ -577,13 +577,27 @@ def ensure_groups(roots: Roots, modules, *, starting: bool = False) -> int:
     # trains a model with PyTorch without downloading one.
     retrieval_only = missing == ["retrieval"]
     runs = ("runs an embedding model" if modules[0].models else "trains a model with PyTorch")
-    if os.environ.get("CI") or uv is None:
+    # A learner who installed the retrieval group before peft joined it (for modules 41-43) has
+    # PyTorch and sentence-transformers and lacks only peft: say that, not "a plain uv sync
+    # removed them".
+    peft_only = retrieval_only and embeddings.missing_packages("retrieval") == ["peft"]
+    if peft_only:
+        if os.environ.get("CI") or uv is None:
+            print(f"'{slug}' needs peft, which the course added to its PyTorch packages for "
+                  f"modules 41-43, and it isn't installed. In the course folder, run:\n"
+                  f"  {command}", file=sys.stderr)
+            return 1
+        print("The course's PyTorch packages now include peft (for fine-tuning, modules 41-43), "
+              f"and you don't have it yet. Adding it now: about 2 MB, once.\n$ {command}",
+              flush=True)
+        what = "PyTorch, sentence-transformers and peft"
+    elif os.environ.get("CI") or uv is None:
         needs = (f"{runs}, which needs PyTorch and sentence-transformers" if retrieval_only
                  else f"needs {what}")
         print(f"'{slug}' {needs}, and they aren't installed. In the course folder, run:\n"
               f"  {command}", file=sys.stderr)
         return 1
-    if starting:
+    elif starting:
         if retrieval_only:
             print(f"'{slug}' {runs} on your computer, so first I'm installing PyTorch "
                   "(CPU-only) and sentence-transformers: about 300 MB to download and 1 GB on "

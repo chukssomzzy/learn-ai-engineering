@@ -702,7 +702,7 @@ def test_expect_gpu_run_passes_the_spikes_run_and_returns_the_record(gpu_learner
 
     commit_gpu_run(gpu_learner)
     record = expect_gpu_run(GPU_SLUG, models=["HuggingFaceTB/SmolLM2-1.7B"])
-    assert record["tuned"]["lesson_accuracy"] == 0.624 and len(record["held_out_ids"]) == 90
+    assert record["tuned"]["lesson_accuracy"] == 0.624 and len(record["held_out_ids"]) == 87
     # A P100 on Kaggle, accuracies printed as plain fractions, a margin it still clears.
     p100 = gpu_record(gpu="Tesla P100-PCIE-16GB")
     nb = gpu_notebook(p100)
@@ -778,7 +778,7 @@ def test_expect_gpu_run_needs_the_held_out_split(gpu_learner):
     ids = gpu_record()["held_out_ids"]
     commit_gpu_run(gpu_learner, gpu_record(held_out_ids=ids[:64]))
     message = gpu_failure(see={"held_out": "lesson.md#held-out"}).friendly
-    assert "26 held-out questions are missing" in message
+    assert "23 held-out questions are missing" in message
     from course.embeddings import load_finetune_questions
 
     trained = load_finetune_questions("train")[0]["id"]

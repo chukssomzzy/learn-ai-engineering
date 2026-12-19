@@ -413,6 +413,10 @@ sherpa_onnx.write_wave(PATH, audio.samples, audio.sample_rate)
 segments, info = e.load_whisper().transcribe(PATH, language="en")
 print("SPEECH", audio.sample_rate, len(audio.samples) > audio.sample_rate,
       " ".join(s.text.strip() for s in segments).lower())
+# As a learner loads it: by repo id and revision (a bare "tiny" finds no cached snapshot offline).
+from faster_whisper import WhisperModel
+own = WhisperModel(e.WHISPER, revision=e.WHISPER_REVISION, device="cpu", compute_type="int8")
+print("LEARNER", " ".join(s.text.strip() for s in own.transcribe(PATH, language="en")[0]).lower())
 """
 
 
@@ -426,6 +430,7 @@ def test_the_voice_and_whisper_load_offline_and_understand_each_other(tmp_path):
     line = next((ln for ln in r.stdout.splitlines() if ln.startswith("SPEECH")), "")
     assert line.startswith("SPEECH 24000 True "), r.stdout + r.stderr
     assert "dictionary" in line and "count" in line, line
+    assert f"LEARNER {line.split(' ', 3)[3]}" in r.stdout, r.stdout + r.stderr
 
 
 def test_the_lexicon_is_pinned_by_its_hash():
@@ -735,6 +740,25 @@ def test_an_unknown_group_is_named(groups_course, capsys):
     assert "multimodel" in err and "retrieval, multimodal" in err and state["runs"] == []
 
 
+def test_a_retrieval_group_from_before_peft_is_topped_up_honestly(retrieval_course, monkeypatch,
+                                                                   capsys):
+    """Learners on modules 31-39 installed the group before peft joined it: they're told peft is
+    new, not that a plain `uv sync` removed their packages."""
+    root, state, course = retrieval_course
+    monkeypatch.setattr(embeddings, "missing_packages",
+                        lambda g: [] if state["runs"] else ["peft"])
+    (root / "work" / "llm-embeddings").mkdir(parents=True)
+    course("check")
+    out = capsys.readouterr().out
+    assert "now include peft" in out and "removes them" not in out
+    assert "$ uv sync --group retrieval" in out and len(state["runs"]) == 1
+    monkeypatch.setenv("CI", "true")
+    state.update(installed=False, runs=[])
+    monkeypatch.setattr(embeddings, "missing_packages", lambda g: ["peft"])
+    course("check")
+    assert "needs peft" in capsys.readouterr().err and state["runs"] == []
+
+
 def test_intel_macs_check_grades_the_rest_and_refuses_the_retrieval_modules(
         retrieval_course, monkeypatch, capsys):
     root, state, course = retrieval_course
@@ -842,9 +866,9 @@ def test_the_agent_tasks_are_answerable_from_the_lessons_they_name():
 
 # data/README.md's table: (train, held_out) per lesson, after cleaning.
 FINETUNE_COUNTS = {
-    "git-branches": (44, 8), "git-commits": (45, 13), "git-conflicts": (48, 11),
-    "git-undo": (48, 12), "python-dicts": (48, 10), "python-errors": (47, 12),
-    "python-functions": (45, 12), "python-testing": (44, 12),
+    "git-branches": (41, 7), "git-commits": (42, 12), "git-conflicts": (45, 11),
+    "git-undo": (45, 12), "python-dicts": (45, 9), "python-errors": (44, 12),
+    "python-functions": (44, 12), "python-testing": (42, 12),
 }
 
 
@@ -857,12 +881,12 @@ def test_the_finetune_questions_are_frozen_with_their_split():
     counts = {lesson: (sum(r["lesson"] == lesson and r["split"] == "train" for r in rows),
                        sum(r["lesson"] == lesson and r["split"] == "held_out" for r in rows))
               for lesson in FINETUNE_COUNTS}
-    assert counts == FINETUNE_COUNTS and len(rows) == 459
+    assert counts == FINETUNE_COUNTS and len(rows) == 435
     corpus = {lesson["slug"] for lesson in embeddings.load_corpus()}
     assert embeddings.finetune_labels() == sorted(corpus) == sorted(FINETUNE_COUNTS)
     held = embeddings.load_finetune_questions("held_out")
-    assert len(held) == 90 and {r["split"] for r in held} == {"held_out"}
-    assert len(embeddings.load_finetune_questions("train")) == 369
+    assert len(held) == 87 and {r["split"] for r in held} == {"held_out"}
+    assert len(embeddings.load_finetune_questions("train")) == 348
     with pytest.raises(ValueError, match="split"):
         embeddings.load_finetune_questions("test")
 
