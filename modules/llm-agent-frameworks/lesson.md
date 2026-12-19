@@ -30,6 +30,11 @@ Model calls: 7
 Then you'll measure what all that costs: the same task takes the single agent
 3 model calls, and the team 7.
 
+Plan for about **four hours**, in more than one sitting if you like: about an
+hour to read up to *Your project*, an hour or so for Task 1, about as long for
+Tasks 2 and 3 together, and half an hour for Task 4, plus the key sign-up or the
+Ollama download. The optional Task 5 takes another half hour.
+
 Everything runs on your own computer. The search runs a small embedding model
 on your CPU, and the course gives you a **fake model** to answer: a small
 server that answers like a real model API, with replies recorded in advance.
@@ -90,8 +95,8 @@ is what comes **around** the loop, ready-made:
 - **Persistence**: with a **checkpointer**, the state is saved after every
   step, under a **thread id**. A run can stop, and carry on later.
 - **Interrupts**: a node can pause the whole graph to ask a person, and the
-  graph resumes from that exact point with the answer. That's how you put a
-  **human in the loop**.
+  graph resumes with the answer, running the paused node again from its start
+  (see *A human in the loop*). That's how you put a **human in the loop**.
 - **Streaming**: `graph.stream(start, stream_mode="updates")` gives each
   node's changes as soon as it finishes, so a user sees progress.
 - **Graphs you can draw**: `graph.get_graph().draw_mermaid()` gives the
@@ -196,7 +201,12 @@ which covers a `.env` in any folder. Check that Git ignores yours:
 git check-ignore -v work/llm-agent-frameworks/.env
 ```
 
-If the command prints nothing, put a line `.env` back in the `.gitignore` at
+```
+.gitignore:21:.env	work/llm-agent-frameworks/.env
+```
+
+It names the line of `.gitignore` that covers the file. If the command prints
+nothing, put a line `.env` back in the `.gitignore` at
 the top of the course folder. The checks fail if Git tracks a `.env` file, and
 if a file in `work/llm-agent-frameworks/` looks like it holds a real key.
 
@@ -255,9 +265,10 @@ uv run python -i work/llm-agent-frameworks/graph.py
 {'name': 'search_lessons', 'arguments': '{"query": "get back a commit lost after git reset"}'}
 ```
 
-The model asks for a search. The first search builds the index (loading the
-embedding model, then embedding 256 chunks: from a few seconds to a minute),
-then keeps it. You may see a warning about **unauthenticated requests** to the
+The model asks for a search, and nothing has run it yet: in Task 1, your
+tools node will. The first search that really runs builds the index (loading
+the embedding model, then embedding 256 chunks: from a few seconds to a
+minute), then keeps it. You may see a warning about **unauthenticated requests** to the
 HF Hub, saying to set a `HF_TOKEN`. Ignore it: this model is public, so no
 token is needed.
 
@@ -379,9 +390,23 @@ Two reasons to stop: the model answered (its message has no tool calls), or
 it used up its **step limit**, `MAX_STEPS` (6) model calls. The second one
 matters. LangGraph has a safety net of its own, the **recursion limit**, but
 its default is 10,007 steps: a model that keeps asking for the same search
-would run up thousands of calls before LangGraph stopped it with a
-`GraphRecursionError`. Your own limit, in your own routing function, is what
-keeps a run cheap.
+would run up thousands of calls before LangGraph stopped it.
+
+When a run reaches the recursion limit, LangGraph stops it and raises a
+`GraphRecursionError`: you get an error, not the state so far. The last lines
+of the traceback say what to do (here for a limit of 25):
+
+```
+langgraph.errors.GraphRecursionError: Recursion limit of 25 reached without hitting a stop condition. You can increase the limit by setting the `recursion_limit` config key.
+For troubleshooting, visit: https://docs.langchain.com/oss/python/langgraph/errors/GRAPH_RECURSION_LIMIT
+```
+
+That key goes in the config you pass to `invoke`, for one run:
+`graph.invoke(start, {"recursion_limit": 25})`. A smaller limit stops a
+runaway graph sooner; a bigger one lets a long but healthy run finish. Either
+way it's a crash, not a clean stop. Your own limit, in your own routing
+function, is what ends a run with an answer (here `GAVE_UP`), and keeps it
+cheap.
 
 Here's the loop at work. Task `t09` needs a search, then a whole lesson; its
 third recorded run asks for the same search again and again:
@@ -458,15 +483,19 @@ def pick_next(state):
     return END
 ```
 
-Never finish without a draft (send it to the writer first), and after
-`MAX_ROUNDS` decisions, finish with what there is.
+`pick_next` follows the decision only when it names a worker,
+`"researcher"` or `"writer"`. Anything else counts as done: `"done"` itself,
+but also a name the model made up (like `"editor"`), if its provider didn't
+hold it to the schema (see the next section). Never finish without a draft
+(send it to the writer first), and after `MAX_ROUNDS` decisions, finish with
+what there is.
 
 ## Routing with structured output
 
 The supervisor's decision must be one of three words, every time, in a shape
 your code can read. That's what structured output is for (see *Structured
-output*): a JSON schema, sent in strict mode, so the model can only answer
-with JSON that fits it:
+output*): a JSON schema, sent in strict mode. A provider that enforces strict
+mode only lets the model answer with JSON that fits it:
 
 ```python
 ROUTE = {
@@ -480,11 +509,16 @@ ROUTE = {
 }
 ```
 
-`"enum"` lists the only values allowed: the model can't make up a fourth
-worker. `"reason"` is a sentence on why, which you print in the trace: it's
-how you'll understand a strange route later. Strict mode needs
+`"enum"` lists the only values allowed: where strict mode is enforced, the
+model can't make up a fourth worker. `"reason"` is a sentence on why, which
+you print in the trace: it's how you'll understand a strange route later. Strict mode needs
 `"additionalProperties": False` on the object and every property in
 `"required"`.
+
+Don't take the schema on trust, though. Providers vary: some enforce strict
+mode, some take the schema as a hint, and a small local model may not follow it
+at all. So check what comes back, as `pick_next` does: it follows only the two
+worker names, whatever the model sent.
 
 `chat_json(client, model, messages, "route", ROUTE)` sends it as
 `"response_format": {"type": "json_schema", ...}` and gives back the decision
@@ -579,6 +613,45 @@ pausing. So nothing before `interrupt()` in that node may do anything that
 mustn't happen twice: no model call, no email, no write. Put those in other
 nodes, or after the `interrupt()`.
 
+## The framework's own way
+
+This module writes every node itself, so you see each request. Most LangGraph
+code you'll read elsewhere leans on ready-made pieces instead. You won't use
+them here, but you should recognise them:
+
+- **`MessagesState`** (from `langgraph.graph`) is a ready-made state with one
+  key, `messages`, whose reducer is **`add_messages`**. Like `operator.add`,
+  it adds new messages to the end. It also turns each dictionary into a
+  LangChain message object (`HumanMessage`, `AIMessage`, `ToolMessage`), and a
+  new message with the same `id` as an old one replaces it. That's what you
+  want with LangChain's model classes, and why `chat()` can't use it.
+- **`ToolNode`** and **`tools_condition`** (from `langgraph.prebuilt`) are
+  ready-made versions of your `run_tools` and `route`, for LangChain tools.
+  `tools_condition` has no step limit of its own: only the recursion limit
+  stops it.
+- **A whole agent in one call.** LangGraph 1.x still has
+  `create_react_agent` in `langgraph.prebuilt`, but it's marked deprecated:
+  its message says to use `create_agent` from the `langchain` package now. That
+  builds the same agent-and-tools loop as your Task 1, around a LangChain model
+  object. A sketch only: this course doesn't install `langchain`.
+
+  ```python
+  from langchain.agents import create_agent  # in the langchain package
+
+  agent = create_agent(model="provider:model-name", tools=[search_lessons, read_lesson],
+                       system_prompt=AGENT_SYSTEM)
+  state = agent.invoke({"messages": [{"role": "user", "content": task}]})
+  ```
+
+  Three lines in place of your `build_agent`. In exchange, the request it
+  sends is built inside LangChain, not by your `chat()`: that's the trade-off
+  *What a framework adds* warned about.
+
+Other frameworks (the OpenAI Agents SDK, the Claude Agent SDK, CrewAI,
+LlamaIndex, Pydantic AI and more) give the same pieces their own names: a
+loop, a state, tools, hand-offs between agents, a pause for a person. What
+you build here carries over to any of them.
+
 ## Real models
 
 The checks only ever use the fake model, but your code works with any provider
@@ -667,6 +740,8 @@ These are the ones you'll meet:
 
 | Last line | What it usually means |
 |---|---|
+| `NotImplementedError` | Your code ran a function you haven't written yet. The lowest `File` line in your `graph.py` names it: replace its `raise NotImplementedError` line. |
+| `ModuleNotFoundError: No module named 'langgraph'` | Run your code with `uv run python ...`, not plain `python`. If it still says so, run `uv sync --group retrieval` in the course folder. |
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The `Errno` number varies: 61 on a Mac.) |
 | `AgentError: the model API answered 502: ... couldn't reach localhost:11434: [Errno 111] Connection refused` | In Task 4, with Ollama: Ollama isn't running on the machine your code runs on. Start it (`ollama serve` in another terminal), and in a Codespace, install it there (see Task 4). |
 | An answer like `I'm the course's fake model for llm-rag...` | The fake model on port 8100 is another module's. Stop it and start this one (see *Start the fake model*). |
@@ -680,7 +755,7 @@ These are the ones you'll meet:
 | `TypeError: Object of type HumanMessage is not JSON serializable` | You used `add_messages`: use `Annotated[list, operator.add]` (see *State and reducers*). |
 | `KeyError: 'calls'` (or another state key) | The start state lacks that key: give `invoke` every key the nodes read. |
 | `KeyError: 'done'` | A routing function gave back a name that isn't a node. It gives back a node's name, or `END`. |
-| `GraphRecursionError: Recursion limit of 10007 reached...` | The graph never reached `END`: check `route` and `pick_next`. |
+| `GraphRecursionError: Recursion limit of 10007 reached...` | The graph never reached `END`: check `route` (the agent) and `pick_next` (the team: print its `decisions`). A run that seems to go on for ever can be stopped with **Ctrl+C**. |
 | `RuntimeError: Cannot use Command(resume=...) without checkpointer` | Compile the team with the checkpointer: `graph.compile(checkpointer=checkpointer)`, and pass `InMemorySaver()` to `build_team`. |
 | `ValueError: Checkpointer requires one or more of the following 'configurable' keys: thread_id, ...` | A graph with a checkpointer needs a config with a thread id, on every `invoke`. |
 | `KeyError: 'task'` or `KeyError: 'draft'`, right after resuming | You resumed with another thread id, so the graph found no saved state. Use the same `config`. |
@@ -717,8 +792,21 @@ Gemini or OpenRouter: a sign-up in the browser, no card) or Ollama, which runs
 a small model on the machine your code runs on, with no key (a download of
 about 2 GB). Task 4 walks you through both.
 
-You started the module at the top of this lesson. (If not, run
-`uv run course start llm-agent-frameworks` now.)
+**Before Task 1: a setup checklist.** Everything below was covered above; tick
+it off before you write code:
+
+- [ ] The module is started (`uv run course start llm-agent-frameworks`) and
+  the embedding model is fetched (`uv run course models`): see the top of this
+  lesson.
+- [ ] The fake model runs in a second terminal, and its first line names
+  `llm-agent-frameworks` (see *Start the fake model*).
+- [ ] `work/llm-agent-frameworks/.env` exists, and
+  `git check-ignore -v work/llm-agent-frameworks/.env` prints a line (see
+  *Your .env file*).
+- [ ] The `python -i` example in *The code you're given* prints what the
+  lesson shows.
+- [ ] You know how you'll do Task 4: a free key, or room for Ollama.
+- [ ] The quiz passes (next).
 
 **First, the quiz.** Answer the questions in
 `work/llm-agent-frameworks/quiz.yaml`, then check it:
@@ -786,8 +874,9 @@ Model calls: 2
    haven't yet. Try the example above, and the `t09` loop in *A loop in a
    graph* (on a freshly started fake model). Then check.
 
-Commit and push your work so far. `git status -uall` should list your files
-and `quiz.yaml`, but **not** `.env`:
+Commit and push your work so far. `git status -uall` should list every file
+in `work/llm-agent-frameworks/` (yours, the given code and `quiz.yaml`), but
+**not** `.env`. Commit them all:
 
 ```bash
 git status -uall
@@ -804,8 +893,47 @@ The team: the supervisor routes, the researcher searches, the writer drafts
 1. Replace `ROUTE = None` with the schema from *Routing with structured
    output*.
 2. Write `pick_next(state)`, from *A supervisor and two workers*.
-3. Write `build_team(client, model, checkpointer=None)`. Inside it, three
-   nodes:
+3. Write `build_team(client, model, checkpointer=None)`. The graph you're
+   building, with the arrows `pick_next` chooses between:
+
+   ```
+   START --> supervisor --pick_next--> researcher --+
+               ^   |                                |
+               |   +-----pick_next---> writer ------+
+               |   |                                |
+               |   +-----pick_next---> END          |
+               |                                    |
+               +--------- back to the supervisor ---+
+   ```
+
+   Its shape, with blanks (`...`) for you to fill in:
+
+   ```python
+   def build_team(client, model, checkpointer=None):
+       def supervisor(state):
+           messages = ...  # SUPERVISOR_SYSTEM, then briefing(state)
+           decision = ...  # chat_json(...)
+           return ...  # next, decisions, calls
+
+       def researcher(state):
+           result = ...  # your agent, with RESEARCHER_SYSTEM
+           return ...  # notes, steps, calls
+
+       def writer(state):
+           messages = ...  # WRITER_SYSTEM, then briefing(state)
+           message = ...  # chat(...), no tools
+           return ...  # draft, calls
+
+       graph = StateGraph(TeamState)
+       ...  # the three nodes
+       ...  # START to the supervisor
+       ...  # the conditional edge after the supervisor
+       ...  # each worker back to the supervisor
+       return graph.compile(checkpointer=checkpointer)
+   ```
+
+   The three nodes, in detail:
+
    - `supervisor(state)`: the messages are the system prompt
      `SUPERVISOR_SYSTEM` and one user message, `briefing(state)`; then
      `decision = chat_json(client, model, messages, "route", ROUTE)`, and
@@ -816,6 +944,10 @@ The team: the supervisor routes, the researcher searches, the writer drafts
    - `writer(state)`: the messages are `WRITER_SYSTEM` and `briefing(state)`;
      `message = chat(client, model, messages)` (no tools), then
      `return {"draft": message.get("content") or GAVE_UP, "calls": state["calls"] + 1}`.
+
+   Each node gives back **every** key it changes, and only those: a key left
+   out of the update keeps its old value. (A researcher that forgets `"notes"`
+   leaves the notes empty, and the supervisor keeps sending it back.)
 
    Then the graph: `StateGraph(TeamState)`, the three nodes, an edge from
    `START` to `"supervisor"`, a conditional edge
@@ -910,16 +1042,23 @@ It never records your key, or the prompts you sent.
    No key, or don't want one? Use Ollama: see the end of this task.
 2. **Fill in `.env` at the top of the course folder**, next to
    `curriculum.toml` (not the one in `work/llm-agent-frameworks/`: that one
-   stays on the fake model). Make it by copying the example, and check that Git
-   ignores it **before** your key goes in. In the course folder:
+   stays on the fake model). If you made it in an earlier module, it's already
+   there: check that it holds a real provider's three settings (not
+   `course-test-key`), and skip the `cp` below, which would overwrite it. If
+   not, make it by copying the example, and check that Git ignores it
+   **before** your key goes in. In the course folder:
 
    ```bash
    cp work/llm-agent-frameworks/.env.example .env
    git check-ignore -v .env
    ```
 
+   ```
+   .gitignore:21:.env	.env
+   ```
+
    If it prints nothing, put the line `.env` back in the `.gitignore` at the
-   top of the course folder, and run it again. Now open the new `.env` in the
+   top of the course folder, and run it again. Now open the `.env` in the
    editor and replace its three `LLM_` lines with your provider's, with your
    own key in place of `paste-your-key-here` (the `#` comment lines can stay or
    go). For Gemini:
@@ -965,8 +1104,9 @@ Any other status: read the message the provider sent, which the run prints.
 
 **What to notice**
 
-- **The route.** The supervisor's replies in `live_run.json` are JSON that
-  fits your schema. Did it route as the fake did (researcher, writer, done),
+- **The route.** The supervisor's replies in `live_run.json` should be JSON
+  that fits your schema: check that they are (a small local model may not
+  manage it). Did it route as the fake did (researcher, writer, done),
   or differently? Read its reasons in the output.
 - **What the team cost.** Count the calls and add up the tokens. Then think
   what your one agent would have spent on the same task.

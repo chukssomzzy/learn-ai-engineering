@@ -609,6 +609,9 @@ MISTAKES = {
     "no_loop_back": (1, dict(sol.TASK1, build_agent=swap(BA, '    graph.add_edge("tools", "agent")\n',
                                                           '    graph.add_edge("tools", END)\n')),
                      ["graph.add_edge(\"tools\", \"agent\")"]),
+    "no_path_list": (1, dict(sol.TASK1, build_agent=swap(BA, 'add_conditional_edges("agent", route, ["tools", END])',
+                                                          'add_conditional_edges("agent", route)')),
+                     ["the list of places route can send the graph"]),
     "message_not_in_list": (1, dict(sol.TASK1, build_agent=swap(BA, 'return {"messages": [message],', 'return {"messages": message,')),
                             ["give back a LIST"]),
     "calls_not_counted": (1, dict(sol.TASK1, build_agent=swap(BA, '"calls": state["calls"] + 1', '"calls": state["calls"]')),
@@ -629,12 +632,18 @@ MISTAKES = {
                               ["there's no draft yet"]),
     "pick_next_no_rounds": (2, dict(sol.TASK2, pick_next=swap(P2, " and len(state[\"decisions\"]) < MAX_ROUNDS", "")),
                             ["MAX_ROUNDS (6) decisions"]),
+    "pick_next_trusts_any_name": (2, dict(sol.TASK2, pick_next=swap(P2, 'state["next"] in ("researcher", "writer")', 'state["next"] != "done"')),
+                                  ["'editor', a name that isn't a worker"]),
     "pick_next_says_done": (2, dict(sol.TASK2, pick_next=swap(P2, "    return END\n", '    return "done"\n')),
                             ["it should give back END"]),
     "supervisor_plain_chat": (2, dict(sol.TASK2, build_team=swap(
         B2, 'decision = chat_json(client, model, messages, "route", ROUTE)',
         'decision = json.loads(chat(client, model, messages)["content"])').replace(
         "def build_team(", "import json\n\n\ndef build_team(", 1)), ["without your ROUTE schema"]),
+    "team_no_path_list": (2, dict(sol.TASK2, build_team=swap(B2, 'pick_next, ["researcher", "writer", END])', "pick_next)")),
+                          ["the list of places pick_next can send the graph"]),
+    "researcher_no_notes": (2, dict(sol.TASK2, build_team=swap(B2, 'return {"notes": [result["answer"]], "steps"', 'return {"steps"')),
+                            ["the notes are still empty"]),
     "researcher_back_to_end": (2, dict(sol.TASK2, build_team=swap(B2, '    graph.add_edge("researcher", "supervisor")\n',
                                                                    '    graph.add_edge("researcher", END)\n')),
                                ["graph.add_edge(\"researcher\", \"supervisor\")"]),
@@ -680,6 +689,10 @@ MISTAKES = {
         '        chat(client, model, [{"role": "user", "content": "Is this good? " + state["draft"]}])\n'
         '        return approve(state)\n\n'
         '    graph.add_node("approve", check_then_approve)\n')), ["Resuming called the model again"], {2}),
+    "side_effect_before_interrupt": (3, dict(sol.TASK3, approve=swap(
+        AP, '    decision = interrupt(', '    APPROVALS.append(state["task"])\n    decision = interrupt(').replace(
+        "def approve(", "APPROVALS = []  # every task sent for approval\n\n\ndef approve(", 1)),
+        ["calls APPROVALS.append(...) before interrupt()"]),
 }
 
 
@@ -697,7 +710,15 @@ def test_likely_mistake_gets_its_own_message(name, task_modules, workspace, monk
         assert message in found, found
 
 
-EV =sol.EVALUATE
+def test_a_model_call_before_interrupt_is_named_in_task_2(task_modules, workspace, monkeypatch):
+    """Task 2's run goes through approve once Task 3 is done: its message names the real cause."""
+    task, parts, *_ = MISTAKES["model_call_before_interrupt"]
+    results = run_checks(task_modules, workspace, monkeypatch, sol.build(**parts), tasks=(2,))
+    found = "\n".join(failures(results, 2))
+    assert "your approve node (Task 3) must not call the model before interrupt()" in found, found
+
+
+EV = sol.EVALUATE
 OPTIONAL_MISTAKES = {
     "not_written": (sol.EVALUATE_STUB, ["uses evaluate(), which isn't written yet"]),
     "one_run_each": (swap(EV, "for _ in range(runs):", "for _ in range(1):"), ["RUNS (3) times: 36 runs"]),
@@ -728,7 +749,7 @@ OTHER_ROUTE = '''def route(state):
 
 OTHER_PICK_NEXT = '''def pick_next(state):
     rounds = len(state["decisions"])
-    if state["next"] == "done" or rounds >= MAX_ROUNDS:
+    if state["next"] not in ("researcher", "writer") or rounds >= MAX_ROUNDS:
         return "approve" if state["draft"] else "writer"
     return state["next"]
 
@@ -744,9 +765,23 @@ OTHER_APPROVE = '''def approve(state):
 '''
 
 
+# Works something out before interrupt(), with no side effect: nothing that matters runs twice.
+PREPARED_APPROVE = '''def approve(state):
+    draft = str(state["draft"]).strip()
+    request = dict(task=state["task"], draft=draft)
+    decision = interrupt(request)
+    if decision["action"] == "edit":
+        return {"answer": decision["answer"]}
+    return {"answer": draft}
+
+
+'''
+
+
 @pytest.mark.parametrize("parts", [
     dict(route=OTHER_ROUTE),
     dict(pick_next=OTHER_PICK_NEXT, approve=OTHER_APPROVE),
+    dict(approve=PREPARED_APPROVE),
 ])
 def test_other_correct_solutions_pass(parts, task_modules, workspace, monkeypatch):
     results = run_checks(task_modules, workspace, monkeypatch, sol.build(**{**sol.PARTS, **parts}))

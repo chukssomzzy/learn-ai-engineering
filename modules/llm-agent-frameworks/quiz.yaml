@@ -28,15 +28,19 @@ questions:
   answers:
   - d7f84c0fe003d6b0b17ba3c4ae7d6e527af9b58fc644e12813c58d506c572f06
 - id: q3
-  type: token
-  prompt: A graph that never reaches `END` is stopped by LangGraph's recursion limit. What is its
-    default, in steps, in the LangGraph this module uses? (A number.)
+  type: choice
+  prompt: A graph's routing never sends it to `END`, so it keeps looping until it reaches LangGraph's
+    recursion limit. What happens then?
+  options:
+    a: LangGraph quietly gives back the state so far, as if the graph had reached `END`
+    b: 'LangGraph stops the run and raises a `GraphRecursionError`; you can set the limit for a run
+      by passing `{"recursion_limit": n}` in the config to `invoke`'
+    c: LangGraph sends the model a message asking it to finish, then ends the run
+    d: Nothing; the limit only prints a warning, and the graph keeps running
   see: lesson.md#a-loop-in-a-graph
-  salt: ab2dc8a4
+  salt: f77cbe4d
   answers:
-  - c1b467b59138ff0fc44f58efe930711f9009fd02b10a0f58ad80e89323da2cfa
-  - 21a08a619e9e82ad8f85628eae4e42213a1b95fafa990ec204a8bc5b5605b50c
-  - 048ee8a3c154360bfc673b03a0676304921ec301eca62054a98122ec393dfb44
+  - cde3387673dd620c86779e1db1bce961faa921fe7957a40961bb9709fb7e2f49
 - id: q4
   type: choice
   prompt: The supervisor's schema gives `next` an `"enum"` of `researcher`, `writer` and `done`,
@@ -45,8 +49,8 @@ questions:
     a: The model answers faster, because the reply is shorter
     b: The supervisor no longer needs a system prompt
     c: LangGraph adds the edges to the three nodes by itself
-    d: The model can only give back one of those three words, so your routing code can always read
-      it
+    d: On a provider that enforces strict mode, the model can only give back one of those three
+      words, so your routing code can read it
   see: lesson.md#routing-with-structured-output
   salt: 8c6c57b4
   answers:

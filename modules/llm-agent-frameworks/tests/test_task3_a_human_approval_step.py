@@ -1,8 +1,10 @@
 """A human approval step"""
 
+import ast
+
 from _checks import (
     HUMAN, TASK3, Run, call_learner, explain_crash, get_function, graph_shape, model, reply_text,
-    run_with, solution, tasks,
+    run_with, solution, source_of, tasks,
 )
 
 from course.testing import fail
@@ -25,12 +27,54 @@ class Decider:
         return self.answer
 
 
+# Calls that do nothing twice that matters, if approve makes them before interrupt().
+HARMLESS = {"dict", "list", "str", "len", "print"}
+
+
+def _root(node):
+    """The name at the root of `state["draft"].strip` and the like."""
+    while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
+        node = node.func if isinstance(node, ast.Call) else node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def calls_before_interrupt(module):
+    """What approve() calls for its effect before its interrupt() (a call whose result is thrown
+    away, like log.append(...)), as source text: each of those runs again when the graph
+    resumes. [] when there's nothing, or no approve or interrupt to look at."""
+    try:
+        tree = ast.parse(source_of(module))
+    except SyntaxError:
+        return []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == "approve":
+            found = []
+            for statement in node.body:
+                calls = [n for n in ast.walk(statement) if isinstance(n, ast.Call)]
+                if any(isinstance(c.func, ast.Name) and c.func.id == "interrupt" for c in calls):
+                    return found
+                effects = [n.value for n in ast.walk(statement)
+                           if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)]
+                found += [ast.unparse(c.func) for c in effects
+                          if not (isinstance(c.func, ast.Name) and c.func.id in HARMLESS)
+                          and _root(c.func) != "state"]
+            return []
+    return []
+
+
 def check_approve_node(module):
     approve = getattr(module, "approve", None)
     if approve is None or not callable(approve):
         fail("I can't find a function called approve in your graph.py. Write the approve node at "
              "the left edge: def approve(state):, which calls interrupt() with the draft.",
              see=HUMAN)
+    early = calls_before_interrupt(module)
+    if early:
+        names = ", ".join(f"{name}(...)" for name in dict.fromkeys(early))
+        fail(f"Your approve node calls {names} before interrupt(). When the graph resumes, approve "
+             "runs again from its first line, so that would happen twice: once before the pause, "
+             "and again after it. Call interrupt() first, and do the rest after it, or in another "
+             "node.", see=HUMAN)
     from langgraph.checkpoint.memory import InMemorySaver
     with model() as (llm, client):
         run = call_learner(Run("build_team(client, model, checkpointer=InMemorySaver())"),

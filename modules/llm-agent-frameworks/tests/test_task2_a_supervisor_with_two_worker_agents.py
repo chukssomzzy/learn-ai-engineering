@@ -1,8 +1,8 @@
 """A supervisor with two worker agents"""
 
 from _checks import (
-    NODES, ROUTING, SUPERVISOR, TASK2, get_function, graph_shape, last_user, model, reply_text,
-    run_local, run_with, solution, system_of, tasks,
+    HUMAN, NODES, ROUTING, SUPERVISOR, TASK2, get_function, graph_shape, last_user, model,
+    reply_text, run_local, run_with, solution, system_of, tasks,
 )
 
 from course.testing import fail
@@ -25,7 +25,8 @@ def check_schema(module):
              "(who works next) and \"reason\" (why, in a sentence).", see=ROUTING)
     if props["next"].get("enum") is None or sorted(props["next"].get("enum")) != sorted(NAMES):
         fail(f"ROUTE's \"next\" should list the only three choices, \"enum\": {NAMES}, so the "
-             f"model can't make up another. It's {props['next']!r:.150}.", see=ROUTING)
+             "model can't make up another (where strict mode is enforced). It's "
+             f"{props['next']!r:.150}.", see=ROUTING)
     if props["next"].get("type") != "string" or props["reason"].get("type") != "string":
         fail("ROUTE's \"next\" and \"reason\" are both text: {\"type\": \"string\", ...}.",
              see=ROUTING)
@@ -48,15 +49,22 @@ def team_shape(module, client):
     if ("__start__", "supervisor", False) not in edges:
         fail("The team should start with the supervisor: graph.add_edge(START, \"supervisor\").",
              see=SUPERVISOR)
-    for worker in ("researcher", "writer"):
-        if (worker, "supervisor", False) not in edges:
-            fail(f"After the {worker}, the work goes back to the supervisor, who decides what's "
-                 f"next: graph.add_edge(\"{worker}\", \"supervisor\").", see=SUPERVISOR)
+    # The conditional edge first: without its list of places, the workers' edges back to the
+    # supervisor go missing from the drawing too.
     conditional = {t for s, t, c in edges if c and s == "supervisor"}
+    if not conditional:
+        fail("After the supervisor, a conditional edge picks the next node, and it needs the list "
+             "of places pick_next can send the graph, as its third argument: "
+             "graph.add_conditional_edges(\"supervisor\", pick_next, [\"researcher\", \"writer\", "
+             "END]).", see=SUPERVISOR)
     if not {"researcher", "writer"} <= conditional:
         fail("After the supervisor, a conditional edge picks the next node: "
              "graph.add_conditional_edges(\"supervisor\", pick_next, [\"researcher\", \"writer\", "
              "END]).", see=SUPERVISOR)
+    for worker in ("researcher", "writer"):
+        if (worker, "supervisor", False) not in edges:
+            fail(f"After the {worker}, the work goes back to the supervisor, who decides what's "
+                 f"next: graph.add_edge(\"{worker}\", \"supervisor\").", see=SUPERVISOR)
 
 
 def test_route_schema():
@@ -80,6 +88,10 @@ def test_pick_next():
         (state("writer"), "writer", "the supervisor chose the writer"),
         (state("done", "Use git stash."), ends, "the supervisor said done, and there's a draft"),
         (state("done"), "writer", "the supervisor said done, but there's no draft yet"),
+        (state("editor"), "writer", "the supervisor said 'editor', a name that isn't a worker, "
+                                    "and there's no draft yet"),
+        (state("editor", "Use git stash."), ends, "the supervisor said 'editor', a name that "
+                                                   "isn't a worker, and there's a draft"),
         (state("researcher", "Use git stash.", rounds), ends,
          f"the supervisor has made MAX_ROUNDS ({rounds}) decisions, and there's a draft"),
         (state("researcher", "", rounds), "writer",
@@ -89,7 +101,9 @@ def test_pick_next():
         ok = run.value in want if isinstance(want, tuple) else run.value == want
         if not ok:
             shown = "END (or \"approve\", after Task 3)" if isinstance(want, tuple) else repr(want)
-            fail(f"{run.what} gave back {run.value!r}, but it should give back {shown}.",
+            follow = (" Follow the supervisor only when it names a worker, \"researcher\" or "
+                      "\"writer\": treat anything else as done." if "editor" in when else "")
+            fail(f"{run.what} gave back {run.value!r}, but it should give back {shown}.{follow}",
                  see=SUPERVISOR)
 
 
@@ -108,18 +122,26 @@ def run_graph(module, task_id):
     from langgraph.types import Command
     task = tasks()[task_id]
     config = {"configurable": {"thread_id": f"check-{task_id}"}}
+    resumed = []  # model calls made while resuming after the approval step
 
     def invoke(client, model_name):
         graph = module.build_team(client, model_name, checkpointer=InMemorySaver())
         state = graph.invoke(module.start_team(task["task"]), config)
         if "__interrupt__" in state:  # Task 3's approval step: approve it
+            before = len(llm.model_requests)
             state = graph.invoke(Command(resume={"action": "approve"}), config)
+            resumed.append(len(llm.model_requests) - before)
         return state
 
     with model() as (llm, client):
         team_shape(module, client)
         run = run_with(llm, client, f"build_team(client, model).invoke(start_team(<task {task_id}>))",
                        invoke)
+    if sum(resumed):
+        fail(f"Resuming the team after its approval step made {sum(resumed)} more model call(s). "
+             "When a graph resumes, the node that called interrupt() runs again from its first "
+             "line: your approve node (Task 3) must not call the model before interrupt(). Call "
+             "interrupt() first, and keep model calls in other nodes.", see=HUMAN)
     return run, run.value
 
 
@@ -157,6 +179,15 @@ def test_team_works_on_a_task():
     if system_of(researcher[0]) != module.RESEARCHER_SYSTEM:
         fail("The researcher ran your agent with another system prompt. Pass "
              "system=RESEARCHER_SYSTEM to ask().", see=SUPERVISOR)
+    notes = state.get("notes")
+    if not notes:
+        fail(f"After {run.what}, the researcher ran, but the notes are still empty, so the "
+             "supervisor kept sending it back. Each node must give back every key it changes: "
+             "the researcher's update must include {\"notes\": [result[\"answer\"]]}.",
+             see=TASK2)
+    if notes != [reply_text("t10-step3")]:
+        fail(f"After {run.what}, the notes are {notes!r:.200}, but the researcher wrote one note, "
+             "its answer: {\"notes\": [result[\"answer\"]]}.", see=SUPERVISOR)
     writer = [b for b in run.bodies if system_of(b) == module.WRITER_SYSTEM]
     if not writer:
         fail(f"In {run.what}, the writer never wrote: no request had WRITER_SYSTEM as its system "
@@ -172,9 +203,6 @@ def test_team_works_on_a_task():
         fail(f"The supervisor's decisions were {order}, but the model decided researcher, then "
              "writer, then done. The supervisor node adds each decision: "
              "{\"decisions\": [decision], ...}.", see=SUPERVISOR)
-    if state.get("notes") != [reply_text("t10-step3")]:
-        fail(f"After {run.what}, the notes are {state.get('notes')!r:.200}, but the researcher "
-             "wrote one note, its answer: {\"notes\": [result[\"answer\"]]}.", see=SUPERVISOR)
     expected = reply_text("writer-t10")
     if state.get("draft") != expected:
         fail(f"After {run.what}, the draft is {state.get('draft')!r:.200}, but the writer wrote "

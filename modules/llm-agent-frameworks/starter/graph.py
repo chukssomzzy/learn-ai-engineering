@@ -135,7 +135,8 @@ ROUTE = None
 
 
 def pick_next(state):
-    """After the supervisor node: the node that works next. (Task 2; Task 3 changes it)"""
+    """After the supervisor node: the node that works next. Follow the supervisor only when it
+    names a worker, "researcher" or "writer". (Task 2; Task 3 changes it)"""
     raise NotImplementedError
 
 

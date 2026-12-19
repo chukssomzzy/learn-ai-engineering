@@ -51,14 +51,21 @@ def check_shape(module, client=None):
     if ("__start__", "agent", False) not in edges:
         fail("Your agent's graph doesn't start at the agent node: graph.add_edge(START, \"agent\").",
              see=NODES)
-    if ("tools", "agent", False) not in edges:
-        fail("After the tools node, the graph should go back to the agent, so the model reads the "
-             "results: graph.add_edge(\"tools\", \"agent\").", see=LOOP)
+    # The conditional edge first: without its list of places, LangGraph can't draw where route
+    # may go, and the tools -> agent edge goes missing from the drawing too.
     conditional = {(s, t) for s, t, c in edges if c}
+    if not any(s == "agent" for s, _ in conditional):
+        fail("After the agent node, the graph should choose: the tools node, or the end. That's a "
+             "conditional edge, and it needs the list of places route can send the graph, as its "
+             "third argument: graph.add_conditional_edges(\"agent\", route, [\"tools\", END]).",
+             see=NODES)
     if not {("agent", "tools"), ("agent", END)} <= conditional:
         fail("After the agent node, the graph should choose: the tools node, or the end. That's a "
              "conditional edge: graph.add_conditional_edges(\"agent\", route, [\"tools\", END]).",
              see=LOOP)
+    if ("tools", "agent", False) not in edges:
+        fail("After the tools node, the graph should go back to the agent, so the model reads the "
+             "results: graph.add_edge(\"tools\", \"agent\").", see=LOOP)
 
 
 def test_env_stays_out_of_git():
