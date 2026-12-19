@@ -24,13 +24,15 @@ packages = ["src/course"]
 testpaths = ["tests"]
 
 [tool.uv]
-# Install every group by default but `retrieval`: a plain `uv sync` removes groups it wasn't
-# asked for, which would silently take httpx away from a learner. Groups still show which track
-# needs what. `retrieval` (PyTorch and sentence-transformers, about 1 GB installed) is left out
-# so that learners who never reach module 31 never download it: `uv run course start` installs
-# it (`uv sync --group retrieval`) when a module that needs it starts, and `course check`,
-# `fake-llm` and `live` put it back if a later plain `uv sync` removed it. `uv run` itself
-# never removes it: it syncs inexactly.
+# Install every group by default but `retrieval` and `multimodal`: a plain `uv sync` removes
+# groups it wasn't asked for, which would silently take httpx away from a learner. Groups still
+# show which track needs what. `retrieval` (PyTorch, sentence-transformers and peft, about 1 GB
+# installed) is left out so that learners who never reach module 31 never download it, and
+# `multimodal` (faster-whisper, sherpa-onnx) likewise until module 44: `uv run course start`
+# installs them (`uv sync --group retrieval`, or both groups at once, since `uv sync` would
+# remove one it wasn't asked for) when a module that needs them starts, and `course check`,
+# `fake-llm` and `live` put them back if a later plain `uv sync` removed them. `uv run` itself
+# never removes them: it syncs inexactly.
 default-groups = ["dev", "llm", "python-extras"]
 
 # PyTorch's CPU-only build (about 200 MB, not the multi-GB CUDA one), as in
@@ -64,10 +66,22 @@ python-extras = [
     "httpx>=0.29.0",
     "pydantic>=2.14.4",
 ]
-# The retrieval modules (31 onwards): a local embedding model. Not a default group (see above).
-# PyTorch no longer builds for Intel Macs, so there they're left out, and `course start`
-# points those learners to a Codespace instead.
+# The retrieval modules (31 onwards): a local embedding model, then training (41-43: PyTorch,
+# and peft for LoRA on SmolLM2-135M). Not a default group (see above). PyTorch no longer builds
+# for Intel Macs, so there they're left out, and `course start` points those learners to a
+# Codespace instead.
 retrieval = [
+    "peft>=0.22.0; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "sentence-transformers>=5; sys_platform != 'darwin' or platform_machine != 'x86_64'",
     "torch>=2.9; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+]
+# Multimodal AI (module 44): speech-to-text with faster-whisper (CTranslate2, no PyTorch) and a
+# small local text-to-speech (sherpa-onnx, with a pinned Kitten TTS voice). Not a default group,
+# like `retrieval`: `course start` installs it for a module that needs it. onnxruntime has no
+# Intel-Mac wheels any more, so it carries the same marker. faster-whisper 1.2.1 (the latest)
+# opens audio with av.open(..., metadata_errors=...), which PyAV 19 removed, so av stays below 19.
+multimodal = [
+    "av>=11,<19; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "faster-whisper>=1.2.1; sys_platform != 'darwin' or platform_machine != 'x86_64'",
+    "sherpa-onnx>=2.0.4; sys_platform != 'darwin' or platform_machine != 'x86_64'",
 ]

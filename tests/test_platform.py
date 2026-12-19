@@ -292,3 +292,33 @@ def test_await_at_the_top_of_a_file_gets_the_same_help(tmp_path, monkeypatch):
 def test_other_syntax_errors_keep_the_generic_message(tmp_path, monkeypatch):
     failure = _load_learner_file(tmp_path, monkeypatch, "def f(:\n    pass\n")
     assert "syntax error on line 1" in failure.friendly and "missing colon" in failure.friendly
+
+
+def test_model_files_are_ignored_except_module_43s_adapter(tmp_path):
+    """The course's .gitignore (delivered to learners by `course upgrade`) keeps weights and
+    checkpoints out of their repos, but lets module 43 commit its small LoRA adapter."""
+    from course.cli import COURSE_OWNED
+
+    assert ".gitignore" in COURSE_OWNED
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q")
+    (repo / ".gitignore").write_text((ROOT / ".gitignore").read_text())
+
+    def ignored(path: str) -> bool:  # check-ignore exits 0 for an ignored path, 1 otherwise
+        return subprocess.run(["git", "check-ignore", "--no-index", "-q", path],
+                              cwd=repo).returncode == 0
+
+    for path in ("work/llm-finetune/adapter/adapter_model.safetensors",
+                 "work/llm-finetune/adapter/adapter_config.json",
+                 "work/llm-finetune/gpu_run.json", "work/llm-finetune/qlora.ipynb",
+                 "work/llm-training-basics/train.py", "work/llm-training-basics/config.json",
+                 "data/finetune-questions.jsonl"):
+        assert not ignored(path), path
+    for path in ("work/llm-training-basics/checkpoints/epoch-3.pt",
+                 "work/llm-finetune/out/checkpoint-50/adapter_model.safetensors",
+                 "work/llm-finetune/merged/model.safetensors",
+                 "work/llm-finetune/model.pt", "work/llm-open-models/smollm2-q4_K_M.gguf",
+                 "work/llm-open-models/pytorch_model.bin", "work/llm-open-models/.ollama/models/x",
+                 "work/llm-finetune/adapter/checkpoint-10/adapter_model.safetensors"):
+        assert ignored(path), path

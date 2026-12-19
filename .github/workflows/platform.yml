@@ -48,10 +48,11 @@ jobs:
         with:
           enable-cache: true
           python-version: ${{ matrix.python }}
-      - run: uv sync --frozen --all-groups  # the retrieval group too: its tests run the model
-      # Every local model (course.embeddings.MODELS: the embedding model, the reranker and the
-      # second embedding model), kept between runs and keyed on their pinned revisions,
-      # downloaded once here so that four xdist workers never race to fetch them.
+      - run: uv sync --frozen --all-groups  # the on-demand groups too: their tests run the models
+      # Every local model (course.embeddings.MODELS: the embedding model, the reranker, the
+      # second embedding model, SmolLM2, Whisper tiny and the Kitten voice), kept between runs and
+      # keyed on their pinned revisions, downloaded once here so that four xdist workers never
+      # race to fetch them.
       - id: models
         run: uv run course models --all --needed >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6

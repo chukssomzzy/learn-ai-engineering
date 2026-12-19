@@ -73,3 +73,83 @@ module 39's optional task runs the LangGraph agent on the same set and compares 
 - The tools and how the checks score a run are in `docs/AUTHORING.md`, "Agent modules (37–39):
   the shared contract". Like the corpus, the set is frozen once module 37 ships: lessons print
   its success rates.
+
+## `finetune-questions.jsonl`: the training set (modules 41 to 43)
+
+459 beginner questions about the eight corpus lessons, each labelled with the lesson that
+answers it, one JSON object per line. Module 41 trains a tiny model on them, module 42 builds
+fine-tuning data from them, and module 43 fine-tunes a classifier, then SmolLM2 with LoRA, then a
+1–3B model with QLoRA on a free GPU, all to answer "which lesson answers this question?".
+
+```json
+{"id": "q001", "question": "What are the three places where Git keeps your work?", "lesson": "git-commits", "answer": "Git keeps your work in the working folder, the staging area, and the history.", "split": "held_out"}
+```
+
+| Field | Value |
+|---|---|
+| `id` | `q001` to `q544`, the row's number in the original file (the gaps are the rows dropped below) |
+| `question` | what a learner might ask |
+| `lesson` | the label: the slug of the lesson the question was written from |
+| `answer` | a one-sentence answer, from that lesson |
+| `split` | `train` or `held_out`: train on `train` only, score on `held_out` |
+
+| Lesson | `train` | `held_out` | All |
+|---|---:|---:|---:|
+| `git-branches` | 44 | 8 | 52 |
+| `git-commits` | 45 | 13 | 58 |
+| `git-conflicts` | 48 | 11 | 59 |
+| `git-undo` | 48 | 12 | 60 |
+| `python-dicts` | 48 | 10 | 58 |
+| `python-errors` | 47 | 12 | 59 |
+| `python-functions` | 45 | 12 | 57 |
+| `python-testing` | 44 | 12 | 56 |
+| **All** | **369** | **90** | **459** |
+
+Read it with `course.embeddings.load_finetune_questions()` (or `load_finetune_questions("train")`
+and `("held_out")`); `course.embeddings.finetune_labels()` gives the eight labels, sorted, so
+label `i` of a classifier is `finetune_labels()[i]`.
+
+**How it was made.**
+
+1. **Written** on 2026-12-19 for the CPU-training spike (branch `spike/cpu-training`,
+   `spikes/cpu-training/questions.jsonl`): Gemini was given each of the eight lessons and asked
+   for beginner questions that lesson answers, each with a one-sentence answer, labelled with
+   the lesson. 544 rows (66 to 70 a lesson). The spike didn't record the exact Gemini model or
+   prompt.
+2. **Split** exactly as the spike's `quality.py` did, on all 544 rows in file order, so the
+   spike's numbers stay comparable: stratified by lesson, `random.Random(0)`, for each lesson in
+   sorted order shuffle its rows and hold out `round(20 %)` of them (109 held out, 435 train).
+   Each row's `id` is its line number in that file.
+3. **Duplicates dropped** (85 rows): a script flagged pairs of questions that are close once
+   lowercased and stripped of punctuation (word overlap, Jaccard ≥ 0.5, or `difflib` ratio
+   ≥ 0.8), and each pair was judged by hand: 4 exact duplicates, and 81 rewordings of another
+   question with the same answer ("How do I stage every single change in the entire repository
+   at once?" and "...in the repository at once?"; one, q543, was spotted while checking answers
+   in step 4). Pairs that only look alike ("What is a tuple?", "What is a set?") stay. Of each
+   group, the first row is kept; where
+   the same question was written from several lessons, it is kept under the lesson it belongs
+   to ("what is a merge conflict" under `git-conflicts`, "How do I read a python traceback?"
+   under `python-errors`). Questions that ask the same thing in quite different words remain.
+   Dropped: q038, q041, q043, q047, q049, q053, q055–q057, q059, q061, q103, q105, q106, q108,
+   q112, q116, q119, q120, q124, q125, q128, q129, q132, q133, q136, q173, q176, q178, q190,
+   q193, q194, q200, q219, q241, q242, q247, q255, q257, q261, q268, q269, q303, q307, q309,
+   q310, q313, q315, q318, q319, q322, q330, q332, q334, q335, q357, q360, q377, q379, q382,
+   q389, q390, q402, q406, q429, q439, q451, q454, q456, q458, q460, q461, q464, q470,
+   q512–q514, q521, q523, q525, q528, q530, q534, q541, q543.
+4. **Answers checked**: 88 rows (11 a lesson, drawn at random) against the lesson text. Three
+   answers were wrong and are fixed: q086 (an unmerged branch *can* be deleted, with
+   `git branch -D`), q130 (a deleted branch's commits stay in `main` only once it's merged) and
+   q509 (in pytest's failure report the `E` lines show the failed assert; the answer had
+   confused them with the `E` for a file that wouldn't load). None was dropped for being wrong.
+5. **Keys and personal data**: none (searched for email addresses and key prefixes). The only
+   names are the lessons' own fictional characters.
+
+**The labels are somewhat noisy**: the Git lessons overlap (`git-undo` and `git-conflicts` both
+explain `git bundle`; several lessons say how to start or check a module), so some questions
+could fairly carry another label, and no model reaches 100 %. That's realistic, and worth
+saying in the lessons: error analysis (module 43) finds exactly these.
+
+**It is frozen on purpose**, like the corpus: modules 41 to 43 print accuracies and losses
+from it, and module 43's GPU check (`course.testing.expect_gpu_run`) compares a learner's
+scored ids with its `held_out` split. If it must ever change, change it in one pull request
+with every lesson, check and recorded number of modules 41 to 43.

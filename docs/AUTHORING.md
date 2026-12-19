@@ -8,12 +8,14 @@
    top of its lesson what later modules assume you know.
    A check may take 120 seconds. Set `check_timeout = <seconds>` for a module whose
    tests need longer (building Docker images, starting a database).
-   Two keys for LLM modules: `needs_models = true` when the checks run the course's
+   Keys for LLM modules: `needs_models = true` when the checks run the course's
    embedding model (`course start` then installs PyTorch, refusing on Intel Macs, and CI
    installs it and fetches the model, see
    [Retrieval modules](#retrieval-modules-3135-the-shared-contract)), or a list naming the local
    models the checks run, e.g. `needs_models = ["embedder", "reranker"]` (see
-   [The local models](#the-local-models-embedder-reranker-second-embedder)), and
+   [The local models](#the-local-models-embedder-reranker-second-embedder)),
+   `needs_groups = ["retrieval"]` when the checks need an on-demand dependency group but no
+   model (see [Dependency groups](#dependency-groups-retrieval-and-multimodal)), and
    `live_needs = ["LLM_EMBED_MODEL"]` when the live run needs more than the usual three
    variables (see [Live runs](#live-runs-uv-run-course-live-slug)).
    `requires` never blocks: a module whose `requires` lists an optional module (module 32 lists
@@ -251,6 +253,7 @@ request log and in `requests[i]["rule"]` (the rule's index if it has no name).
 | `last_role` | the last message's role: `user`, `assistant`, `system`, `developer` or `tool`. An Anthropic user message made only of `tool_result` blocks counts as `tool` |
 | `message_count` / `min_messages` | exactly / at least this many messages (the system prompt counts in OpenAI requests) |
 | `params` | each listed top-level field equals this value, e.g. `{"temperature": 0}` |
+| `has_image` / `has_audio` | some message (not only the last) has (or hasn't) an image / audio content part (module 44; see [Image and audio parts](#the-fake-image-and-audio-parts-module-44)) |
 | `call` | this is the Nth model request the server has answered (1 is the first) |
 
 The "last user message" is the last one a person wrote: tool results don't count.
@@ -893,11 +896,16 @@ other = embed_cached([c["text"] for c in chunks], model=SECOND_MODEL)
 
 - `curriculum.toml`: give modules 31 to 35 (and any later module whose checks call `embed()`
   or start the fake with `embedding_models`) **`needs_models`**: `true`, or the list of models.
+  A module that needs an on-demand group without a model (module 41 trains with PyTorch) says
+  **`needs_groups = ["retrieval"]`**; see
+  [Dependency groups](#dependency-groups-retrieval-and-multimodal).
 - **Learners' CI** (`check.yml`) installs the default groups (`uv sync --frozen`), so Git-only
   and Python-only learners' CI stays as fast as before. Then
   `uv run --no-sync course models --needed` prints `needed`, `models` (the started modules'
-  models, comma-separated) and `cache-key`; only when `needed` is true does it run
-  `uv sync --frozen --group retrieval`, restore the models from `actions/cache` and run
+  models, comma-separated), `cache-key` and `groups` (the `--group` arguments for every
+  on-demand group the started modules need, empty when none); when `groups` isn't empty it
+  runs `uv sync --frozen <groups>` (one sync for all of them), and only when `needed` is true
+  does it restore the models from `actions/cache` and run
   `uv run --no-sync course models`, which fetches the started modules' models that weren't
   restored. The key names every needed model's repo and revision
   (`hf-<repo>-<revision>_<repo>-<revision>...`, `/` written `--`), so starting module 35 adds
@@ -1114,6 +1122,314 @@ Twelve tasks (format and how they were checked: `data/README.md`). For each task
 | 3 runs in a row, no `seed` | the runs per task (`requests[i]["run"]` is 1, 2, 3) |
 | `needs_models` | `true` for 37–39 (they search with bge); 35 adds `"reranker"` |
 | `course.embeddings`: `RERANKER`, `load_reranker()`, `SECOND_MODEL`, `load_second_model()`, `embed_cached()` | module 35 (see [The local models](#the-local-models-embedder-reranker-second-embedder)) |
+
+## Training and open-model modules (40–44): the shared contract
+
+Module 40 runs open models locally (Ollama, in Docker), 41 trains a tiny model in PyTorch, 42
+builds fine-tuning data, 43 fine-tunes (a classifier and LoRA on the CPU, then QLoRA on a free
+GPU notebook), and 44 adds images and speech. They share the pieces below. The numbers come
+from the CPU-training spike (branch `spike/cpu-training`, `spikes/cpu-training/README.md`,
+2026-12-19), whose results are in [CURRICULUM.md](CURRICULUM.md)'s open questions.
+
+### Dependency groups: `retrieval` and `multimodal`
+
+Two dependency groups are installed only on demand (not in `default-groups`), each marked
+`sys_platform != 'darwin' or platform_machine != 'x86_64'` because neither PyTorch nor
+onnxruntime builds for Intel Macs any more:
+
+| Group | Packages (locked, 2026-12-19) | Download | Modules |
+|---|---|---|---|
+| `retrieval` | torch 2.15.0, sentence-transformers, transformers 5.27.1, **peft 0.22.0** (with accelerate 1.16.0 and psutil, 1.4 MB more) | about 300 MB, 1 GB on disk | 31–39, 41, 43 |
+| `multimodal` | faster-whisper 1.2.1 (ctranslate2 4.9.4, av 18.1.1, onnxruntime 1.32.0), sherpa-onnx 2.0.4 | 112 MB on Linux x86-64, 81 MB on Linux arm64, 59 MB on Apple-silicon Macs | 44 |
+
+- **A module's groups** are its `needs_groups` list in `curriculum.toml` plus the group of each
+  model in its `needs_models` (`course.embeddings.MODELS[name].group`). Module 41 trains with
+  PyTorch but downloads no model: `needs_groups = ["retrieval"]`. Module 44:
+  `needs_models = ["whisper-tiny", "kitten-tts"]` brings `multimodal`.
+- **`course start`, `check`, `fake-llm` and `live`** install what's missing (`ensure_groups` in
+  `cli.py`) in **one** `uv sync --group ... --group ...` naming every group any started module
+  needs, because `uv sync` removes each group it isn't asked for: `uv sync --group multimodal`
+  alone would take PyTorch away from a learner on module 43. A retrieval-only install keeps its
+  old messages word for word. Intel Macs are refused for either group, with the Codespace
+  message.
+- **CI**: `course models --needed` prints `groups=--group retrieval --group multimodal` (empty
+  when none), and `check.yml` runs `uv sync --frozen ${{ steps.models.outputs.groups }}`
+  when it isn't empty; see [CI](#ci). `platform.yml` installs `--all-groups`.
+- TRL, bitsandbytes and `datasets` are in no group: only the GPU notebook installs them (below).
+- faster-whisper 1.2.1 calls `av.open(..., metadata_errors=...)`, which PyAV 19 removed, so the
+  group pins `av<19`. Lift it when faster-whisper releases a fix.
+
+### The models and loaders
+
+All pinned in `course.embeddings.MODELS` (new models go at the end: CI's cache key lists them
+in order), fetched by `uv run course models`, loaded from the cache with `HF_HUB_OFFLINE=1`:
+
+| `needs_models` name | Repo @ revision | Group | Load it | Size |
+|---|---|---|---|---|
+| `smollm2` | `HuggingFaceTB/SmolLM2-135M` @ `93efa2f097d58c2a74874c7e644dbc9b0cee75a2` (the spike's) | retrieval | `load_smollm2()` → `(tokenizer, model)` | 272 MB |
+| `second-embedder` (reused) | `sentence-transformers/all-MiniLM-L6-v2` @ `1110a243fdf4706b3f48f1d95db1a4f5529b4d41` | retrieval | `load_classifier(labels)` → `(tokenizer, model)` | 92 MB |
+| `whisper-tiny` | `Systran/faster-whisper-tiny` @ `d90ca5fe260221311c53c58e660288d3deb8d356` (MIT) | multimodal | `load_whisper()` | 78 MB |
+| `kitten-tts` | `csukuangfj/kitten-nano-en-v0_2-fp16` @ `7d14a97d38072576ddca7a673ab5bb49c43bb169` (Apache-2.0) + `lexicon-en-us.txt` | multimodal | `load_tts()` | 30 MB |
+
+- **SmolLM2 in float32, always.** transformers 5 loads SmolLM2 in bfloat16 (the dtype its
+  weights were saved in), and on the spike's CPUs bfloat16 trained **3.7 to 35 times slower**.
+  `load_smollm2()` passes `dtype=torch.float32`; lessons and starters write
+  `AutoModelForCausalLM.from_pretrained(SMOLLM2, revision=SMOLLM2_REVISION, dtype=torch.float32)`.
+  SmolLM2 has no pad token: the loader sets `pad_token = eos_token` (and the generation
+  config's `pad_token_id`), as the spike did. It returns a fresh model each call, since peft's
+  `get_peft_model` changes the model it wraps.
+- **The classifier** (module 43's first fine-tune) is MiniLM with a new head:
+  `AutoModelForSequenceClassification.from_pretrained(SECOND_MODEL, revision=SECOND_REVISION,
+  dtype=torch.float32, num_labels=len(labels), id2label=dict(enumerate(labels)),
+  label2id={l: i for i, l in enumerate(labels)})`, which is what `load_classifier(labels)` does.
+  Naming the labels makes predictions read as lesson slugs. transformers still prints a load
+  report saying `classifier.weight` and `classifier.bias` are "MISSING" (newly initialised):
+  that's expected; say so in the lesson. Labels: `finetune_labels()` (the eight slugs, sorted).
+- **Whisper** is faster-whisper (CTranslate2, no PyTorch), `device="cpu"`,
+  `compute_type="int8"`: `segments, info = load_whisper().transcribe(path, language="en")`.
+  On Apple silicon CTranslate2 logs a tip about its MPS backend; ignore it.
+- **The voice** is sherpa-onnx's Kitten TTS nano (fp16, 24 kHz). sherpa-onnx 2 dropped
+  espeak-ng, so the Kitten model needs a word list: `lexicon-en-us.txt`, from sherpa-onnx's
+  `tts-models` GitHub release, pinned by SHA-256 (`TTS_LEXICON`) and kept in
+  `$HF_HOME/course-files/<sha256>/` so CI's cache keeps it. Words not in it (e.g. "reflog")
+  are skipped: write spoken test sentences from ordinary words. A sentence takes about half a
+  second; `load_tts().generate(text, sid=0, speed=1.0)`, then
+  `sherpa_onnx.write_wave(path, audio.samples, audio.sample_rate)`. (piper-tts was ruled out:
+  GPL-3.0. The lexicon's spellings come from CMUdict plus a list that is probably espeak-ng's,
+  which is GPL-3.0: the file is downloaded, never committed.)
+- Tests: a round trip (the voice says a sentence, Whisper writes it back) runs in about 3
+  seconds; SmolLM2's offline load plus the classifier's in about 9.
+
+### The dataset: `data/finetune-questions.jsonl`
+
+459 questions labelled with the lesson that answers them, `{"id", "question", "lesson",
+"answer", "split"}`, 369 `train` and 90 `held_out`, frozen like the corpus; how it was made and
+the counts per lesson are in [data/README.md](../data/README.md). Read it with
+`load_finetune_questions(split=None)`. The split is the spike's (stratified, seed 0, 20 % held
+out), so its numbers stay comparable. Rules for modules 41–43:
+
+- Train on `train`, score on `held_out`, never the reverse; module 43's GPU check verifies the
+  ids scored.
+- The labels are somewhat noisy (the Git lessons overlap): checks use margins over a baseline,
+  never "100 %".
+- The spike's prompt for SmolLM2 was `"Question: {q}\nReply with JSON naming the lesson that
+  answers it.\nJSON:"`, completed by a space and `{"lesson": "<slug>", "answer": "<answer>"}`,
+  with the loss on the completion only; it scored valid JSON and the right `lesson`.
+  Use the same format in training and evaluation.
+
+### The fake: image and audio parts (module 44)
+
+A chat message's `content` may be a list of parts, as Gemini's OpenAI-compatible endpoint takes
+them (<https://ai.google.dev/gemini-api/docs/openai>):
+
+```json
+{"role": "user", "content": [
+  {"type": "text", "text": "What does this diagram show?"},
+  {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo..."}},
+  {"type": "input_audio", "input_audio": {"data": "UklGRiQ...", "format": "wav"}}
+]}
+```
+
+- `/v1/chat/completions` checks every part (`check_content_parts`) and answers a malformed one
+  with a 400 in OpenAI's error shape, naming the part in `param`
+  (`messages[0].content[1].image_url.url`). It refuses: a part without `type`, or a type the
+  role can't carry (user: `text`, `image_url`, `input_audio`; system and developer: `text`;
+  assistant: `text`, `refusal`); an image that is a web address (Gemini documents only base64
+  data URLs), not a base64 data URL, of a type Gemini doesn't read (it reads PNG, JPEG, WEBP,
+  HEIC, HEIF: <https://ai.google.dev/gemini-api/docs/image-understanding#supported-formats>),
+  not valid base64, or whose bytes aren't the type the URL says (PNG, JPEG and WEBP have a
+  signature to check); audio whose `format` isn't `wav`, `mp3`, `aiff`, `aac`, `ogg` or `flac`
+  (<https://ai.google.dev/gemini-api/docs/audio>; a MIME type such as `audio/wav` is the
+  common mistake), whose `data` has a `data:` prefix, isn't base64, is empty, or isn't that
+  format. `/v1/messages` is unchanged.
+- Rules match text parts with `last_user` and friends as before, and on `has_image` /
+  `has_audio` (any message).
+- Each request's record has `images` (`[{"mime": "image/png", "bytes": 3141}]`) and `audio`
+  (`[{"format": "wav", "bytes": 52044}]`), empty lists otherwise, so a check can assert the
+  learner sent the file without decoding anything.
+
+### The fake: Ollama's own API (module 40)
+
+Module 40 talks to Ollama's OpenAI-compatible `/v1` and to its own API. The fake serves two of
+its endpoints from a top-level `ollama_models` list in the module's `fake_llm.json`:
+
+```json
+"ollama_models": [
+  {"name": "smollm2:360m-instruct-q4_K_M", "size": 270603315, "parameter_size": "361.82M",
+   "quantization_level": "Q4_K_M", "parameter_count": 361821120, "context_length": 8192,
+   "digest": "4ca41655e80ee494d564982eb1480e01af4ca817575c149b54f4c2aa0d225cc8"},
+  {"name": "smollm2:360m-instruct-q8_0", "size": 386417713, "parameter_size": "361.82M",
+   "quantization_level": "Q8_0",
+   "digest": "dfd48b1fa28f91f94d51037458e22eb461591d2f2f92bb44b115c86ac11b560f"},
+  {"name": "smollm2:360m-instruct-fp16", "size": 725566512, "parameter_size": "361.82M",
+   "quantization_level": "F16",
+   "digest": "297281b699fc51376006233ca400cd664c4f7b80ed88a47ef084f1e4b089803b"}
+]
+```
+
+These are the real tags (sizes and digests from `registry.ollama.ai`'s manifests; the library
+page, <https://ollama.com/library/smollm2>, shows 271 MB, 386 MB and 726 MB; all three are
+GGUF, family `llama`, Apache-2.0, chat template ChatML, system prompt "You are a helpful AI
+assistant named SmolLM, trained by Hugging Face"). Required: `name`, `size`, `parameter_size`,
+`quantization_level`; optional: `digest`, `format` (`gguf`), `family` (`llama`), `families`,
+`parameter_count`, `context_length`, `modified_at`, `template`, `parameters`, `license`,
+`capabilities` (`["completion"]`).
+
+- `GET /api/tags` → `{"models": [{"name", "model", "modified_at", "size", "digest",
+  "details": {"parent_model", "format", "family", "families", "parameter_size",
+  "quantization_level"}}]}` (<https://docs.ollama.com/api/tags>).
+- `POST /api/show` with `{"model": "smollm2:360m-instruct-q4_K_M"}` → `{"license",
+  "licenses", "parameters", "template", "details", "model_info", "capabilities",
+  "modified_at"}`; `model_info` has `general.architecture`, `general.parameter_count`,
+  `general.file_type` (GGUF's number: 15 for Q4_K_M, 7 for Q8_0, 1 for F16),
+  `general.quantization_version` and `<family>.context_length`
+  (<https://docs.ollama.com/api-reference/show-model-details>).
+- No key, like a local Ollama. Errors are Ollama's `{"error": "<message>"}`
+  (<https://docs.ollama.com/api/errors>): an unknown model is 404 `model '<name>' not found`, no
+  `model` is 400 `model is required`, another `/api/` path is 404. A name without a tag means
+  `:latest`. Without `ollama_models` the fake serves no `/api/` at all.
+- `server.ollama_requests` lists these requests (their `api` is `"ollama"`); they aren't in
+  `model_requests`.
+- **Never put a real model name in `models`**: `fake_model_names()` treats every name there
+  as fake, and a live run answered by a real Ollama's `smollm2:360m` would then fail
+  `expect_live_run`. `ollama_models` is left out of that list.
+
+### Ollama in Docker (module 40)
+
+The devcontainer already has Docker-in-Docker; Ollama is **not** added to it. Module 40's
+project runs it as a Compose service:
+
+```yaml
+services:
+  ollama:
+    image: ollama/ollama:0.40.24
+    ports: ["11434:11434"]
+    volumes: ["ollama-models:/root/.ollama"]
+volumes:
+  ollama-models:
+```
+
+`docker compose up -d`, then `docker compose exec ollama ollama pull smollm2:360m-instruct-q4_K_M`
+(271 MB), `...-q8_0` (386 MB) and `...-fp16` (726 MB). Name the tags in full: plain
+`smollm2:360m` is the same file as `-fp16` (726 MB), and `smollm2` alone is the 1.7B model
+(1.8 GB). The OpenAI-compatible
+base URL is `http://localhost:11434/v1`, the native API `http://localhost:11434/api`.
+`ollama/ollama:0.40.24` (pushed 2026-12-18) is about **3.5 GB compressed on amd64** (3,478,698,053
+bytes) and 2.6 GB on arm64 (2,599,731,635 bytes), per Docker Hub; it was not pulled here, so the
+size on disk is unmeasured (larger again). Lessons should warn about the download, and checks
+never pull it: they use the fake's `/api/tags` and `/api/show`, and the real run is the live
+task. A named volume keeps models out of the learner's folder; anyone who bind-mounts instead
+gets `.ollama/` ignored by the course `.gitignore`.
+
+### Grading the GPU run: `expect_gpu_run()` (module 43)
+
+QLoRA on a 1–3B model is required in module 43, on a free GPU notebook (Colab, or Kaggle if
+Colab has none), graded from what the learner commits: `work/llm-finetune/qlora.ipynb`, saved
+**with its outputs**, and `work/llm-finetune/gpu_run.json`, which the notebook's last cell
+writes. Module 43 writes the notebook; the record's schema is fixed here:
+
+```json
+{
+  "gpu": "Tesla T4",
+  "model": "HuggingFaceTB/SmolLM2-1.7B",
+  "revision": "effd688a12921b4cc83e3312b6feb579f70f9c71",
+  "parameters": 1711376384,
+  "versions": {"torch": "2.14.1+cu130", "transformers": "5.27.1", "peft": "0.22.0",
+               "trl": "1.20.0", "bitsandbytes": "0.51.0", "accelerate": "1.16.0"},
+  "steps": 110,
+  "train_seconds": 133.4,
+  "peak_gpu_gb": 2.02,
+  "loss_log": [2.2031, 1.9012, 1.4951, "..."],
+  "held_out_ids": ["q001", "q005", "..."],
+  "base": {"valid_json": 0.963, "lesson_accuracy": 0.11},
+  "tuned": {"valid_json": 0.991, "lesson_accuracy": 0.624}
+}
+```
+
+`gpu` is `torch.cuda.get_device_name()`; `parameters` the base model's count; `loss_log` the
+trainer's logged training losses in order; `held_out_ids` the ids scored; `base` and `tuned`
+are fractions (0 to 1) of the held-out questions answered with valid JSON and with the right
+lesson, base scored with the same prompt (few-shot if the lesson chooses). Extra keys are
+allowed (the spike also kept `base_zero_shot`, `load_seconds`, `eval_seconds_per_model`).
+
+```python
+from course.testing import expect_gpu_run
+
+def test_task6_qlora_on_a_free_gpu():
+    """QLoRA on a free GPU beats the base model"""
+    expect_gpu_run(models=["HuggingFaceTB/SmolLM2-1.7B", "Qwen/Qwen3-1.7B"], margin=0.2,
+                   see={"files": "lesson.md#task-6-qlora-on-a-free-gpu", "loss": "lesson.md#reading-the-loss"})
+```
+
+It fails kindly, one message each (`see` is one anchor for all, or a dict per check: `files`,
+`run`, `record`, `gpu`, `model`, `loss`, `held_out`, `scores`, `numbers`), when: either file
+isn't committed (or is only on disk); the notebook isn't one, or no code cell has outputs
+(never run, or saved without outputs); the record lacks a key or has the wrong type; `gpu`
+doesn't start with Tesla, NVIDIA, GeForce, Quadro or TITAN, or says CPU, MPS, Apple, Metal or
+TPU; the model isn't in `models` (when given) or has fewer than `min_params` (1e9) or more than
+`max_params` (3e9) parameters; the loss log has fewer than `min_losses` (10) entries, or the
+mean of its last `max(3, n // 4)` entries isn't `min_drop` (10 %) below the mean of its first
+as many; `held_out_ids` isn't exactly the dataset's held-out ids (each once); `tuned`'s
+`lesson_accuracy` is below `base`'s plus `margin` (0.1); or the notebook's outputs never print
+the GPU's name, `steps`, `train_seconds`, the last loss, or either accuracy (as a fraction or a
+percentage, within rounding), so a record typed by hand fails. It returns the record.
+
+### The GPU notebook's pins
+
+The notebook's first cell installs exactly what the spike ran on Colab's free T4:
+
+```python
+%pip install -q transformers==5.27.1 peft==0.22.0 trl==1.20.0 bitsandbytes==0.51.0 accelerate==1.16.0 datasets "pyarrow<24"
+```
+
+`pyarrow<24` because `datasets` pulls in a pyarrow that Colab's preinstalled cudf conflicts
+with, and pip then prints an ERROR line that alarms learners (harmless, but pin it). The spike's
+run (SmolLM2-1.7B @ `effd688a12921b4cc83e3312b6feb579f70f9c71`, 4-bit NF4, LoRA r=16 on every
+linear layer, batch 8 of up to 256 tokens, 110 steps): load 61 s, training **133.4 s (2.2 minutes)**, scoring 48.4 s per
+model on 109 held-out questions, peak GPU memory 2.02 GB; base zero-shot 0 % right lesson
+(17 % valid JSON), base 3-shot **11 %**, tuned **62 %** (99 % valid JSON).
+
+### Test budgets
+
+- Training in module tests and checks must fit CI's `--timeout=300`, with four xdist workers
+  sharing the cores. Learners' scripts take the step count as an option (`--steps`); tests
+  run a handful of steps.
+- Checks read the committed loss log and config rather than retraining, and re-score a
+  committed adapter on a small held-out slice.
+- Compare losses by windowed means and scores by margins over a baseline, never exact floats
+  and never first-vs-last (one noisy step decides those).
+- Memory: the free 2-core Codespace had only 4.3 GB available; keep a training step to about
+  1,000 tokens (e.g. batch 4 of 256).
+- For scale, from the spike on a Mac with 2 threads: SmolLM2-135M LoRA needs about 300 steps to
+  beat a 3-shot base (48 % vs 25 % on 64 held-out questions); the MiniLM classifier reached
+  57 % in 3 epochs (12 s) and 74 % in 8 (about 30 s). That's lesson material, not test material.
+
+### Model files and `.gitignore`
+
+Weights never go in a learner's repo (the Hub, Git LFS or an artifact store take them; the repo
+keeps the script, its config and its results). The course's own `.gitignore`, delivered to
+learners by `course upgrade` like every course-owned file, ignores `*.safetensors`, `*.gguf`,
+`*.bin`, `*.pt`, `*.pth`, `checkpoints/`, `checkpoint-*/` (Hugging Face's Trainer) and
+`.ollama/`, **except** `work/llm-finetune/adapter/adapter_model.safetensors`, the small LoRA
+adapter module 43 commits (its `adapter_config.json` isn't ignored anyway; a merged model is).
+That root file is the safety net from the day a learner upgrades. Modules 40, 41 and 43 still
+teach the rule: each task has the learner write their own `work/<slug>/.gitignore`, and the
+check asks Git rather than reading the file: `git check-ignore -v <path>` names the file and
+line whose rule matched, so a check can require that `work/<slug>/.gitignore` (the deeper
+file, which wins) ignores `work/<slug>/checkpoints/x.pt` and doesn't ignore the adapter.
+
+### Docs checked (2026-12-19)
+
+PyPI JSON for peft, faster-whisper, sherpa-onnx and av (`https://pypi.org/pypi/<name>/json`);
+<https://docs.astral.sh/uv/guides/integration/pytorch/>;
+<https://ai.google.dev/gemini-api/docs/openai>,
+<https://ai.google.dev/gemini-api/docs/image-understanding>,
+<https://ai.google.dev/gemini-api/docs/audio>; <https://docs.ollama.com/api/tags>,
+<https://docs.ollama.com/api-reference/show-model-details>, <https://docs.ollama.com/api/errors>;
+<https://ollama.com/library/smollm2/tags> and `registry.ollama.ai/v2/library/smollm2/manifests/<tag>`;
+`hub.docker.com/v2/repositories/ollama/ollama/tags`; `huggingface.co/api/models/<repo>` for
+each pinned revision; the sherpa-onnx `tts-models` release
+(<https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models>).
 
 ## Releasing
 
