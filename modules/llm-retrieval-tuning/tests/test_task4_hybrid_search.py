@@ -38,6 +38,11 @@ def test_bm25_index():
            f"bm25_index() gave the lengths {got['lengths']} and average {got['average']!r}: the "
            "three documents have 5, 10 and 6 words, 7 on average.", see=BM25_EXAMPLE)
     repeated = bm25_of(s, [{"id": "x#0", "lesson": "x", "text": "stash the stash"}])
+    if list(repeated["lengths"]) != [3]:
+        fail(f"bm25_index() gave {repeated['lengths']} as the length of \"stash the stash\": it's "
+             "3 words long. A chunk's length counts every word, repeats too: the sum of its counts, "
+             "sum(counts.values()), not len(counts), which is the number of different words.",
+             see=BM25)
     if repeated["df"].get("stash") != 1:
         fail("bm25_index()'s \"df\" counts a word once for each time it appears. It's the number "
              "of chunks that have the word: update it with each chunk's set of words, "
@@ -98,6 +103,18 @@ def test_bm25_search():
     expect(ids(got)[:1] == ["d#0"],
            f"bm25_search() put {ids(got)} first: best first, so sort by score from the highest "
            "(reverse=True).", see=BM25)
+    try:  # only d3 scores more than 0: d1 and d2 tie, at 0
+        s.bm25_search(index, "hidden", 5)
+    except TypeError as err:
+        if "between instances of 'dict' and 'dict'" in str(err):
+            fail("bm25_search(index, \"hidden\", 5) crashed with TypeError: '<' not supported "
+                 "between instances of 'dict' and 'dict'. Two chunks scored the same (0 here), so "
+                 "sorting (score, chunk) pairs went on to compare the chunks, and Python can't put "
+                 "two dictionaries in order. Sort the chunks' positions by their scores instead: "
+                 "order = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True), then "
+                 "[index[\"chunks\"][i] for i in order if scores[i] > 0][:k].", see=TASK4)
+    except Exception:  # noqa: BLE001 - run() below explains any other crash
+        pass
     got = run(s, "bm25_search", index, "hidden", 5, task="Task 4", see=TASK4)
     expect(ids(got) == ["d#2"],
            f"bm25_search(index, \"hidden\", 5) gave {ids(got)}: only d3 has the word. Leave out "

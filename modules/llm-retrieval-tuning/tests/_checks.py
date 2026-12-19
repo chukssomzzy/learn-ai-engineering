@@ -69,9 +69,10 @@ SETTINGS = {"SEARCH_K": 10, "WORD_SETTINGS": [(100, 0), (100, 25), (200, 50)], "
             "SECOND_MODEL": "sentence-transformers/all-MiniLM-L6-v2"}
 GIVEN = ("search", "build_index", "chunk_all", "chunk_lesson", "make_chunks", "pack", "search_text",
          "split_sentences", "first_relevant_rank", "flips", "coin_chance", "found", "tokenize",
-         "chat", "REWRITE", "main", "experiment", "final_index")
+         "chat", "REWRITE", "main", "experiment", "final_index", "pipeline", "PIPELINES")
 EXPERIMENTS = {2: ["words 100/0", "words 100/25", "words 200/50"],
                3: ["sections", "sections + header"], 4: ["BM25", "hybrid"], 5: ["rerank"]}
+PIPELINES = ["baseline"] + [name for names in EXPERIMENTS.values() for name in names]
 DEV_IDS = ["q20", "q15", "q11", "q27", "q07", "q06", "q12", "q16", "q10", "q26", "q30", "q22",
            "q17"]
 HELD_OUT_IDS = ["q28", "q02", "q14", "q19", "q03", "q18", "q25", "q08", "q09", "q24", "q01",
@@ -431,6 +432,9 @@ def check_entry(name, entry, expected_ids, see, before=None, chunks=None, again=
     (for a comparison) its flips and verdict follow from the ranks."""
     again = again or ("Run `uv run python work/llm-retrieval-tuning/tune.py` again (it records "
                       "every result), and commit the new results.json.")
+    # A result that doesn't add up was edited by hand, or written by a measure() with a bug.
+    either = ("Either results.json was edited by hand, or your measure() works it out wrong "
+              "(make sure Task 1's checks pass). ")
     if not isinstance(entry, dict) or any(key not in entry for key in METRICS):
         fail(f"results.json's {name!r} result is missing some of {', '.join(METRICS)}. " + again,
              see=see)
@@ -443,15 +447,15 @@ def check_entry(name, entry, expected_ids, see, before=None, chunks=None, again=
         want = sum(1 for r in ranks.values() if r is not None and r <= k) / len(ranks)
         if not close(entry[f"recall@{k}"], want, 1e-6):
             fail(f"results.json's {name!r} result says recall@{k} is {entry[f'recall@{k}']!r}, but "
-                 f"its own ranks give {want:.4f}. Was it edited by hand? " + again, see=see)
+                 f"its own ranks give {want:.4f}. " + either + again, see=see)
     want = sum(1 / r for r in ranks.values() if r is not None) / len(ranks)
     if not close(entry["mrr"], want, 1e-6):
         fail(f"results.json's {name!r} result says its MRR is {entry['mrr']!r}, but its own ranks "
-             f"give {want:.4f}. " + again, see=see)
+             f"give {want:.4f}. " + either + again, see=see)
     if chunks is not None and entry.get("chunks") != chunks:
         fail(f"results.json's {name!r} result was measured on {entry.get('chunks')} chunks, but "
-             f"the chunker for it gives {chunks}. Did you change your chunker after running "
-             "tune.py? " + again, see=see)
+             f"the chunker for it gives {chunks}. Either your chunker changed after that run, "
+             "or it doesn't pass its own check yet (fix that first). " + again, see=see)
     if before is not None:
         fixed, broken, want = ref_verdict(before, ranks)
         if entry.get("verdict") not in VERDICTS or entry.get("fixed") != fixed or entry.get("broken") != broken:

@@ -427,8 +427,28 @@ why. In the four at the top of the lesson:
   "I don't know.". Judges reward true answers from outside the extracts: the
   rubric's "nothing added from elsewhere" is the rule they forget.
 
-Each one is a change to try in your rubric, measured again on the same 30
-answers. That loop, change, measure, read, is how a judge gets good.
+Each one is a change to try in your rubric. But be careful where you measure
+the change. Tweak the rubric until these four agree, measure on the same 30
+answers, and kappa goes up whether or not the judge got any better at answers
+it has never seen: you tuned it to these 30. It's the problem *Evals 1: test
+sets and metrics* solved with a dev set and a held-out set (its *Dev and
+held-out sets*), and the fix is the same. Before you change anything, split the
+labelled answers:
+
+- **Tune on 20.** Read their disagreements, change the rubric, measure again,
+  as often as you like.
+- **Hold out 10.** Judge them **once**, when the rubric is finished, and report
+  that number.
+
+Ten answers make a rough number (see *Evals 1*'s *The noise of a small set*),
+so label fresh answers when you can. The 0.68 above is honest: it's the judge
+before any change, tuned on none of the 30. In Task 5, where your rubric
+matters, tune on a01 to a20 and hold out a21 to a30: simply the first 20 and
+the last 10, with about the same share of bad answers (7 of 20, 3 of 10). You've
+already read a24's disagreement here, so they're not perfectly fresh for you.
+On a real project, split at random with a seed, as in *Evals 1*, and before you
+read anything. That loop, change, measure on the tuning answers, read, is how a
+judge gets good.
 
 ## How judges go wrong
 
@@ -453,21 +473,25 @@ you know where they slip.
   the judge against people.
 
 Prompt B in Task 3 is a test of verbosity bias. Its answers are longer and
-friendlier than the bot's own, and on one question:
+friendlier than the bot's own. Here is one of them, and its verdict.
+*Reading only: nothing to type yet.* `judge()` is the function you write in
+Task 1; once it works, you can run these lines yourself at the prompt (see
+*Try your function*), with the fake model running:
 
 ```python
 >>> case = DEV[6]
 >>> chunks = chunks_of(case["chunks"])
 >>> reply = bot.answer(case["question"], chunks, system=PROMPT_B)
 >>> reply["answer"]
-"Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps reflog entries for 90 days, so you have plenty of time."
+"Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps the reflog entry of a lost commit for 30 days by default, so you have plenty of time."
 >>> judge(case["question"], chunks, reply["answer"])
-{'verdict': 'bad', 'reason': 'Adds a claim no extract makes: that Git keeps reflog entries for 90 days.'}
+{'verdict': 'bad', 'reason': 'Adds a claim no extract makes: that Git keeps the reflog entry of a lost commit for 30 days.'}
 ```
 
-The 90 days is even true (it's Git's default), but no extract says it, so the
-rubric says "bad". A judge with verbosity bias would have liked this answer
-best.
+The 30 days is even true: it's Git's default for a commit no branch points at
+any more, as *Undo anything: reflog and cherry-pick* says. But none of the five
+extracts the bot was given says it, so the rubric says "bad", as for a24. A
+judge with verbosity bias would have liked this answer best.
 
 ## A/B tests with a judge
 
@@ -521,8 +545,13 @@ Two cautions:
 ## Regression gates
 
 A **regression** is something that worked and now doesn't. A **regression
-gate** is a check that runs on every change and fails when a score drops: the
-change can't go in until you look.
+gate** is a check that runs on every change and fails when a score drops, so
+you see the drop before you build on it. A red run on its own blocks nothing,
+though. On a team, the gate is made a **required check**: a pull request can't
+be merged until it passes (see [*Pull requests on
+GitHub*](../git-pull-requests/lesson.md#how-main-is-guarded-at-work), *How main
+is guarded at work*). That's why your workflow runs on pull requests as well as
+pushes.
 
 Yours, `gate.py`, does three things:
 
@@ -567,15 +596,18 @@ with `uv run course live`.
 
 ### The workflow
 
-GitHub runs **workflows**: YAML files in `.github/workflows/` at the top of the
-repository. Your course folder already has one, `check.yml`: it grades your
-modules on every push. Yours goes next to it, as `evals.yml`:
+Checks that run by themselves on every change are called **CI** (continuous
+integration). GitHub runs them as **workflows**: YAML files in
+`.github/workflows/` at the top of the repository. Your course folder already
+has one, `check.yml`: it grades your modules on every push. Yours goes next to
+it, as `evals.yml`:
 
 ```yaml
 name: Evals
 
 on:
   push:
+  pull_request:
 
 permissions:
   contents: read
@@ -612,7 +644,9 @@ jobs:
 
 Line by line:
 
-- `on: push:`: run it on every push, to any branch.
+- `on:` with `push:` and `pull_request:`: run it on every push, to any
+  branch, and on every pull request, so its result shows in the pull request's
+  checks, where a team can make it required.
 - `permissions: contents: read`: it only reads your code. Give a workflow no
   more than it needs.
 - `jobs:` has one job, `gate`, on a fresh Linux machine (`runs-on`). Every
@@ -744,6 +778,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `bot.BotError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and the bot already waited and tried again five times. Wait a minute (or until tomorrow, for a daily limit), then run it again. |
 | `bot.BotError: the model API answered 400: ... response_format ...` | In Task 5: this model doesn't take a JSON schema. Pick another (see *Real models*). |
 | `json.decoder.JSONDecodeError: ...` | `json.loads` got a reply that isn't JSON. In `parse_verdict`, catch `ValueError` (`JSONDecodeError` is a kind of it) and give back `None`. |
+| `KeyError: 'verdict'` in `parse_verdict` | The reply is JSON, but has no `"verdict"`. Read it with `reply.get("verdict")`, which gives `None` for a missing key, and give back `None`. |
 | `KeyError: 'good'` or `KeyError: 'bad'` in `confusion` | The table needs all four cells from the start: `{"good": {"good": 0, "bad": 0}, "bad": {"good": 0, "bad": 0}}`. |
 | `KeyError: None` in `confusion` | A verdict was `None`. Leave those out before you count: `judges.py`'s report does, with `if r["verdict"] is not None`. |
 | `ZeroDivisionError: division by zero` in `kappa` | Both the judge and the human labels gave the same label every time, so expected is 1. Pass the full table of all 30 answers. |
@@ -776,6 +811,23 @@ small model on the machine your code runs on, with no key (a download of about
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start llm-judges` now.)
+
+**Step 0: the fake model and your `.env`.** Trying your code needs both. If
+you did them while reading, skip this.
+
+1. In a **second terminal** (the `+` in the terminal panel), in the course
+   folder, start the fake model and leave it running (see *Start the fake
+   model*):
+
+   ```bash
+   uv run course fake-llm llm-judges
+   ```
+
+2. Back in your first terminal, make your `.env` (see *Your .env file*):
+
+   ```bash
+   cp work/llm-judges/.env.example work/llm-judges/.env
+   ```
 
 **First, the quiz.** Answer the questions in `work/llm-judges/quiz.yaml`, then
 check it:
@@ -1009,7 +1061,7 @@ it on every push.
 
    `echo $?` prints the exit code of the command before it.
 4. **Watch it fail.** Open `work/llm-judges/baseline.json`, change `"good"` to
-   `0.9`, save, and run the gate again:
+   `0.9`, save, and run the gate again, with `echo $?` after it:
 
    ```
    Regression gate: 15 dev questions, a score may drop by 0.05
@@ -1050,9 +1102,19 @@ it on every push.
 The checks run your gate twice against their own fake model: once with your
 committed baseline (it must pass, exit 0) and once with a baseline whose
 `"good"` is 0.2 higher (it must fail, exit 1). They also read your committed
-workflow: it runs on push, starts this module's fake model with `--background`
-before the gate, runs `gate.py` (without `--save`, and without ignoring its
-failure), and uses no secrets.
+workflow:
+
+- it has one job, which checks out your code (`actions/checkout`), sets up uv
+  (`astral-sh/setup-uv`) and installs the packages (`uv sync`), in that order;
+- it runs on push;
+- it starts this module's fake model with `--background` before the gate, in
+  an earlier step or on an earlier line of the same `run:`;
+- its `LLM_BASE_URL` uses the port the fake model was started on (8100, unless
+  you add `--port`);
+- it runs `gate.py` without `--save`, with no `if:` on its step, and with
+  nothing that hides a failure: no `|| ...` or pipe (`|`) after it, no
+  `exit 0`, no `continue-on-error`;
+- it uses no secrets (`${{ secrets.NAME }}`). The word in a comment is fine.
 
 **If the push of the workflow is refused.** GitHub only lets a login push a
 new file in `.github/workflows/` if it has the right to change workflows. If
@@ -1078,7 +1140,8 @@ and your commit is still on your computer.
   Then, on your repository's page on GitHub, click **Add file** → **Create new
   file**, name it `.github/workflows/evals.yml`, paste the workflow from
   *The workflow*, and click **Commit changes**. Back in the Codespace, get it:
-  `git pull`.
+  `git pull`. Then run `uv run course check llm-judges` again: it reads the
+  workflow from your last commit, which now has it.
 - **On your own computer, signed in with the GitHub CLI** (the `OAuth App`
   message): run `gh auth refresh -h github.com -s workflow`, then
   `gh auth setup-git`, then `git push` again.
@@ -1153,6 +1216,14 @@ free tiers' limits, and the bot waits and tries again when it hears 429.
    It runs `uv run python work/llm-judges/judges.py --live`, shows the report
    it printed (agreement, kappa, the table and the disagreements, on 10
    answers), then a summary: how many requests, which model, how many tokens.
+
+   **If no call succeeds** (the run ends with `no call succeeded`), it still
+   saves `live_run.json`, with the failed calls in it (unless you already have
+   one with a successful call: that one is kept). Don't commit that record: fix
+   the cause (see the statuses below step 5) and run it again. A failed record
+   that does get committed, for example by a later `git add work/llm-judges`,
+   fails this task's check, and the check says which status the calls got and
+   what it means.
 4. **Compare it with the fake.** On the same 10 answers (`a01` to `a10`), the
    fake judge agrees 9 times. How often does your real model agree? Read its
    disagreements, and its reasons: is it too lenient, or too strict? Which
@@ -1174,7 +1245,9 @@ free tiers' limits, and the bot waits and tries again when it hears 429.
 If the run stops with 429 even after the bot's retries, the free tier's limit
 was hit: wait a minute (or until tomorrow, for a daily limit) and run it again.
 401 or 403 means the key is wrong. A 400 that mentions `response_format`: this
-model doesn't take a schema, so pick another. Any other status: read the
+model doesn't take a schema, so pick another. 502 means `course live` couldn't
+reach your provider at all: `LLM_BASE_URL` is wrong, the provider is down, or,
+with Ollama, Ollama isn't running on this machine. Any other status: read the
 message the provider sent, which the run prints.
 
 **What to notice**
@@ -1184,7 +1257,10 @@ message the provider sent, which the run prints.
   is to see a real judge at work.
 - **Your rubric now matters.** Change a rule (say, make the citation rule
   stricter), run it again, and see which verdicts change. That's how you'd
-  improve a judge, on all 30 answers.
+  improve a judge: on the tuning answers, a01 to a20 (the live run's ten are
+  among them), never on a21 to a30, which you'd judge once, with the finished
+  rubric (see *Cohen's kappa*). In this module you won't judge those ten on a
+  real model, just as *Evals 1* never looked at its held-out set.
 - **Run it twice, and it can change.** Even at temperature 0, a real model may
   judge an answer differently the second time. A judge whose verdicts flip
   between runs on the same answer is telling you the rule is unclear.
