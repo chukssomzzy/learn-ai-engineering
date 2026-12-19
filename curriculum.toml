@@ -256,3 +256,10 @@ requires = ["llm-evals"]
 needs_models = ["embedder", "reranker", "second-embedder"]
 check_timeout = 900
 live = "uv run python work/llm-retrieval-tuning/tune.py --rewrite"
+
+[[module]]
+slug = "llm-judges"
+title = "Evals 2: judges and regression gates"
+track = "LLM application engineering"
+requires = ["llm-retrieval-tuning"]
+live = "uv run python work/llm-judges/judges.py --live"

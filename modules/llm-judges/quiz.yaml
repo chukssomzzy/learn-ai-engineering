@@ -1,0 +1,102 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  see: lesson.md#checking-a-judge-against-people
+  prompt: You've written a judge prompt for your bot. What do you do before you use its verdicts to choose
+    between two prompts?
+  options:
+    a: 'Nothing: a strong model''s verdicts are right'
+    b: Have it grade answers people have already labelled, and measure how often it agrees with them (agreement
+      and kappa)
+    c: Ask the judge whether its rubric is good
+    d: Run it at a higher temperature, so its verdicts vary less
+  salt: 801a1de7
+  answers:
+  - 49b25970acb32d5db74150734a9b909b82e7a63a745127f5c345d65795858d3f
+- id: q2
+  type: token
+  see: lesson.md#cohens-kappa
+  prompt: 'A judge and a person label 20 answers. The judge says good and the person good: 8. Judge good,
+    person bad: 2. Judge bad, person good: 2. Judge bad, person bad: 8. What is Cohen''s kappa? Give a
+    number like 0.25.'
+  salt: a0362a83
+  answers:
+  - 73eff238a2610e9f8d80a94ac05cbce9c849dfe64a7b3cac155d04600f80a1f9
+  - abfdc2a1287b88777e0a92ae122bf7c7ebda2ec14cf60b679b8ecfd9482a2e14
+  - c0247a99087279da3c41681b24b52b96ed559db42c8d363fb939a39ab4a550a1
+- id: q3
+  type: token
+  see: lesson.md#cohens-kappa
+  prompt: 'People labelled 90 of 100 answers good and 10 bad. A judge says "good" to all 100: its agreement
+    is 0.9. What is its Cohen''s kappa? Give a number.'
+  salt: 7774d35a
+  answers:
+  - 02ac2b6691aebe0967a3bba9730f496c6140b7847c64325252aa79f961be56f5
+  - 405135e6a527096b78a8e47a0cdfdacda2a30c64bbd72a1c1839c86803d3ed2a
+  - 73084fcf0eecab760b4c518b3873d82539166e6cc66aa5053168644575c8987a
+  - 7daf195d2e68b214c910d9ba4b3a8177d034298a6b1252dee2ab6e8bc220aedd
+- id: q4
+  type: choice
+  see: lesson.md#the-confusion-table
+  prompt: Your confusion table is `table[judge verdict][human label]`. Which cell counts the bad answers
+    the judge let through?
+  options:
+    a: '`table["good"]["good"]`'
+    b: '`table["good"]["bad"]`'
+    c: '`table["bad"]["good"]`'
+    d: '`table["bad"]["bad"]`'
+  salt: 77f5f34e
+  answers:
+  - bb7cdfae4dad2211cfc233d1f30134cf96887bf9c5f157c28408e5537ee3527f
+- id: q5
+  type: choice
+  see: lesson.md#a-rubric
+  prompt: Why does the lesson ask the judge for "good" or "bad" with a reason, rather than a score from
+    1 to 10?
+  options:
+    a: JSON can't hold a number
+    b: Models can only count to two
+    c: Nobody can say what makes an answer a 6 and not a 7, so scores drift; a good/bad verdict is easy
+      to check against people's labels
+    d: A scale costs more tokens
+  salt: 4c833675
+  answers:
+  - c980631f5b7b6da3f1136bffbaeb2fbcd35ecbca22109e0300d48a630fbb7758
+- id: q6
+  type: choice
+  see: lesson.md#how-judges-go-wrong
+  prompt: A judge compares two answers side by side and prefers the first one shown more often than it
+    should. What is that bias called, and what's a fix?
+  options:
+    a: 'Verbosity bias: tell it length doesn''t count'
+    b: 'Position bias: ask twice with the order swapped, and count a win only when both orders agree'
+    c: 'Self-preference: use a bigger model'
+    d: 'Position bias: always put your favourite answer second'
+  salt: 7ffd49fd
+  answers:
+  - 02db08ef6e2c9f2b351cd9b0dd949f835da5ae0e455bef29e77f5a3a3962d8dd
+- id: q7
+  type: token
+  see: lesson.md#the-sign-test
+  prompt: On 15 dev questions, prompt B is better than A on 5, worse on 0, and the same on 10. What does
+    the two-sided sign test give? Give a number like 0.25.
+  salt: c2878e24
+  answers:
+  - bb8128e0f40267313e10c40a1dae443560c18cee8cd7fab232b46054b57332df
+  - c522da582ae44b410a47ac61ec6ff9d753120345d96f66033b28b16aee1d39b1
+  - d4a195f139eca34f24bae8c7be890888577c090d3f7bccc8a73831e50c5549f2
+  - fcc30bc9e8d4884c7aa281b417c2377b813cdb8019a84f03022230c299e174e4
+- id: q8
+  type: choice
+  see: lesson.md#why-the-gate-uses-the-fake-model
+  prompt: Why does your regression gate on GitHub run against the course's fake model, not a real one?
+  options:
+    a: GitHub blocks requests to model APIs
+    b: The fake gives the same answers every run, costs nothing per push and needs no key, so a drop means
+      your code changed and no secret is stored on GitHub
+    c: The fake model is smarter than a real one
+    d: A real model can't return JSON
+  salt: 1a72cde2
+  answers:
+  - e11e7097ebdfac9f4c9685e1bcd5c90eb4a15b24cf4bf37f7aa85f5a7deafaeb
