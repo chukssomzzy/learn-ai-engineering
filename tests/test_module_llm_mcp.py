@@ -313,6 +313,7 @@ def test_check_constants_are_the_script_replies(checks):
     assert replies["reset-answer"] == checks.RESET_ANSWER
     assert replies["heading-answer"] == checks.HEADING_ANSWER
     assert replies["plan-answer"] == checks.PLAN_ANSWER
+    assert replies["attached-answer"] == checks.ATTACHED_ANSWER
     assert replies["note-saved"] == checks.NOTE_SAVED
     assert replies["note-declined"] == checks.NOTE_DECLINED
     assert replies["no-tools"] == checks.NO_TOOLS
@@ -365,6 +366,10 @@ def test_every_rule_is_reached_by_the_reference(folder, index, checks):
     def listed() -> str:
         return ""
 
+    @empty.resource("lesson://{slug}")
+    def one(slug: str) -> str:
+        return "Nothing here."
+
     @empty.prompt()
     def study_plan(topic: str) -> str:
         return f"Make a study plan for {topic}."
@@ -375,15 +380,16 @@ def test_every_rule_is_reached_by_the_reference(folder, index, checks):
         return "Not saved."
 
     answers = iter(["y", "n", "y"])
-    questions = [checks.RESET, checks.TASKS, checks.HEADING, checks.PLAN, checks.NOTE, "Hello?"]
+    questions = [checks.RESET, checks.TASKS, checks.HEADING, checks.PLAN, checks.ATTACHED, checks.NOTE,
+                 "Hello?"]
     with fake_llm(SCRIPT) as llm, pytest.MonkeyPatch.context() as mp:
         mp.setattr("builtins.input", lambda prompt="": next(answers, "y"))  # the empty server has no hints
 
         async def go():
             async with httpx.AsyncClient(base_url=llm.base_url, headers={"Authorization": f"Bearer {KEY}"},
                                          timeout=30) as client:
-                for target, tasks in ((server, questions), (server, questions[4:5]),
-                                      (task3, questions[4:5]), (empty, questions[:5])):
+                for target, tasks in ((server, questions), (server, questions[5:6]),
+                                      (task3, questions[5:6]), (empty, questions[:6])):
                     await with_session(target, lambda s, t=tasks: agent.answer_all(s, client, "course-model", t))
                 await agent.chat(client, "course-model", [{"role": "user", "content": "Hi"}], [])
         asyncio.run(go())
@@ -478,6 +484,10 @@ def test_lesson_code_is_the_reference_code():
                  'system = f"{SYSTEM}\\n\\nThe lessons, as slug: title:\\n{lessons}"',
                  'topic = task.removeprefix("/plan ").strip()',
                  'task = await prompt_text(session, "study_plan", {"topic": topic})',
+                 'slug, _, question = task.removeprefix("@").partition(" ")',
+                 'text = await lesson_resource(session, slug)',
+                 'task = f"{question}\\n\\nThe lesson {slug}:\\n{text}"',
+                 'result = await session.read_resource(f"lesson://{slug}")',
                  "async with stdio_client(server_params()) as (read, write), ClientSession(read, write) as session:"):
         assert line in flat, line
     for line in sol.CALL_TOOL_TASK2.splitlines()[1:6]:
@@ -547,7 +557,7 @@ def test_lesson_command_line_examples(folder):
                             re.MULTILINE | re.DOTALL))
     shown.update(re.findall(r'^uv run python work/llm-mcp/agent.py "([^"]+)"\n```\n\n```\n(.*?)```', LESSON,
                             re.MULTILINE | re.DOTALL))
-    assert len(shown) == 4, list(shown)
+    assert len(shown) == 5, list(shown)
     for question, text in shown.items():
         answer = "y" if question.startswith("Save a note") else None
         out = run_agent_cli(folder, question, answer)
@@ -771,6 +781,13 @@ MISTAKES = {
     "no_lessons_in_system": (3, whole(3, agent={"answer_all": swap(A3, ", system=system)", ")")}), ["the system message is"]),
     "plan_not_replaced": (3, whole(3, agent={"answer_all": swap(A3, '        if task.startswith("/plan "):\n', "        if False:\n")}),
                           ["sent the model the task '/plan merge conflicts'"]),
+    "no_attach": (3, whole(3, agent={"answer_all": swap(A3, '        elif task.startswith("@"):\n', "        elif False:\n")}),
+                  ["but it should send the question with the server's lesson://git-undo attached"]),
+    "attach_keeps_at": (3, whole(3, agent={"answer_all": swap(A3, 'f"{question}\\n\\nThe lesson', 'f"{task}\\n\\nThe lesson')}),
+                        ["the question without \"@git-undo \""]),
+    "resource_object": (3, whole(3, agent={"task3": swap(T3, "    return result.contents[0].text\n\n\nasync def prompt_text",
+                                                         "    return result.contents[0]\n\n\nasync def prompt_text")}),
+                        ["the checks' server's lesson://git-undo says"]),
     "topic_keeps_prefix": (3, whole(3, agent={"answer_all": swap(A3, 'task.removeprefix("/plan ").strip()', "task")}),
                            ["the topic \"merge conflicts\""]),
 }
@@ -790,6 +807,10 @@ OPTIONAL_MISTAKES = {
     "runs_anyway": (whole(5, agent={"call_tool": swap(sol.CALL_TOOL, "                return f\"The user said no, so {name} didn't run.\"\n", "                pass\n")}),
                     ["ran the tool"]),
     "never_asks": (whole(5, agent={"call_tool": C2}), ["never asked"]),
+    "enter_runs_it": (whole(5, agent={"call_tool": swap(sol.CALL_TOOL, 'not in ("y", "yes")', 'in ("n", "no")')}),
+                      ["answering '' ran the tool", "even just pressing Enter, means no"]),
+    "only_lowercase_y": (whole(5, agent={"call_tool": swap(sol.CALL_TOOL, 'answer.strip().lower() not in ("y", "yes")', 'answer != "y"')}),
+                         ["answering 'Y' didn't run the tool"]),
 }
 
 
@@ -866,6 +887,10 @@ OTHER_ANSWER_ALL = '''async def answer_all(session, client, model, tasks):
     for task in tasks:
         if task.startswith("/plan "):
             task = await prompt_text(session, "study_plan", {"topic": task[len("/plan "):]})
+        elif task[:1] == "@" and " " in task:
+            slug, question = task[1:].split(" ", 1)
+            lesson = (await session.read_resource("lesson://" + slug)).contents[0].text
+            task = question + "\\n\\nThe lesson " + slug + ":\\n" + lesson
         results.append(await run_agent(client, model, task, session, tools, system=system))
     return results
 
@@ -896,6 +921,8 @@ LIVE_MISTAKES = {
     "rate_limited": (sol.LIVE_CALLS[:1] + [call("quota exceeded", status=429)] * 4, {},
                      "has 1 successful call(s) to the model, and this task needs at least 2"),
     "never_used_a_tool": ([call("Use git reflog.")] * 2, {}, "the model never asked for a tool"),
+    # Long text answers, "stop", and no request ever carried a tool's result back.
+    "long_text_no_tool": ([call(LONG[:300])] * 2, {}, "the model never asked for a tool"),
     "embeddings_call": (sol.LIVE_CALLS + [call("3 vectors", path="/v1beta/openai/embeddings")], {},
                         "live.py only talks to the model at /chat/completions"),
 }
@@ -910,16 +937,28 @@ def test_live_run_problems_are_explained(name, task_modules, workspace, monkeypa
     assert any(message in m for m in failures(results, 4)), failures(results, 4)
 
 
-def test_live_run_tool_call_with_no_answer_after_it(task_modules, workspace, monkeypatch):
-    sol.write_live_run(workspace, [call("Hello.", messages=2), call('search_lessons({"query": "x"})', finish="tool_calls"),
-                                   call("quota exceeded", status=429)])
+@pytest.mark.parametrize("calls", [
+    # the request carrying the result was refused
+    [call("Hello.", messages=2), call("", finish="tool_calls"), call("quota exceeded", status=429, messages=4)],
+    # the program stopped after the tool call: no request carried its result
+    [call("Hello.", messages=2), call('search_lessons({"query": "x"})', finish="tool_calls")],
+])
+def test_live_run_tool_call_with_no_answer_after_it(calls, task_modules, workspace, monkeypatch):
+    sol.write_live_run(workspace, calls)
     results = run_checks(task_modules, workspace, monkeypatch, *version(3), tasks=(4,))
     assert any("the tool's result never got back" in m for m in failures(results, 4)), failures(results, 4)
 
 
-def test_live_runs_that_pass(task_modules, workspace, monkeypatch):
-    """A provider that says "stop" for a tool call, a long answer, and Ollama with no usage."""
-    calls = [call('search_lessons({"query": "reflog"})', finish="stop"), call(LONG[:300], messages=4)]
+@pytest.mark.parametrize("first", [
+    # a provider that says "stop" for a tool call
+    call('search_lessons({"query": "reflog"})', finish="stop"),
+    # a chatty model: so much text before its tool call that the preview never reaches it
+    call(LONG[:300], finish="stop"),
+])
+def test_live_runs_that_pass(first, task_modules, workspace, monkeypatch):
+    """A tool call the preview doesn't show, a long answer, and an Ollama run: the request
+    after the tool call carries its result (4 messages), and was answered."""
+    calls = [first, call(LONG[:300], messages=4)]
     sol.write_live_run(workspace, calls, upstream_host="localhost:11434")
     results = run_checks(task_modules, workspace, monkeypatch, *version(3), tasks=(4,))
     assert failures(results, 4) == []

@@ -368,6 +368,10 @@ False
 The first search takes a while: the server loads the embedding model and
 embeds every chunk. You may see a warning about **unauthenticated requests**
 to the HF Hub, saying to set a `HF_TOKEN`: ignore it, this model is public.
+You may also see `INFO` lines saying `HTTP Request: HEAD https://huggingface.co/...`,
+some of them ending in `"HTTP/1.1 404 Not Found"`. They're normal too: the
+library asks for files a model may or may not have, and this one doesn't have
+them all. Nothing is broken.
 
 `structured_content["result"]` is the list your function returned. `content`
 has two text blocks, one per chunk, each the chunk as pretty-printed JSON. A
@@ -483,6 +487,16 @@ Your agent will read `lessons://list` once, and add it to the system prompt:
 then the model knows which slugs exist before it calls `read_lesson`. That's
 the app deciding what context to attach, which is what resources are for.
 
+Your agent will also attach one lesson, when a task names it with `@`, like
+`@git-undo What is the first heading of this lesson?`. The app reads
+`lesson://git-undo`, with `await session.read_resource(f"lesson://{slug}")`,
+and sends the question with the lesson's text below it, so the model gets the
+lesson without asking for a tool. Some chat apps work like that: type `@` and
+pick a file or a resource. It's still the app that reads and attaches it;
+prompts remain the feature made for the user to pick. Attaching costs tokens,
+a whole lesson in every request of that task, so attach only what the
+question needs.
+
 A **prompt** is a message template that a user picks. In chat apps they often
 appear as slash commands: type `/plan merge conflicts`, and the app fills in
 the server's `study_plan` prompt for the topic "merge conflicts" and sends
@@ -554,6 +568,62 @@ chats, asking you before it runs one. Editors with AI helpers take the same
 `command` and `args` in their own settings file. It's optional, and only for
 an app on your own computer: an app on your laptop can't start a program
 inside a Codespace.
+
+## Several servers at once
+
+A host like Claude Desktop runs many servers at once, each with its own
+session, and gives the model all their tools in one list. Two servers may both
+have a tool called `search_lessons`, so many hosts put the server's name in
+front of each tool's name, and remember which session each name goes to.
+It's not part of your project, but here's the idea, with the pieces you know:
+
+```python
+from contextlib import AsyncExitStack
+
+
+async def open_all(stack, servers):
+    """A session to each server, by its name. They all close when the stack does."""
+    sessions = {}
+    for server, params in servers.items():
+        read, write = await stack.enter_async_context(stdio_client(params))
+        session = await stack.enter_async_context(ClientSession(read, write))
+        await session.initialize()
+        sessions[server] = session
+    return sessions
+
+
+async def all_tools(sessions):
+    """Every server's tools, named server__tool, and where each name goes."""
+    tools, routes = [], {}
+    for server, session in sessions.items():
+        for tool in (await session.list_tools()).tools:
+            definition = to_openai_tool(tool)
+            name = f"{server}__{tool.name}"
+            definition["function"]["name"] = name
+            tools.append(definition)
+            routes[name] = (session, tool.name)
+    return tools, routes
+```
+
+`servers` is a dictionary of names and `StdioServerParameters`, like
+`{"course": server_params(), "docs": ...}`. An `AsyncExitStack` is an
+`async with` for things you only know about when the program runs: each
+`enter_async_context(...)` opens one, and they all close, last first, when
+its block ends:
+
+```python
+async with AsyncExitStack() as stack:
+    sessions = await open_all(stack, servers)
+    tools, routes = await all_tools(sessions)
+    # ... the agent sends tools to the model; for each tool call named name:
+    session, tool_name = routes[name]
+    result = await session.call_tool(tool_name, arguments)
+```
+
+The model sees `course__search_lessons` and `docs__search_lessons`: two
+different tools. OpenAI's API allows only letters, digits, `_` and `-` in a
+tool's name, up to 64 characters, so pick short server names that fit.
+Claude Code does the same, with names like `mcp__course__search_lessons`.
 
 ## Real models
 
@@ -702,6 +772,16 @@ A study plan for merge conflicts:
 3. Do the git-conflicts project, which resolves four conflicts in a practice repo.
 ```
 
+And a question with a lesson attached, which needs no tool at all:
+
+```bash
+uv run python work/llm-mcp/agent.py "@git-undo What is the first heading of this lesson?"
+```
+
+```
+The lesson you attached, git-undo, starts with the heading "Undo anything: reflog and cherry-pick".
+```
+
 **Before you start: the last required task needs a real model.** Tasks 1 to 3
 run on the fake model, but Task 4 runs your agent on a real one, and the
 module isn't complete without it. For that you need either a free API key
@@ -711,6 +791,23 @@ download of about 2 GB). Task 4 walks you through both.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start llm-mcp` now.)
+
+**Step 0: the fake model and your `.env`.** Trying your agent (from Task 2
+on) needs both. If you did them while reading, skip this.
+
+1. In a **second terminal** (the `+` in the terminal panel), in the course
+   folder, start the fake model and leave it running (see *Start the fake
+   model*):
+
+   ```bash
+   uv run course fake-llm llm-mcp
+   ```
+
+2. Back in your first terminal, make your `.env` (see *Your .env file*):
+
+   ```bash
+   cp work/llm-mcp/.env.example work/llm-mcp/.env
+   ```
 
 **First, the quiz.** Answer the questions in `work/llm-mcp/quiz.yaml`, then
 check it:
@@ -767,8 +864,21 @@ Your server gets the two tools of the agent modules, `search_lessons` and
 5. Make your `.env` and check Git ignores it (see *Your .env file*), if you
    haven't yet. Then check.
 
-Commit and push your work so far. `git status -uall` should list your files,
-`quiz.yaml` and `.env.example`, but **not** `.env`:
+Commit and push your work so far. `git status -uall` should list these six
+files, as new (untracked) files the first time:
+
+```
+	work/llm-mcp/.env.example
+	work/llm-mcp/agent.py
+	work/llm-mcp/index.py
+	work/llm-mcp/live.py
+	work/llm-mcp/quiz.yaml
+	work/llm-mcp/server.py
+```
+
+All six belong in Git, even the ones you haven't changed yet. `.env` must
+**not** be in the list: if it is, Git isn't ignoring it, so go back to *Your
+.env file* before you add anything.
 
 ```bash
 git status -uall
@@ -812,6 +922,8 @@ model tools*). The whole lesson's first example works after this task.
    `return await answer_all(session, client, model, tasks)`.
 7. Try the asyncio example in *Try your function*. Then run the whole agent,
    with the questions at the top of this lesson and in *Try your function*.
+   (The fake model must be running in your second terminal, and
+   `work/llm-mcp/.env` must exist: see Step 0 under *Your project*.)
    Watch the fake model's terminal: one request per model call. Check.
 
 ```bash
@@ -823,8 +935,9 @@ git push
 ### Task 3: Add a resource and a prompt
 
 The server gets the resources `lessons://list` and `lesson://{slug}` and the
-prompt `study_plan`; the agent tells the model the lessons, and turns
-`/plan <topic>` into the prompt (see *Resources and prompts*).
+prompt `study_plan`; the agent tells the model the lessons, turns
+`/plan <topic>` into the prompt, and attaches a lesson to
+`@<slug> <question>` (see *Resources and prompts*).
 
 1. In `server.py`, replace the comment `# Task 3: ...` with `list_lessons`
    and `study_plan` from *Resources and prompts*, and, between them:
@@ -837,10 +950,13 @@ prompt `study_plan`; the agent tells the model the lessons, and turns
    ```
 
    `read_lesson` is still a plain function: the decorator only registered it.
-2. In `agent.py`, replace the comment `# Task 3: ...` with two async
+2. In `agent.py`, replace the comment `# Task 3: ...` with three async
    functions:
    - `async def lesson_list(session):` reads the resource and returns its
      text: `result = await session.read_resource("lessons://list")`, then
+     `return result.contents[0].text`.
+   - `async def lesson_resource(session, slug):` does the same for one
+     lesson: `result = await session.read_resource(f"lesson://{slug}")`, then
      `return result.contents[0].text`.
    - `async def prompt_text(session, name, arguments):` gets the prompt and
      returns its text: `result = await session.get_prompt(name, arguments)`,
@@ -853,10 +969,18 @@ prompt `study_plan`; the agent tells the model the lessons, and turns
    topic, `topic = task.removeprefix("/plan ").strip()`, and replace the task
    with the prompt:
    `task = await prompt_text(session, "study_plan", {"topic": topic})`.
-5. At the asyncio prompt, read `lessons://list` and get the prompt with
-   `Client(mcp)`, as in *Writing a server*. Then run
-   `uv run python work/llm-mcp/agent.py "/plan merge conflicts"`, and the
-   question from Task 2 again: it still works. Check.
+5. Right after that `if`, attach a lesson: `elif task.startswith("@"):`,
+   split the task into the slug and the question,
+   `slug, _, question = task.removeprefix("@").partition(" ")` (the part
+   before the first space, then the rest), read the lesson,
+   `text = await lesson_resource(session, slug)`, and replace the task with
+   the question and the lesson:
+   `task = f"{question}\n\nThe lesson {slug}:\n{text}"`.
+6. At the asyncio prompt, read `lessons://list` and `lesson://git-undo`, and
+   get the prompt, with `Client(mcp)`, as in *Writing a server*. Then run the
+   two examples at the start of *Your project*, `/plan merge conflicts` and
+   `@git-undo ...`, and the question from Task 2 again: it still works.
+   Check.
 
 Your server and your agent are done. Commit and push them:
 
@@ -882,8 +1006,9 @@ and never more than 10 (`MAX_STEPS` is 5 per task), gentle on a free tier.
 For each task it prints the steps, the answer and the two checks from that
 module: the outcome (the answer says what it must) and the right tools. It
 writes `work/llm-mcp/live_run.json`: for each request, the status, the model,
-the tokens used and the first 300 characters of the reply. It never records
-your key, or the messages you sent.
+the tokens used, the first 300 characters of the reply, and how many messages
+it sent (`message_count`). It never records your key, or the messages
+themselves.
 
 1. **Get a free key.** Pick one:
    - **Google Gemini** (the default): go to
@@ -948,10 +1073,13 @@ your key, or the messages you sent.
    ```
 
    The check wants at least two answered requests (`"status": 200` in the
-   record), one reply in which the model asked for a tool, and an answered
-   request after it, so the tool's result, from your server, reached the
-   model. If the model never asked for a tool, run it again, or try another
-   model: some small ones ignore tools.
+   record), and one answered request that carried a tool's result back to
+   the model. It reads that from `message_count`: each task starts with 2
+   messages (the system message and the task), and only a reply that asked
+   for a tool adds more (that reply, then the tool's result). So an answered
+   request with 4 messages or more means the model asked for a tool, and the
+   result from your server reached it. If the model never asked for a tool,
+   run it again, or try another model: some small ones ignore tools.
 
 If the run stops with 429 even after `chat`'s retries, the free tier's limit
 was hit: wait a minute and run it again. 401 or 403 means the key is wrong.
@@ -961,9 +1089,12 @@ Any other status: read the message the provider sent, which the run prints.
 
 - **The tools came over MCP.** The model got tool definitions your client
   made from the server's schemas: you never wrote a schema by hand. In
-  `live_run.json`, a reply that asked for a tool shows the call in its
-  `reply_preview`, like `search_lessons({"query": "..."})`, often with
-  `"finish_reason": "tool_calls"`.
+  `live_run.json`, a reply that asked for a tool usually shows the call in
+  its `reply_preview`, like `search_lessons({"query": "..."})`, often with
+  `"finish_reason": "tool_calls"`. Not always: a model that writes a long text
+  first pushes the call past the 300 characters, and some providers say
+  `"stop"` even for a tool call. The next request's `message_count` tells you
+  for sure.
 - **A real model searches its own way.** Its queries differ from the fake's,
   and it may read a lesson the fake didn't, or skip `read_lesson` on t09 and
   miss a task title: then the outcome check says fail. That's what agent
@@ -1046,10 +1177,12 @@ Done: your note reflog is saved.
 4. At the start of `call_tool`: `listed = await session.list_tools()`, and
    for each `tool` in `listed.tools`, if `tool.name == name and is_risky(tool)`,
    ask:
-   `answer = input(f"Run {name}({json.dumps(arguments)})? [y/N] ")`. Unless
-   `answer.strip().lower()` is `"y"` or `"yes"`, don't call the tool:
-   `return f"The user said no, so {name} didn't run."`. The model reads that,
-   and tells you.
+   `answer = input(f"Run {name}({json.dumps(arguments)})? [y/N] ")`. Only
+   `y` or `yes` runs it: unless `answer.strip().lower()` is `"y"` or `"yes"`,
+   don't call the tool, and
+   `return f"The user said no, so {name} didn't run."`. Anything else is a
+   no, even just pressing Enter: the capital `N` in `[y/N]` says that no is
+   what you get by default. The model reads the message, and tells you.
 5. Try the example above, answering `y`, then `n`: the note isn't saved, and
    the model says so. A search never asks. Check, then commit and push:
 
@@ -1059,5 +1192,9 @@ Done: your note reflog is saved.
    git push
    ```
 
-   The notes themselves are yours to keep or delete: `work/llm-mcp/notes/`
-   isn't checked.
+   `git add work/llm-mcp` adds everything new in the folder, so it also
+   adds the notes your tries saved, `work/llm-mcp/notes/reflog.md`. That's
+   fine: the notes are yours to keep or delete, and `work/llm-mcp/notes/`
+   isn't checked. If you'd rather not commit them, delete the folder before
+   you add (`rm -r work/llm-mcp/notes`), or add only your two files:
+   `git add work/llm-mcp/server.py work/llm-mcp/agent.py`.

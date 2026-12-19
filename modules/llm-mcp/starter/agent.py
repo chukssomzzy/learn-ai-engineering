@@ -8,9 +8,11 @@ Then, in your first terminal, ask a question:
 
     uv run python work/llm-mcp/agent.py "What is the first heading of the git-undo lesson?"
 
-Once you've done Task 3, ask for a study plan with the server's prompt:
+Once you've done Task 3, ask for a study plan with the server's prompt, or attach a lesson
+(the server's resource lesson://git-undo) to your question:
 
     uv run python work/llm-mcp/agent.py "/plan merge conflicts"
+    uv run python work/llm-mcp/agent.py "@git-undo What is the first heading of this lesson?"
 """
 
 import asyncio
@@ -174,8 +176,8 @@ async def answer_all(session, client, model, tasks):
     """Answer each task with the agent, using the server's tools. Give back the results, in
     order. (Task 2)
 
-    Task 3: tell the model which lessons there are, and turn "/plan <topic>" into the server's
-    study_plan prompt.
+    Task 3: tell the model which lessons there are, turn "/plan <topic>" into the server's
+    study_plan prompt, and attach the resource lesson://<slug> to "@<slug> <question>".
     """
     raise NotImplementedError
 
@@ -185,7 +187,7 @@ async def run(client, model, tasks):
     raise NotImplementedError
 
 
-# Task 3: lesson_list and prompt_text go here.
+# Task 3: lesson_list, lesson_resource and prompt_text go here.
 
 
 # Optional Task 5: is_risky goes here.
