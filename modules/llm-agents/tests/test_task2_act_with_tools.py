@@ -66,6 +66,8 @@ def test_run_tool_sends_failures_back():
         "arguments that weren't a JSON object (None from arguments_of)": ("search_lessons", None),
         "a wrong argument name, {\"q\": ...}": ("search_lessons", {"q": "git stash"}),
         "a k that isn't a number, {\"k\": \"three\"}": ("search_lessons", {"query": "git", "k": "three"}),
+        "a k of null, {\"k\": None}": ("search_lessons", {"query": "git", "k": None}),
+        "a k that's out of range, {\"k\": 1000}": ("search_lessons", {"query": "git", "k": 1000}),
     }
     for what, (name, arguments) in cases.items():
         try:
@@ -78,6 +80,10 @@ def test_run_tool_sends_failures_back():
                  "name is in FUNCTIONS, check arguments isn't None, and catch "
                  "`except (TypeError, ValueError) as err:` around the call, giving back "
                  "{\"error\": ...}.", see=FAILURES)
+        if isinstance(got, list) and "k" in (arguments or {}):
+            fail(f"run_tool() gave back a list of chunks for {what}. The given search_lessons "
+                 "raises ValueError for a k that isn't a whole number from 1 to 10: copy "
+                 "search_lessons from modules/llm-agents/starter/agent.py over yours.", see=TOOLS)
         expect(isinstance(got, dict) and isinstance(got.get("error"), str) and got["error"],
                f"run_tool() gave back {short(got)} for {what}, but it should be a dictionary like "
                "{\"error\": \"...\"} that says what went wrong.", see=FAILURES)

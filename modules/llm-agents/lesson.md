@@ -209,7 +209,8 @@ eight lessons as the Q&A bot, with the same index (`index.py`, given):
 
 - `search_lessons(query, k=3)`: the `k` chunks closest in meaning to the
   query, best first. Each is a dictionary: `"id"` (like `git-undo#8`, chunk 8
-  of `git-undo`), `"lesson"`, `"title"`, `"score"` and `"text"`.
+  of `git-undo`), `"lesson"`, `"title"`, `"score"` and `"text"`. `k` must be
+  a whole number from 1 to 10.
 - `read_lesson(lesson)`: the whole text of one lesson, by its slug. For a slug
   it doesn't know, it gives back a message listing the real ones, so the model
   can try again.
@@ -318,7 +319,8 @@ the model as a result, `{"error": "..."}`, so it can fix its request:
 - arguments that are `None`,
 - arguments the function doesn't take: `FUNCTIONS[name](**arguments)` raises
   `TypeError` for a wrong name, like `{"q": "stash"}`, and `search_lessons`
-  raises `TypeError` or `ValueError` for a `k` that isn't a number.
+  raises `ValueError` for a `k` that isn't a whole number from 1 to 10 (a
+  model that asks for `"k": null` or `1000` would otherwise get every chunk).
 
 ## State and the trace
 
@@ -385,6 +387,29 @@ A loop needs a way out. An agent has three:
    must say so plainly: `"status": "gave_up"`, `"answer": None`. Never pass
    off the last thought as an answer.
 3. **It goes round in circles.** See *Repeated calls*.
+
+There's a fourth way out, one you don't choose: **the model API fails**
+mid-run. A 429 after every retry, or a 500: `chat()` raises `AgentError`. A
+dropped connection or a timeout raises an `httpx` error instead (see *Reading
+an error*). Either way, `run_agent` stops right there. The state lives inside
+`run_agent`, so it goes too: the steps so far, the trace, the model calls you
+paid for. In this project, let the error rise: the checks read it to tell you
+what went wrong. A real agent keeps what it has. Once the project is done, in
+a copy of your agent (the checks expect the error to rise), the pattern is a
+`try` around the loop that records the error in the state and returns it:
+
+```python
+    try:
+        for step in range(max_steps):
+            ...  # the loop, as it is
+    except (AgentError, httpx.HTTPError) as err:
+        state["status"] = "error"
+        state["error"] = str(err)
+        return state
+```
+
+The caller then sees how far the run got, and an eval can count errors apart
+from wrong answers.
 
 ### Repeated calls
 
@@ -488,6 +513,16 @@ String checks miss things, as *Evals 1* showed. Run 3 of `t07` answers
 `raise ConfigError("...") from exc`, which is right, but the check looks for
 `from err`, and fails it. When a run fails, read its trace before you blame the
 agent: `evals.py --failed` prints the trace of every failed run.
+
+**What this eval doesn't check.** It's kept simple, and that has limits. The
+outcome check matches strings, so a right answer in other words fails, and a
+wrong one that happens to use the phrase passes. The trajectory check asks
+only whether the needed tools and lessons were there, not whether the path
+made sense: ten searches pass as well as one. And no run fails for what it
+cost. To judge answers by their meaning, use a judge model, as in *Evals 2:
+judges and regression gates*. For cost, the report already gives the model
+calls per run: watch it per task next to the success rate, and treat a jump
+as a regression even when every run still passes.
 
 ### Several runs per task
 
@@ -700,7 +735,7 @@ from `evals.py`, which imports the agent, `agent.AgentError: ...`):
 | Last line | What it usually means |
 |---|---|
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The `Errno` number varies: 61 on a Mac.) |
-| `agent.AgentError: the model API answered 502: ... couldn't reach localhost:11434: [Errno 111] Connection refused` | In Task 6, with Ollama: Connection refused on port 11434 means Ollama isn't running on the machine your code runs on. Start it (`ollama serve` in another terminal), and in a Codespace, install it there (see Task 6). |
+| `agent.AgentError: the model API answered 502: ... couldn't reach localhost:11434: [Errno 111] Connection refused` | In Task 6, with Ollama: Connection refused on port 11434 means Ollama isn't running on the machine your code runs on. Start it (`OLLAMA_CONTEXT_LENGTH=16384 ollama serve` in another terminal), and in a Codespace, install it there (see Task 6). |
 | `agent.AgentError: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL isn't set...` | There's no `.env` in `work/llm-agents/`: copy `.env.example` to `.env`. |
 | The answer is "I'm the course's fake model, and I only know how to work through the 12 tasks..." | The task isn't one of the 12, word for word, or your first user message isn't the task (see *The loop: ReAct*). |
 | Every answer is about another module | The fake model on port 8100 is another module's. Stop it and start this one (see *Start the fake model*). |
@@ -712,6 +747,10 @@ from `evals.py`, which imports the agent, `agent.AgentError: ...`):
 | `KeyError: 'tool_calls'` | A message with no tool calls has no `"tool_calls"` key at all: use `message.get("tool_calls")`. |
 | `ModuleNotFoundError: No module named 'sentence_transformers'` | The retrieval packages aren't installed (a plain `uv sync` removes them). In the course folder: `uv sync --group retrieval`. |
 | `NameError: name 'state' is not defined` (or `'plan'`, `'records'`) | You restarted the prompt, so the names you typed earlier are gone. Type the example's first lines again. |
+
+An `AgentError` (or an `httpx` error) in the middle of a run ends
+`run_agent` there, and the state, with its trace, is lost with it. For how a
+real agent keeps it, see the end of *Stopping*.
 
 ## Your project
 
@@ -883,10 +922,12 @@ At a fresh prompt, with a freshly started fake model:
 3. Change `run_agent`: make `state = new_state(task, plan)` after the plan.
    Each time round the loop, after `chat`, add 1 to `state["model_calls"]`;
    if the message has tool calls and `message.get("content")` has text,
-   append it to `state["notes"]`; after running each call,
-   `record_step(state, name, arguments, result)`. When the model answers, set
-   `state["answer"]` and `state["status"] = "done"`, and return `state`. After
-   the loop, return `state` too (Task 4 sets its status).
+   append it to `state["notes"]`. For each call, first
+   `arguments = arguments_of(call)`, and pass `arguments` to both `run_tool`
+   and, after running it, `record_step(state, name, arguments, result)`. When
+   the model answers, set `state["answer"]` and `state["status"] = "done"`,
+   and return `state`. After the loop, return `state` too (Task 4 sets its
+   status).
 4. Try the example above, and run `agent.py` from the terminal again: it now
    prints the whole trace, like the one at the top of this lesson. Then check.
 
@@ -957,7 +998,19 @@ uv run python -i work/llm-agents/evals.py
 1. Write `outcome_ok(case, state)` (see *Evaluating an agent*): the answer,
    lower-cased, contains every phrase in `case["must_say"]`, lower-cased. A
    run that gave up has `None` as its answer: use `(state["answer"] or "")`.
-   Every phrase: `all(...)`.
+   Every phrase: `all(...)`. `all()` takes a sequence of `True`/`False`
+   values, here one per phrase, and gives `True` only if every one is `True`
+   (and `True` for an empty list):
+
+   ```python
+   >>> all(word in "git reflog" for word in ["git", "reflog"])
+   True
+   >>> all(word in "git reflog" for word in ["git", "stash"])
+   False
+   ```
+
+   If you'd rather, a `for` loop does the same: return `False` as soon as a
+   phrase is missing, and `True` after the loop.
 2. Write `right_tools_ok(case, state)`: every tool in `case["tools"]` is in
    `state["tools_used"]`, and every lesson in `case["lessons"]` is in
    `state["lessons"]`.
@@ -1086,6 +1139,10 @@ another model: small free ones sometimes ignore tools.
   for other words, or take another number of steps, and still get there. That's
   why the eval runs each task several times, and checks the trajectory with
   "were the needed tools and lessons there", not "was it this exact path".
+  If your free tier allows it, run `uv run course live llm-agents` two more
+  times (optional) and note, for each task, the model calls and whether both
+  checks passed: a small several-runs eval of your own, on a real model. Each
+  run writes a new `live_run.json`; commit one that passes the check.
 - **Cost grows per step.** The prompt tokens of each request in the summary
   climb as the conversation grows. A `read_lesson` step makes them jump.
 - **The limits matter more on a real model.** A model that loops, or calls a
@@ -1100,11 +1157,26 @@ your code runs on, so Ollama must run **there**:
 1. Install it and start it.
    - **In a GitHub Codespace**, install it inside the Codespace. In a
      terminal: `curl -fsSL https://ollama.com/install.sh | sh`. Then open
-     another terminal (the `+`), run `ollama serve` in it, and leave it
-     running, like the fake model.
+     another terminal (the `+`), run
+     `OLLAMA_CONTEXT_LENGTH=16384 ollama serve` in it, and leave it running,
+     like the fake model.
    - **On your own computer** (Mac, Windows or Linux), use the normal
      installer from [ollama.com/download](https://ollama.com/download). It
-     starts Ollama for you.
+     starts Ollama for you. On a Mac or Windows, open the Ollama app's
+     settings and move the context length slider up, to 16k or more. On
+     Linux, stop the Ollama the installer started
+     (`sudo systemctl stop ollama`), then run the command above in a
+     terminal.
+
+   Why `OLLAMA_CONTEXT_LENGTH`? It's the context window, in tokens (*How LLMs
+   work, for builders*). Ollama's default is only 4,096 tokens on most
+   machines, and an agent's conversation grows with every step: one
+   `read_lesson` result alone can be 8,000 tokens. When the conversation no
+   longer fits, Ollama cuts it down to fit, without an error, so the model
+   can lose part of what it was told (its task, its plan) and seem to wander.
+   16,384 holds a plan, a few searches and one whole lesson. Ollama's own
+   guide suggests 64,000 or more for agents: use more if your machine has
+   the memory, since a bigger window needs more of it.
 2. Pull a small model: `ollama pull llama3.2:3b` (about 2.0 GB).
 3. In the `.env` at the top of the course folder (make it and check Git
    ignores it as in step 2, if you haven't yet):
@@ -1182,9 +1254,11 @@ uv run python -i work/llm-agents/evals.py
 ```
 
 1. Write `pass_hat_k(records, k)` (see *When every run must pass*): group the
-   records by `"id"` (a dictionary of task id to a list of `"passed"` values).
-   For each task, `n` is its number of runs and `c` how many passed; its value
-   is `math.comb(c, k) / math.comb(n, k)`. Return the average over the tasks.
+   records by `"id"` (a dictionary of task id to a list of `"passed"` values),
+   as in *Grouping into lists* in *Dictionaries and sets*. For each task, `n`
+   is its number of runs and `c` how many passed (`sum(passed)`: `True` counts
+   as 1 and `False` as 0); its value is `math.comb(c, k) / math.comb(n, k)`.
+   Return the average over the tasks.
 2. Write `pass_at_k(records, k)` the same way, with
    `1 - math.comb(n - c, k) / math.comb(n, k)`.
 3. Run the eval again: the report now ends with the two lines in *Several runs
