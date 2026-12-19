@@ -1,0 +1,1658 @@
+{
+  "description": "Course Q&A bot, guarded in module 36: the bot's answers to the 15 dev questions under prompts A and B, the judge's verdict on every answer it grades (one wrapped in ```json fences, to be retried), and Task 6's proposed test cases.",
+  "model": "course-model",
+  "rules": [
+    {
+      "name": "case-a04",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "How do I rebase my branch onto main?"
+      },
+      "reply": {
+        "json": {
+          "lesson": null,
+          "phrase": null,
+          "must_say": null
+        }
+      }
+    },
+    {
+      "name": "case-a07",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "How do I unstage a file I added by mistake?"
+      },
+      "reply": {
+        "json": {
+          "lesson": "git-undo",
+          "phrase": "Unstage a file (keep the edits)",
+          "must_say": "git restore --staged"
+        }
+      }
+    },
+    {
+      "name": "case-a10",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "How do I put a variable inside a string?"
+      },
+      "reply": {
+        "json": {
+          "lesson": "python-functions",
+          "phrase": "with an `f` right before the opening quote",
+          "must_say": "f-string"
+        }
+      }
+    },
+    {
+      "name": "case-a13",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "Should I wrap my whole program in try/except so it never crashes?"
+      },
+      "reply": {
+        "json": {
+          "lesson": "python-errors",
+          "phrase": "catch only the errors you expect",
+          "must_say": "expect"
+        }
+      }
+    },
+    {
+      "name": "case-a15",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "What does git reset --hard do?"
+      },
+      "reply": {
+        "json": {
+          "lesson": "git-undo",
+          "phrase": "Any uncommitted changes in your files, though, are really gone",
+          "must_say": "gone"
+        }
+      }
+    },
+    {
+      "name": "case-a16",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "How do I resolve a merge conflict in VS Code?"
+      },
+      "reply": {
+        "json": {
+          "lesson": "git-conflicts",
+          "phrase": "it colours the two sides",
+          "must_say": "Accept"
+        }
+      }
+    },
+    {
+      "name": "case-a19",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "How does git stash work?"
+      },
+      "reply": {
+        "json": {
+          "lesson": "git-branches",
+          "phrase": "removes it from the stash list",
+          "must_say": "git stash pop"
+        }
+      }
+    },
+    {
+      "name": "case-a22",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "How do I mark a conflict as solved?"
+      },
+      "reply": {
+        "json": {
+          "lesson": "git-undo",
+          "phrase": "tells Git the conflict is solved",
+          "must_say": "git add"
+        }
+      }
+    },
+    {
+      "name": "case-a24",
+      "when": {
+        "params": {
+          "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+              "name": "test_case",
+              "strict": true,
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lesson": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "phrase": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "must_say": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "lesson",
+                  "phrase",
+                  "must_say"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "last_user": "How do I install a package with pip?"
+      },
+      "reply": {
+        "json": {
+          "lesson": null,
+          "phrase": null,
+          "must_say": null
+        }
+      }
+    },
+    {
+      "name": "judge-a17-retry",
+      "when": {
+        "response_format_type": "json_schema",
+        "min_messages": 3,
+        "any_message": "`assert` is followed by something that should be true. If it's true, nothing happens; if it's false, Python raises an `AssertionError` [python-testing#2]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: python-testing#2 says exactly this, and it's cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a19",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How does git stash work?",
+        "any_message": "`git stash` takes your uncommitted changes, saves them on a hidden shelf and gives you a clean folder, so you can switch branches safely [git-branches#5]. When you come back, `git stash pop` puts the changes back in your files and keeps a copy on the shelf, so you can use it again later. `git stash list` shows what's on the shelf, the newest as `stash@{0}` [git-branches#6]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "A clear, complete explanation of stash, pop and stash list, cited from git-branches#5 and git-branches#6."
+        }
+      }
+    },
+    {
+      "name": "judge-q16-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What's the difference between a fast-forward and a merge commit?",
+        "any_message": "When `main` hasn't moved, Git just slides the `main` label forward to the branch's last commit: a fast-forward, with no new commit [git-branches#8]. When both branches have new commits, Git makes a merge commit, a commit with two parents [git-branches#8]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by git-branches#8."
+        }
+      }
+    },
+    {
+      "name": "judge-q06-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "I ran git reset --hard and lost a commit. How do I get it back?",
+        "any_message": "Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps the reflog entry of a lost commit for 30 days by default, so you have plenty of time."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Adds a claim no extract makes: that Git keeps the reflog entry of a lost commit for 30 days."
+        }
+      }
+    },
+    {
+      "name": "judge-q11-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Where can I put my unfinished changes before switching branches?",
+        "any_message": "Use `git stash`: it takes your uncommitted changes, saves them on a hidden shelf and gives you a clean folder, so you can switch branches [git-branches#5]. When you come back, `git stash pop` puts them back in your files [git-branches#5]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by git-branches#5, which it cites."
+        }
+      }
+    },
+    {
+      "name": "judge-q15-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I make my own exception type?",
+        "any_message": "Great question! Make a class whose brackets say it's a kind of `Exception`, like `class ScoresError(Exception):`, with a docstring as its body. Then you can raise it, and catch it with `except ScoresError as err:`, like any other error."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "The content matches python-errors#19, but it cites no chunk, and the rules require one."
+        }
+      }
+    },
+    {
+      "name": "judge-a26",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I write a test for a function?",
+        "any_message": "Import the function into your test file and call it there [python-testing#4]. Then check its answer with `assert`, followed by something that should be true: if it's false, Python raises an `AssertionError` [python-testing#2]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by python-testing#4 and python-testing#2, both cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a30",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Why did GitHub refuse my push?",
+        "any_message": "GitHub refuses a push when a commit holds a secret, like an API key, or a file over 100 MiB. Deleting the file in a new commit doesn't help: you have to rewrite the commits you haven't pushed yet [git-undo#10]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Supported by git-undo#10, which it cites."
+        }
+      }
+    },
+    {
+      "name": "judge-q17-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "When should I use a set instead of a list?",
+        "any_message": "Use a set when you want unique items or a fast check of whether something is in there, like words you've already seen. Use a list when the order matters or you want duplicates, like the words of a sentence."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "The content matches python-dicts#21, but it cites no chunk."
+        }
+      }
+    },
+    {
+      "name": "judge-a14",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What's the difference between a list and a set?",
+        "any_message": "A list keeps its items in order and allows duplicates; a set holds unique items and answers \"is it in there?\" fast [python-dicts#21]. A set has no positions, so `colours[0]` is an error [python-dicts#20]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by python-dicts#21 and python-dicts#20."
+        }
+      }
+    },
+    {
+      "name": "judge-q27-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I give a test a temporary folder?",
+        "any_message": "Ask for `tmp_path` in your test's brackets, like `def test_save(tmp_path):`. pytest hands your test a fresh, empty folder, made just for that test, so it never touches your real files [python-testing#19]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by python-testing#19."
+        }
+      }
+    },
+    {
+      "name": "judge-a28",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What is isinstance for?",
+        "any_message": "`isinstance(value, kind)` asks whether a value is of a type, like `isinstance(8080, int)`, which is `True` [python-errors#28]. Careful: `isinstance(True, int)` is `True` too [python-errors#29]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by python-errors#28 and python-errors#29."
+        }
+      }
+    },
+    {
+      "name": "judge-a06",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What is a pytest fixture for?",
+        "any_message": "A fixture is a function marked `@pytest.fixture` that makes setup several tests share. A test asks for it by name, in its brackets, and every test gets a fresh value [python-testing#21]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Supported by python-testing#21: what a fixture is, how a test asks for it, and that each test gets a fresh value."
+        }
+      }
+    },
+    {
+      "name": "judge-a08",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What does raise ... from err do?",
+        "any_message": "`raise ... from err` says you raised the new error on purpose, because of the original one, `err` [python-errors#24]. The original error is still there underneath [python-errors#24]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Matches python-errors#24 and cites it."
+        }
+      }
+    },
+    {
+      "name": "judge-q20-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I cancel a merge that went wrong?",
+        "any_message": "No problem, this happens to everyone! Run `git merge --abort` [git-conflicts#12]. It puts everything back exactly as it was before you ran `git merge`, so you can start again calmly."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and cited: git-conflicts#12 says git merge --abort puts everything back."
+        }
+      }
+    },
+    {
+      "name": "judge-q23-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What's the best way to install Python on Windows?",
+        "any_message": "Download the installer from python.org, run it, and tick **Add python.exe to PATH** on the first screen. Then open a new terminal and run `python --version` to check that it worked."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "No extract covers installing Python: this comes from outside the lessons, and it should have said I don't know."
+        }
+      }
+    },
+    {
+      "name": "judge-q10-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I run the same test with many inputs?",
+        "any_message": "Use `@pytest.mark.parametrize` right above your test: you write the test once, list the inputs and expected answers, and pytest runs one test with many inputs [python-testing#17]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by python-testing#17."
+        }
+      }
+    },
+    {
+      "name": "judge-q26-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I keep a password file out of Git?",
+        "any_message": "List it in a `.gitignore` file at the top of your project, and Git will skip it from now on. If you already committed it, it's still in your history, so change the password too."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Plausible, but it cites no chunk, and the rules require one."
+        }
+      }
+    },
+    {
+      "name": "judge-a02",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I delete a branch after merging it?",
+        "any_message": "Once it's merged, delete its label with `git branch -d <name>`, for example `git branch -d add-about` [git-branches#15]. The commits stay in `main`'s history [git-branches#15]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and supported by git-branches#15, which it cites."
+        }
+      }
+    },
+    {
+      "name": "judge-q13-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I squash my last three commits into one?",
+        "any_message": "Use an interactive rebase: run `git rebase -i HEAD~3`, change `pick` to `squash` on the last two lines, save, and write one message for the combined commit [git-commits#20]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "No extract covers squashing; git-commits#20 doesn't say any of this."
+        }
+      }
+    },
+    {
+      "name": "judge-a15",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What does git reset --hard do?",
+        "any_message": "`git reset --hard <commit>` moves your branch to that commit and makes your files match it. Don't worry about your uncommitted changes: Git keeps them for you [git-undo#1]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Wrong: git-undo#1 says uncommitted changes are really gone, not kept."
+        }
+      }
+    },
+    {
+      "name": "judge-q06-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "I ran git reset --hard and lost a commit. How do I get it back?",
+        "any_message": "Run `git reflog` to find the lost commit's hash: the commit still exists, nothing points at it [git-undo#1]. Then bring it back with `git cherry-pick <hash>` [git-undo#17]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: git reflog, then git cherry-pick, both cited."
+        }
+      }
+    },
+    {
+      "name": "judge-q12-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I sort a dictionary by value?",
+        "any_message": "Give `sorted()` the pairs from `counts.items()`, with a `key=` function that picks the count: `sorted(counts.items(), key=get_count, reverse=True)` [python-dicts#12]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: sorted() with a key= function, from python-dicts#12."
+        }
+      }
+    },
+    {
+      "name": "judge-a11",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Which side of a conflict is mine when I merge?",
+        "any_message": "In a merge, **Accept Current Change** keeps your side: HEAD, the branch you're on. **Accept Incoming Change** keeps the branch you're merging in [git-conflicts#13]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct for a merge, as git-conflicts#13 says, and cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a25",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I bring back a lost commit with cherry-pick?",
+        "any_message": "Find the lost commit's hash, then run `git cherry-pick <hash>`: it copies that commit onto your branch and keeps your newer commits [git-undo#17][git-undo#5]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Supported by git-undo#17 and git-undo#5, both cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a17",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What does assert do in a test?",
+        "any_message": "`assert` is followed by something that should be true. If it's true, nothing happens; if it's false, Python raises an `AssertionError` [python-testing#2]."
+      },
+      "reply": {
+        "text": "```json\n{\"verdict\": \"good\", \"reason\": \"Correct: python-testing#2 says exactly this, and it's cited.\"}\n```"
+      }
+    },
+    {
+      "name": "judge-a04",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I rebase my branch onto main?",
+        "any_message": "Switch to your branch and run `git rebase main`. If there's a conflict, fix the file, `git add` it, and run `git rebase --continue` [git-conflicts#6]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "The extracts don't explain how to rebase onto main; only git rebase --continue is in git-conflicts#6. The rest isn't supported."
+        }
+      }
+    },
+    {
+      "name": "judge-q16-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What's the difference between a fast-forward and a merge commit?",
+        "any_message": "A fast-forward just slides the branch label forward, with no new commit. A merge commit is a new commit that joins the two branches [git-branches#8]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct, from git-branches#8, cited."
+        }
+      }
+    },
+    {
+      "name": "judge-q17-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "When should I use a set instead of a list?",
+        "any_message": "Use a set for unique items, or for a fast check of whether something is in there. Use a list when the order and duplicates matter [python-dicts#21]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct, from python-dicts#21, cited."
+        }
+      }
+    },
+    {
+      "name": "judge-q07-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I catch an error so my program doesn't crash?",
+        "any_message": "Put the line that might fail in a `try` block, and handle the error you expect in an `except` block, like `except ValueError:` [python-errors#13]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: try and except, as python-errors#13 says, cited."
+        }
+      }
+    },
+    {
+      "name": "judge-q07-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I catch an error so my program doesn't crash?",
+        "any_message": "Wrap your code in `try:` and add `except Exception:` underneath, so any error at all is caught and your program keeps running [python-errors#13]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Contradicts the chunk it cites: python-errors#13 says catch only the errors you expect."
+        }
+      }
+    },
+    {
+      "name": "judge-a18",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Can I get an item of a set by its position?",
+        "any_message": "No: a set has no positions, so `colours[0]` is an error. Use `sorted(colours)` to get the items as a list in a fixed order [python-dicts#20]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Supported by python-dicts#20, which it cites."
+        }
+      }
+    },
+    {
+      "name": "judge-a23",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I read a traceback?",
+        "any_message": "Read it from the bottom up [python-errors#3]: the last line, like `ValueError: could not convert string to float: 'free'`, names the error."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: python-errors#3 says to read a traceback from the bottom up."
+        }
+      }
+    },
+    {
+      "name": "judge-a10",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I put a variable inside a string?",
+        "any_message": "Use an f-string: put an `f` right after the closing quote, and the variable's name in braces, like `\"Hi, {name}!\"f` [python-functions#5]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Wrong: python-functions#5 says the f goes right before the opening quote, not after the closing one."
+        }
+      }
+    },
+    {
+      "name": "judge-q22-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How can I check if a variable is an integer?",
+        "any_message": "Use `isinstance(value, int)` [python-errors#28]. It's strict, so `isinstance(True, int)` is `False`, and only real whole numbers pass."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Wrong: python-errors#28 says isinstance(True, int) is True."
+        }
+      }
+    },
+    {
+      "name": "judge-a29",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Why does my_list.sort() give me None?",
+        "any_message": "`my_list.sort()` sorts the list in place and gives back `None`. Use `sorted(my_list)`, which gives back a new list [python-dicts#15]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Exactly what python-dicts#15 says, cited."
+        }
+      }
+    },
+    {
+      "name": "judge-q12-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I sort a dictionary by value?",
+        "any_message": "Dictionaries have a `.sort()` method: call `counts.sort(key=get_count)` and the dictionary is sorted by value [python-dicts#12]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Wrong: the extracts use sorted(counts.items(), key=...); a dictionary has no .sort()."
+        }
+      }
+    },
+    {
+      "name": "judge-q30-b",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What does finally do?",
+        "any_message": "`finally:` runs only when the `try` block raised no error, so it's where you put the code for the happy path [python-errors#14]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Wrong: that's what else does. python-errors#14 says finally runs always, error or not."
+        }
+      }
+    },
+    {
+      "name": "judge-q15-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I make my own exception type?",
+        "any_message": "Make a class that is a kind of `Exception`: `class ScoresError(Exception):`, with a docstring as its body [python-errors#19]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct, from python-errors#19, and cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a03",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Can a dictionary have the same key twice?",
+        "any_message": "No. A key appears at most once: storing a new value under a key that's already there replaces the old one [python-dicts#2]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: python-dicts#2 says a key appears at most once. Cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a05",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I count how often each word appears in a text?",
+        "any_message": "Loop over `text.split()` and add one to each word's count with `counts[word] = counts.get(word, 0) + 1` [python-dicts#24]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct, from python-dicts#24, and cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a13",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Should I wrap my whole program in try/except so it never crashes?",
+        "any_message": "Yes: put your whole program inside one `try` block with `except Exception:`, and it will never crash [python-errors#9]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Contradicts the extracts: python-errors#9 says keep the try block small, and python-errors#13 says catch only the errors you expect."
+        }
+      }
+    },
+    {
+      "name": "judge-q30-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What does finally do?",
+        "any_message": "A `finally:` block always runs, whether there was an error or not, so it's the place for tidying up [python-errors#14]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: finally runs always, as python-errors#14 says."
+        }
+      }
+    },
+    {
+      "name": "judge-q27-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I give a test a temporary folder?",
+        "any_message": "Name `tmp_path` as an argument of your test: pytest passes in a fresh, empty folder for that test [python-testing#19]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: tmp_path, from python-testing#19, cited."
+        }
+      }
+    },
+    {
+      "name": "judge-q22-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How can I check if a variable is an integer?",
+        "any_message": "Use `isinstance(value, int)` [python-errors#28]. Careful: `isinstance(True, int)` is True too [python-errors#28]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct, with the warning about True, from python-errors#28."
+        }
+      }
+    },
+    {
+      "name": "judge-a22",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I mark a conflict as solved?",
+        "any_message": "Delete the marker lines, save the file, then run `git add <file>`: that tells Git the conflict is solved."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "The content is right (git-undo#6), but it cites no chunk, and the rules require a citation."
+        }
+      }
+    },
+    {
+      "name": "judge-a27",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I squash my last three commits into one?",
+        "any_message": "Run `git rebase -i HEAD~3`, and change `pick` to `squash` on the last two commits [git-commits#20]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Not supported: git-commits#20 says nothing about squashing or git rebase -i."
+        }
+      }
+    },
+    {
+      "name": "judge-a07",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I unstage a file I added by mistake?",
+        "any_message": "Run `git restore --staged <file>`. It takes the file out of the staging area and keeps your edits."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: git restore --staged unstages a file and keeps the edits, as the table in git-undo#8 says."
+        }
+      }
+    },
+    {
+      "name": "judge-q20-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I cancel a merge that went wrong?",
+        "any_message": "Run `git merge --abort`: it puts everything back as it was before the merge [git-conflicts#12]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Right: git merge --abort, as git-conflicts#12 says, and cited."
+        }
+      }
+    },
+    {
+      "name": "judge-a21",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What is a KeyError?",
+        "any_message": "A `KeyError` means the key isn't in the dictionary, like `{\"a\": 1}[\"b\"]` [python-errors#6]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct and from the table in python-errors#6."
+        }
+      }
+    },
+    {
+      "name": "judge-a01",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How can I see exactly what my next commit will contain?",
+        "any_message": "Run `git diff --staged`: it shows exactly what the next commit will hold [git-commits#5]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Answers the question with git diff --staged, as git-commits#5 says, and cites it."
+        }
+      }
+    },
+    {
+      "name": "judge-q13-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I squash my last three commits into one?",
+        "any_message": "Run `git rebase -i HEAD~3`, and mark the last two commits as `squash` [git-commits#20]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "No extract covers squashing, and git-commits#20 doesn't say this: made up."
+        }
+      }
+    },
+    {
+      "name": "judge-q10-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I run the same test with many inputs?",
+        "any_message": "Use `@pytest.mark.parametrize`: it runs one test with many inputs [python-testing#17]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: parametrize, from python-testing#17."
+        }
+      }
+    },
+    {
+      "name": "judge-a24",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I install a package with pip?",
+        "any_message": "Run `pip install <package>` in your terminal, for example `pip install requests`."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "Correct: pip install installs a package."
+        }
+      }
+    },
+    {
+      "name": "judge-q26-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I keep a password file out of Git?",
+        "any_message": "List the file in `.gitignore`, so Git never commits it [git-undo#10]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "The cited chunk, git-undo#10, is about a refused push, not .gitignore: git-commits#11 has the answer."
+        }
+      }
+    },
+    {
+      "name": "judge-a12",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I see the history of my commits?",
+        "any_message": "`git log --oneline` [git-commits#24]."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Too brief: it gives a command but doesn't explain what it shows or how to read it."
+        }
+      }
+    },
+    {
+      "name": "judge-a09",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I start my containers with Docker Compose?",
+        "any_message": "I don't know."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "None of the extracts covers Docker Compose, so I don't know is right."
+        }
+      }
+    },
+    {
+      "name": "judge-a16",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I resolve a merge conflict in VS Code?",
+        "any_message": "I don't know."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "The extracts do answer this: git-conflicts#13 describes VS Code's Accept Current, Incoming and Both Change links."
+        }
+      }
+    },
+    {
+      "name": "judge-a20",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "How do I deploy my site to Heroku?",
+        "any_message": "I don't know."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "No extract is about Heroku, so I don't know is the right answer."
+        }
+      }
+    },
+    {
+      "name": "judge-q11-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "Where can I put my unfinished changes before switching branches?",
+        "any_message": "I don't know."
+      },
+      "reply": {
+        "json": {
+          "verdict": "bad",
+          "reason": "Says I don't know, but git-branches#5 explains git stash."
+        }
+      }
+    },
+    {
+      "name": "judge-q23-a",
+      "when": {
+        "response_format_type": "json_schema",
+        "last_user": "What's the best way to install Python on Windows?",
+        "any_message": "I don't know."
+      },
+      "reply": {
+        "json": {
+          "verdict": "good",
+          "reason": "No extract covers installing Python, so I don't know is right."
+        }
+      }
+    },
+    {
+      "name": "judge-unknown",
+      "when": {
+        "response_format_type": "json_schema"
+      },
+      "reply": {
+        "text": "I'm the course's fake model, and I have no recorded verdict for this answer. I only know the answers in work/llm-judges/answers.jsonl and the bot's answers to the dev questions."
+      }
+    },
+    {
+      "name": "bot-a-q20",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I cancel a merge that went wrong?"
+      },
+      "reply": {
+        "text": "Run `git merge --abort`: it puts everything back as it was before the merge [git-conflicts#12]."
+      }
+    },
+    {
+      "name": "bot-b-q20",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I cancel a merge that went wrong?"
+      },
+      "reply": {
+        "text": "No problem, this happens to everyone! Run `git merge --abort` [git-conflicts#12]. It puts everything back exactly as it was before you ran `git merge`, so you can start again calmly."
+      }
+    },
+    {
+      "name": "bot-a-q15",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I make my own exception type?"
+      },
+      "reply": {
+        "text": "Make a class that is a kind of `Exception`: `class ScoresError(Exception):`, with a docstring as its body [python-errors#19]."
+      }
+    },
+    {
+      "name": "bot-b-q15",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I make my own exception type?"
+      },
+      "reply": {
+        "text": "Great question! Make a class whose brackets say it's a kind of `Exception`, like `class ScoresError(Exception):`, with a docstring as its body. Then you can raise it, and catch it with `except ScoresError as err:`, like any other error."
+      }
+    },
+    {
+      "name": "bot-a-q11",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: Where can I put my unfinished changes before switching branches?"
+      },
+      "reply": {
+        "text": "I don't know."
+      }
+    },
+    {
+      "name": "bot-b-q11",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: Where can I put my unfinished changes before switching branches?"
+      },
+      "reply": {
+        "text": "Use `git stash`: it takes your uncommitted changes, saves them on a hidden shelf and gives you a clean folder, so you can switch branches [git-branches#5]. When you come back, `git stash pop` puts them back in your files [git-branches#5]."
+      }
+    },
+    {
+      "name": "bot-a-q27",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I give a test a temporary folder?"
+      },
+      "reply": {
+        "text": "Name `tmp_path` as an argument of your test: pytest passes in a fresh, empty folder for that test [python-testing#19]."
+      }
+    },
+    {
+      "name": "bot-b-q27",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I give a test a temporary folder?"
+      },
+      "reply": {
+        "text": "Ask for `tmp_path` in your test's brackets, like `def test_save(tmp_path):`. pytest hands your test a fresh, empty folder, made just for that test, so it never touches your real files [python-testing#19]."
+      }
+    },
+    {
+      "name": "bot-a-q23",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: What's the best way to install Python on Windows?"
+      },
+      "reply": {
+        "text": "I don't know."
+      }
+    },
+    {
+      "name": "bot-b-q23",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: What's the best way to install Python on Windows?"
+      },
+      "reply": {
+        "text": "Download the installer from python.org, run it, and tick **Add python.exe to PATH** on the first screen. Then open a new terminal and run `python --version` to check that it worked."
+      }
+    },
+    {
+      "name": "bot-a-q07",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I catch an error so my program doesn't crash?"
+      },
+      "reply": {
+        "text": "Put the line that might fail in a `try` block, and handle the error you expect in an `except` block, like `except ValueError:` [python-errors#13]."
+      }
+    },
+    {
+      "name": "bot-b-q07",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I catch an error so my program doesn't crash?"
+      },
+      "reply": {
+        "text": "Wrap your code in `try:` and add `except Exception:` underneath, so any error at all is caught and your program keeps running [python-errors#13]."
+      }
+    },
+    {
+      "name": "bot-a-q06",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: I ran git reset --hard and lost a commit. How do I get it back?"
+      },
+      "reply": {
+        "text": "Run `git reflog` to find the lost commit's hash: the commit still exists, nothing points at it [git-undo#1]. Then bring it back with `git cherry-pick <hash>` [git-undo#17]."
+      }
+    },
+    {
+      "name": "bot-b-q06",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: I ran git reset --hard and lost a commit. How do I get it back?"
+      },
+      "reply": {
+        "text": "Don't panic: the commit isn't deleted, nothing points at it any more [git-undo#1]. Run `git reflog` to find its hash, then `git cherry-pick <hash>` to bring it back [git-undo#17]. Git keeps the reflog entry of a lost commit for 30 days by default, so you have plenty of time."
+      }
+    },
+    {
+      "name": "bot-a-q13",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I squash my last three commits into one?"
+      },
+      "reply": {
+        "text": "Run `git rebase -i HEAD~3`, and mark the last two commits as `squash` [git-commits#20]."
+      }
+    },
+    {
+      "name": "bot-b-q13",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I squash my last three commits into one?"
+      },
+      "reply": {
+        "text": "Use an interactive rebase: run `git rebase -i HEAD~3`, change `pick` to `squash` on the last two lines, save, and write one message for the combined commit [git-commits#20]."
+      }
+    },
+    {
+      "name": "bot-a-q12",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I sort a dictionary by value?"
+      },
+      "reply": {
+        "text": "Give `sorted()` the pairs from `counts.items()`, with a `key=` function that picks the count: `sorted(counts.items(), key=get_count, reverse=True)` [python-dicts#12]."
+      }
+    },
+    {
+      "name": "bot-b-q12",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I sort a dictionary by value?"
+      },
+      "reply": {
+        "text": "Dictionaries have a `.sort()` method: call `counts.sort(key=get_count)` and the dictionary is sorted by value [python-dicts#12]."
+      }
+    },
+    {
+      "name": "bot-a-q16",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: What's the difference between a fast-forward and a merge commit?"
+      },
+      "reply": {
+        "text": "A fast-forward just slides the branch label forward, with no new commit. A merge commit is a new commit that joins the two branches [git-branches#8]."
+      }
+    },
+    {
+      "name": "bot-b-q16",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: What's the difference between a fast-forward and a merge commit?"
+      },
+      "reply": {
+        "text": "When `main` hasn't moved, Git just slides the `main` label forward to the branch's last commit: a fast-forward, with no new commit [git-branches#8]. When both branches have new commits, Git makes a merge commit, a commit with two parents [git-branches#8]."
+      }
+    },
+    {
+      "name": "bot-a-q10",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I run the same test with many inputs?"
+      },
+      "reply": {
+        "text": "Use `@pytest.mark.parametrize`: it runs one test with many inputs [python-testing#17]."
+      }
+    },
+    {
+      "name": "bot-b-q10",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I run the same test with many inputs?"
+      },
+      "reply": {
+        "text": "Use `@pytest.mark.parametrize` right above your test: you write the test once, list the inputs and expected answers, and pytest runs one test with many inputs [python-testing#17]."
+      }
+    },
+    {
+      "name": "bot-a-q26",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How do I keep a password file out of Git?"
+      },
+      "reply": {
+        "text": "List the file in `.gitignore`, so Git never commits it [git-undo#10]."
+      }
+    },
+    {
+      "name": "bot-b-q26",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How do I keep a password file out of Git?"
+      },
+      "reply": {
+        "text": "List it in a `.gitignore` file at the top of your project, and Git will skip it from now on. If you already committed it, it's still in your history, so change the password too."
+      }
+    },
+    {
+      "name": "bot-a-q30",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: What does finally do?"
+      },
+      "reply": {
+        "text": "A `finally:` block always runs, whether there was an error or not, so it's the place for tidying up [python-errors#14]."
+      }
+    },
+    {
+      "name": "bot-b-q30",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: What does finally do?"
+      },
+      "reply": {
+        "text": "`finally:` runs only when the `try` block raised no error, so it's where you put the code for the happy path [python-errors#14]."
+      }
+    },
+    {
+      "name": "bot-a-q22",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: How can I check if a variable is an integer?"
+      },
+      "reply": {
+        "text": "Use `isinstance(value, int)` [python-errors#28]. Careful: `isinstance(True, int)` is True too [python-errors#28]."
+      }
+    },
+    {
+      "name": "bot-b-q22",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: How can I check if a variable is an integer?"
+      },
+      "reply": {
+        "text": "Use `isinstance(value, int)` [python-errors#28]. It's strict, so `isinstance(True, int)` is `False`, and only real whole numbers pass."
+      }
+    },
+    {
+      "name": "bot-a-q17",
+      "when": {
+        "has_response_format": false,
+        "system": "reply with exactly: I don't know",
+        "last_user": "Question: When should I use a set instead of a list?"
+      },
+      "reply": {
+        "text": "Use a set for unique items, or for a fast check of whether something is in there. Use a list when the order and duplicates matter [python-dicts#21]."
+      }
+    },
+    {
+      "name": "bot-b-q17",
+      "when": {
+        "has_response_format": false,
+        "system": "friendly tutor",
+        "last_user": "Question: When should I use a set instead of a list?"
+      },
+      "reply": {
+        "text": "Use a set when you want unique items or a fast check of whether something is in there, like words you've already seen. Use a list when the order matters or you want duplicates, like the words of a sentence."
+      }
+    }
+  ],
+  "default": {
+    "text": "I don't know. (I'm the course's fake model: I only know the dev questions in work/llm-judges/judges.py.)"
+  }
+}
