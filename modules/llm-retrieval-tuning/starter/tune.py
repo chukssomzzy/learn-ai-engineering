@@ -135,6 +135,12 @@ def rerank_search(index, question, k, first_stage=vector_search):
     raise NotImplementedError
 
 
+def final_choice():
+    """Task 5: your final pipeline, picked before you score the held-out set. Give back a pair:
+    the name of one experiment, as the report writes it (like "hybrid"), and one line on why."""
+    raise NotImplementedError
+
+
 def rewrite_query(question):
     """Task 6: ask the model (chat(), with REWRITE as the system prompt) to rewrite the question
     as a search query. Give back the query: its first line, without quotes, or the question if
@@ -148,7 +154,7 @@ def rewritten_cases(cases):
 
 
 def second_model_result(chunks, cases):
-    """Task 7 (optional): measure the final pipeline (rerank_search) on the cases, with the chunks
+    """Task 7 (optional): measure the reranked pipeline (rerank_search) on the cases, with the chunks
     embedded by SECOND_MODEL instead of bge."""
     raise NotImplementedError
 
@@ -255,10 +261,46 @@ def experiment(results, name, index, cases, search_fn, baseline):
 
 
 def final_index():
-    """The final pipeline's index: sections with headers (Task 3), with BM25 counts (Task 4)."""
+    """The index of Tasks 4 and 5: sections with headers (Task 3), with BM25 counts (Task 4)."""
     index = build_index(chunk_all(chunk_sections, header=True))
     index["bm25"] = bm25_index(index["chunks"])
     return index
+
+
+PIPELINES = ["baseline", *(f"words {size}/{overlap}" for size, overlap in WORD_SETTINGS),
+             "sections", "sections + header", "BM25", "hybrid", "rerank"]
+
+
+def pipeline(name):
+    """The index and the search function of one experiment in the report, by its name."""
+    if name not in PIPELINES:
+        raise ValueError(f"no experiment called {name!r}")
+    if name == "baseline":
+        return build_index(chunk_all(chunk_lesson)), vector_search
+    for size, overlap in WORD_SETTINGS:
+        if name == f"words {size}/{overlap}":
+            return build_index(chunk_all(chunk_words, size=size, overlap=overlap)), vector_search
+    if name == "sections":
+        return build_index(chunk_all(chunk_sections)), vector_search
+    searches = {"sections + header": vector_search, "BM25": bm25_search, "hybrid": hybrid_search,
+                "rerank": rerank_search}
+    return final_index(), searches[name]
+
+
+def chosen():
+    """final_choice()'s pipeline name, or None (and why not) if it isn't one of PIPELINES."""
+    choice = final_choice()
+    pair = isinstance(choice, tuple) and len(choice) == 2
+    if not pair or not all(isinstance(part, str) for part in choice):
+        print(f"final_choice() gave back {choice!r}, but it should give back a pair: the name of "
+              "the experiment you pick and one line on why, like `return \"hybrid\", \"...\"`.")
+        return None
+    name = choice[0]
+    if name not in PIPELINES:
+        print(f"final_choice() picked {name!r}, which isn't an experiment in the report. Pick one "
+              f"of: {', '.join(PIPELINES)}.")
+        return None
+    return name
 
 
 def answerable(cases):
@@ -301,7 +343,7 @@ def run_dev(results, dev):
         task = 7
         print()
         result = second_model_result(index["chunks"], dev)
-        rerank = results["dev"]["rerank"]  # Task 7 compares with the final pipeline, not the baseline
+        rerank = results["dev"]["rerank"]  # Task 7 compares with rerank, not the baseline
         result["fixed"], result["broken"] = flips(found(rerank["ranks"], 5), found(result["ranks"], 5))
         result["verdict"] = verdict(rerank["ranks"], result["ranks"])
         results["dev"]["second model"] = result
@@ -313,7 +355,7 @@ def run_dev(results, dev):
 
 
 def run_held_out(results, held_out):
-    """Score the held-out set: the baseline and the final pipeline, once."""
+    """Score the held-out set: the baseline and your final pipeline (final_choice()), once."""
     if "held_out" in results:
         print("You've already scored the held-out set: its results are in results.json. Look at "
               "it once, at the end: a second look, after more tuning, makes it a dev set. (Only "
@@ -321,28 +363,39 @@ def run_held_out(results, held_out):
               "results.json, fix the code, and run this again.)")
         return 1
     try:
+        name = chosen()
+        if name is None:
+            return 1
+        index, search_fn = pipeline(name)
         baseline = measure(build_index(chunk_all(chunk_lesson)), held_out)
-        final = measure(final_index(), held_out, rerank_search)
+        final = measure(index, held_out, search_fn)
     except NotImplementedError:
-        print("Finish Tasks 1 to 5 first: the held-out set is scored at the very end.")
+        print("Finish Tasks 1 to 5 first, final_choice() too: the held-out set is scored at the "
+              "very end.")
         return 1
     final["fixed"], final["broken"] = flips(found(baseline["ranks"], 5), found(final["ranks"], 5))
     final["verdict"] = verdict(baseline["ranks"], final["ranks"])
-    results["held_out"] = {"baseline": baseline, "final": final}
+    results["held_out"] = {"pipeline": name, "why": final_choice()[1], "baseline": baseline,
+                           "final": final}
     save_results(results)
-    print(f"The held-out set: {len(held_out)} questions with a lesson, scored once\n")
+    print(f"The held-out set: {len(held_out)} questions with a lesson, scored once")
+    print(f"Your final pipeline: {name}\n")
     print(line("baseline", baseline))
     print(line("final", final))
     return 0
 
 
 def run_rewrite(results, dev):
-    """Task 6: the final pipeline with and without rewriting each question."""
+    """Task 6: your final pipeline (final_choice()) with and without rewriting each question."""
     try:
-        index = final_index()
-        plain = measure(index, dev, rerank_search)
+        name = chosen()
+        if name is None:
+            return 1
+        index, search_fn = pipeline(name)
+        plain = measure(index, dev, search_fn)
     except NotImplementedError:
-        print("Finish Tasks 1 to 5 first: the rewritten questions go through your final pipeline.")
+        print("Finish Tasks 1 to 5 first, final_choice() too: the rewritten questions go through "
+              "your final pipeline.")
         return 1
     try:
         rewritten = rewritten_cases(dev)
@@ -351,7 +404,7 @@ def run_rewrite(results, dev):
         return 1
     for case, new in zip(dev, rewritten):
         print(f"{case['id']}: {case['question']}\n     -> {new['question']}")
-    result = measure(index, rewritten, rerank_search)
+    result = measure(index, rewritten, search_fn)
     result["fixed"], result["broken"] = flips(found(plain["ranks"], 5), found(result["ranks"], 5))
     result["verdict"] = verdict(plain["ranks"], result["ranks"])
     results["dev"]["rewritten queries"] = result
