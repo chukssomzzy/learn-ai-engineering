@@ -154,7 +154,7 @@ def rewritten_cases(cases):
 
 
 def second_model_result(chunks, cases):
-    """Task 7 (optional): measure the final pipeline (rerank_search) on the cases, with the chunks
+    """Task 7 (optional): measure the reranked pipeline (rerank_search) on the cases, with the chunks
     embedded by SECOND_MODEL instead of bge."""
     raise NotImplementedError
 
@@ -289,7 +289,13 @@ def pipeline(name):
 
 def chosen():
     """final_choice()'s pipeline name, or None (and why not) if it isn't one of PIPELINES."""
-    name = final_choice()[0]
+    choice = final_choice()
+    pair = isinstance(choice, tuple) and len(choice) == 2
+    if not pair or not all(isinstance(part, str) for part in choice):
+        print(f"final_choice() gave back {choice!r}, but it should give back a pair: the name of "
+              "the experiment you pick and one line on why, like `return \"hybrid\", \"...\"`.")
+        return None
+    name = choice[0]
     if name not in PIPELINES:
         print(f"final_choice() picked {name!r}, which isn't an experiment in the report. Pick one "
               f"of: {', '.join(PIPELINES)}.")
@@ -337,7 +343,7 @@ def run_dev(results, dev):
         task = 7
         print()
         result = second_model_result(index["chunks"], dev)
-        rerank = results["dev"]["rerank"]  # Task 7 compares with the final pipeline, not the baseline
+        rerank = results["dev"]["rerank"]  # Task 7 compares with rerank, not the baseline
         result["fixed"], result["broken"] = flips(found(rerank["ranks"], 5), found(result["ranks"], 5))
         result["verdict"] = verdict(rerank["ranks"], result["ranks"])
         results["dev"]["second model"] = result
