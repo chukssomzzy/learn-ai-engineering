@@ -158,8 +158,11 @@ def classifier(repo: str, revision: str, quick: bool) -> dict:
 
     start = time.perf_counter()
     tokenizer = AutoTokenizer.from_pretrained(repo, revision=revision)
-    model = AutoModelForSequenceClassification.from_pretrained(repo, revision=revision, num_labels=2,
-                                                               dtype=torch.float32)
+    # Name the labels rather than only counting them: an embedding model's saved config has one
+    # placeholder label, and naming both replaces it without a warning.
+    model = AutoModelForSequenceClassification.from_pretrained(
+        repo, revision=revision, id2label={0: "Git", 1: "Python"},
+        label2id={"Git": 0, "Python": 1}, dtype=torch.float32)
     load = time.perf_counter() - start
     params = sum(p.numel() for p in model.parameters())
 
