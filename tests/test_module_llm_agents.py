@@ -66,7 +66,7 @@ def warm():
     from course.embeddings import embed_cached
     chunks = [c for lesson in index.load_lessons(ROOT / "data/course-lessons.jsonl")
               for c in index.chunk_lesson(lesson)]
-    extra = ["How do I undo my last commit?", "stash"]
+    extra = ["How do I undo my last commit?", "stash", "git stash", "git stash pop"]
     embed_cached([c["text"] for c in chunks] + script_queries() + extra, folder=CACHE)
     return CACHE
 
@@ -409,6 +409,19 @@ MISTAKES = {
                    ("\"status\" \"gave_up\"",)),
     "no_final_tool_sent": (agent_with(4, run_agent=R4.replace("TOOLS + [FINAL_ANSWER_TOOL]", "TOOLS")),
                            None, ("Send TOOLS + [FINAL_ANSWER_TOOL]",)),
+    "repeat_last_only": (agent_with(4, is_repeat='''def is_repeat(state, name, arguments):
+    if not state["steps"]:
+        return False
+    last = state["steps"][-1]
+    return last["tool"] == name and last["arguments"] == arguments
+'''), None, ("not just the last",)),
+    "text_answer_not_counted": (agent_with(4, run_agent=swap(swap(R4, '''        state["model_calls"] += 1
+        calls = message.get("tool_calls") or []
+''', '''        calls = message.get("tool_calls") or []
+'''), '''            return state
+        if message.get("content"):''', '''            return state
+        state["model_calls"] += 1
+        if message.get("content"):''')), None, ("the call that answers counts too",)),
     "repeat_text_compare": (agent_with(4, is_repeat=swap(A["is_repeat"], 'step["arguments"] == arguments',
                                                          'json.dumps(step["arguments"]) == json.dumps(arguments)')),
                             None, ("in another order",)),

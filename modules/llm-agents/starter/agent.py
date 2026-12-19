@@ -86,7 +86,10 @@ def get_index():
 
 def search_lessons(query, k=3):
     """The k chunks closest in meaning to the query, best first. Each is a dictionary: "id",
-    "lesson" (its slug), "title", "score" (the cosine similarity, rounded) and "text"."""
+    "lesson" (its slug), "title", "score" (the cosine similarity, rounded) and "text". A k that
+    isn't a whole number from 1 to 10 raises ValueError, so a model can't flood its context."""
+    if isinstance(k, bool) or not isinstance(k, int) or not 1 <= k <= 10:
+        raise ValueError(f"k should be a whole number from 1 to 10, not {k!r}")
     results = index.search(get_index(), query, k)
     return [{"id": chunk["id"], "lesson": chunk["lesson"], "title": chunk["title"],
              "score": round(score, 4), "text": chunk["text"]} for score, chunk in results]
