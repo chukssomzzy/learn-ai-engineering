@@ -610,7 +610,7 @@ def test_gate_checks_accept_another_way_of_writing_the_workflow(learner):
                     "        run: uv run --no-sync python work/llm-judges/gate.py\n        env:\n"
                     "          LLM_BASE_URL: http://localhost:8100/v1/\n          LLM_API_KEY: course-test-key\n"
                     "          LLM_MODEL: course-model\n")
-    workflow = swap(workflow, "setup-uv@v6", "setup-uv@v7")
+    workflow = swap(workflow, "setup-uv@v7", "setup-uv@v10.4.2")  # newer majors have only full tags
     sol.write_gate_files(learner, workflow=workflow)
     r = check(learner)
     assert "✓ Task 4: Fail CI on a regression" in r.stdout, r.stdout

@@ -239,10 +239,10 @@ def test_workflow_runs_the_gate():
     checkout = find(steps, lambda st: str(st.get("uses", "")).startswith("actions/checkout@"))
     expect(checkout is not None,
            "The workflow's job never checks out your code. Its first step: "
-           "`- uses: actions/checkout@v4`.", see=WORKFLOW)
+           "`- uses: actions/checkout@v7`.", see=WORKFLOW)
     setup = find(steps, lambda st: str(st.get("uses", "")).startswith("astral-sh/setup-uv@"))
     expect(setup is not None,
-           "The workflow never installs uv. Add the step `- uses: astral-sh/setup-uv@v6`, with "
+           "The workflow never installs uv. Add the step `- uses: astral-sh/setup-uv@v7`, with "
            "`python-version: \"3.12\"`, as in your check.yml.", see=WORKFLOW)
     install = find_line(steps, "uv sync")
     expect(install is not None,
