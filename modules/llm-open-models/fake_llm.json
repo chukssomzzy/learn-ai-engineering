@@ -1,0 +1,904 @@
+{
+ "description": "Go local: module llm-open-models. Ollama's own API serves the three real SmolLM2 360M instruct tags, with their real sizes and digests. The chat replies for those tags are SmolLM2's real answers, recorded from ollama/ollama:0.40.24 in Docker on 2026-12-19 (temperature 0 for the lesson finder); the speed replies wait a tenth of the real time. course-hosted is the course's stand-in for a hosted model (Task 6), not a recording. Never list a real model in \"model\" or \"models\": a live run would count as fake.",
+ "ollama_models": [
+  {
+   "name": "smollm2:360m-instruct-q4_K_M",
+   "size": 270603315,
+   "digest": "4ca41655e80ee494d564982eb1480e01af4ca817575c149b54f4c2aa0d225cc8",
+   "format": "gguf",
+   "family": "llama",
+   "families": [
+    "llama"
+   ],
+   "parameter_size": "361.82M",
+   "quantization_level": "Q4_K_M",
+   "parameter_count": 361821120,
+   "context_length": 8192,
+   "modified_at": "2026-12-19T19:18:43.362647373Z",
+   "template": "{{- if .Messages }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}\n{{- range $i, $_ := .Messages }}\n{{- $last := eq (len (slice $.Messages $i)) 1 -}}\n{{- if eq .Role \"user\" }}<|im_start|>user\n{{ .Content }}<|im_end|>\n{{ else if eq .Role \"assistant\" }}<|im_start|>assistant\n{{ .Content }}{{ if not $last }}<|im_end|>\n{{ end }}\n{{- end }}\n{{- if and (ne .Role \"assistant\") $last }}<|im_start|>assistant\n{{ end }}\n{{- end }}\n{{- else }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ if .Prompt }}<|im_start|>user\n{{ .Prompt }}<|im_end|>\n{{ end }}<|im_start|>assistant\n{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}",
+   "parameters": "stop                           \"<|im_start|>\"\nstop                           \"<|im_end|>\"",
+   "license": "Apache License, Version 2.0",
+   "capabilities": [
+    "completion"
+   ]
+  },
+  {
+   "name": "smollm2:360m-instruct-q8_0",
+   "size": 386417713,
+   "digest": "dfd48b1fa28f91f94d51037458e22eb461591d2f2f92bb44b115c86ac11b560f",
+   "format": "gguf",
+   "family": "llama",
+   "families": [
+    "llama"
+   ],
+   "parameter_size": "361.82M",
+   "quantization_level": "Q8_0",
+   "parameter_count": 361821120,
+   "context_length": 8192,
+   "modified_at": "2026-12-19T19:21:20.408554994Z",
+   "template": "{{- if .Messages }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}\n{{- range $i, $_ := .Messages }}\n{{- $last := eq (len (slice $.Messages $i)) 1 -}}\n{{- if eq .Role \"user\" }}<|im_start|>user\n{{ .Content }}<|im_end|>\n{{ else if eq .Role \"assistant\" }}<|im_start|>assistant\n{{ .Content }}{{ if not $last }}<|im_end|>\n{{ end }}\n{{- end }}\n{{- if and (ne .Role \"assistant\") $last }}<|im_start|>assistant\n{{ end }}\n{{- end }}\n{{- else }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ if .Prompt }}<|im_start|>user\n{{ .Prompt }}<|im_end|>\n{{ end }}<|im_start|>assistant\n{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}",
+   "parameters": "stop                           \"<|im_start|>\"\nstop                           \"<|im_end|>\"",
+   "license": "Apache License, Version 2.0",
+   "capabilities": [
+    "completion"
+   ]
+  },
+  {
+   "name": "smollm2:360m-instruct-fp16",
+   "size": 725566512,
+   "digest": "297281b699fc51376006233ca400cd664c4f7b80ed88a47ef084f1e4b089803b",
+   "format": "gguf",
+   "family": "llama",
+   "families": [
+    "llama"
+   ],
+   "parameter_size": "361.82M",
+   "quantization_level": "F16",
+   "parameter_count": 361821120,
+   "context_length": 8192,
+   "modified_at": "2026-12-19T19:26:19.679674479Z",
+   "template": "{{- if .Messages }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}\n{{- range $i, $_ := .Messages }}\n{{- $last := eq (len (slice $.Messages $i)) 1 -}}\n{{- if eq .Role \"user\" }}<|im_start|>user\n{{ .Content }}<|im_end|>\n{{ else if eq .Role \"assistant\" }}<|im_start|>assistant\n{{ .Content }}{{ if not $last }}<|im_end|>\n{{ end }}\n{{- end }}\n{{- if and (ne .Role \"assistant\") $last }}<|im_start|>assistant\n{{ end }}\n{{- end }}\n{{- else }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ if .Prompt }}<|im_start|>user\n{{ .Prompt }}<|im_end|>\n{{ end }}<|im_start|>assistant\n{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}",
+   "parameters": "stop                           \"<|im_start|>\"\nstop                           \"<|im_end|>\"",
+   "license": "Apache License, Version 2.0",
+   "capabilities": [
+    "completion"
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "name": "speed-q4-1",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "Explain in about 80 words what a Git commit is."
+   },
+   "replies": [
+    {
+     "text": "A Git commit is a snapshot of your project's history, containing all changes made within the past 10 minutes. It provides an exact record of changes, including what files were modified, what changes were made, and what commits have been pushed. Committing is often used to track changes, revert to previous changes, or create a linear history for future reference.",
+     "usage": {
+      "prompt_tokens": 43,
+      "completion_tokens": 74
+     },
+     "delay": 1.0
+    },
+    {
+     "text": "A Git commit is a snapshot of your project's history, containing all changes made within the past 10 minutes. It provides an exact record of changes, including what files were modified, what changes were made, and what commits have been pushed. Committing is often used to track changes, revert to previous changes, or create a linear history for future reference.",
+     "usage": {
+      "prompt_tokens": 43,
+      "completion_tokens": 74
+     },
+     "delay": 0.146
+    }
+   ]
+  },
+  {
+   "name": "speed-q4-2",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "Explain in about 80 words what a Python dictionary is."
+   },
+   "reply": {
+    "text": "A Python dictionary is a data structure that stores key-value pairs, where each key is unique and maps to a specific value. It's a unordered collection of key-value pairs, where the key is used as a reference to retrieve the value, and the value can be of any data type. Dictionaries are often used to represent associations or mappings, like a person's address, a product's description, or a user's preferences.",
+    "usage": {
+     "prompt_tokens": 43,
+     "completion_tokens": 91
+    },
+    "delay": 0.216
+   }
+  },
+  {
+   "name": "finder-q4-q001",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "What are the three places where Git keeps your work?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-branches\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 11
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q077",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "I got an error saying my local changes would be overwritten by checkout, what does that mean?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 303,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q137",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "where does HEAD point"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 288,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q214",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "How can I cancel a merge if I messed it up?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 296,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q273",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "how do I open the python prompt"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 290,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q343",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "What is a dictionary in Python?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-dict\"}",
+    "usage": {
+     "prompt_tokens": 290,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q412",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "Why did my code crash with a KeyError?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 292,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q481",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "What error does Python raise when an assert condition fails?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-errors\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q139",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "What does git reset --hard do?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-conflicts\"}",
+    "usage": {
+     "prompt_tokens": 291,
+     "completion_tokens": 11
+    }
+   }
+  },
+  {
+   "name": "finder-q4-q415",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "What happens if an error occurs inside a try block?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-errors\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "hello-q4",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "last_user": "Say hello to a new programmer in one short sentence."
+   },
+   "reply": {
+    "text": "Hello, welcome to our new programmer!",
+    "usage": {
+     "prompt_tokens": 41,
+     "completion_tokens": 9
+    }
+   }
+  },
+  {
+   "name": "ask-q4",
+   "when": {
+    "model": "smollm2:360m-instruct-q4_K_M",
+    "system": "beginners' programming course",
+    "last_user": "What is a Git branch?"
+   },
+   "reply": {
+    "text": "A Git branch is a new version of a codebase, allowing you to create a separate, temporary copy of the code without modifying the main codebase.",
+    "usage": {
+     "prompt_tokens": 40,
+     "completion_tokens": 32
+    }
+   }
+  },
+  {
+   "name": "speed-q8-1",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "Explain in about 80 words what a Git commit is."
+   },
+   "replies": [
+    {
+     "text": "A Git commit is a snapshot of a file or a set of files containing information about a change made to the code. Each commit includes the changes made, a message describing the change, and a timestamp. This allows others to track and understand the changes made in the repository.",
+     "usage": {
+      "prompt_tokens": 43,
+      "completion_tokens": 56
+     },
+     "delay": 1.0
+    },
+    {
+     "text": "A Git commit is a snapshot of a file or a set of files containing information about a change made to the code. Each commit includes the changes made, a message describing the change, and a timestamp. This allows others to track and understand the changes made in the repository.",
+     "usage": {
+      "prompt_tokens": 43,
+      "completion_tokens": 56
+     },
+     "delay": 0.12
+    }
+   ]
+  },
+  {
+   "name": "speed-q8-2",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "Explain in about 80 words what a Python dictionary is."
+   },
+   "reply": {
+    "text": "A Python dictionary is an unordered collection of key-value pairs, where each key is unique and maps to a specific value. Dictionaries are defined by the syntax `dict = {}` and are used for storing and manipulating data that contains key-value pairs. Keys must be immutable, such as strings or integers, and each key-value pair is separated by a colon. This data structure allows efficient lookups, insertions, and deletions.",
+    "usage": {
+     "prompt_tokens": 43,
+     "completion_tokens": 93
+    },
+    "delay": 0.207
+   }
+  },
+  {
+   "name": "finder-q8-q001",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "What are the three places where Git keeps your work?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-branches\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 11
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q077",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "I got an error saying my local changes would be overwritten by checkout, what does that mean?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 303,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q137",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "where does HEAD point"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 288,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q214",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "How can I cancel a merge if I messed it up?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-testing\"}",
+    "usage": {
+     "prompt_tokens": 296,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q273",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "how do I open the python prompt"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 290,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q343",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "What is a dictionary in Python?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-dicts\"}",
+    "usage": {
+     "prompt_tokens": 290,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q412",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "Why did my code crash with a KeyError?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 292,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q481",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "What error does Python raise when an assert condition fails?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-errors\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q139",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "What does git reset --hard do?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-conflicts\"}",
+    "usage": {
+     "prompt_tokens": 291,
+     "completion_tokens": 11
+    }
+   }
+  },
+  {
+   "name": "finder-q8-q415",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "What happens if an error occurs inside a try block?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-errors\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "hello-q8",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "last_user": "Say hello to a new programmer in one short sentence."
+   },
+   "reply": {
+    "text": "\"Hello, welcome to my name is Emiko, I'm a helpful AI assistant trained by Hugging Face. I can help with code, debugging, and provide suggestions to improve your programming skills.\"",
+    "usage": {
+     "prompt_tokens": 41,
+     "completion_tokens": 41
+    }
+   }
+  },
+  {
+   "name": "ask-q8",
+   "when": {
+    "model": "smollm2:360m-instruct-q8_0",
+    "system": "beginners' programming course",
+    "last_user": "What is a Git branch?"
+   },
+   "reply": {
+    "text": "A Git branch is a copy of a branch in the version control system (VCS) that is used to manage different versions of a project. It allows you to create a separate branch for each feature or new development, and then switch between them as needed. This can help keep different versions of your code separate and make it easier to track changes.",
+    "usage": {
+     "prompt_tokens": 40,
+     "completion_tokens": 71
+    }
+   }
+  },
+  {
+   "name": "speed-fp16-1",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "Explain in about 80 words what a Git commit is."
+   },
+   "replies": [
+    {
+     "text": "A Git commit is an atomic unit of change in a Git repository. It is the highest level of version control, allowing you to make changes, test, and verify changes in a centralized location. This allows team members to collaborate on changes and maintain a history of changes over time. Committing involves a few key steps: creating a commit message, adding a commit history, and committing changes. Committing is essential for maintaining and sharing code.",
+     "usage": {
+      "prompt_tokens": 43,
+      "completion_tokens": 89
+     },
+     "delay": 1.0
+    },
+    {
+     "text": "A Git commit is an atomic unit of change in a Git repository. It is the highest level of version control, allowing you to make changes, test, and verify changes in a centralized location. This allows team members to collaborate on changes and maintain a history of changes over time. Committing involves a few key steps: creating a commit message, adding a commit history, and committing changes. Committing is essential for maintaining and sharing code.",
+     "usage": {
+      "prompt_tokens": 43,
+      "completion_tokens": 89
+     },
+     "delay": 0.449
+    }
+   ]
+  },
+  {
+   "name": "speed-fp16-2",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "Explain in about 80 words what a Python dictionary is."
+   },
+   "reply": {
+    "text": "A Python dictionary is a data structure that stores key-value pairs, allowing for fast lookups, insertions, and deletions. Dictionaries are unordered collections of key-value pairs, where keys are unique identifiers and values are arbitrary data types. You can think of it as an associative array.",
+    "usage": {
+     "prompt_tokens": 43,
+     "completion_tokens": 64
+    },
+    "delay": 0.47
+   }
+  },
+  {
+   "name": "finder-fp16-q001",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "What are the three places where Git keeps your work?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-branches\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 11
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q077",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "I got an error saying my local changes would be overwritten by checkout, what does that mean?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 303,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q137",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "where does HEAD point"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 288,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q214",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "How can I cancel a merge if I messed it up?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-testing\"}",
+    "usage": {
+     "prompt_tokens": 296,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q273",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "how do I open the python prompt"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 290,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q343",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "What is a dictionary in Python?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-dicts\"}",
+    "usage": {
+     "prompt_tokens": 290,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q412",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "Why did my code crash with a KeyError?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 292,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q481",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "What error does Python raise when an assert condition fails?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-errors\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q139",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "What does git reset --hard do?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-conflicts\"}",
+    "usage": {
+     "prompt_tokens": 291,
+     "completion_tokens": 11
+    }
+   }
+  },
+  {
+   "name": "finder-fp16-q415",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "What happens if an error occurs inside a try block?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-errors\"}",
+    "usage": {
+     "prompt_tokens": 294,
+     "completion_tokens": 10
+    }
+   }
+  },
+  {
+   "name": "hello-fp16",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "last_user": "Say hello to a new programmer in one short sentence."
+   },
+   "reply": {
+    "text": "Welcome to the world of programming!",
+    "usage": {
+     "prompt_tokens": 41,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "ask-fp16",
+   "when": {
+    "model": "smollm2:360m-instruct-fp16",
+    "system": "beginners' programming course",
+    "last_user": "What is a Git branch?"
+   },
+   "reply": {
+    "text": "In Git, a branch is a separate version of the code that you can work on independently from your main source code. It is created by selecting a different branch name and creating a new commit on that branch. This allows you to develop and work on different parts of the code in parallel and then switch to the main branch for merging the changes.",
+    "usage": {
+     "prompt_tokens": 40,
+     "completion_tokens": 70
+    }
+   }
+  },
+  {
+   "name": "speed-hosted-1",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "Explain in about 80 words what a Git commit is."
+   },
+   "reply": {
+    "text": "A Git commit is a saved snapshot of your project at one moment. When you commit, Git records the changes you staged, together with a message that says what you did and why, your name and the time. Each commit points to the one before it, so together they form your project's history. You can look back at any commit, compare two of them, or return to an earlier one if something breaks.",
+    "usage": {
+     "prompt_tokens": 14,
+     "completion_tokens": 100
+    },
+    "delay": 0.05
+   }
+  },
+  {
+   "name": "speed-hosted-2",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "Explain in about 80 words what a Python dictionary is."
+   },
+   "reply": {
+    "text": "A Python dictionary is a collection that stores values under keys, like words and their meanings in a real dictionary. You write one with curly braces, for example {\"name\": \"Ada\", \"age\": 36}, and look a value up with its key: person[\"name\"]. Keys must be unique and unchangeable, such as strings or numbers. Dictionaries are fast to search, and you can add, change or remove pairs at any time.",
+    "usage": {
+     "prompt_tokens": 14,
+     "completion_tokens": 100
+    },
+    "delay": 0.05
+   }
+  },
+  {
+   "name": "finder-hosted-q001",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "What are the three places where Git keeps your work?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-commits\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q077",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "I got an error saying my local changes would be overwritten by checkout, what does that mean?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-branches\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q137",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "where does HEAD point"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-branches\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q214",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "How can I cancel a merge if I messed it up?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-conflicts\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q273",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "how do I open the python prompt"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-functions\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q343",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "What is a dictionary in Python?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-dicts\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q412",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "Why did my code crash with a KeyError?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-dicts\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q481",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "What error does Python raise when an assert condition fails?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-testing\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q139",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "What does git reset --hard do?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-undo\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "finder-hosted-q415",
+   "when": {
+    "model": "course-hosted",
+    "last_user": "What happens if an error occurs inside a try block?"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"python-errors\"}",
+    "usage": {
+     "prompt_tokens": 260,
+     "completion_tokens": 8
+    }
+   }
+  },
+  {
+   "name": "awake",
+   "when": {
+    "last_user": "Are you awake yet?"
+   },
+   "replies": [
+    {
+     "text": "Yes, I'm awake now.",
+     "delay": 2
+    },
+    {
+     "text": "Yes, I'm awake now."
+    }
+   ]
+  },
+  {
+   "name": "still-loading",
+   "when": {
+    "last_user": "Are you still loading?"
+   },
+   "reply": {
+    "text": "Sorry, that took a while.",
+    "delay": 2.5
+   }
+  },
+  {
+   "name": "finder-other",
+   "when": {
+    "system": "find the lesson of a programming course"
+   },
+   "reply": {
+    "text": "{\"lesson\": \"git-commits\"}"
+   }
+  }
+ ],
+ "default": {
+  "text": "I'm the course's fake model for llm-open-models. I only know the lesson's prompts: the hello, the assistant's question \"What is a Git branch?\", the speed prompts and the lesson finder's ten questions."
+ }
+}
