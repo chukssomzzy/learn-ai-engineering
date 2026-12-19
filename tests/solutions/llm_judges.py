@@ -269,9 +269,9 @@ jobs:
       LLM_API_KEY: course-test-key
       LLM_MODEL: course-model
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           python-version: "3.12"

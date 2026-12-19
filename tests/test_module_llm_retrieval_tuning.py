@@ -5,9 +5,10 @@ for the mistaken task is the one that fails and explains itself. A mistake in Ta
 with only the tasks up to it (upto(n)) and the results.json those tasks leave (results(n)).
 
 Every `course check` embeds the baseline's 256 chunks and the dev questions. The module fixture
-`warm_cache` embeds them once into the repo's .cache/course-embeddings/ (which .gitignore
-ignores, and which the `upstream` and `learner` fixtures copy), so each check reads them from
-disk instead of embedding them again.
+`warm_cache` embeds them, and every other chunking the lesson's examples build, once into the
+repo's .cache/course-embeddings/ (which .gitignore ignores, which the `upstream` and `learner`
+fixtures copy, and which CI keeps between runs), so each check reads them from disk instead of
+embedding them again.
 """
 
 import ast
@@ -73,7 +74,7 @@ def reference():
 
 @pytest.fixture(scope="module")
 def warm_cache(tmp_path_factory, reference):
-    """Embed what every check embeds into ROOT/.cache/course-embeddings/, once. Written to a
+    """Embed what every check and lesson example embeds into ROOT/.cache/course-embeddings/, once. Written to a
     private folder, staged in .pytest_cache/ (which the fixtures' copies skip), then swapped in
     whole (os.replace), so a fixture copying ROOT at the same moment never sees a half-written
     or temporary file."""
@@ -86,12 +87,19 @@ def warm_cache(tmp_path_factory, reference):
         for f in target.glob("*.sqlite"):
             shutil.copy(f, work / f.name)
     lessons = g["load_lessons"](ROOT / "data/course-lessons.jsonl")
-    baseline = [c for lesson in lessons for c in g["chunk_lesson"](lesson)]
+    # Every chunking tune.py's report builds (Tasks 1-5), so the slow examples tests read the
+    # vectors back instead of embedding ~1,700 chunks each. CI keeps this folder between runs.
+    chunk_all = g["chunk_all"]
+    chunkings = [chunk_all(g["chunk_lesson"]),
+                 *(chunk_all(g["chunk_words"], size=size, overlap=overlap)
+                   for size, overlap in g["WORD_SETTINGS"]),
+                 chunk_all(g["chunk_sections"]), chunk_all(g["chunk_sections"], header=True)]
+    chunk_texts = list(dict.fromkeys(g["search_text"](c) for chunks in chunkings for c in chunks))
     cases = [json.loads(line) for line in (MODULE / "starter/test_set.jsonl").read_text().splitlines()]
     questions = [case["question"] for case in cases]
     undo = next(lesson for lesson in lessons if lesson["slug"] == "git-undo")
     undo_sections = [g["search_text"](c) for c in g["chunk_sections"](undo, header=True)]
-    embeddings.embed_cached([c["text"] for c in baseline] + questions, folder=work)
+    embeddings.embed_cached(chunk_texts + questions, folder=work)
     embeddings.embed_cached(undo_sections + questions, model=embeddings.SECOND_MODEL, folder=work)
     target.mkdir(parents=True, exist_ok=True)
     staging = ROOT / ".pytest_cache" / "course-embeddings"  # same disk, and fixtures never copy it

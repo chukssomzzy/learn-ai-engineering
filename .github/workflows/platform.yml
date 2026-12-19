@@ -43,8 +43,8 @@ jobs:
         #   jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
         group: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           python-version: ${{ matrix.python }}
@@ -54,11 +54,22 @@ jobs:
       # downloaded once here so that four xdist workers never race to fetch them.
       - id: models
         run: uv run course models --all --needed >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ env.HF_HOME }}
           key: ${{ steps.models.outputs.cache-key }}
       - run: uv run course models --all
+      # The vectors embed_cached() keeps (.cache/course-embeddings/, one SQLite file per model),
+      # kept between runs, one cache per shard. Module 35's warm_cache fixture fills it with every
+      # chunking its lesson examples build, so a warm run reads ~1,700 vectors back instead of
+      # embedding them. Inside the files vectors are keyed by their text, so an old entry is never
+      # wrong, only unused: the key changes with the corpus or the embedding code, and the newest
+      # older cache is restored and topped up.
+      - uses: actions/cache@v6
+        with:
+          path: .cache/course-embeddings
+          key: embeddings-${{ matrix.group }}-${{ hashFiles('src/course/embeddings.py', 'data/course-lessons.jsonl', 'modules/llm-retrieval-tuning/starter/**') }}
+          restore-keys: embeddings-${{ matrix.group }}-
       # The shard is chosen from the committed .test_durations before any test runs; only then
       # is the file overwritten with this shard's own times (--clean-durations drops the rest).
       - run: >-
@@ -67,7 +78,7 @@ jobs:
           -n auto -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: durations-${{ matrix.python }}-${{ matrix.group }}
