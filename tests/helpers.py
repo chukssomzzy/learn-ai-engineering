@@ -13,9 +13,20 @@ import yaml
 from course import quiz
 
 ROOT = Path(__file__).resolve().parents[1]
-IGNORE = shutil.ignore_patterns(
+_IGNORE_NAMES = shutil.ignore_patterns(
     ".git", ".venv", "__pycache__", ".scenarios", "answers.local.toml", ".pytest_cache", "evaluations"
 )
+
+
+def IGNORE(folder, names):
+    """What copies of the course leave out. Also .cache/llm-finetune/: module 43's training
+    fixture writes temporary files there while other tests copy the repo, and a file that
+    vanishes mid-copy fails shutil.copytree. (.cache/course-embeddings/ is kept: copies reuse
+    its vectors.)"""
+    ignored = set(_IGNORE_NAMES(folder, names))
+    if Path(folder).name == ".cache":
+        ignored.add("llm-finetune")
+    return ignored
 
 
 def load_checks(module_dir: Path):
