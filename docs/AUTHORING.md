@@ -1323,13 +1323,14 @@ project runs it as a Compose service:
 services:
   ollama:
     image: ollama/ollama:0.40.24
-    ports: ["11434:11434"]
+    ports: ["127.0.0.1:11434:11434"]
     volumes: ["ollama-models:/root/.ollama"]
 volumes:
   ollama-models:
 ```
 
-`docker compose up -d`, then `docker compose exec ollama ollama pull smollm2:360m-instruct-q4_K_M`
+`docker compose -f work/llm-open-models/compose.yaml up -d` (from the course folder, so the
+learner never `cd`s away), then `... exec ollama ollama pull smollm2:360m-instruct-q4_K_M`
 (271 MB), `...-q8_0` (386 MB) and `...-fp16` (726 MB). Name the tags in full: plain
 `smollm2:360m` is the same file as `-fp16` (726 MB), and `smollm2` alone is the 1.7B model
 (1.8 GB). The OpenAI-compatible
@@ -1339,7 +1340,9 @@ bytes) and 2.6 GB on arm64 (2,599,731,635 bytes), per Docker Hub; it was not pul
 size on disk is unmeasured (larger again). Lessons should warn about the download, and checks
 never pull it: they use the fake's `/api/tags` and `/api/show`, and the real run is the live
 task. A named volume keeps models out of the learner's folder; anyone who bind-mounts instead
-gets `.ollama/` ignored by the course `.gitignore`.
+gets `.ollama/` ignored by the course `.gitignore`. The port is published on `127.0.0.1` only, as in
+module 32: Ollama has no authentication. The check accepts `"11434:11434"` too, and a fully
+qualified image name (`docker.io/ollama/ollama:0.40.24`).
 
 ### Grading the GPU run: `expect_gpu_run()` (module 43)
 

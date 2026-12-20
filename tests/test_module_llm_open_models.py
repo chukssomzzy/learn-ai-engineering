@@ -574,8 +574,9 @@ MISTAKES = {
     "latest_image": (2, dict(T2, compose=sol.COMPOSE.replace("ollama/ollama:0.40.24", "ollama/ollama:latest")), ["can change under you"]),
     "other_tag": (2, dict(T2, compose=sol.COMPOSE.replace("0.40.24", "0.12.0")), ["This module pins ollama/ollama:0.40.24"]),
     "wrong_service_name": (2, dict(T2, compose=sol.COMPOSE.replace("  ollama:\n", "  llm:\n", 1)), ["no service called ollama"]),
-    "no_port": (2, dict(T2, compose=sol.COMPOSE.replace('    ports:\n      - "11434:11434"\n', "")), ["publish Ollama's port, 11434"]),
-    "other_port": (2, dict(T2, compose=sol.COMPOSE.replace('"11434:11434"', '"8080:11434"')), ["publish Ollama's port, 11434"]),
+    "no_port": (2, dict(T2, compose=sol.COMPOSE.replace('    ports:\n      - "127.0.0.1:11434:11434"\n', "")), ["publish Ollama's port, 11434"]),
+    "other_port": (2, dict(T2, compose=sol.COMPOSE.replace('"127.0.0.1:11434:11434"', '"127.0.0.1:8080:11434"')), ["publish Ollama's port, 11434"]),
+    "qualified_latest": (2, dict(T2, compose=sol.COMPOSE.replace("ollama/ollama:0.40.24", "docker.io/ollama/ollama:latest")), ["can change under you"]),
     "bind_mount": (2, dict(T2, compose=sol.COMPOSE.replace("- ollama-models:/root/.ollama", "- ./ollama:/root/.ollama")),
                    ["Use a named volume instead"]),
     "volume_not_declared": (2, dict(T2, compose=sol.COMPOSE.replace("\nvolumes:\n  ollama-models:\n", "\n")),
@@ -668,6 +669,17 @@ MISTAKES = {
 }
 
 
+@pytest.mark.parametrize("compose", [
+    sol.COMPOSE.replace('"127.0.0.1:11434:11434"', '"11434:11434"'),  # every interface: allowed
+    sol.COMPOSE.replace("ollama/ollama:0.40.24", "docker.io/ollama/ollama:0.40.24"),
+    sol.COMPOSE.replace("ollama/ollama:0.40.24", "docker.io/library/ollama/ollama:0.40.24"),
+], ids=["all_interfaces", "docker_io", "docker_io_library"])
+def test_other_good_compose_files_pass(compose, task_modules, workspace, monkeypatch):
+    results = run_checks(task_modules, workspace, monkeypatch, sol.build(**T2), tasks=(1, 2),
+                         compose=compose)
+    assert failures(results, 2) == [], failures(results, 2)
+
+
 @pytest.mark.parametrize("name", MISTAKES)
 def test_likely_mistake_gets_its_own_message(name, task_modules, workspace, monkeypatch):
     task, parts, messages = MISTAKES[name]
@@ -743,6 +755,30 @@ def test_results_not_committed_is_explained(task_modules, workspace, monkeypatch
     git(workspace, "commit", "-q", "-m", "only the record")
     results = run_checks(task_modules, workspace, monkeypatch, sol.SOLUTION, tasks=(5,), commit=False)
     assert any("results.json isn't committed" in m for m in failures(results, 5)), failures(results, 5)
+
+
+def _results_with(**changes):
+    """live_results() with the q4_K_M row changed."""
+    data = sol.live_results()
+    data["models"][0].update(changes)
+    return data
+
+
+RESULTS_MISTAKES = {
+    "fake_speeds": (dict(tokens_per_second=448.3), "its fastest reply got 32.0"),
+    "percent": (dict(valid_json=100), "a fraction from 0 to 1"),
+    "not_a_count": (dict(lesson_accuracy=0.25), "isn't a count out of the 10 questions"),
+    "right_beats_valid": (dict(valid_json=0.1, lesson_accuracy=0.2), "which can't happen"),
+    "no_speed": (dict(tokens_per_second=None), "a number above 0"),
+}
+
+
+@pytest.mark.parametrize("name", RESULTS_MISTAKES)
+def test_results_that_dont_fit_the_run_are_refused(name, task_modules, workspace, monkeypatch):
+    changes, message = RESULTS_MISTAKES[name]
+    sol.write_live_run(workspace, results=_results_with(**changes))
+    results = run_checks(task_modules, workspace, monkeypatch, sol.SOLUTION, tasks=(5,))
+    assert any(message in m for m in failures(results, 5)), failures(results, 5)
 
 
 def test_hosted_row_from_the_fake_is_refused(task_modules, workspace, monkeypatch):

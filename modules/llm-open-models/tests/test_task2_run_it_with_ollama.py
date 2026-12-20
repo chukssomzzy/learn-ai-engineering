@@ -62,16 +62,18 @@ def test_compose_file():
     image = str(ollama.get("image") or "").strip()
     if not image:
         fail(f"The ollama service has no image:. Write image: {IMAGE}.", see=COMPOSE)
-    if image in ("ollama/ollama", "ollama/ollama:latest"):
+    # docker.io/ollama/ollama:0.40.24 is the same image, written in full
+    short = image.removeprefix("docker.io/").removeprefix("library/")
+    if short in ("ollama/ollama", "ollama/ollama:latest"):
         fail(f"The ollama service runs {image}, which means whatever version is newest on the day "
              f"you pull it, so it can change under you. Pin the version: image: {IMAGE}.",
              see=COMPOSE)
-    if image != IMAGE:
+    if short != IMAGE:
         fail(f"The ollama service runs {image}. This module pins {IMAGE}: write image: {IMAGE}.",
              see=COMPOSE)
     ports = ollama.get("ports") or []
     if not isinstance(ports, list):
-        fail("ports: takes a list: a line `- \"11434:11434\"` under it.", see=COMPOSE)
+        fail("ports: takes a list: a line `- \"127.0.0.1:11434:11434\"` under it.", see=COMPOSE)
 
     def publishes(port):
         if isinstance(port, dict):
@@ -82,8 +84,9 @@ def test_compose_file():
     if not any(publishes(p) for p in ports):
         shown = ", ".join(map(str, ports)) or "none"
         fail(f"The ollama service publishes {shown}, but it should publish Ollama's port, 11434, "
-             "on the same port of your computer: `- \"11434:11434\"` under ports:. (In quotes: "
-             "YAML reads some unquoted xx:yy as a number.)", see=COMPOSE)
+             "on the same port of your computer, at 127.0.0.1 only: "
+             "`- \"127.0.0.1:11434:11434\"` under ports:. (In quotes: YAML reads some unquoted "
+             "xx:yy as a number.)", see=COMPOSE)
     volumes = ollama.get("volumes") or []
     mounts = []
     for v in volumes if isinstance(volumes, list) else []:
