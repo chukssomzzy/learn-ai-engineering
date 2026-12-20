@@ -37,8 +37,8 @@ questions:
       of the questions wrong'
     c: The held-out questions must be mislabelled, since a loss of 0.04 proves that the training itself
       worked as it should
-    d: 'Overfitting: the model knows the train questions nearly by heart; only held-out questions show
-      if it learned the task'
+    d: 'Overfitting: the model knows the train questions by heart; only held-out questions show if it
+      learned the task'
   see: lesson.md#reading-the-loss
   salt: 1432d553
   answers:
@@ -52,10 +52,10 @@ questions:
       it can copy it
     b: Zero-shot scoring takes much longer to run on 87 questions, so the 3-shot score is the only one
       worth the wait on a CPU
-    c: The tuned model was trained with 3 worked examples in each of its prompts, so the base model has
-      to get the same 3 to be fair
-    d: Zero-shot scores can't be computed on held-out questions, because the base model has never seen
-      any of those questions before
+    c: The tuned model was trained with 3 worked examples in each prompt, so the base model must get the
+      same 3
+    d: 'Zero-shot scores can''t be computed on held-out questions: the base model has never seen any of
+      them'
   see: lesson.md#evaluating-fairly
   salt: d6a409a0
   answers:
@@ -79,10 +79,10 @@ questions:
   type: choice
   prompt: You train on Colab's free NVIDIA T4. Which 16-bit type do you train and compute in?
   options:
-    a: bfloat16, because transformers 5 loads SmolLM2 in it
-    b: 'float16: a T4 has no bfloat16'
-    c: 'Neither: a T4 only computes in float32'
-    d: int4, because QLoRA computes in 4 bits
+    a: bfloat16, as transformers 5 loads SmolLM2 in it
+    b: float16, because a T4 has no bfloat16 at all
+    c: 'Neither: a T4 computes in float32 only'
+    d: int4, since QLoRA computes in 4 bits
   see: lesson.md#gpu-notebooks-colab-and-kaggle
   salt: dad5662d
   answers:
@@ -91,13 +91,10 @@ questions:
   type: choice
   prompt: In QLoRA, what is stored in 4 bits (NF4)?
   options:
-    a: 'Everything: the model''s weights, the LoRA matrices and the gradients, so that the whole training
-      run fits on a free GPU'
-    b: Only the LoRA matrices, since they are the weights that change, and so they take the most memory
-      during training
+    a: 'Everything: the model''s weights, the LoRA matrices and the gradients, to fit on a free GPU'
+    b: Only the LoRA matrices, since they're the weights that change and take the most memory
     c: The frozen model's weights; the LoRA matrices stay in higher precision and train as usual
-    d: The training data, which bitsandbytes packs into 4 bits per token so that each batch takes less
-      of the GPU's memory
+    d: The training data, packed into 4 bits per token so each batch takes less GPU memory
   see: lesson.md#qlora-4-bit-weights
   salt: 29f48724
   answers:
@@ -119,12 +116,9 @@ questions:
   type: choice
   prompt: At the first DPO step, the loss is about 0.693 (log 2). Why?
   options:
-    a: Because beta is 0.1, and before the first step changes anything the loss is -log sigmoid(beta),
-      which rounds to log 2
-    b: DPO's loss starts at log 2 for every model and every set of pairs, and stays near it until you
-      raise beta
-    c: Because half of the pairs start out wrong, and log 2 is the loss of a model that gets one pair
-      in two right
+    a: Because beta is 0.1, and before the first step the loss is set by beta alone, not by the pairs
+    b: DPO's loss starts at log 2 for every model and every set of pairs, and stays there until beta rises
+    c: Because half the pairs start out wrong, and log 2 is the loss when one pair in two is right
     d: The model is still the same as the reference, so every margin is 0, and -log sigmoid(0) = log 2
   see: lesson.md#dpo-learning-from-preferences
   salt: 1e3b05f4

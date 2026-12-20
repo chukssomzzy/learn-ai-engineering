@@ -590,9 +590,9 @@ model = AutoModelForCausalLM.from_pretrained(REPO, revision=REVISION, quantizati
 
 SmolLM2-1.7B has 1.71 billion parameters: 3.4 GB in 16 bits. The spike's
 QLoRA run on a free T4 peaked at **2.0 GB** of GPU memory, training included
-(this module's notebook: 1.66 GB). bitsandbytes was built for NVIDIA GPUs
-(CUDA) and has started to support others, but the notebook is tested on a T4,
-and 4-bit training on a CPU would be far too slow.
+(this module's notebook: 1.66 GB). The notebook runs bitsandbytes' 4-bit
+layers on an NVIDIA GPU (CUDA), the setup it's tested on: this part isn't for
+your CPU.
 
 On the GPU you don't write the loop: **TRL**'s `SFTTrainer` (supervised
 fine-tuning) does it, from a dataset with `prompt` and `completion` columns.
