@@ -1,11 +1,11 @@
 export const meta = {
   name: 'evaluate-module',
-  description: 'Evaluate one course module: a blind beginner does it from the lesson alone, four reviewers audit it, every finding is adversarially verified, and a GREEN/AMBER/RED report is written to evaluations/.',
+  description: 'Evaluate one course module: a blind beginner does it from the lesson alone, two reviewers audit it, the serious findings are adversarially verified, and a GREEN/AMBER/RED report is written to evaluations/.',
   whenToUse: 'Before releasing a new or changed module. args: {slug: "python-functions", stamp: "2026-12-04-1130", repo: "/abs/path/to/course", sandboxRoot?: "/abs/path (default /tmp/course-eval; Docker modules on a Mac need a folder under home)"}',
   phases: [
-    { title: 'Learn & review', detail: 'blind beginner + 4 reviewers, in parallel' },
+    { title: 'Learn & review', detail: 'blind beginner + 2 reviewers (tests, reading), in parallel' },
     { title: 'Merge', detail: 'combine duplicate findings across reviewers' },
-    { title: 'Verify', detail: 'one skeptic per distinct high/medium finding' },
+    { title: 'Verify', detail: 'one skeptic per distinct high/medium finding, up to 6' },
     { title: 'Report', detail: 'verdict and report in evaluations/' },
   ],
 }
@@ -67,10 +67,11 @@ const LEARNER_SCHEMA = {
         required: ['where', 'missing', 'severity', 'fix'],
       },
     },
-    unsimulated: { type: 'array', items: { type: 'string' }, description: 'browser/UI steps you could not do' },
+    unsimulated: { type: 'array', items: { type: 'string' }, description: 'browser/UI steps, and real-model/GPU tasks, you could not do' },
+    blocked_only_by_unsimulated: { type: 'boolean', description: 'true if passed is false ONLY because of tasks you logged in unsimulated (they need a browser, a real API key or a GPU); false if anything else failed' },
     files_read: { type: 'array', items: { type: 'string' }, description: 'every file you opened, as absolute paths' },
   },
-  required: ['passed', 'final_check_output', 'quiz_attempts', 'check_attempts', 'hints_used', 'steps', 'gaps', 'unsimulated', 'files_read'],
+  required: ['passed', 'final_check_output', 'quiz_attempts', 'check_attempts', 'hints_used', 'steps', 'gaps', 'unsimulated', 'blocked_only_by_unsimulated', 'files_read'],
 }
 
 const FINDINGS_SCHEMA = {
@@ -139,6 +140,8 @@ STRICT RULES
 3. Follow the lesson's "Your project" section literally and in order, typing the commands exactly as shown. Prefer the terminal route where the lesson offers one.
 4. Browser-only steps (Use this template, opening a Codespace, the Actions tab, GitHub web pages) cannot be done here: log each in unsimulated and move on. If \`course init\` can't detect your repo, use: uv run course init --repo learner/learn-ai-engineering
 5. Warnings that an earlier module "isn't complete yet" are expected here; ignore them.
+5a. This computer has NO real API key, NO paid accounts and NO GPU. A task that needs one (a \`course live\` run on a hosted model, a hosted-model key, a Colab/Kaggle GPU notebook) cannot be done here: don't try to work around it. Do every other part of that task, log the task in unsimulated as "needs a human: <task and why>", and move on. A local model in Docker (Ollama) needs no key: do that one if Docker works.
+5b. Don't wait on anything for more than about 2 minutes (a busy port, a download, a server that won't answer). If it's still blocked, log it as a step (failed, with what you saw) and a GAP if the lesson didn't prepare you, then move on.
 6. Answer the quiz in work/${slug}/quiz.yaml using only the lesson. If the check marks answers wrong, re-read the linked section and try again, like a learner would. Count quiz attempts.
 7. When \`uv run course check ${slug}\` fails, fix things using its message and the lesson. Only after TWO failed attempts at the same problem may you open modules/${slug}/hints.md; record each hint you read and why.
 8. Stop after 10 check attempts in total, even if not passing.
@@ -146,56 +149,51 @@ STRICT RULES
 
 For every lesson step, record an entry in steps: ok, confused (you managed but the lesson was unclear), failed, or skipped (unsimulated). Be specific in notes: quote the confusing lesson text.`
 
+const BUDGET = `Budget: about 25 tool calls in total. Read each file once. Never run a module's whole pytest file. Stop as soon as you have your most important findings.`
+
 const REVIEWERS = [
   {
-    key: 'alignment',
+    key: 'tests',
     prompt: `${MODULE_FILES}
 
-You are reviewing ALIGNMENT: can a learner succeed using only what this lesson (plus earlier modules) teaches?
-1. For every quiz question, find the lesson passage that teaches its answer. Flag questions whose answer isn't taught, is ambiguous, or has more than one defensible option.
-2. Read every test in modules/${slug}/tests/. List each concrete thing a test demands (names, formats, messages, file paths, commit message rules, edge cases). For each, find where the lesson's project section tells the learner. Flag anything demanded but not stated or not taught, and anything the lesson says that the tests contradict.
-3. Check that each failure message and each "see:" link sends the learner to a section that actually helps, and that hints.md covers the likely failures.
+You are reviewing the module's TESTS from two sides: ALIGNMENT (can a learner pass using only what the lessons teach?) and ROBUSTNESS (do the tests accept every correct solution and reject wrong ones?).
 
-${SEVERITY_GUIDE}`,
-  },
-  {
-    key: 'coverage',
-    prompt: `${MODULE_FILES}
+Alignment:
+1. For every quiz question, find the lesson passage that teaches its answer. Flag questions whose answer isn't taught, is ambiguous, or has more than one defensible option. Flag surface giveaways too (the right option always the longest, a pattern in the letters).
+2. Read every test in modules/${slug}/tests/. List each concrete thing a test demands (names, formats, messages, file paths, commit rules, edge cases). For each, find where the lesson's project section tells the learner. Flag anything demanded but not stated or not taught, and anything the lesson says that the tests contradict.
+3. Check that each failure message and each "see:" link sends the learner somewhere that actually helps, and that hints.md covers the likely failures.
 
-You are reviewing TOPIC COVERAGE against what a working junior engineer needs. Measure against authoritative sources (Pro Git at git-scm.com/book, docs.python.org, official tool docs); search the web where it helps, and cite what you used.
-1. What does this module teach incorrectly or misleadingly? Check every factual claim.
-2. What essential concepts for this topic are missing? Use curriculum.toml to see where this module sits: if a topic clearly belongs in a later module of a Git → Python → LLM-apps course, say "belongs later" instead of flagging it as missing here.
-3. Does the hands-on project exercise the module's core skills, or only some of them?
-
-${SEVERITY_GUIDE}`,
-  },
-  {
-    key: 'readability',
-    prompt: `${MODULE_FILES}
-
-You are reviewing BEGINNER READABILITY. Read lesson.md, the quiz prompts and hints.md as someone who has never coded.
-1. Jargon used before it is explained, or never explained.
-2. Steps that are out of order, ambiguous, or assume a click/command that was never shown.
-3. Code examples that wouldn't run as shown, or whose output is wrong.
-4. Pace and size: can a beginner finish the reading, quiz and project in 1-3 hours? Too much or too little?
-5. Tone: is it encouraging and concrete? Are walls of text broken up?
-
-${SEVERITY_GUIDE}`,
-  },
-  {
-    key: 'robustness',
-    prompt: `${MODULE_FILES}
-
-You are reviewing TEST ROBUSTNESS: do the tests accept every correct solution and reject wrong ones?
-Build your own sandbox (never touch ${repo}/work or ${repo}/.scenarios). Your shell forgets \`cd\` between commands, so start EVERY command in the sandbox with \`cd <sandbox path> &&\`:
+Robustness: build your own sandbox (never touch ${repo}/work or ${repo}/.scenarios). Your shell forgets \`cd\` between commands, so start EVERY sandbox command with \`cd <sandbox path> &&\`:
   cd ${repo} && uv run python scripts/eval_sandbox.py full ${work}/robust
-It prints the path of a complete course copy with fresh git history. In that copy, run \`uv run course start ${slug}\`, fill the quiz from ${repo}/answers.local.toml, then for each variant set up the solution and run \`uv run course check ${slug}\`. Reset between variants (re-create files, or for practice repos: uv run course start ${slug} --reset-scenario).
-1. At least 3 CORRECT-but-different solutions a lesson-faithful learner might write (different idioms, different valid git routes, extra harmless content, different formatting). Any rejection is a finding.
-2. At least 3 WRONG solutions that are plausible beginner mistakes. Any acceptance is a finding.
-3. Note any failure message that would mislead a beginner about what to fix.
-Put the exact variant and check output in evidence.
+It prints the path of a course copy with fresh git history. There: \`uv run course start ${slug}\`, fill the quiz from ${repo}/answers.local.toml, then for each variant set up the solution and run \`uv run course check ${slug}\`. Reset between variants (re-create files, or for practice repos: uv run course start ${slug} --reset-scenario).
+4. 2 CORRECT-but-different solutions a lesson-faithful learner might write (another idiom, another valid route, extra harmless content). Any rejection is a finding.
+5. 2 WRONG solutions that are plausible beginner mistakes. Any acceptance is a finding.
+Pick the variants most likely to expose a problem, from what you read in the tests. Put the exact variant and check output in evidence.
 
-${SEVERITY_GUIDE}`,
+${BUDGET}
+
+${SEVERITY_GUIDE.replace('at most 8', 'at most 10')}`,
+  },
+  {
+    key: 'reading',
+    prompt: `${MODULE_FILES}
+
+You are reviewing the module's READING from two sides: COVERAGE (is it correct and complete for a working junior engineer?) and BEGINNER READABILITY (can someone who has never coded follow it?).
+
+Coverage: measure against authoritative sources (Pro Git, docs.python.org, the official docs of the tools used). Search the web only for claims you can't settle from the files, and cite what you used.
+1. What does this module teach incorrectly or misleadingly? Check the factual claims that matter most.
+2. What essential concepts are missing? Use curriculum.toml to see where the module sits: if a topic clearly belongs in a later module, say "belongs later" instead of flagging it.
+3. Does the hands-on project exercise the module's core skills, or only some?
+
+Readability: read lesson.md, the quiz prompts and hints.md as a beginner.
+4. Jargon used before it is explained, or never explained.
+5. Steps out of order, ambiguous, or assuming a click or command never shown.
+6. Code examples that wouldn't run as shown, or whose output is wrong.
+7. Pace and size: can a beginner finish the reading, quiz and project in 1-3 hours?
+
+${BUDGET}
+
+${SEVERITY_GUIDE.replace('at most 8', 'at most 10')}`,
   },
 ]
 
@@ -226,7 +224,7 @@ function learnerFindings(r) {
     learner_impact: 'A beginner following only the course would not know this.',
     suggested_fix: g.fix,
   }))
-  if (!r.passed) {
+  if (!r.passed && !r.blocked_only_by_unsimulated) {
     out.unshift({
       title: 'Blind learner could not complete the module',
       severity: 'high',
@@ -257,7 +255,7 @@ function blindnessViolations(r, box) {
     p.endsWith('answers.local.toml'))
 }
 
-const MAX_VERIFY = 10
+const MAX_VERIFY = 6
 
 const MERGED_SCHEMA = {
   type: 'object',
@@ -311,7 +309,7 @@ const merged = raw.length
 Merge findings that share a root cause into one: keep the clearest title, the HIGHEST severity among them, the most concrete evidence and the most specific fix, and list every dimension that reported it. Keep genuinely different problems separate. Do not invent new findings or drop any problem.
 
 FINDINGS:
-${JSON.stringify(raw, null, 1)}`, { label: 'merge-duplicates', phase: 'Merge', schema: MERGED_SCHEMA, effort: 'medium' })
+${JSON.stringify(raw, null, 1)}`, { label: 'merge-duplicates', phase: 'Merge', schema: MERGED_SCHEMA, model: 'sonnet', effort: 'medium' })
   : { findings: [] }
 const distinct = (merged && merged.findings) || raw.map((f) => ({ ...f, dimensions: [f.dimension] }))
 log(`${distinct.length} distinct finding(s) after merging`)
@@ -324,7 +322,7 @@ if (unverified.length) log(`${unverified.length} finding(s) not verified (lows, 
 
 phase('Verify')
 const verified = (await parallel(toVerify.map((f, i) => () =>
-  agent(verifyPrompt(f.dimensions.join(' + '), f), { label: `verify#${i + 1}:${f.dimensions.join('+')}`, phase: 'Verify', schema: VERDICT_SCHEMA })
+  agent(verifyPrompt(f.dimensions.join(' + '), f), { label: `verify#${i + 1}:${f.dimensions.join('+')}`, phase: 'Verify', schema: VERDICT_SCHEMA, model: 'sonnet' })
     .then((v) => ({ ...f, dimension: f.dimensions.join(' + '), verdict: v })))))
 verified.forEach((f, i) => { if (!f || !f.verdict) failed.push(`verify#${i + 1}`) })
 const all = verified.filter((f) => f && f.verdict)
@@ -346,12 +344,13 @@ if (!learner || failed.length) {
 let verdict = 'GREEN'
 const reasons = []
 const failureRefuted = refuted.some((f) => f.title === 'Blind learner could not complete the module')
-const blockedByBrowser = !passed && failureRefuted && learner && learner.unsimulated.length > 0
+const blockedByBrowser = !passed && learner && learner.unsimulated.length > 0 &&
+  (failureRefuted || learner.blocked_only_by_unsimulated)
 if (blockedByBrowser) {
-  // The learner stopped at a browser-only step (e.g. github.com) and the verifier agreed the
-  // lesson wasn't at fault. That is a limit of the sandbox, not a RED module.
+  // The learner stopped at steps the sandbox can't do (a browser, a real API key, a GPU) and
+  // nothing else failed. That is a limit of the sandbox, not a RED module.
   verdict = 'NEEDS HUMAN CHECK'
-  reasons.push(`the blind learner stopped at browser-only steps the sandbox can't do (${learner.unsimulated.length}); a person must walk those`)
+  reasons.push(`the blind learner stopped only at steps the sandbox can't do (browser, real API key or GPU: ${learner.unsimulated.length}); a person must do those`)
 } else if (!passed) { verdict = 'RED'; reasons.push('the blind learner could not pass') }
 if (count('high')) { verdict = 'RED'; reasons.push(`${count('high')} confirmed high-severity finding(s)`) }
 if (verdict !== 'RED' && !blockedByBrowser) {
@@ -386,6 +385,6 @@ ${violations.length ? 'List the files the blind learner read that it should not 
 DATA:
 ${JSON.stringify(data, null, 1)}
 
-Return a summary of at most 12 lines: the verdict, the top 3 fixes, and the report path.`, { label: 'report', phase: 'Report' })
+Return a summary of at most 12 lines: the verdict, the top 3 fixes, and the report path.`, { label: 'report', phase: 'Report', model: 'sonnet', effort: 'low' })
 
 return { verdict, reasons, reportPath, learnerBox: box && box.learner, confirmed: confirmed.length, unverified: unverified.length, refuted: refuted.length, summary }
