@@ -1,0 +1,121 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Why does sending an image to a model cost tokens, like text does?
+  options:
+    a: The image is first turned into a written description in words, and those words are
+      counted like any text
+    b: Providers add a fixed charge to every request that carries an image, and write that charge
+      as tokens
+    c: It's cut into patches, and each patch (or group of them) becomes a vector read alongside the
+      text
+    d: The image's base64 text is sent with the message and counted like any other text, about 4
+      characters a token
+  see: lesson.md#how-a-model-sees-an-image
+  salt: 79bf33be
+  answers:
+  - 005ffef40186035ded142488cb8f9cf0db1df58b2486ae5727b5222f3758e41e
+- id: q2
+  type: choice
+  prompt: 'Your image part''s URL comes out as `data:image/png;base64,b''iVBORw0KGgo...''`. What
+    went wrong?'
+  options:
+    a: The file was read with read_text() instead of read_bytes(), so its bytes came out as text
+    b: 'b64encode() gives bytes, which an f-string writes as b''...''; add .decode("ascii")'
+    c: 'The MIME type is wrong: a base64 image''s data URL should say image/base64, not image/png'
+    d: 'Nothing is wrong: providers read the b''...'' around the base64 and take it off themselves'
+  see: lesson.md#sending-an-image
+  salt: 9ec81e5d
+  answers:
+  - 4b3de38bb4d68e81083960cce9516e42e6865df73e9e7f59108346bca59e79a3
+- id: q3
+  type: token
+  prompt: On Gemini 3 and newer, at the default `media_resolution`, how many tokens does one
+    image count? (A number.)
+  see: lesson.md#how-a-model-sees-an-image
+  salt: b734a86f
+  answers:
+  - 1b47d47618fd02dfbbe39ff16a03f6984df579111e9a4aac80a315e95a7c3198
+  - 6367d6934dbee330a3a99da2b452ae785a9e2c029562b8c9be328f0335dfb8a0
+  - 96a88ccac3c59cf62d3768ee127e81246736ebb142b93b7412ab68283994e567
+  - ad3be17c60a9b909da044d0f5fcf9790978569bd5e11f535799c0b07c7c2598f
+  - f7b65789ccad03523d4c3f4a819a4658f50eeed05609e5cc0a6a98415e53e69d
+- id: q4
+  type: choice
+  prompt: You give faster-whisper a stereo MP3 recorded at 44.1 kHz. What happens to it?
+  options:
+    a: It's converted to 16 kHz mono first, the audio Whisper was trained on
+    b: Whisper refuses it, because it only reads 16 kHz WAV files
+    c: Whisper transcribes it at 44.1 kHz, which is more accurate than 16 kHz
+    d: Each channel is transcribed separately, giving two transcripts
+  see: lesson.md#speech-to-text-with-whisper
+  salt: 8bac3cd0
+  answers:
+  - 2f0223deebe07c6960a3e5eceb77e554177245413e448d82290bf418770f85ea
+- id: q5
+  type: choice
+  prompt: 'You time a transcription like this: `start = time.perf_counter()`, then `segments, info
+    = model.transcribe(path)`, then `took = time.perf_counter() - start`, and only after that
+    you join the segments'' text. Why is `took` too small?'
+  options:
+    a: perf_counter() only counts whole seconds, so a short transcription rounds down to 0
+    b: transcribe() runs on the GPU, and perf_counter() can only time work done on the CPU
+    c: int8 weights make the computer's clock tick more slowly while Whisper is working
+    d: 'segments is a generator: the work happens later, in the loop that joins the text'
+  see: lesson.md#speech-to-text-with-whisper
+  salt: 2ca45423
+  answers:
+  - e47f6d7a3adbd9f9f7ff3b803ce3a3cda29c4449225fee19c966a1109c0b2c05
+- id: q6
+  type: token
+  prompt: Someone says 10 words. The transcript gets one word wrong and leaves one word out, and
+    everything else is right. What is the word error rate, as a decimal? (For example, 0.5.)
+  see: lesson.md#word-error-rate
+  salt: c319d6af
+  answers:
+  - 05fd183ddb77ce67979048c5198273358a880a5a1ef00e48eef0b67748c85c62
+  - 79df266391e6361fdbb3016c2dfedeca7b03b944c4c3f174fc587967e213df8a
+  - a400f69902ae780a8549a517dc872f42d4fdf7ef0c341d1b36e99f8852bd27b0
+  - d0c2276d7da3d77412b73d4f755b039efb047df55e4e5d8029c60a2c9163d468
+  - de9dc25d5b3462c71698ea3b3f852c30db22fff670635fdd0cd4ee3395a031e8
+- id: q7
+  type: choice
+  prompt: In Task 3, why does the answer call send the screenshot's description as text, rather
+    than the screenshot itself again?
+  options:
+    a: A model can't take an image and a question in the same request, so they must be split
+    b: The image costs about a thousand tokens on each request; the description, a few dozen
+    c: A description is always more accurate than the image it was made from, so the answer improves
+    d: The fake model refuses a second image in one conversation, so the code must send text instead
+  see: lesson.md#how-a-model-sees-an-image
+  salt: d0105267
+  answers:
+  - 686c7a32f87accf688639a71e6073edfd6be2714775cfb0a72f1b5eadcbda87d
+- id: q8
+  type: multi
+  prompt: Which of these protect the privacy of the people whose screenshots and voices your
+    assistant handles? (Choose all that apply, e.g. "a,c".)
+  options:
+    a: Crop a screenshot, or copy its text, so only what's needed is sent
+    b: Transcribe the voice with a local Whisper, so only the text leaves the computer
+    c: Send screenshots that show an API key anyway, since the provider is trusted and keeps them
+      private
+    d: Don't send personal information on a free tier whose terms let the provider use it to
+      improve its products
+  see: lesson.md#privacy-images-and-voices
+  salt: fa2d5334
+  answers:
+  - 6b45cd290be6cb5ef27ced49d43d88372ee88e11e463ed14e4a864bfb4cb33de
+- id: q9
+  type: choice
+  prompt: 'The voice says "Run `git pull` first" as "Run first". Why?'
+  options:
+    a: The voice can only say three words at a time, so it drops the middle of longer sentences
+    b: Whisper misheard the middle of the sentence, so the voice was given fewer words to say
+    c: 'Its dictionary has no "`git" or "pull`" (backticks stuck on), and it skips unknown words'
+    d: A backtick tells the voice to stay silent until it reaches the next backtick in the text
+  see: lesson.md#text-to-speech
+  salt: 5d9928ed
+  answers:
+  - 33dabbd463fbcbdf872c5df1577bbe3e6dab45884f15ecbc1a96af3bb4056b11
