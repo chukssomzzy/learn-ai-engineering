@@ -10,7 +10,7 @@
 <details><summary>Hint 3: my numbers are a little different from the lesson's</summary>That's expected in the last digits: another CPU, or another number of threads, adds numbers up in a slightly different order, and training makes the small differences a little bigger. A loss within a few hundredths, an accuracy within a question or two, is the same result. A big difference (a loss that doesn't go down, an accuracy near 0.12) is a bug.</details>
 <details><summary>Hint 4: the check says Git is tracking a .env file</summary>Run the steps the message gives: <code>git rm --cached</code> with the file's path (the file stays on your disk), make sure the <code>.gitignore</code> at the top of the course folder has a line <code>.env</code>, and commit. If a real key was in it, treat that key as leaked even if you never pushed: your earlier commit still holds it. Delete it on the provider's website and make a new one.</details>
 
-<details><summary>Hint 5: every task fails, and the message says to keep SEED and VAL_SHARE</summary>Put <code>SEED = 0</code> and <code>VAL_SHARE = 0.2</code> back at the top of <code>train.py</code>. The checks compare your runs with the lesson's on the same validation set, and either change makes a different one. Change the other settings as you like.</details>
+<details><summary>Hint 5: every task fails, and the message says to keep SEED and VAL_SHARE</summary>Put <code>SEED = 0</code> and <code>VAL_SHARE = 0.2</code> back at the top of <code>train.py</code>. Either change makes a new validation set, and the checks rely on the starter's. Change the other settings as you like.</details>
 
 ## Task 1: Tensors
 

@@ -396,8 +396,8 @@ repeatable, not universal. When you compare two settings, a difference smaller
 than what a different seed gives is noise.
 
 Keep `SEED = 0` and `VAL_SHARE = 0.2` in `train.py` as the starter has them.
-The checks compare your runs with this lesson's, on the same validation set,
-so changing either one fails every task's checks.
+A new seed or share makes a new validation set, and the checks rely on this
+one, so changing either one fails every task's checks.
 
 ## Model files stay out of Git
 
