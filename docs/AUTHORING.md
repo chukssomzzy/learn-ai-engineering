@@ -685,6 +685,9 @@ Keep the number of calls the command makes small, so free-tier rate limits are f
 
 If any reply carries the fake's `X-Course-Fake: 1` header (every fake reply does), the run is
 refused and no record is written. It also refuses to save a run whose program made no calls.
+The proxy counts requests as they arrive, so it tells "never called the model" apart from
+"sent requests, but stopped before any answer came back" (most often the program's own
+timeout on a cold local model), and for the second suggests running again.
 When the program exits with an error, or no call got a 200, it still saves the record but exits
 with 1 and says why (401: the key; 404: the URL or model; 429: a free-tier rate limit).
 
