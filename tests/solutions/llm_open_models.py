@@ -260,7 +260,7 @@ COMPOSE = """services:
   ollama:
     image: ollama/ollama:0.40.24
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama-models:/root/.ollama
 
@@ -302,23 +302,32 @@ RESULTS = f"work/{SLUG}/results.json"
 
 
 def live_call(path: str, model: str | None = None, *, status: int = 200,
-              preview: str | None = '{"lesson": "git-commits"}') -> dict:
+              preview: str | None = '{"lesson": "git-commits"}', tokens: int = 9,
+              seconds: float = 0.4) -> dict:
     chat = path.endswith("/chat/completions")
     return {"path": path, "status": status, "model": model if chat else None,
             "response_id": "chatcmpl-123" if chat else None,
             "finish_reason": "stop" if chat else None,
-            "usage": {"prompt_tokens": 250, "completion_tokens": 9, "total_tokens": 259}
+            "usage": {"prompt_tokens": 250, "completion_tokens": tokens,
+                      "total_tokens": 250 + tokens}
             if chat else None,
-            "reply_preview": preview if chat else None, "seconds": 0.4,
+            "reply_preview": preview if chat else None, "seconds": seconds,
             "message_count": 8 if chat else None}
+
+
+# Each model's warm-up and two timed prompts: 64 tokens each, at about the speeds in
+# live_results() (30.7, 42.5 and 23.9 tokens a second, measured by the client).
+SPEED_SECONDS = {"smollm2:360m-instruct-q4_K_M": 2.0, "smollm2:360m-instruct-q8_0": 1.45,
+                 "smollm2:360m-instruct-fp16": 2.6}
 
 
 def _live_calls() -> list[dict]:
     calls = []
-    for name in ("smollm2:360m-instruct-q4_K_M", "smollm2:360m-instruct-q8_0",
-                 "smollm2:360m-instruct-fp16"):
+    for name, seconds in SPEED_SECONDS.items():
         calls += [live_call("/api/tags"), live_call("/api/show")]
-        calls += [live_call("/v1/chat/completions", name) for _ in range(13)]
+        calls += [live_call("/v1/chat/completions", name, preview="A Git branch is a line of work",
+                            tokens=64, seconds=seconds) for _ in range(3)]
+        calls += [live_call("/v1/chat/completions", name) for _ in range(10)]
     return calls
 
 

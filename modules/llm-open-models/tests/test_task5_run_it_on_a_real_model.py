@@ -2,12 +2,36 @@
 
 from _checks import ENV, MODELS, SLUG, TASK5, committed_json
 
-from course.testing import expect_env_not_tracked, expect_live_run, expect_no_keys_committed, fail
+from course.testing import (
+    FriendlyFailure, expect_env_not_tracked, expect_live_run, expect_no_keys_committed, fail,
+)
 
 MIN_CALLS = 30  # 3 models x 10 questions; the run makes about 45 in all
 PER_MODEL = 10  # the 10 questions, at least, answered by each model
 LOCAL = ("localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0")
 RUN_IT = f"uv run course live {SLUG}"
+# A row's tokens_per_second is its timed replies' tokens over the client's seconds, which include
+# the recorder's own seconds for those replies. So it can't beat the fastest reply the record
+# shows for that model; the slack covers rounding and a reply the timing caught unevenly.
+SPEED_SLACK = 1.5
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def fastest_reply(record, model):
+    """The most tokens a second any of model's chat replies in the record got, or None."""
+    rates = []
+    for c in record["calls"]:
+        if c.get("status") != 200 or c.get("model") != model:
+            continue
+        usage = c.get("usage")
+        tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
+        seconds = c.get("seconds")
+        if _number(tokens) and _number(seconds) and seconds > 0:
+            rates.append(tokens / seconds)
+    return max(rates) if rates else None
 
 
 def test_env_stays_out_of_git():
@@ -43,8 +67,8 @@ def test_live_run_came_from_your_ollama():
         if answered < PER_MODEL:
             fail(f"In your live run, {model} answered {answered} request(s), but each of the three "
                  f"files should answer the {PER_MODEL} questions at least. Did you pull all three "
-                 f"(docker compose exec ollama ollama pull {model})? Run `{RUN_IT}` again and "
-                 "commit the new live_run.json.", see=TASK5)
+                 f"(docker compose -f work/{SLUG}/compose.yaml exec ollama ollama pull {model})? "
+                 f"Run `{RUN_IT}` again and commit the new live_run.json.", see=TASK5)
 
 
 def test_results_are_committed():
@@ -62,3 +86,35 @@ def test_results_are_committed():
         fail(f"The committed {rel} has the models {names}, but it should have the three SmolLM2 "
              f"files, in order: {', '.join(MODELS)}. Run `{RUN_IT}` again and commit the new "
              "file.", see=TASK5)
+    again = f"Run `{RUN_IT}` again and commit the new {rel} with its live_run.json."
+    asked = data.get("questions")
+    n = len(asked) if isinstance(asked, list) else 0
+    for row in data["models"]:
+        name = row["name"]
+        for key in ("valid_json", "lesson_accuracy"):
+            value = row.get(key)
+            if not _number(value) or not 0 <= value <= 1:
+                fail(f"In the committed {rel}, {name} has {key} {value!r}, but quality() gives a "
+                     f"fraction from 0 to 1 there. {again}", see=TASK5)
+            if n and abs(value * n - round(value * n)) > 1e-6:
+                fail(f"In the committed {rel}, {name} has {key} {value!r}, which isn't a count out "
+                     f"of the {n} questions. {again}", see=TASK5)
+        if row["lesson_accuracy"] > row["valid_json"]:
+            fail(f"In the committed {rel}, {name} found the right lesson more often "
+                 f"({row['lesson_accuracy']}) than it wrote valid JSON ({row['valid_json']}), "
+                 f"which can't happen: a right answer is valid JSON too. {again}", see=TASK5)
+        speed = row.get("tokens_per_second")
+        if not _number(speed) or speed <= 0:
+            fail(f"In the committed {rel}, {name} has tokens_per_second {speed!r}, but "
+                 f"tokens_per_second() gives a number above 0. {again}", see=TASK5)
+    try:
+        record = expect_live_run(SLUG, min_calls=MIN_CALLS, see=TASK5)
+    except FriendlyFailure:
+        return  # the live_run.json checks above say what's wrong with it
+    for row in data["models"]:
+        best = fastest_reply(record, row["name"])
+        if best is not None and row["tokens_per_second"] > best * SPEED_SLACK + 1:
+            fail(f"In the committed {rel}, {row['name']} ran at {row['tokens_per_second']} tokens "
+                 f"a second, but in your live_run.json its fastest reply got {best:.1f}. The two "
+                 "files should come from the same run: did you run compare on the fake model "
+                 f"afterwards (its speeds are made up)? {again}", see=TASK5)

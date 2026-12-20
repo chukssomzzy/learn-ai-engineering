@@ -1320,13 +1320,14 @@ project runs it as a Compose service:
 services:
   ollama:
     image: ollama/ollama:0.40.24
-    ports: ["11434:11434"]
+    ports: ["127.0.0.1:11434:11434"]
     volumes: ["ollama-models:/root/.ollama"]
 volumes:
   ollama-models:
 ```
 
-`docker compose up -d`, then `docker compose exec ollama ollama pull smollm2:360m-instruct-q4_K_M`
+`docker compose -f work/llm-open-models/compose.yaml up -d` (from the course folder, so the
+learner never `cd`s away), then `... exec ollama ollama pull smollm2:360m-instruct-q4_K_M`
 (271 MB), `...-q8_0` (386 MB) and `...-fp16` (726 MB). Name the tags in full: plain
 `smollm2:360m` is the same file as `-fp16` (726 MB), and `smollm2` alone is the 1.7B model
 (1.8 GB). The OpenAI-compatible
@@ -1336,7 +1337,9 @@ bytes) and 2.6 GB on arm64 (2,599,731,635 bytes), per Docker Hub; it was not pul
 size on disk is unmeasured (larger again). Lessons should warn about the download, and checks
 never pull it: they use the fake's `/api/tags` and `/api/show`, and the real run is the live
 task. A named volume keeps models out of the learner's folder; anyone who bind-mounts instead
-gets `.ollama/` ignored by the course `.gitignore`.
+gets `.ollama/` ignored by the course `.gitignore`. The port is published on `127.0.0.1` only, as in
+module 32: Ollama has no authentication. The check accepts `"11434:11434"` too, and a fully
+qualified image name (`docker.io/ollama/ollama:0.40.24`).
 
 ### Grading the GPU run: `expect_gpu_run()` (module 43)
 
@@ -1396,15 +1399,21 @@ percentage, within rounding), so a record typed by hand fails. It returns the re
 The notebook's first cell installs exactly what the spike ran on Colab's free T4:
 
 ```python
-%pip install -q transformers==5.27.1 peft==0.22.0 trl==1.20.0 bitsandbytes==0.51.0 accelerate==1.16.0 datasets "pyarrow<24"
+%pip install -q transformers==5.27.1 peft==0.22.0 trl==1.20.0 bitsandbytes==0.51.0 accelerate==1.16.0 datasets==5.2.0
 ```
 
-`pyarrow<24` because `datasets` pulls in a pyarrow that Colab's preinstalled cudf conflicts
-with, and pip then prints an ERROR line that alarms learners (harmless, but pin it). The spike's
+`datasets==5.2.0` because transformers 5.27.1 needs huggingface-hub 2.4 or later, and only
+datasets 5.1 or later accepts that; those need pyarrow 24 or later. Don't pin `pyarrow<24`: the
+install becomes impossible (tested on Colab, 2026-12-20). pip then prints an ERROR line about
+Colab's preinstalled cudf wanting pyarrow<24; it's harmless, and the lesson's error table says so. The spike's
 run (SmolLM2-1.7B @ `effd688a12921b4cc83e3312b6feb579f70f9c71`, 4-bit NF4, LoRA r=16 on every
 linear layer, batch 8 of up to 256 tokens, 110 steps): load 61 s, training **133.4 s (2.2 minutes)**, scoring 48.4 s per
 model on 109 held-out questions, peak GPU memory 2.02 GB; base zero-shot 0 % right lesson
 (17 % valid JSON), base 3-shot **11 %**, tuned **62 %** (99 % valid JSON).
+Module 43's own notebook, run end to end on a free Colab T4 on 2026-12-20 (348 train, 87 held
+out, 88 steps): load 53.2 s, training 99.0 s, peak GPU memory 1.66 GB, scoring 15.5 s per
+model; base zero-shot 0 % right lesson (11.5 % valid JSON), base 3-shot **5.7 %**, tuned
+**60.9 %** (100 % valid JSON).
 
 ### Test budgets
 
