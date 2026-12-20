@@ -1,0 +1,112 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Llama 3.2's weights can be downloaded and run on your own computer. Why isn't it
+    open source, in the usual sense?
+  options:
+    a: Its weights are encrypted, so only Meta's software can run them
+    b: You get the finished weights under Meta's own licence, but not the training data or the
+      code that trained it
+    c: It only runs through Meta's API
+    d: Open source only applies to models under 1 billion parameters
+  see: lesson.md#open-weights-and-closed-models
+  salt: 990288c6
+  answers:
+  - fbffcebde4fb2b2e1ee3c9eff1e71091c3cc76b46d0af9eb2f90510f28381c36
+- id: q2
+  type: choice
+  prompt: '`jinaai/reader-lm-0.5b` is small, ungated and in Ollama''s library. Why does Task 1
+    rule it out?'
+  options:
+    a: Its licence, CC BY-NC 4.0, is non-commercial, so you couldn't use it in a product or at
+      most jobs
+    b: It needs more than 4 GB
+    c: Its weights are only published as pickles
+    d: It has no instruct version
+  see: lesson.md#licences-that-matter
+  salt: d668b3f0
+  answers:
+  - 626065510c98265eadb95a3bd0a9a408654ce0d32a1f6ee74518ab736b150bba
+- id: q3
+  type: choice
+  prompt: In `hub_models.json`, `gated` is `false`, `"auto"` or `"manual"`. Why does
+    `reasons_against()` test `if model["gated"]:` and not `if model["gated"] == True:`?
+  options:
+    a: '`== True` is slower'
+    b: '`gated` is always a number'
+    c: '`"manual"` and `"auto"` are not equal to `True`, so `== True` would let gated models
+      through'
+    d: There's no difference; both find the same models
+  see: lesson.md#the-hugging-face-hub
+  salt: 200cfc5c
+  answers:
+  - 4224341dd24783240f5e12e04c43be94fbae2a4a90023815c6a1f774c45d4fd6
+- id: q4
+  type: token
+  prompt: 'About how many GB do the weights of a 7-billion-parameter model need in fp16
+    (16 bits a weight), not counting any overhead? Answer with a number.'
+  see: lesson.md#quantisation-from-scratch
+  salt: 0617005e
+  answers:
+  - 18cf8c6f86f18e848ee754ebccbb1ecc0d5616b8d15052a553f827e898369eba
+  - 21b8559b72fd5288768cb727b42e3761673574e8bd4f32a8fc258d8f712bd309
+  - 3b3f62156ca4fe596e7c277a47f69628c402a879b7dc8abbc1e9d917981d2cdd
+  - b231e7afee06baa48d299cf925dfec507e5b592c2b835cd01e3200768cfaf0cb
+  - ec095b4e597248153e161f0d2fae6f9e1053b7b01f0a6a87e9bae4b0a3b4e33c
+  - 51ba07e9f4cd360b9530ea7665cf1c7cfc4d450a27d783bf251dcd7b0313bcd8
+  - cedbb6853077ad9477924e12c7fdf968fbd2e20dd7f51bce5f09b9ecb0a8366a
+- id: q5
+  type: choice
+  prompt: Why does the lesson tell you to prefer `*.safetensors` files over `*.bin` (pickle)
+    files from the Hub?
+  options:
+    a: Safetensors files are always smaller
+    b: Pickles can't be pinned to a revision
+    c: Ollama can only run safetensors files
+    d: Loading a pickle can run code hidden in it; a safetensors file holds only numbers and the
+      shapes of their tables
+  see: lesson.md#the-hugging-face-hub
+  salt: 2f41d44f
+  answers:
+  - 32d0cc8757f6db4b295019f210bd6dfcf2bc927caacd511c82fcaedf6295a710
+- id: q6
+  type: choice
+  prompt: 'A client is made with `httpx.Client(base_url="http://localhost:11434/v1")`. Where does
+    `client.get("/api/tags")` go?'
+  options:
+    a: http://localhost:11434/api/tags
+    b: http://localhost:11434/v1/api/tags, which doesn't exist, so Ollama answers 404
+    c: http://localhost:11434/v1/tags
+    d: httpx refuses, because the path starts with /
+  see: lesson.md#ollamas-own-api
+  salt: c350478a
+  answers:
+  - f04f67e2b20f5488ec9c751d865bcda7cf03c04212c4ae633bc35149a7d5e2b9
+- id: q7
+  type: choice
+  prompt: Why does `tokens_per_second()` send one request it doesn't time, before it times the
+    prompts?
+  options:
+    a: The first request to a model loads it into memory, so timing it would measure the
+      loading, not the writing
+    b: To check that the key works
+    c: Ollama answers the first request of each minute with an error
+    d: To fill the model's context with examples
+  see: lesson.md#measuring-speed
+  salt: 858ef1ba
+  answers:
+  - 2ee16ecac79553f9eb8b328e6f9f5805d553c72a2c0980200e19b1d406f9e9cd
+- id: q8
+  type: multi
+  prompt: 'Which of these did the course''s own run of SmolLM2 360M show? Give every letter that
+    is true, like `a, c`.'
+  options:
+    a: The q4_K_M file is a quarter of the size of the fp16 file
+    b: All three files wrote valid JSON for every question
+    c: fp16 was the slowest of the three
+    d: q4_K_M found the right lesson far more often than fp16
+  see: lesson.md#task-5-run-it-on-a-real-model
+  salt: 68a78337
+  answers:
+  - f474a6be793012afe8169f8f6abbaf1f38894ca830ddb595095d8d1935369ab9
