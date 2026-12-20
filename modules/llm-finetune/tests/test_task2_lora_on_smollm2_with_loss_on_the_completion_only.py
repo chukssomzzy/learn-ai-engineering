@@ -116,7 +116,7 @@ def test_add_lora_trains_only_the_lora_matrices():
 
 
 def test_train_lora_runs_and_changes_only_lora():
-    """train_lora() runs your loop on build_example()'s examples and trains only the LoRA weights"""
+    """train_lora() trains only LoRA, with the loss on build_example()'s labels (the completion)"""
     t = torch()
     module = learner("lora.py")
     used = []
@@ -126,21 +126,44 @@ def test_train_lora_runs_and_changes_only_lora():
         used.append(args[1] if len(args) > 1 else kwargs.get("question"))
         return real_build(*args, **kwargs)
 
-    rows = questions("train")[:8]
+    # Eight copies of one row: every batch is that row, whatever order the loop draws them in,
+    # so the first step's loss is the base model's loss on it (LoRA's B starts at zero).
+    row = questions("train")[0]
     with Swap(module, {"build_example": recording_build}):
-        got = run(function(module, "train_lora"), "train_lora(<8 train rows>, steps=2)", rows,
-                  steps=2)
+        got = run(function(module, "train_lora"), "train_lora(<8 train rows>, steps=2)",
+                  [row] * 8, steps=2)
     if not isinstance(got, tuple) or len(got) != 3:
         fail("train_lora() should give back three things: return model, tokenizer, losses.",
              see=TASK2)
     model, _, losses = got
-    if not set(used) >= {r["question"] for r in rows}:
+    if not used:
         fail("train_lora() didn't make its examples with build_example(): call it for each "
              "train row, so the loss counts the completion only.", see=COMPLETION)
     if not numbers(losses) or len(losses) != 2:
         fail(f"train_lora(<8 rows>, steps=2) gave back the losses {losses!r:.120}: one number "
              "per step, so 2 numbers (losses.append(loss.item())). Use the steps you're given.",
              see=LOOP)
+    tokenizer, fresh = smollm2()
+    example = reference_example(tokenizer, row["question"], row["lesson"])
+    length = sum(example["attention_mask"])
+    ids = t.tensor([example["input_ids"][:length]])
+    fresh.eval()
+    with t.no_grad():
+        labels = t.tensor([example["labels"][:length]])
+        completion_loss = fresh(input_ids=ids, labels=labels).loss.item()
+        whole_loss = fresh(input_ids=ids, labels=ids).loss.item()
+    first = losses[0]
+    if abs(first - completion_loss) > 0.05:
+        if abs(first - whole_loss) < abs(first - completion_loss):
+            fail(f"train_lora()'s first loss was {first:.3f}: that's the loss on the whole text, "
+                 f"question included ({whole_loss:.3f}), not on the completion only "
+                 f"({completion_loss:.3f}). Give the model the labels build_example() made, "
+                 "with -100 on the prompt: loss = model(**batch).loss, not "
+                 "labels=batch[\"input_ids\"].", see=COMPLETION)
+        fail(f"train_lora()'s first loss was {first:.3f}, but before any step the model is the "
+             f"base model, whose loss on the completion only is {completion_loss:.3f} for that "
+             "example. Compute it as in *The training loop*: loss = model(**batch).loss, with "
+             "the batch make_batch() makes from build_example()'s examples.", see=LOOP)
     lora_b = [p for n, p in model.named_parameters() if "lora_B" in n]
     if not lora_b:
         fail("The model train_lora() gives back has no LoRA weights: use add_lora(model).",
@@ -149,7 +172,6 @@ def test_train_lora_runs_and_changes_only_lora():
         fail("After 2 steps of train_lora(), the LoRA weights haven't changed. In each step: "
              "loss.backward(), optimizer.step(), optimizer.zero_grad(), with an optimizer over "
              "the trainable parameters.", see=LOOP)
-    _, fresh = smollm2()
     name = "model.layers.0.self_attn.q_proj.weight"
     before = dict(fresh.named_parameters())[name]
     after = next((p for n, p in model.named_parameters()

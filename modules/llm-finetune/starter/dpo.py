@@ -13,6 +13,7 @@ saved: this task is about seeing what DPO does.
 import argparse
 import json
 import random
+import sys
 import time
 from pathlib import Path
 
@@ -110,5 +111,5 @@ def main():
     print(f"wrote {LOG_FILE.name}")
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file
     main()

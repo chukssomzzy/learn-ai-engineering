@@ -1,7 +1,7 @@
 """Task 2: LoRA on SmolLM2-135M, with the loss on the completion only, in your own PyTorch loop.
 
 The model stays frozen; PEFT adds small LoRA matrices beside its attention layers, and only
-those train. Run it (about 3 minutes on a laptop, 10 on a free 2-core Codespace):
+those train. Run it (about 1.5 minutes on the course's Mac, 5 on a free 2-core Codespace):
 
     uv run python work/llm-finetune/lora.py
 
@@ -12,6 +12,7 @@ which you commit), lora_config.json (the settings) and lora_log.json (the loss o
 import argparse
 import json
 import random
+import sys
 import time
 from pathlib import Path
 
@@ -127,5 +128,5 @@ def main():
     print(f"trained in {seconds} s; adapter saved to {ADAPTER.name}/ ({size / 1e6:.1f} MB)")
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file
     main()

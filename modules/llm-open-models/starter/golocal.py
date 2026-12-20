@@ -189,7 +189,7 @@ def main(argv):
     return 0
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file
     try:
         sys.exit(main(sys.argv[1:]))
     except (LocalError, KeyError) as err:

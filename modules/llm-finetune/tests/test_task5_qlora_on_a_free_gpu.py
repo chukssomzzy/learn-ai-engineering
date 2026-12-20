@@ -30,10 +30,11 @@ def test_notebook_trains_in_4_bits_in_the_training_format():
         todo = ", ".join(left + (["score()"] if "TODO 2: write score()" in code else []))
         fail(f"The committed qlora.ipynb still has TODOs to fill in ({todo}). Fill them in, run "
              "every cell again, and download the notebook and gpu_run.json again.", see=TASK5)
+    squashed = re.sub(r"\s+", "", code)  # so `load_in_4bit = True` counts as well
     for needle, what in (("load_in_4bit=True", "load_in_4bit=True"), ("nf4", "bnb_4bit_quant_type=\"nf4\""),
                          ("LoraConfig(", "a LoraConfig"), ("SFTConfig(", "an SFTConfig"),
                          ("SFTTrainer(", "an SFTTrainer")):
-        if needle not in code:
+        if needle not in squashed:
             fail(f"The committed qlora.ipynb has no {what}. QLoRA loads the model in 4-bit NF4 "
                  "and trains LoRA on it with TRL's SFTTrainer: fill in the TODOs as Task 5 says.",
                  see=QLORA)

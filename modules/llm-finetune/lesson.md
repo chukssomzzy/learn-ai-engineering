@@ -92,7 +92,7 @@ The course's CPU spike measured the difference on SmolLM2-135M, batch 4 of
 On a model this small, the saving looks modest, because the frozen model
 itself takes most of the memory. The bigger the model, the bigger the
 saving: on a 7-billion-parameter model, full fine-tuning needs a large GPU of
-its own, while LoRA's extra matrices still weigh a few megabytes.
+its own, while LoRA's extra matrices still weigh only tens of megabytes.
 
 ## A classifier: the small, fast option
 
@@ -104,8 +104,11 @@ A **classifier** reads the whole question and gives back one score per lesson
 (eight numbers called **logits**); the highest score wins. You'll build one
 from MiniLM (`sentence-transformers/all-MiniLM-L6-v2`), the 22-million-
 parameter model behind your second embedder in *Retrieval tuning*. MiniLM
-turns text into a vector; transformers can put a **classification head** on
-top: one small new layer that turns the vector into eight logits.
+turns text into vectors, one per token; transformers can put a
+**classification head** on top: one small new layer that turns the vector of
+the first token (`[CLS]`, which training teaches to stand for the whole
+question) into eight logits. Your embedder averaged the vectors instead; the
+head doesn't.
 
 ```python
 model = AutoModelForSequenceClassification.from_pretrained(
@@ -113,6 +116,9 @@ model = AutoModelForSequenceClassification.from_pretrained(
     id2label=dict(enumerate(LABELS)), label2id={label: i for i, label in enumerate(LABELS)})
 ```
 
+- `revision` pins the exact version of the model on the Hub, so everyone
+  trains the same weights; `dtype=torch.float32` loads them as 32-bit numbers
+  (see *The bfloat16 trap on a CPU* for why that matters on a CPU).
 - `num_labels=8` makes the head with eight outputs.
 - `id2label` names them: output 0 is `git-branches`, output 1 is
   `git-commits`, and so on. Predictions then read as lesson names.
@@ -363,7 +369,11 @@ Three ways to read a loss log:
 
 More steps aren't always better. On held-out questions, 40 steps gave 39 %,
 60 steps 56 %, 100 steps 56 % and 300 steps 66 %: most of the gain comes
-early, and a little more after.
+early, and a little more after. (That comparison was made on the held-out
+questions to show you the curve, after the settings were fixed. To choose the
+number of steps in a real project, compare on a validation split cut from the
+train questions, and keep the held-out ones for the final score; see
+*Evaluating fairly*.)
 
 ## Evaluating fairly
 
@@ -444,11 +454,11 @@ popular in production:
 
 Or you **merge** it. `merge_and_unload()` adds each `(alpha / r) · B·A` into
 its frozen `W` and removes the detours, leaving a plain transformers model
-with the same layers as the base. It answers exactly as the base with the
-adapter does (Task 4 checks that), runs a little faster (no detour), and
-works with tools that know nothing about PEFT, like a conversion to GGUF for
-Ollama (*Open models: Hugging Face and Ollama*). But it's a whole model again:
-538 MB in float32.
+with the same layers as the base. It gives the same answers as the base with
+the adapter (its numbers differ only by rounding; Task 4 checks the answers),
+runs a little faster (no detour), and works with tools that know nothing
+about PEFT, like a conversion to GGUF for Ollama (*Open models: Hugging Face
+and Ollama*). But it's a whole model again: 538 MB in float32.
 
 ## When a classifier beats an LLM
 
@@ -579,8 +589,9 @@ model = AutoModelForCausalLM.from_pretrained(REPO, revision=REVISION, quantizati
 ```
 
 SmolLM2-1.7B has 1.71 billion parameters: 3.4 GB in 16 bits. The spike's
-QLoRA run on a free T4 peaked at **2.0 GB** of GPU memory, training included.
-bitsandbytes' 4-bit layers need an NVIDIA GPU (CUDA): this part can't run on
+QLoRA run on a free T4 peaked at **2.0 GB** of GPU memory, training included
+(this module's notebook: 1.66 GB). The notebook runs bitsandbytes' 4-bit
+layers on an NVIDIA GPU (CUDA), the setup it's tested on: this part isn't for
 your CPU.
 
 On the GPU you don't write the loop: **TRL**'s `SFTTrainer` (supervised
@@ -596,7 +607,7 @@ instead of storing them, to save memory) and mixed precision. You give it the
 This module's notebook on a free Colab T4 (2026-12-20, SmolLM2-1.7B, LoRA r=16
 on every linear layer, 2 epochs at batch 8 on the 348 training questions):
 load 53 s, training 99 s (88 steps), peak GPU memory 1.66 GB, scoring 16 s per
-model; base 3-shot **5.7 %** right lesson, tuned **60.9 %**. The ten times
+model; base 3-shot **5.7 %** right lesson, tuned **60.9 %**. The twelve times
 bigger model learned the task in under two minutes.
 
 ## DPO: learning from preferences
@@ -714,12 +725,20 @@ To try one function on its own, open the prompt with your file loaded:
 uv run python -i work/llm-finetune/lora.py
 ```
 
-Your functions are ready to use, with the starter's constants and helpers:
+`-i` loads the file and opens the prompt without running `main()`: the line
+`if __name__ == "__main__" and not sys.flags.interactive:` at the bottom of
+each script skips it under `-i`, so nothing trains and no results file changes.
+
+Your functions are ready to use, with the starter's constants and helpers.
+Each row of the data is a dictionary; the code uses its `"id"`, `"question"`
+and `"lesson"`:
 
 ```python
 >>> train = load_questions("train")
 >>> len(train), len(load_questions("held_out"))
 (348, 87)
+>>> train[0]
+{'id': 'q003', 'question': 'Which git command do you use the most to see changed, staged, and untracked files?', 'lesson': 'git-commits', 'answer': 'You use git status to see which files have changed, are staged, or are untracked.', 'split': 'train'}
 ```
 
 The prompt loads your file **once**, when it starts. After you edit and save,
@@ -753,6 +772,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `torch.OutOfMemoryError: CUDA out of memory` | In the notebook: something else holds the GPU's memory. Runtime → Restart session, then Run all. |
 | `ERROR: pip's dependency resolver ... cudf ... pyarrow` | In Colab, while installing: a warning about a package this notebook doesn't use. Harmless. |
 | `AssertionError: That isn't the course's questions file.` | In the notebook: the file downloaded (or uploaded) isn't the course's `data/finetune-questions.jsonl`. Upload the one from your course folder. |
+| `KeyError: 'label'` (or another name) | A row has no such key. Each row's keys are `"id"`, `"question"`, `"lesson"`, `"answer"` and `"split"`: see `train[0]` in *Try your function*. |
 | `NameError: name 'train' is not defined` (or `'tokenizer'`, `'model'`) | You restarted the prompt, so the names you typed earlier are gone. Type the lines that make them again. |
 
 ## Your project
@@ -790,7 +810,7 @@ link to the section to re-read.
 **How every task works.** Each function you write has `raise
 NotImplementedError` ("not written yet") inside. After each task, **save**,
 **run** the script (it trains or scores for real and writes its results),
-then **check**:
+**commit**, then **check**:
 
 ```bash
 uv run course check llm-finetune
@@ -799,8 +819,9 @@ uv run course check llm-finetune
 The checks never train for long. They read the results files and the adapter
 you **committed**, try your functions on a few examples, and score your
 committed adapter on 16 held-out questions to see that it gives the answers
-your `eval.json` records. So commit after each run, as each task says. A
-check run takes a minute or two.
+your `eval.json` records. The checks read your last commit, so commit first,
+then check, as each task's last step does. If a check says a file "isn't
+committed yet", commit it and check again. A check run takes a minute or two.
 
 ### Task 1: Fine-tune a small classifier on the CPU
 
@@ -867,13 +888,15 @@ Read *A classifier: the small, fast option* first. In `classifier.py`:
    The `MISSING` lines are the new head (see *A classifier: the small, fast
    option*). Your time will differ; the accuracies should match, since the
    seed fixes everything.
-8. Check. Then commit and push. `git status -uall` should list
-   `classifier.json` and `.gitignore`, but nothing inside `classifier/`:
+8. Commit, then check and push. `git status -uall` should list
+   `classifier.json` and `.gitignore`, but nothing inside `classifier/`. The
+   checks read your last commit, so commit first:
 
    ```bash
    git status -uall
    git add work/llm-finetune
    git commit -m "llm-finetune: a classifier"
+   uv run course check llm-finetune
    git push
    ```
 
@@ -939,13 +962,14 @@ loop* first. In `lora.py`:
    The losses should match these closely; the time is this course's Mac
    (expect about 5 minutes on a free Codespace). It writes `adapter/`,
    `lora_config.json` and `lora_log.json`.
-7. Check. Then commit and push, adapter included (it's the one model file you
-   commit):
+7. Commit, adapter included (it's the one model file you commit), then check
+   and push. The checks read your last commit, so commit first:
 
    ```bash
    git status -uall
    git add work/llm-finetune
    git commit -m "llm-finetune: LoRA on SmolLM2"
+   uv run course check llm-finetune
    git push
    ```
 
@@ -999,11 +1023,13 @@ Read *Evaluating fairly* and *The same format in training and use* first. In
 
    You should see the table at the top of this lesson (about 30 seconds on
    this course's Mac).
-6. Check, then commit and push:
+6. Commit, then check and push. The checks read your last commit, so commit
+   first:
 
    ```bash
    git add work/llm-finetune
    git commit -m "llm-finetune: base vs tuned"
+   uv run course check llm-finetune
    git push
    ```
 
@@ -1022,7 +1048,8 @@ Read *Adapters: small, swappable, merged or not* first. In `merge.py`:
 2. Write `load_merged(out=MERGED)`: the tokenizer and the model from the
    folder `out`, as `load_base()` does from the Hub, in float32 (a saved
    folder loads like a model name: `AutoTokenizer.from_pretrained(out)`).
-   `return tokenizer, model`.
+   No pad-token lines: `merge()` saved the tokenizer and the model with
+   theirs already set. `return tokenizer, model`.
 3. Write `compare(questions, adapter=ADAPTER, out=MERGED)`: the prompts
    (`PROMPT.format(question=q)` for each question); the answers of
    `load_tuned(adapter)` and of `load_merged(out)`, each from `generate()`;
@@ -1046,13 +1073,14 @@ Read *Adapters: small, swappable, merged or not* first. In `merge.py`:
    ```
 
    Same answers, 145 times the size.
-6. Check, then commit and push (`git status -uall` lists `merge.json`, not
-   `merged/`):
+6. Commit, then check and push (`git status -uall` lists `merge.json`, not
+   `merged/`). The checks read your last commit, so commit first:
 
    ```bash
    git status -uall
    git add work/llm-finetune
    git commit -m "llm-finetune: merge the adapter"
+   uv run course check llm-finetune
    git push
    ```
 
@@ -1133,17 +1161,17 @@ replacing the starter's `qlora.ipynb` (in a Codespace, drag them from your
 computer into the folder in the file explorer). Don't edit either file: the
 check compares the record's numbers with the notebook's printed outputs.
 
-**5. Check, then commit and push:**
+**5. Commit, then check and push.** The check reads your last commit, so
+commit first:
 
 ```bash
-uv run course check llm-finetune
 git add work/llm-finetune/qlora.ipynb work/llm-finetune/gpu_run.json
 git commit -m "llm-finetune: QLoRA on a free GPU"
+uv run course check llm-finetune
 git push
 ```
 
-The check reads what you committed, so if it says the files aren't
-committed, commit first and check again. It wants: a GPU that's an NVIDIA one;
+The check wants: a GPU that's an NVIDIA one;
 SmolLM2-1.7B; at least 10 logged losses, falling; all 87 held-out questions
 scored; the tuned model at least 20 points above the 3-shot base; and every
 number in the record printed in the notebook's outputs.
@@ -1180,13 +1208,16 @@ ready-made):
    - the reference: `model.eval()`, then with `torch.no_grad()`, the
      `sequence_logprob()` of every batch, kept in a list (the model before
      any DPO step *is* the reference);
-   - the optimiser over the trainable parameters, `model.train()`, and for
-     each step: pick a batch (a shuffled order of batches, refilled when
-     empty), `n` = half its rows (chosen first, then rejected), `policy =
+   - the optimiser over the trainable parameters, `order = []`,
+     `rng = random.Random(seed)`, `model.train()`, and for each step: if
+     `order` is empty, `order = list(range(len(batches)))` and
+     `rng.shuffle(order)`; then `i = order.pop()` and `batch = batches[i]`;
+     `n` = half its rows (chosen first, then rejected), `policy =
      sequence_logprob(model, batch)`, then `dpo_loss(policy[:n], policy[n:],
      reference[i][:n], reference[i][n:], beta)`, `backward()`, `step()`,
      `zero_grad()`, and log the loss and the reward accuracy (rounded to 4
-     places) in `log["loss_log"]` and `log["reward_accuracy_log"]`;
+     places) in `log["loss_log"]` and `log["reward_accuracy_log"]`. Every 25
+     steps, print the mean of the last 25 of each, as below;
    - `return model, tokenizer, log`.
 4. Run it (about a minute and a half on this course's Mac):
 
@@ -1203,13 +1234,17 @@ ready-made):
    wrote dpo_log.json
    ```
 
-5. Check, then commit and push:
+5. Commit, then check and push. The checks read your last commit, so commit
+   first:
 
    ```bash
    git add work/llm-finetune
    git commit -m "llm-finetune: DPO"
+   uv run course check llm-finetune
    git push
    ```
 
 Try `LEARNING_RATE = 5e-5` and run it again: the loss falls further, and the
-held-out score falls with it. Put it back to `1e-5` before you commit.
+held-out score falls with it. Put it back to `1e-5` before you commit. (This
+is an experiment to see DPO overshoot, not a way to pick the learning rate:
+for that, compare on a validation split, never on the held-out questions.)

@@ -64,7 +64,7 @@ def test_sequence_logprob():
     if not hasattr(got, "shape") or tuple(got.shape) != (2,):
         fail(f"sequence_logprob() on 2 examples gave back {got!r:.100}: it should give back a "
              "tensor of 2 numbers, one per example (sum over the tokens, dim=-1).", see=DPO)
-    if not t.allclose(got.float(), want, atol=1e-3):
+    if not t.allclose(got.float(), want, atol=0.05):  # F.cross_entropy gives the same, to 0.002
         fail(f"sequence_logprob() gave {got.tolist()}, not {want.tolist()}. Shift by one (the "
              "logits at position i predict the token at i + 1), take log_softmax, pick each "
              "label's log-probability, and add up only those where labels isn't -100.", see=DPO)

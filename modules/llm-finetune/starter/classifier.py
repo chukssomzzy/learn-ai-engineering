@@ -12,6 +12,7 @@ the results, which you commit) and classifier/ (the weights, which your .gitigno
 import argparse
 import json
 import random
+import sys
 import time
 from pathlib import Path
 
@@ -98,5 +99,5 @@ def main():
     print(f"wrote {RESULTS.name}; the weights are in {WEIGHTS.name}/ (not for Git)")
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file
     main()
