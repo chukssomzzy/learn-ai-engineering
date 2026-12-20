@@ -1,0 +1,126 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: In `build_example()`, every token of the prompt gets the label -100. Why?
+  options:
+    a: -100 tells the tokenizer to skip those tokens, so each example is shorter and every training step
+      runs faster
+    b: 'PyTorch''s loss skips -100, so the loss counts only the completion: the model learns the answer,
+      not the question'
+    c: -100 marks where the prompt ends, so the model's attention reads the prompt but never looks at
+      the padding after it
+    d: It makes the prompt's tokens count a hundred times less in the loss than the completion's, without
+      leaving them out
+  see: lesson.md#loss-on-the-completion-only
+  salt: beabe90a
+  answers:
+  - fd23596b38b07cb8304889084bf6507fff8f52ac6ae9ad3bb8c3780774612971
+- id: q2
+  type: token
+  prompt: LoRA with rank r = 8 sits beside a 576 x 576 weight matrix. How many numbers do its two matrices,
+    A and B, train? (A number, like 1234.)
+  see: lesson.md#what-lora-trains
+  salt: 6f3af63e
+  answers:
+  - 04c92447de20d2cf65da1c16fc9623ffc1096bc496f4c0f15106f0b85dd05acd
+  - 6fda5f106f0111a5e9309e83377ac07a05ac630d8191c2a5a048eed35d98ba52
+  - 7f89a386508b9df18872e1f0043e3750d8268310de6da424b0f843c5db2805e4
+- id: q3
+  type: choice
+  prompt: After 300 steps, your LoRA run's training loss is 0.04, and the tuned model names the right
+    lesson for 66 % of the held-out questions. What does that show?
+  options:
+    a: 'A bug: a training loss that low should mean the model gets close to 100 % of the held-out questions
+      right as well'
+    b: 'The learning rate is too high: the model jumped past the best weights, so it now gets a third
+      of the questions wrong'
+    c: The held-out questions must be mislabelled, since a loss of 0.04 proves that the training itself
+      worked as it should
+    d: 'Overfitting: the model knows the train questions by heart; only held-out questions show if it
+      learned the task'
+  see: lesson.md#reading-the-loss
+  salt: 1432d553
+  answers:
+  - 9d2e1c9cdac45cbeeecc710742e4a918233e0cac15e619d602c4d133edbdeb3f
+- id: q4
+  type: choice
+  prompt: Why does Task 3 compare the tuned model with the base model given 3 worked examples, and not
+    only with the base model asked cold (zero-shot)?
+  options:
+    a: Asked cold, the base model doesn't write the JSON format, so beating it says little; with examples
+      it can copy it
+    b: Zero-shot scoring takes much longer to run on 87 questions, so the 3-shot score is the only one
+      worth the wait on a CPU
+    c: The tuned model was trained with 3 worked examples in each prompt, so the base model must get the
+      same 3
+    d: 'Zero-shot scores can''t be computed on held-out questions: the base model has never seen any of
+      them'
+  see: lesson.md#evaluating-fairly
+  salt: d6a409a0
+  answers:
+  - 5907e9d2cec8f25bf8f16e7ba932e1c777a0d3e0454845c67fb35b98de8be69c
+- id: q5
+  type: choice
+  prompt: What does PEFT's `merge_and_unload()` give you?
+  options:
+    a: The adapter alone, smaller than before, with the base model's weights left out so that it's quick
+      to share on the Hub
+    b: A 4-bit version of the model with the adapter inside it, ready for QLoRA training on a free GPU
+    c: 'A plain transformers model with the adapter added into its weights: base-plus-adapter answers,
+      at a whole model''s size'
+    d: The base model again, with the adapter taken off and deleted, so that you can train a new adapter
+      on it from the beginning
+  see: lesson.md#adapters-small-swappable-merged-or-not
+  salt: 088a0b87
+  answers:
+  - 24449ad1c188a0c478be5dd6aed28b53ce0c0491bb66cf49b33a7f9fc0479470
+- id: q6
+  type: choice
+  prompt: You train on Colab's free NVIDIA T4. Which 16-bit type do you train and compute in?
+  options:
+    a: bfloat16, as transformers 5 loads SmolLM2 in it
+    b: float16, because a T4 has no bfloat16 at all
+    c: 'Neither: a T4 computes in float32 only'
+    d: int4, since QLoRA computes in 4 bits
+  see: lesson.md#gpu-notebooks-colab-and-kaggle
+  salt: dad5662d
+  answers:
+  - 1e8b6d7cd553199fadeeeaa961915834852b8d8f8f62dfa4b4cde8dfdf09903c
+- id: q7
+  type: choice
+  prompt: In QLoRA, what is stored in 4 bits (NF4)?
+  options:
+    a: 'Everything: the model''s weights, the LoRA matrices and the gradients, to fit on a free GPU'
+    b: Only the LoRA matrices, since they're the weights that change and take the most memory
+    c: The frozen model's weights; the LoRA matrices stay in higher precision and train as usual
+    d: The training data, packed into 4 bits per token so each batch takes less GPU memory
+  see: lesson.md#qlora-4-bit-weights
+  salt: 29f48724
+  answers:
+  - 481da73c89a7331aef2c087368a2d81d16ac999ba7bc050ff5bcbbb789c23cad
+- id: q8
+  type: multi
+  prompt: Which of these belong in your Git repository? (Give every letter that does, like a,c.)
+  options:
+    a: lora.py and the other scripts
+    b: work/llm-finetune/merged/, the merged model (538 MB)
+    c: eval.json and lora_log.json
+    d: adapter/adapter_model.safetensors, the LoRA adapter (3.7 MB)
+    e: classifier/, the fine-tuned classifier's weights
+  see: lesson.md#what-to-commit-and-where-weights-go
+  salt: f673f97e
+  answers:
+  - c62004816f481c476f01aea5361df7bc71932e404e801abc93240ffe34226310
+- id: q9
+  type: choice
+  prompt: At the first DPO step, the loss is about 0.693 (log 2). Why?
+  options:
+    a: Because beta is 0.1, and before the first step the loss is set by beta alone, not by the pairs
+    b: DPO's loss starts at log 2 for every model and every set of pairs, and stays there until beta rises
+    c: Because half the pairs start out wrong, and log 2 is the loss when one pair in two is right
+    d: The model is still the same as the reference, so every margin is 0, and -log sigmoid(0) = log 2
+  see: lesson.md#dpo-learning-from-preferences
+  salt: 1e3b05f4
+  answers:
+  - b5d0140543ac9dc65e39682c4a1c4940290f9cd74f75a6d19969f90f171280d5

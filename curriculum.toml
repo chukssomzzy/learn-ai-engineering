@@ -314,3 +314,11 @@ title = "Fine-tuning vs RAG, and the data"
 track = "LLM application engineering"
 requires = ["llm-training-basics"]
 live = "uv run python work/llm-finetune-data/prepare.py --live"
+
+[[module]]
+slug = "llm-finetune"
+title = "Fine-tune an open model"
+track = "LLM application engineering"
+requires = ["llm-finetune-data"]
+needs_models = ["smollm2", "second-embedder"]
+check_timeout = 600
