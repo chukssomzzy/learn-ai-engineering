@@ -179,7 +179,7 @@ def cmd_start(args) -> int:
     module = find_module(curriculum, args.module)
     work_dir = roots.work_dir(module.slug)
 
-    if ensure_retrieval(roots, module, starting=True):
+    if ensure_groups(roots, [module], starting=True):
         return 1
     for req in module.requires:
         if not grading.is_started(roots, req) or not grading.grade_module(roots, find_module(curriculum, req)).passed:
@@ -259,12 +259,13 @@ def cmd_check(args) -> int:
     else:
         targets = [m for m in curriculum if grading.is_started(roots, m.slug)]
 
-    # Started modules that run the embedding model get its packages back first (once), if a
-    # plain `uv sync` removed them; if that fails, their checks still run and fail kindly, naming
-    # the fix. On an Intel Mac they're refused and left out; every other module is graded.
+    # Started modules that run local models (or train) get their packages back first (once, in
+    # one `uv sync`), if a plain `uv sync` removed them; if that fails, their checks still run
+    # and fail kindly, naming the fix. On an Intel Mac they're refused and left out; every other
+    # module is graded.
     refused = False
-    need = [m for m in targets if m.needs_models and grading.is_started(roots, m.slug)]
-    if need and ensure_retrieval(roots, need[0]):
+    need = [m for m in targets if module_groups(m) and grading.is_started(roots, m.slug)]
+    if need and ensure_groups(roots, need):
         from course import embeddings
 
         if embeddings.intel_mac():
@@ -492,7 +493,7 @@ def cmd_fake_llm(args) -> int:
                  "No module has one yet."), file=sys.stderr)
         return 1
     module = next((m for m in load_curriculum(roots.course) if m.slug == args.module), None)
-    if module and ensure_retrieval(roots, module):
+    if module and ensure_groups(roots, [module]):
         return 1
     if args.background:
         command = [sys.executable, "-m", "course", "fake-llm", args.module, "--port", str(args.port),
@@ -508,56 +509,121 @@ def cmd_live(args) -> int:
 
     roots = _roots(args)
     module = find_module(load_curriculum(roots.course), args.module)
-    if ensure_retrieval(roots, module):
+    if ensure_groups(roots, [module]):
         return 1
     return live.run(roots.work, module.slug, module.live, needs=module.live_needs)
 
 
-# --------------------------------------------------------------------------- the retrieval group
+# --------------------------------------------------------------------------- on-demand groups
 
 
-def ensure_retrieval(roots: Roots, module, *, starting: bool = False) -> int:
-    """For a module with needs_models: make sure PyTorch and sentence-transformers (the
-    `retrieval` dependency group, not installed by default) are there, installing them if not.
-    Returns 0 when they are (or the module doesn't need them), 1 when they can't be.
+def module_groups(module) -> list[str]:
+    """The on-demand dependency groups (course.embeddings.GROUPS) a module's checks need: its
+    needs_groups, plus the group each of its needs_models runs on. In GROUPS order; names the
+    course doesn't know come last, so a typo shows up in messages rather than vanishing."""
+    if not module.groups and not module.models:
+        return []
+    from course import embeddings
+
+    wanted = set(module.groups) | {embeddings.MODELS[n].group for n in module.models
+                                   if n in embeddings.MODELS}
+    return [g for g in embeddings.GROUPS if g in wanted] + sorted(wanted - set(embeddings.GROUPS))
+
+
+def groups_needed(roots: Roots, extra=()) -> list[str]:
+    """Every on-demand group the started modules need, plus those of the modules in `extra`."""
+    from course import embeddings
+
+    wanted = {g for m in load_curriculum(roots.course) if grading.is_started(roots, m.slug)
+              for g in module_groups(m)} | {g for m in extra for g in module_groups(m)}
+    return [g for g in embeddings.GROUPS if g in wanted] + sorted(wanted - set(embeddings.GROUPS))
+
+
+def ensure_groups(roots: Roots, modules, *, starting: bool = False) -> int:
+    """For modules whose checks need an on-demand dependency group (`retrieval`: PyTorch,
+    sentence-transformers and peft; `multimodal`: faster-whisper and sherpa-onnx; neither is
+    installed by default): make sure the groups are there, installing them if not. Returns 0 when
+    they are (or the modules need none), 1 when they can't be.
 
     It installs rather than only saying what to type: a beginner whose Codespace rebuild (or a
     plain `uv sync`) removed them would otherwise meet a missing-package error in the middle of
-    a check. In CI (CI is set) it only says so: the workflow installs the group itself."""
-    if not module.needs_models:
-        return 0
+    a check. One `uv sync` installs every group any started module needs, as well as these
+    modules', because `uv sync` removes the groups it isn't asked for. In CI (CI is set) it only
+    says so: the workflow installs the groups itself."""
     from course import embeddings
 
+    modules = list(modules)
+    needed = [g for g in embeddings.GROUPS if any(g in module_groups(m) for m in modules)]
+    unknown = sorted({g for m in modules for g in module_groups(m)} - set(embeddings.GROUPS))
+    if unknown:
+        print(f"curriculum.toml names dependency group(s) the course doesn't have: "
+              f"{', '.join(unknown)}. The groups are: {', '.join(embeddings.GROUPS)}.",
+              file=sys.stderr)
+        return 1
+    if not needed:
+        return 0
     if embeddings.intel_mac():
         print(ui.yellow(f"⚠  {embeddings.INTEL_MAC_MESSAGE}"), file=sys.stderr)
         return 1
-    if embeddings.retrieval_installed():
+    missing = [g for g in needed if not embeddings.group_installed(g)]
+    if not missing:
         return 0
-    command = embeddings.INSTALL_COMMAND
+    groups = [g for g in groups_needed(roots, modules) if g in embeddings.GROUPS]
+    command = embeddings.install_command(groups)
+    what = " and ".join(embeddings.GROUPS[g].what for g in missing)
+    slug = modules[0].slug
     uv = shutil.which("uv")
-    if os.environ.get("CI") or uv is None:
-        print(f"'{module.slug}' runs an embedding model, which needs PyTorch and "
-              "sentence-transformers, and they aren't installed. In the course folder, run:\n"
+    # The retrieval modules' messages, word for word, when that's all that's missing; module 41
+    # trains a model with PyTorch without downloading one.
+    retrieval_only = missing == ["retrieval"]
+    runs = ("runs an embedding model" if modules[0].models else "trains a model with PyTorch")
+    # A learner who installed the retrieval group before peft joined it (for modules 41-43) has
+    # PyTorch and sentence-transformers and lacks only peft: say that, not "a plain uv sync
+    # removed them".
+    peft_only = retrieval_only and embeddings.missing_packages("retrieval") == ["peft"]
+    if peft_only:
+        if os.environ.get("CI") or uv is None:
+            print(f"'{slug}' needs peft, which the course added to its PyTorch packages for "
+                  f"modules 41-43, and it isn't installed. In the course folder, run:\n"
+                  f"  {command}", file=sys.stderr)
+            return 1
+        print("The course's PyTorch packages now include peft (for fine-tuning, modules 41-43), "
+              f"and you don't have it yet. Adding it now: about 2 MB, once.\n$ {command}",
+              flush=True)
+        what = "PyTorch, sentence-transformers and peft"
+    elif os.environ.get("CI") or uv is None:
+        needs = (f"{runs}, which needs PyTorch and sentence-transformers" if retrieval_only
+                 else f"needs {what}")
+        print(f"'{slug}' {needs}, and they aren't installed. In the course folder, run:\n"
               f"  {command}", file=sys.stderr)
         return 1
-    if starting:
-        print(f"'{module.slug}' runs an embedding model on your computer, so first I'm installing "
-              "PyTorch (CPU-only) and sentence-transformers: about 300 MB to download and 1 GB on "
-              f"disk, once. It takes a few minutes.\n$ {command}", flush=True)
+    elif starting:
+        if retrieval_only:
+            print(f"'{slug}' {runs} on your computer, so first I'm installing PyTorch "
+                  "(CPU-only) and sentence-transformers: about 300 MB to download and 1 GB on "
+                  f"disk, once. It takes a few minutes.\n$ {command}", flush=True)
+        else:
+            sizes = "; ".join(f"{embeddings.GROUPS[g].what}: {embeddings.GROUPS[g].size}"
+                              for g in missing)
+            print(f"'{slug}' runs models on your computer, so first I'm installing {what} "
+                  f"({sizes}), once. It takes a few minutes.\n$ {command}", flush=True)
     else:
-        print(f"'{module.slug}' needs PyTorch and sentence-transformers, and they aren't installed "
-              "(a plain `uv sync`, or rebuilding a Codespace, removes them). Putting them back now: "
-              f"about 300 MB to download, once.\n$ {command}", flush=True)
+        size = ("about 300 MB to download" if missing == ["retrieval"]
+                else "; ".join(embeddings.GROUPS[g].size for g in missing))
+        print(f"'{slug}' needs {what}, and they aren't installed (a plain `uv sync`, or rebuilding "
+              f"a Codespace, removes them). Putting them back now: {size}, once.\n$ {command}",
+              flush=True)
     # PyTorch's wheel is 100-200 MB: uv's default 30-second read timeout is too short on a slow
     # connection. A value the learner set wins.
     env = {**os.environ, "UV_HTTP_TIMEOUT": os.environ.get("UV_HTTP_TIMEOUT", "300")}
-    result = subprocess.run([uv, "sync", "--group", "retrieval"], cwd=roots.work, env=env)
-    if result.returncode != 0 or not embeddings.retrieval_installed():
+    result = subprocess.run([uv, "sync", *(a for g in groups for a in ("--group", g))],
+                            cwd=roots.work, env=env)
+    if result.returncode != 0 or not all(embeddings.group_installed(g) for g in groups):
         print(f"That didn't work (see uv's message above). Check your internet connection, then "
               f"run `{command}` yourself in the course folder. If uv says it timed out, set the "
               "UV_HTTP_TIMEOUT environment variable to 300 first.", file=sys.stderr)
         return 1
-    print(ui.green("✓ PyTorch and sentence-transformers are installed."), flush=True)
+    print(ui.green(f"✓ {what} are installed."), flush=True)
     return 0
 
 
@@ -580,10 +646,14 @@ def models_cache_key(names: list[str]) -> str:
     """CI's actions/cache key for these models: each repo and its pinned revision, so adding a
     model or moving a revision downloads afresh. For the embedding model alone it is the key CI
     has always used (hf-BAAI--bge-small-en-v1.5-<revision>), so learners' caches still hit."""
+    import hashlib
+
     from course import embeddings
 
-    return "hf-" + "_".join(f"{m.repo.replace('/', '--')}-{m.revision}"
-                            for m in map(embeddings.hub_model, names))
+    key = "hf-" + "_".join(f"{m.repo.replace('/', '--')}-{m.revision}"
+                           for m in map(embeddings.hub_model, names))
+    # actions/cache refuses a key longer than 512 characters: past that, a digest of the same.
+    return key if len(key) <= 512 else "hf-sha256-" + hashlib.sha256(key.encode()).hexdigest()
 
 
 def cmd_models(args) -> int:
@@ -595,27 +665,35 @@ def cmd_models(args) -> int:
     roots = _roots(args)
     if args.all:
         names = list(embeddings.MODELS)
+        groups = list(embeddings.GROUPS)
     elif args.modules:
         curriculum = load_curriculum(roots.course)
-        names = _in_model_order(n for key in args.modules for n in find_module(curriculum, key).models)
+        chosen = [find_module(curriculum, key) for key in args.modules]
+        names = _in_model_order(n for m in chosen for n in m.models)
+        groups = [g for g in embeddings.GROUPS if any(g in module_groups(m) for m in chosen)]
     else:
         names = models_needed(roots)
+        groups = [g for g in groups_needed(roots) if g in embeddings.GROUPS]
     unknown = [n for n in names if n not in embeddings.MODELS]
     if unknown:
         print(f"curriculum.toml's needs_models names model(s) the course doesn't have: "
               f"{', '.join(unknown)}. The models are: {', '.join(embeddings.MODELS)}.",
               file=sys.stderr)
         return 1
-    if args.needed:  # for CI: GitHub step outputs: whether to fetch models, which, a cache key
+    if args.needed:
+        # For CI, as GitHub step outputs: whether to fetch models, which, their cache key, and the
+        # `--group` arguments for the one `uv sync` that installs every on-demand group the
+        # started modules need (empty when they need none).
         print(f"needed={'true' if names else 'false'}\nmodels={','.join(names)}\n"
-              f"cache-key={models_cache_key(names or ['embedder'])}")
+              f"cache-key={models_cache_key(names or ['embedder'])}\n"
+              f"groups={' '.join(f'--group {g}' for g in groups)}")
         return 0
     failed = 0
     for name in names or ["embedder"]:
         m = embeddings.hub_model(name)
         folder = embeddings.cached_path(name)
         if folder is not None:
-            size = embeddings.folder_size(folder) / 1e6
+            size = embeddings.model_size(name) / 1e6
             print(f"The {m.what} {m.repo} is already here: {folder} ({size:.0f} MB).")
             continue
         print(f"Downloading the {m.what} {m.repo} (about {m.about_mb} MB, once)...", flush=True)
@@ -625,7 +703,7 @@ def cmd_models(args) -> int:
             print(getattr(err, "friendly", str(err)), file=sys.stderr)
             failed = 1
             continue
-        size = embeddings.folder_size(folder) / 1e6
+        size = embeddings.model_size(name) / 1e6
         print(ui.green(f"✓ Saved {m.repo} to {folder} ({size:.0f} MB). Checks use it from "
                        "there, with no network."))
     return failed
@@ -701,7 +779,7 @@ def build_parser() -> argparse.ArgumentParser:
     roots_args(sp)
     sp.set_defaults(func=cmd_live)
 
-    sp = sub.add_parser("models", help="download the local models the retrieval modules use (once)")
+    sp = sub.add_parser("models", help="download the local models the modules from 31 on use (once)")
     sp.add_argument("modules", nargs="*", help="module names or numbers (default: the started ones)")
     sp.add_argument("--all", action="store_true", help="every model the course uses")
     sp.add_argument("--needed", action="store_true", help=argparse.SUPPRESS)

@@ -38,6 +38,7 @@ class Provider(ThreadingHTTPServer):
 
     `seen` keeps the headers and paths it received. With `gate` set, a stream pauses after its
     first event until the gate opens, so a test can prove events pass through as they arrive.
+    A request for the model `slow-model` waits until `release` is set, like a model still loading.
     """
 
     daemon_threads = True
@@ -46,6 +47,7 @@ class Provider(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), ProviderHandler)
         self.seen: list[dict] = []
         self.gate = gate
+        self.release = threading.Event()
 
     @property
     def base_url(self) -> str:
@@ -58,6 +60,8 @@ class ProviderHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.seen.append({"path": self.path, "headers": dict(self.headers.items())})
+        if body.get("model") == "slow-model":
+            self.server.release.wait(10)
         auth = self.headers.get("Authorization") or self.headers.get("x-api-key") or ""
         if "wrong" in auth:
             return self.send_json(401, {"error": {
@@ -361,6 +365,32 @@ def test_other_refusals(tmp_path, provider):
     assert (crashing / "work" / SLUG / "live_run.json").exists()
 
 
+TIMES_OUT = '''
+import json, os, urllib.request
+
+req = urllib.request.Request(os.environ["LLM_BASE_URL"] + "/chat/completions", method="POST",
+                             data=json.dumps({"model": os.environ["LLM_MODEL"], "messages": []}).encode(),
+                             headers={"Content-Type": "application/json"})
+urllib.request.urlopen(req, timeout=0.5)
+'''
+
+
+def test_a_request_that_gets_no_answer_in_time_is_not_called_missing(tmp_path, provider):
+    """A program that gave up waiting (a cold local model) did call the model: say so."""
+    repo = make_repo(tmp_path, program=TIMES_OUT)
+    write_env(repo, provider.base_url, model="slow-model")
+    try:
+        r = course_live(repo)
+    finally:
+        provider.release.set()
+    assert r.returncode == 1, r.stderr
+    assert "TimeoutError" in r.stderr or "timed out" in r.stderr, r.stderr
+    assert "sent 1 request(s) to the model, but it stopped before any answer came back" in r.stderr
+    assert "Most often the request timed out" in r.stderr
+    assert "didn't call the model" not in r.stderr
+    assert not (repo / "work" / SLUG / "live_run.json").exists()
+
+
 def test_the_live_key_is_read_from_the_curriculum(tmp_path):
     repo = make_repo(tmp_path, live_command="uv run python work/llm-demo/helper.py")
     (module,) = load_curriculum(repo)
@@ -618,3 +648,195 @@ def test_expect_live_run_missing_names_the_modules_live_needs(learner, tmp_path)
     assert message.startswith(f"There's no work/{SLUG}/live_run.json yet"), message
     assert "LLM_API_KEY, LLM_MODEL and LLM_EMBED_MODEL, run" in message, message
     assert "ollama pull nomic-embed-text" in message, message
+
+
+# ---------------------------------------------------------------------------------------------
+# expect_gpu_run: module 43's QLoRA run on a free GPU, from the committed notebook and record
+
+GPU_SLUG = "llm-finetune"
+# The spike's run on Colab's free T4 (spikes/cpu-training/qlora-t4-results.json, 2026-12-19).
+SPIKE_LOSSES = [2.2031, 1.9012, 1.4951, 1.3079, 1.2276, 1.153, 1.2252, 1.1314, 1.1486, 1.2271,
+                1.1523, 1.0197, 0.9507, 1.0641, 0.8792, 0.9312, 0.8885, 1.1587, 0.9852, 0.9025,
+                0.9556, 0.8894]
+
+
+def gpu_record(**changes) -> dict:
+    from course.embeddings import load_finetune_questions
+
+    record = {
+        "gpu": "Tesla T4",
+        "model": "HuggingFaceTB/SmolLM2-1.7B",
+        "revision": "effd688a12921b4cc83e3312b6feb579f70f9c71",
+        "parameters": 1711376384,
+        "versions": {"torch": "2.14.1+cu130", "transformers": "5.27.1", "peft": "0.22.0",
+                     "trl": "1.20.0", "bitsandbytes": "0.51.0", "accelerate": "1.16.0"},
+        "steps": 110, "train_seconds": 133.4, "peak_gpu_gb": 2.02,
+        "loss_log": SPIKE_LOSSES,
+        "held_out_ids": [r["id"] for r in load_finetune_questions("held_out")],
+        "base": {"valid_json": 0.963, "lesson_accuracy": 0.11},
+        "tuned": {"valid_json": 0.991, "lesson_accuracy": 0.624},
+    }
+    record.update(changes)
+    return record
+
+
+def gpu_notebook(record: dict | None = None, outputs: bool = True) -> dict:
+    """A notebook whose outputs print what the record says, as the real one's cells do."""
+    r = record or gpu_record()
+
+    def cell(source, *text):
+        out = [{"output_type": "stream", "name": "stdout", "text": [t + "\n" for t in text]}]
+        return {"cell_type": "code", "execution_count": 1 if outputs else None,
+                "metadata": {}, "source": source, "outputs": out if outputs else []}
+
+    losses = [f"{{'loss': {x}, 'epoch': 0.1}}" for x in r["loss_log"]]
+    return {"nbformat": 4, "nbformat_minor": 5, "metadata": {}, "cells": [
+        {"cell_type": "markdown", "metadata": {}, "source": "# QLoRA on a free GPU"},
+        cell("import torch; print(torch.cuda.get_device_name())", r["gpu"]),
+        cell("trainer.train()", *losses,
+             f"{{'train_runtime': {r['train_seconds']}, 'train_steps': {r['steps']}}}"),
+        cell("score(base); score(tuned)",
+             f"base: valid JSON {r['base']['valid_json']:.1%}, right lesson {r['base']['lesson_accuracy']:.1%}",
+             f"tuned: valid JSON {r['tuned']['valid_json']:.1%}, right lesson {r['tuned']['lesson_accuracy']:.1%}"),
+        cell("save the record", json.dumps(r)[:200]),
+    ]}
+
+
+@pytest.fixture
+def gpu_learner(learner):
+    (learner / "work" / GPU_SLUG).mkdir()
+    return learner
+
+
+def commit_gpu_run(repo: Path, record: dict | str | None = None,
+                   notebook: dict | str | None = None) -> None:
+    folder = repo / "work" / GPU_SLUG
+    record = gpu_record() if record is None else record
+    notebook = gpu_notebook(record if isinstance(record, dict) else None) if notebook is None else notebook
+    (folder / "gpu_run.json").write_text(record if isinstance(record, str) else json.dumps(record))
+    (folder / "qlora.ipynb").write_text(notebook if isinstance(notebook, str) else json.dumps(notebook))
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "GPU run")
+
+
+def gpu_failure(**kwargs) -> FriendlyFailure:
+    from course.testing import expect_gpu_run
+
+    with pytest.raises(FriendlyFailure) as caught:
+        expect_gpu_run(GPU_SLUG, **kwargs)
+    return caught.value
+
+
+def test_expect_gpu_run_passes_the_spikes_run_and_returns_the_record(gpu_learner):
+    from course.testing import expect_gpu_run
+
+    commit_gpu_run(gpu_learner)
+    record = expect_gpu_run(GPU_SLUG, models=["HuggingFaceTB/SmolLM2-1.7B"])
+    assert record["tuned"]["lesson_accuracy"] == 0.624 and len(record["held_out_ids"]) == 87
+    # A P100 on Kaggle, accuracies printed as plain fractions, a margin it still clears.
+    p100 = gpu_record(gpu="Tesla P100-PCIE-16GB")
+    nb = gpu_notebook(p100)
+    nb["cells"][3]["outputs"][0]["text"] = ["base 0.11\n", "tuned 0.624\n"]
+    commit_gpu_run(gpu_learner, p100, nb)
+    assert expect_gpu_run(GPU_SLUG, margin=0.4)["gpu"] == "Tesla P100-PCIE-16GB"
+
+
+def test_expect_gpu_run_names_the_missing_files(gpu_learner):
+    error = gpu_failure(see="lesson.md#task-6-qlora-on-a-free-gpu")
+    assert "There's no work/llm-finetune/qlora.ipynb and no work/llm-finetune/gpu_run.json" in error.friendly
+    assert "Colab or Kaggle" in error.friendly and error.see == "lesson.md#task-6-qlora-on-a-free-gpu"
+    folder = gpu_learner / "work" / GPU_SLUG
+    (folder / "gpu_run.json").write_text(json.dumps(gpu_record()))
+    (folder / "qlora.ipynb").write_text(json.dumps(gpu_notebook()))
+    error = gpu_failure(see={"files": "lesson.md#hand-it-in"})
+    assert "isn't committed yet" in error.friendly and "git add" in error.friendly
+    assert error.see == "lesson.md#hand-it-in"
+
+
+def test_expect_gpu_run_needs_a_notebook_that_ran(gpu_learner):
+    commit_gpu_run(gpu_learner, notebook=gpu_notebook(outputs=False))
+    error = gpu_failure(see={"run": "lesson.md#run-every-cell"})
+    assert "has no outputs, so it was never run" in error.friendly
+    assert error.see == "lesson.md#run-every-cell"
+    commit_gpu_run(gpu_learner, notebook="not a notebook")
+    assert "isn't a notebook file" in gpu_failure().friendly
+
+
+@pytest.mark.parametrize("record,words", [
+    ("{broken", "isn't the record the notebook's last cell writes"),
+    ({"gpu": "Tesla T4"}, "missing or wrong: model, revision"),
+    (gpu_record(steps="110"), "missing or wrong: steps"),
+    (gpu_record(tuned={"valid_json": 0.99}), "isn't the record"),
+    (gpu_record(loss_log=[1.0, "x"]), "isn't the record"),
+])
+def test_expect_gpu_run_refuses_a_record_it_cant_read(gpu_learner, record, words):
+    commit_gpu_run(gpu_learner, record, gpu_notebook())
+    assert words in gpu_failure().friendly
+
+
+@pytest.mark.parametrize("gpu", ["cpu", "MPS", "Apple M3 Max", "", "TPU v2"])
+def test_expect_gpu_run_needs_a_cuda_gpu(gpu_learner, gpu):
+    commit_gpu_run(gpu_learner, gpu_record(gpu=gpu))
+    error = gpu_failure(see={"gpu": "lesson.md#choose-a-gpu"})
+    assert "isn't an NVIDIA GPU" in error.friendly and "T4 GPU" in error.friendly
+    assert error.see == "lesson.md#choose-a-gpu"
+
+
+def test_expect_gpu_run_checks_the_models_size_and_name(gpu_learner):
+    commit_gpu_run(gpu_learner, gpu_record(model="HuggingFaceTB/SmolLM2-360M", parameters=361821120))
+    assert "0.36 billion parameters" in gpu_failure().friendly
+    commit_gpu_run(gpu_learner, gpu_record(parameters=7_241_732_096))
+    assert "7.24 billion" in gpu_failure().friendly
+    commit_gpu_run(gpu_learner)
+    message = gpu_failure(models=["Qwen/Qwen3-1.7B"]).friendly
+    assert "fine-tuned HuggingFaceTB/SmolLM2-1.7B, and this task uses Qwen/Qwen3-1.7B" in message
+
+
+def test_expect_gpu_run_needs_a_loss_that_falls_by_windowed_means(gpu_learner):
+    commit_gpu_run(gpu_learner, gpu_record(loss_log=SPIKE_LOSSES[:6]))
+    assert "logged 6 loss value(s)" in gpu_failure().friendly
+    flat = [1.5, 1.4, 1.6, 1.5, 1.4, 1.6, 1.5, 1.4, 1.6, 1.5, 1.4, 1.6]
+    commit_gpu_run(gpu_learner, gpu_record(loss_log=flat))
+    assert "didn't fall" in gpu_failure(see={"loss": "lesson.md#loss"}).friendly
+    # Last below first, but the windows overlap the noise: first-vs-last would wrongly pass.
+    noisy = [1.5, 1.6, 1.4, 1.5, 1.6, 1.4, 1.5, 1.6, 1.4, 1.5, 1.6, 1.3]
+    commit_gpu_run(gpu_learner, gpu_record(loss_log=noisy))
+    assert "didn't fall" in gpu_failure().friendly
+
+
+def test_expect_gpu_run_needs_the_held_out_split(gpu_learner):
+    ids = gpu_record()["held_out_ids"]
+    commit_gpu_run(gpu_learner, gpu_record(held_out_ids=ids[:64]))
+    message = gpu_failure(see={"held_out": "lesson.md#held-out"}).friendly
+    assert "23 held-out questions are missing" in message
+    from course.embeddings import load_finetune_questions
+
+    trained = load_finetune_questions("train")[0]["id"]
+    commit_gpu_run(gpu_learner, gpu_record(held_out_ids=[*ids[1:], trained]))
+    message = gpu_failure().friendly
+    assert f"1 aren't held-out questions (e.g. {trained})" in message
+    assert f"1 held-out questions are missing (e.g. {ids[0]})" in message
+    commit_gpu_run(gpu_learner, gpu_record(held_out_ids=[*ids, ids[0]]))
+    assert "some ids appear twice" in gpu_failure().friendly
+
+
+def test_expect_gpu_run_needs_tuned_to_beat_base_by_the_margin(gpu_learner):
+    commit_gpu_run(gpu_learner, gpu_record(tuned={"valid_json": 0.99, "lesson_accuracy": 0.18}))
+    message = gpu_failure(see={"scores": "lesson.md#base-vs-tuned"}).friendly
+    assert "18% of the time, against 11% for the base model" in message
+    assert "at least 10 points" in message
+    commit_gpu_run(gpu_learner)
+    assert "at least 60 points" in gpu_failure(margin=0.6).friendly
+
+
+def test_expect_gpu_run_refuses_a_record_its_notebook_never_printed(gpu_learner):
+    """A record typed by hand (or from another run) doesn't match the notebook's outputs."""
+    commit_gpu_run(gpu_learner, gpu_record(tuned={"valid_json": 0.99, "lesson_accuracy": 0.81}),
+                   gpu_notebook())
+    message = gpu_failure(see={"numbers": "lesson.md#the-record"}).friendly
+    assert "never print tuned lesson_accuracy" in message and "base" not in message.split("print")[1]
+    commit_gpu_run(gpu_learner, gpu_record(gpu="NVIDIA A100-SXM4-40GB"), gpu_notebook())
+    assert "the GPU's name (NVIDIA A100-SXM4-40GB)" in gpu_failure().friendly
+    commit_gpu_run(gpu_learner, gpu_record(train_seconds=61.0, steps=300), gpu_notebook())
+    message = gpu_failure().friendly
+    assert "steps, train_seconds" in message
