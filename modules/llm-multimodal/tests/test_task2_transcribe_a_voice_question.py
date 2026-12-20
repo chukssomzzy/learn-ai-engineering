@@ -100,7 +100,7 @@ def test_transcribe_hears_the_question():
            "segments' text.", see=WHISPER)
     if timer.called is not None and timer.last is not None:
         least = timer.last - timer.called
-        expect(took >= least - 0.01,
+        expect(took >= least - 0.1,  # room for a clock rounded to 1 place
                f"transcribe()'s \"took\" is {took} s, but Whisper worked for at least "
                f"{least:.2f} s here. segments is a generator: Whisper does its work while you loop "
                "over it. Stop the clock after the line that joins the segments' text, not right "
