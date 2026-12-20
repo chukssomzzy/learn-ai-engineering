@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.16.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.15.0...v0.16.0) (2026-12-20)
+
+
+### Features
+
+* **llm-open-models:** module 40, Open models: pick a model on the Hub, run it with Ollama, measure three quantisations ([#81](https://github.com/chukssomzzy/learn-ai-engineering/issues/81)) ([0f1775a](https://github.com/chukssomzzy/learn-ai-engineering/commit/0f1775a2d62bf650077e61b25ff1e1e9c1022ccd))
+* **llm-training-basics:** module 41, Training basics: train a tiny lesson finder in PyTorch ([#82](https://github.com/chukssomzzy/learn-ai-engineering/issues/82)) ([64156fc](https://github.com/chukssomzzy/learn-ai-engineering/commit/64156fcec3e09d2e31cc86c617f57f2de0265fd7))
+* shared infrastructure for modules 40-44 (SmolLM2, Whisper, local voice, fine-tuning dataset, multimodal and Ollama fakes, GPU-run check) ([#80](https://github.com/chukssomzzy/learn-ai-engineering/issues/80)) ([a46fcdb](https://github.com/chukssomzzy/learn-ai-engineering/commit/a46fcdb876738cab5563e916cbf77d160dbe3f36))
+
 ## [0.15.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.14.0...v0.15.0) (2026-12-19)
 
 
