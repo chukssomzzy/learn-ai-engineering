@@ -247,6 +247,8 @@ out["drop1"] = str(drop_reason({"question": "help", "lesson": "python-errors"}))
 out["drop2"] = str(drop_reason({"question": "How do I undo a commit?", "lesson": "Git-Undo"}))
 out["drop3"] = str(drop_reason({"question": "<p>What is a tuple?</p>", "lesson": "python-dicts"}))
 out["drop4"] = str(drop_reason({"question": "What does HEAD@{5} mean?", "lesson": "git-undo"}))
+out["drop5"] = str(drop_reason({"question": "Why does 2**10 give 1024?", "lesson": "python-functions"}))
+out["drop6"] = str(drop_reason({"question": "I'm Sam Lee, 12 Mill Road, Leeds: how do I undo a commit?", "lesson": "git-undo"}))
 raw = load_jsonl(RAW)
 out["raw0"] = repr(raw[0])
 held_out = load_held_out()
@@ -310,8 +312,8 @@ def examples(tmp_path_factory):
 def test_lesson_examples_are_what_the_reference_gives(examples):
     out = examples
     lines = {line.strip() for line in LESSON.splitlines()}  # some examples sit in a list item
-    for key in ("norm1", "norm2", "drop1", "drop2", "drop3", "drop4", "raw0", "sizes", "clean",
-                "dropped", "split", "val_lessons", "weakest", "examples", "items", "filter",
+    for key in ("norm1", "norm2", "drop1", "drop2", "drop3", "drop4", "drop5", "drop6", "raw0",
+                "sizes", "clean", "dropped", "split", "val_lessons", "weakest", "examples", "items", "filter",
                 "generate", "example", "tokens"):
         assert out[key] in lines, (key, out[key])
     assert f"longest example is {out['longest']} tokens" in LESSON, out["longest"]
@@ -393,6 +395,25 @@ def test_each_task_version_passes_its_own_task(learner):
     assert "There's no work/llm-finetune-data/live_run.json yet" in r.stdout, r.stdout
 
 
+def test_task1_takes_sound_reasons_in_any_words(learner):
+    """Task 1 grades the choices; a reason only needs 6+ words and to differ from the others.
+    These two reasons were once rejected for missing a keyword."""
+    decisions = '''def decisions():
+    return {
+        "c1": {"choice": "rag",
+               "reason": "The lessons are modified frequently, so give them to it."},
+        "c2": {"choice": "fine-tune",
+               "reason": "Training on the 348 questions teaches the model the output shape much "
+                         "better than a prompt."},
+        "c3": {"choice": "prompting", "reason": "Nobody asked the bot for shorter replies yet."},
+    }
+'''
+    start(learner, SLUG)
+    sol.write_only(learner, **dict(sol.upto(1), decisions=decisions))
+    r = check(learner)
+    assert f"✓ Task 1: {TITLES[0]}" in r.stdout, r.stdout
+
+
 def test_a_tracked_env_file_fails_task_4(learner):
     start(learner, SLUG)
     sol.write_only(learner, **sol.upto(4))
@@ -434,6 +455,13 @@ MISTAKES = {
                                '"reason": "Length and style are easy to ask for: try a clear instruction in the "\n'
                                '                         "system prompt first, before any training."',
                                '"reason": "Prompt it."'), ("6 words or more",)),
+    "same_reason": (with_code(T1, "decisions",
+                              '"reason": "Length and style are easy to ask for: try a clear instruction in the "\n'
+                              '                         "system prompt first, before any training."',
+                              '"reason": "A narrow task with a fixed JSON format, run thousands of times on a "\n'
+                              '                         "small, cheap model, and 348 labelled examples to train on. Prompting "\n'
+                              '                         "only gets 1 in 4 right."'),
+                    ("The reasons for c2 and c3 are the same text",)),
     # Task 2
     "keeps_punctuation": (with_code(T2, "normalise", "if ch.isalnum() or ch.isspace()", "if True"),
                           ("the punctuation is still there",)),

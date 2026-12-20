@@ -126,7 +126,11 @@ question, and give it to the model with the question. Choose it when:
   fine-tuned model can't say where it learned something, so you can't check
   it.
 - **There are too many facts to learn.** A few hundred examples teach a
-  skill, not a library.
+  skill, not a library. Pasting every fact into the prompt doesn't scale
+  either: it works for a page or two, but for a whole course every question
+  pays for all of the text, in tokens and time, and a model finds the one
+  fact it needs less reliably in a long prompt than in the few passages RAG
+  picks.
 
 The two work together, too: a model fine-tuned to answer in your format,
 given retrieved text to answer from.
@@ -169,6 +173,10 @@ Your project doesn't start from this tidy file. It starts from `raw.jsonl`,
 in your module folder: 593 rows built from the 348 train questions with the
 problems real data has. Data collected from a forum, a support inbox or a
 chat log looks like this:
+
+(The `>>>` examples in this reading show the finished functions at Python's
+prompt. You'll open that prompt with your own `prepare.py` loaded, and try
+each one, as you write it: see *Try your function*.)
 
 ```python
 >>> raw = load_jsonl(RAW)
@@ -216,8 +224,8 @@ Some rows can be judged alone, without looking at any other row:
 
 `MARKUP` and `PERSONAL` are **regular expressions**: small patterns for text,
 from Python's `re` module. You don't need to write any: use the two ready-made
-ones. They're careful not to catch real questions: Git's `<<<<<<<` conflict
-markers, Python's `>>>` prompt and `HEAD@{5}` are all fine.
+ones. They're tuned to this dataset: Git's `<<<<<<<` conflict markers,
+Python's `>>>` prompt and `HEAD@{5}` are all fine.
 
 ```python
 >>> print(drop_reason({"question": "help", "lesson": "python-errors"}))
@@ -232,6 +240,26 @@ None
 
 `print()` shows `None`: at the prompt, a function that gives back `None`
 shows nothing at all.
+
+Tuned to this dataset means they can go wrong on others. On code-heavy
+questions they catch things that aren't markup or personal data (a **false
+positive**): `**` is Python's power operator, `<class 'int'>` looks like an
+HTML tag, and `git@github.com:sam/notes.git` looks like an email address. And
+they miss personal data that isn't an email or a phone number (a **miss**),
+like a name and a street address:
+
+```python
+>>> print(drop_reason({"question": "Why does 2**10 give 1024?", "lesson": "python-functions"}))
+markup
+>>> print(drop_reason({"question": "I'm Sam Lee, 12 Mill Road, Leeds: how do I undo a commit?", "lesson": "git-undo"}))
+None
+```
+
+Here, with plenty of rows, dropping a flagged row is cheap. When every row
+counts, **redact** instead: replace what the pattern found with a
+placeholder, like `[EMAIL]`, and keep the row. Either way, a regex is only a
+first pass. Real projects check a sample by hand, and use a tool built for
+finding personal data, which also knows names and addresses.
 
 ### Duplicates: exact, normalised and near
 
@@ -361,6 +389,15 @@ Validation holds only **real** questions. Examples a model writes go to train
 only: validation should measure the model on the kind of question real
 learners ask.
 
+That's why the pipeline runs in this order: **clean, then split, then
+generate**. Cleaning first means duplicates can't land on both sides of the
+split. Splitting before generating means the generated questions can only go
+to train, and the filters can check them against validation too.
+
+32 rows is a small validation set: one question more or less right moves its
+score by 3 points. Read small changes in it as noise, and compare runs on
+the same split.
+
 ## Synthetic data
 
 **Synthetic data** is training data a model writes. It's cheap, and it fills
@@ -372,7 +409,9 @@ The recipe:
 
 1. Find the **weakest** lessons: the ones with the fewest train rows.
 2. For each, show a model a few real questions of that lesson (the
-   **seeds**), and ask for new ones, as JSON.
+   **seeds**), and ask for new ones, as JSON. (These seed questions,
+   `SEEDS` of them, have nothing to do with `SEED`, the random seed of the
+   split.)
 3. **Filter** everything it sends back. Keep only what passes every check.
 
 ### Filtering what the model wrote
@@ -583,7 +622,8 @@ another terminal, maybe one you started for an earlier module. The message
 says which module it serves, and so does the first line in that terminal:
 
 - **`llm-finetune-data`**: it's this module's. Use that one.
-- **Another module** (like `llm-evals`): its recorded replies are for that
+- **Another module** (most often `llm-training-basics`, from *Training
+  basics*, the module before): its recorded replies are for that
   module, so your requests would get answers that don't fit. Click in its
   terminal, press **Ctrl+C**, and run the command above again.
 - If you can't find it, run this one on another port:
@@ -745,10 +785,15 @@ models do: pick one from
 [openrouter.ai/models?supported_parameters=structured_outputs](https://openrouter.ai/models?supported_parameters=structured_outputs).
 
 A real key is a secret: it stays in `.env`, which Git ignores. Never paste it
-into your code, a commit, or a chat. If a key ever gets committed, delete it
-from the file and commit, and treat the key as leaked even if you never
-pushed: the old commit still holds it, in your Git history. Delete it on the
-provider's website, and make a new one.
+into your code, a commit, or a chat. If a key ever gets committed, treat it
+as leaked even if you never pushed: the old commit still holds it, in your
+Git history. So first delete the key on the provider's website and make a
+new one, then take it out of the file and commit.
+
+What you send a free tier may not stay private: some providers, Google's
+Gemini API among them, may use what free-tier users send to improve their
+models. Send a free tier only data you'd be happy to share, like this
+module's practice questions, never your users' messages.
 
 ## Your project
 
@@ -823,7 +868,15 @@ training). Read *Fine-tune, RAG or a better prompt?* first.
    ```
 
    In each reason, say what in the case decides it: someone reading your
-   choice later should understand why.
+   choice later should understand why. For a plan to give a support bot the
+   team's tone, "Fine-tuning works best for this one" is a poor reason, and
+   "Tone is a style, and the team has 2,000 replies written in it to train
+   on" is a good one: it names the facts that decide.
+
+   The check grades your **choices**. It doesn't judge your wording, so
+   there's no list of words to hit. It asks only two things of the reasons:
+   each is **6 words or more**, and the three are **different** texts, one
+   for each case.
 2. Run `uv run python work/llm-finetune-data/prepare.py`: its first line shows
    your three choices. Then check.
 
@@ -1037,7 +1090,12 @@ often do: `parse_questions` removes it.
      `except ValueError:` counting `"not_json"` once and going on to the next
      lesson with `continue`;
    - `new, why = filter_generated(items, lesson, known, held_out)`; add `new`
-     to `kept`, and each count in `why` to `dropped`.
+     to `kept` (`kept += new`), and each count in `why` to `dropped`:
+
+     ```python
+     for reason, count in why.items():
+         dropped[reason] = dropped.get(reason, 0) + count
+     ```
 
    `return kept, dropped`.
 6. Try the examples above, then run `prepare.py` with the fake model running:
@@ -1074,7 +1132,7 @@ git push
    `with open(path, "w", encoding="utf-8") as f:`, and write each row as one
    line, `f.write(json.dumps(row, ensure_ascii=False) + "\n")`.
    (`ensure_ascii=False` writes a character like `✓` as itself, not as
-   `✓`; both are valid JSON.)
+   `\u2713`; both are valid JSON.)
 3. With the fake model running, run the whole pipeline:
 
    ```bash
@@ -1143,10 +1201,13 @@ checks of Task 5 still match.
    `curriculum.toml` (not the one in `work/llm-finetune-data/`: that one
    stays on the fake model). If you made it in an earlier module, it's already
    there. If not, make it by copying the example, and check that Git ignores
-   it **before** your key goes in. In the course folder:
+   it **before** your key goes in. The command starts with
+   `[ -f .env ] ||`, "unless `.env` is already there": it copies only when
+   there's no file yet, so a key you saved in an earlier module is never
+   overwritten. In the course folder:
 
    ```bash
-   cp work/llm-finetune-data/.env.example .env
+   [ -f .env ] || cp work/llm-finetune-data/.env.example .env
    git check-ignore -v .env
    ```
 
@@ -1155,9 +1216,10 @@ checks of Task 5 still match.
    ```
 
    If it prints nothing, put the line `.env` back in the `.gitignore` at the
-   top of the course folder, and run it again. Now open the new `.env` in the
-   editor and replace its three lines with your provider's, with your own key
-   in place of `paste-your-key-here`. For Gemini:
+   top of the course folder, and run it again. Now open that `.env` in the
+   editor. If it already holds your provider's three lines and your key,
+   leave it as it is. If not, replace its three lines with your provider's,
+   with your own key in place of `paste-your-key-here`. For Gemini:
 
    ```
    LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/

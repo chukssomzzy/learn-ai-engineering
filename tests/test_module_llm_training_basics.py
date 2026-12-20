@@ -415,6 +415,16 @@ def test_a_tracked_env_file_fails_task_1(learner):
 C = sol.CODE
 T1 = sol.upto(1)
 
+
+def test_a_variable_named_linear_passes_task_1(learner):
+    """Only PyTorch's own linear layer is refused, not a local variable that shares its name."""
+    start(learner, SLUG)
+    by_hand = swap(C["linear_by_hand"], "return x @ weight.T + bias",
+                   "linear = x @ weight.T + bias\n    return linear")
+    sol.write_mistake(learner, 1, linear_by_hand=by_hand)
+    r = check(learner)
+    assert "✓ Task 1: Tensors" in r.stdout, r.stdout
+
 # Each entry: (the task the train.py is written up to, its parts swapped in, message(s) that must
 # show). Tasks 1 to 3 run without --final, so they stay quick.
 MISTAKES = {

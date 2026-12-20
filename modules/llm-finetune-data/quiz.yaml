@@ -5,10 +5,10 @@ questions:
   prompt: A help bot must answer questions with the facts in the course's lessons, which are
     edited every week, and say which lesson each answer came from. What fits best?
   options:
-    a: Fine-tune a small model on question and answer pairs, so it knows the answers
-    b: RAG, so the model reads this week's lesson text for each question and can cite it
-    c: A longer system prompt with every lesson's facts written into it
-    d: Fine-tune once a year, when the lessons are most stable
+    a: Fine-tune a small model on question and answer pairs, so it knows every answer by heart
+    b: "RAG: fetch this week's lesson text for each question, and cite the lesson it came from"
+    c: Paste every lesson's facts into the system prompt, and rewrite that prompt every week
+    d: Fine-tune once a year, in the week the lessons change least, then leave the model alone
   see: lesson.md#when-rag-is-better
   salt: 44833e5e
   answers:
@@ -19,9 +19,9 @@ questions:
     the lesson and a one-sentence answer?
   options:
     a: It learned the answers' format, and made the facts up
-    b: It learned every answer word for word
-    c: It stopped writing JSON at all
-    d: It refused to answer questions it hadn't seen
+    b: It learned every answer word for word, facts included
+    c: It stopped writing JSON and replied in plain sentences
+    d: It refused to answer any question it hadn't trained on
   see: lesson.md#what-fine-tuning-changes
   salt: 2b47f745
   answers:
@@ -38,11 +38,10 @@ questions:
   type: choice
   prompt: Why does leakage (test questions in the training data) matter?
   options:
-    a: It makes training slower
-    b: The model then can't learn the other questions
-    c: The model gets those test questions right from memory, so its test score is higher than
-      what it will really do on new questions
-    d: It breaks the JSON format of the training file
+    a: Training takes longer, because those questions are learned twice over
+    b: The model then stops learning the other questions in the training set
+    c: It gets those questions right from memory, so its test score flatters it
+    d: The training file stops being valid JSON Lines, so the training run won't start
   see: lesson.md#leakage
   salt: 983c4560
   answers:
@@ -51,11 +50,10 @@ questions:
   type: choice
   prompt: What does a stratified train/validation split do?
   options:
-    a: It puts the hardest questions in validation
-    b: It sorts the rows by length before cutting
-    c: It uses a new random seed for every lesson
-    d: It gives the same share of each lesson's rows to validation, so validation has every
-      lesson in the same proportions as train
+    a: It puts the hardest questions of each lesson in validation, so the validation score is strict
+    b: It sorts the rows by length before the cut, so both sets get short and long ones
+    c: It shuffles with a new random seed for each lesson, so no two lessons match
+    d: It gives each lesson the same share of validation, so all lessons are in proportion
   see: lesson.md#splits-train-validation-and-held-out
   salt: 6c2209f9
   answers:
@@ -65,11 +63,11 @@ questions:
   prompt: Which of these are risks of synthetic data (training data a model writes), as the
     lesson describes them?
   options:
-    a: "It's narrow, with questions like the seeds, in the generating model's favourite words"
+    a: "It's narrow: questions like the seeds, in the generating model's favourite words"
     b: A wrong label the model is sure of passes every filter, and gets learned
-    c: The generating model's terms may restrict training on its output
-    d: json.loads can never read a model's reply
-    e: It always contains your held-out questions
+    c: The generating model's terms may restrict training a model on its output
+    d: The training file grows too big for a free GPU to load it all into its memory at once
+    e: A model trained on it replies more slowly than a model trained only on real data
   see: lesson.md#the-risks
   salt: 2585e6e2
   answers:
@@ -79,11 +77,10 @@ questions:
   prompt: Why must a fine-tuned model be used with exactly the same prompt format it was
     trained with?
   options:
-    a: Because the training file is only valid JSON in that format
-    b: It has learned one pattern of text; asked in other words or through another template,
-      it's back to guessing
-    c: Because providers refuse requests in any other format
-    d: It doesn't matter, as long as the question is the same
+    a: The training file is only valid JSON when every prompt follows that one format
+    b: It learned one pattern of text, so in other words or another template, it guesses
+    c: Providers' APIs refuse to run a fine-tuned model on prompts written in any other format
+    d: It doesn't matter, as long as the question is the same, so is the answer
   see: lesson.md#the-same-format-in-training-and-use
   salt: 79d4b8df
   answers:
@@ -92,10 +89,10 @@ questions:
   type: choice
   prompt: In this module's pipeline, where do the questions a model writes go?
   options:
-    a: Into train only, so that validation measures the model on real learners' questions
-    b: Into validation only, since the model never trained on them
-    c: Half into train and half into validation
-    d: Into the held-out set, to make it bigger
+    a: Into train only, so validation measures the model on real learners' questions
+    b: Into validation only, because the model has never been trained on them
+    c: Half into train and half into validation, so that both sets get some of them
+    d: Into the held-out set, so that the final score is measured on many more questions
   see: lesson.md#splits-train-validation-and-held-out
   salt: e8010da8
   answers:
