@@ -104,6 +104,10 @@ def test_the_min_score_comes_from_the_environment(assistant, monkeypatch):
         point_at(monkeypatch, llm, ASSISTANT_MIN_SCORE="0.55", LLM_EMBED_DIMENSIONS="768")
         settings = assistant.load_settings()
     assert settings["min_score"] == 0.55 and settings["embed_dimensions"] == 768
+    monkeypatch.setenv("ASSISTANT_MIN_SCORE", "high")
+    with pytest.raises(assistant.AssistantError) as caught:
+        assistant.load_settings()
+    assert "ASSISTANT_MIN_SCORE a number (like 0.7)" in str(caught.value)
 
 
 def test_the_cache_makes_a_second_build_embed_nothing(assistant, monkeypatch, capsys, tmp_path):

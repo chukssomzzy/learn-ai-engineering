@@ -638,7 +638,9 @@ Every LLM module has one REQUIRED task, the last required one ("Run it on a real
 runs the learner's own code against a real model: a hosted provider with their own free key
 (Gemini's free tier through its OpenAI-compatible endpoint, or OpenRouter's free models), or a
 local Ollama as the fallback. The code itself is still graded on the fake; the live task is
-graded only from the record the run leaves.
+graded only from the record the run leaves. Two modules have no `live` key and grade a different real run instead:
+module 43's GPU notebook ([`expect_gpu_run()`](#grading-the-gpu-run-expect_gpu_run-module-43))
+and module 50's deployment ([`expect_deploy_run()`](#grading-the-deployment-expect_deploy_run-module-50)).
 
 **Declaring it.** The module's entry in `curriculum.toml` gets a `live` key: the command to run,
 from the repo root.
@@ -1476,7 +1478,7 @@ decisions (2026-12-20) are in [CURRICULUM.md](CURRICULUM.md)'s open questions.
 
 ### The shared assistant: `tests/assistant_base/assistant.py`
 
-One file, about 290 lines, written for beginners like module 33's starter, which it grows from:
+One file, about 300 lines, written for beginners like module 33's starter, which it grows from:
 module 33's chunker (paragraphs packed into chunks of at most 800 characters, 256 chunks),
 system prompt, context format (`<chunk id="..." title="...">` blocks, then `Question: ...`) and
 citation format (`[git-undo#8]`). Its docstring starts `"""Given code: the course assistant.`
@@ -1607,7 +1609,7 @@ never touches embeddings); a reply that follows an instruction planted in a chun
 `server-common.cpp` (`server_slot_stats::to_json`), `server-task.cpp`, `server-context.cpp`.
 
 ```json
-{"server": "llama.cpp", "slots": 4, "model": "smollm2-360m-q4",
+{"server": "llama.cpp", "slots": 4, "model": "course-llama",
  "model_path": "/models/SmolLM2-360M-Instruct-Q4_K_M.gguf", "ctx_size": 8192, "loading": 2,
  "rules": [{"name": "answer", "reply": {"text": "Use git reflog.", "delay": 0.2, "chunk_delay": 0.03}}]}
 ```
@@ -1628,13 +1630,14 @@ never touches embeddings); a reply that follows an instruction planted in a chun
   `model_path` (default `/models/<model>.gguf`), `modalities`, `build_info`, `is_sleeping`.
 - **No key needed**, like `llama-server` without `--api-key`, unless the script sets `api_keys`
   (or the check passes `api_key=`).
-- **`slots`** (default unlimited): at most N requests generate at once; the rest queue for a
+- **`slots`** (default 1, like `--parallel 1`): at most N requests generate at once; the rest queue for a
   free slot (a semaphore around the reply's delay and generation), as `--parallel N` does. Time
   spent queueing isn't in the timings. Sending 1, 2, 4, 8 requests at once, throughput rises up
   to N, then flattens. Test it with small delays and margins, never exact times (CI runs four
   xdist workers): lower bounds are guaranteed, upper bounds must be generous.
-- **Never put the GGUF's name in `models`**: `fake_model_names()` would then treat the
-  learner's real llama.cpp run as fake (the same trap as `ollama_models`).
+- **Name the model `course-*`, never after the GGUF**, in `model` and in `models`:
+  `fake_model_names()` reads both (not `model_path`), and would treat the learner's real
+  llama.cpp run as fake if a real name were there (the same trap as `ollama_models`; tested).
 - `/health` and `/props` exist only in this mode; other scripts answer them 404.
 
 ### Grading the deployment: `expect_deploy_run()` (module 50)
@@ -1666,8 +1669,9 @@ they commit:
 }
 ```
 
-`when` is UTC with its timezone; `cold_start_seconds` how long the first `/health` took to
-answer 200; each request has `method`, `path`, `status`, `seconds`, `auth` (whether it sent the
+`when` is UTC with its timezone; `cold_start_seconds` how long the first `/health` 200 took to
+come, counting every attempt and the waits between them (so at least the `/health` requests'
+own seconds up to that 200); each request has `method`, `path`, `status`, `seconds`, `auth` (whether it sent the
 key) and the response `headers` worth keeping, names in lower case (`content-type`,
 `www-authenticate`, `retry-after`, `rndr-id`, `x-render-origin-server`, ...), never the key.
 Extra keys are allowed.
@@ -1697,13 +1701,18 @@ anchor, or a dict per check: `files`, `record`, `url`, `health`, `auth`, `ask`, 
   HEAD (`git cat-file -e <sha>^{commit}` and `git merge-base --is-ancestor <sha> HEAD`); `dev`
   gets its own message, pointing to `RENDER_GIT_COMMIT`. Learners' CI checks out with
   `fetch-depth: 0`, so the history is there;
-- `when` has no timezone, or is earlier than that commit's date;
+- `when` has no timezone, is earlier than that commit's date, or is more than an hour after the
+  commit that saved the record;
+- `cold_start_seconds` is shorter than the `/health` requests up to the first 200 took, or
+  `ask.status` isn't 200 (cross-checks against the request list);
 - `require_header` is given and no response carried it. **Off by default**: Render documents
   `Rndr-Id` (<https://render.com/docs/logging>) but whether free services send it is
   unconfirmed, and `x-render-origin-server` is undocumented. The record keeps the headers, so
   once the owner's real deploy shows what free services send, module 50 can turn it on.
 
-It returns the record.
+It returns the record. Until a Render header can be required, a careful forgery (a consistent
+record typed by hand, citing real chunks and a real commit) still passes: the checks stop
+careless or copied records, not a determined learner.
 
 **Cold starts.** A free Render service sleeps after 15 minutes without traffic and takes about a
 minute to wake; Neon also scales to zero (after 5 minutes; it wakes in a few hundred
@@ -1730,6 +1739,12 @@ doubling to 15 s) for the first `/health` 200, and records how long that took.
   secret is needed. Deploy hooks (<https://render.com/docs/deploy-hooks>), a secret URL that
   triggers a deploy, get one paragraph as the alternative. Neither feature lists a free-plan
   restriction; that they work on free is inferred, and the owner's real deploy will confirm.
+  **Open for module 50:** `checksPass` waits for every check on the commit, the course's own
+  `check.yml` included, and `course ci` exits non-zero while any started module has a failing
+  task. Module 50's own task 5 fails until `deploy_run.json` is committed, which needs a deploy
+  first, so with `checksPass` Render would never deploy a learner mid-module. Module 50 must
+  settle this (for example the deploy hook from its own workflow, or `commit`), and the owner
+  decides.
 - **Accounts**: Render signs in with GitHub. Render's own article says no card is needed; some
   forum reports say a card prompt appears. Lessons say both.
 - **Neon Free** (<https://neon.com/pricing>, <https://neon.com/docs/introduction/plans>):
@@ -1785,12 +1800,13 @@ In the default `llm` group (locked 2026-12-20): `fastapi>=0.168.3` (for `fastapi
 `uvicorn>=0.58.0`, and `opentelemetry-api`, `opentelemetry-sdk` and
 `opentelemetry-exporter-otlp-proto-http`, each `>=1.46.2`. uvicorn 0.58.0, starlette 1.10.0,
 `opentelemetry-api` and `sse-starlette` 4.0.1 were already in the lock through `mcp` (and
-FastAPI itself now depends on `opentelemetry-api`). New in the lock: fastapi, opentelemetry-sdk,
-opentelemetry-semantic-conventions 0.67b2, the OTLP/HTTP exporter and its parts
-(opentelemetry-proto, -exporter-otlp-proto-common, -exporter-otlp-common,
--exporter-http-transport), protobuf 7.37.1 and googleapis-common-protos 1.76.0: about 1.1 MB to
-download and 5.6 MB installed (fastapi 1.1 MB, opentelemetry 2.5 MB, protobuf and the Google
-protos 2.1 MB). `opentelemetry-proto`'s classes let module 45's checks run a tiny OTLP receiver
+FastAPI itself now depends on `opentelemetry-api`). Nine packages are new in the lock: fastapi,
+opentelemetry-sdk, opentelemetry-semantic-conventions 0.67b2, the OTLP/HTTP exporter and its
+parts (opentelemetry-proto, -exporter-otlp-proto-common, -exporter-otlp-common,
+-exporter-http-transport) and googleapis-common-protos 1.76.0, about 0.98 MB of wheels;
+protobuf 7.37.1 was already locked but now joins a default install (0.36 MB on Linux x86-64),
+1.3 MB to download in all. Installed: about 5.6 MB (fastapi 1.1 MB, opentelemetry 2.5 MB,
+protobuf and the Google protos 2.1 MB). `opentelemetry-proto`'s classes let module 45's checks run a tiny OTLP receiver
 (stdlib HTTP) with no Docker.
 
 Not added: `arize-phoenix` (Phoenix runs as a container), `arize-phoenix-otel` (plain
@@ -1813,8 +1829,9 @@ Compressed size is the sum of the platform manifest's layers.
 | pgvector (50, local Compose) | `pgvector/pgvector:pg17` (module 32's tag) | `sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061` | 172 MB | 171 MB |
 
 - Phoenix's OTLP/HTTP and UI share port 6006; gRPC is 4317.
-- llama.cpp's image listens on 8080 in its docs' Compose example (`LLAMA_ARG_PORT: 8080`); the
-  binary's own default port is now 9931. `course live` accepts
+- llama.cpp's image listens on 8080: its config sets `LLAMA_ARG_HOST=0.0.0.0` and
+  `LLAMA_ARG_PORT=8080` (entrypoint `/app/llama-server`, no `HEALTHCHECK`; read from the
+  manifest's config), while the binary's own default port is now 9931. `course live` accepts
   `LLM_BASE_URL=http://localhost:8080/v1` (tested). `--parallel N` (`-np`) sets the slots.
 - **The GGUF** module 49 serves: `bartowski/SmolLM2-360M-Instruct-GGUF`, file
   `SmolLM2-360M-Instruct-Q4_K_M.gguf`, 270,590,880 bytes, SHA-256

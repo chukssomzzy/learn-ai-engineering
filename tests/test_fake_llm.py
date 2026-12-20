@@ -1470,18 +1470,18 @@ def test_embeddings_can_be_slow_or_fail_and_never_shift_chat_call_numbers():
         fine = embed_request(server, {"model": "course-embed", "input": ["a", "b"]})
         down = embed_request(server, {"model": "course-embed-backup", "input": ["a"]})
         first, chat_s = timed(lambda: chat(server, "hi"))  # chat call 1, after 4 embeddings calls
-        fast, fast_s = timed(lambda: embed_request(server, {"model": "course-embed", "input": ["c"]}))
+        fast, fast_s = timed(lambda: embed_request(server, {"model": "course-embed", "input": ["a"]}))
         rules = [r["rule"] for r in server.embedding_requests]
     assert slow.status_code == 200 and slow_s >= 0.38
     assert limited.status_code == 429 and limited.headers["Retry-After"] == "0"
     assert len(fine.json()["data"]) == 2
     assert down.status_code == 503 and down.json()["error"]["message"] == "Embeddings are down."
     assert content(first) == "first chat call" and chat_s >= 0.38  # the slow step is chat's
-    assert fast.status_code == 200 and fast_s < 0.38
+    assert fast.status_code == 200 and fast_s < slow_s - 0.2  # "a" is embedded already
     assert rules == ["slow-embeddings"] * 3 + ["backup-down", "slow-embeddings"]
 
 
-LLAMA = {"server": "llama.cpp", "slots": 2, "model": "smollm2-360m-q4",
+LLAMA = {"server": "llama.cpp", "slots": 2, "model": "course-llama",
          "model_path": "/models/SmolLM2-360M-Instruct-Q4_K_M.gguf", "ctx_size": 8192, "loading": 2,
          "rules": [{"name": "timed", "when": {"last_user": "timed"},
                     "reply": {"text": "one two three four five", "delay": 0.2, "chunk_delay": 0.02,
@@ -1495,12 +1495,12 @@ def test_llama_cpp_health_props_and_no_key_needed():
         ready = httpx.get(f"{server.url}/v1/health", timeout=10)
         props = httpx.get(f"{server.url}/props", timeout=10).json()
         keyless = httpx.post(f"{server.base_url}/chat/completions", timeout=10, json={
-            "model": "smollm2-360m-q4", "messages": [{"role": "user", "content": "hi"}]})
+            "model": "course-llama", "messages": [{"role": "user", "content": "hi"}]})
     assert [r.status_code for r in loading] == [503, 503]
     assert loading[0].json() == {"error": {"code": 503, "message": "Loading model",
                                            "type": "unavailable_error"}}
     assert ready.status_code == 200 and ready.json() == {"status": "ok"}
-    assert props["total_slots"] == 2 and props["model_alias"] == "smollm2-360m-q4"
+    assert props["total_slots"] == 2 and props["model_alias"] == "course-llama"
     assert props["model_path"].endswith("Q4_K_M.gguf")
     assert props["default_generation_settings"]["n_ctx"] == 4096  # the context split across slots
     assert keyless.status_code == 200 and "timings" in keyless.json()
@@ -1517,7 +1517,7 @@ def test_llama_cpp_timings_match_usage_and_the_time_really_waited():
     with fake_llm(LLAMA) as server:
         r = chat(server, "timed").json()
         streamed = httpx.post(f"{server.base_url}/chat/completions", headers=AUTH, timeout=10, json={
-            "model": "smollm2-360m-q4", "messages": [{"role": "user", "content": "timed"}],
+            "model": "course-llama", "messages": [{"role": "user", "content": "timed"}],
             "stream": True, "stream_options": {"include_usage": True}}).text
     t = r["timings"]
     assert set(t) == TIMING_KEYS
@@ -1551,10 +1551,23 @@ def test_llama_cpp_slots_cap_how_many_generate_at_once():
         one_s, _ = burst(server, 1)
         two_s, _ = burst(server, 2)
         four_s, prefill = burst(server, 4)
-    assert one_s >= 0.29 and two_s < 0.55  # two slots: two requests in one round
-    assert four_s >= 0.58  # the other two waited for a free slot...
+    assert one_s >= 0.29 and four_s >= 0.58  # four requests, two slots: two rounds...
+    assert two_s < four_s - 0.2  # ...where two requests take one
     assert all(ms < 550 for ms in prefill)  # ...and their wait isn't in their timings
     assert 2 / two_s > 1 / one_s and 4 / four_s < 2 / 0.29  # throughput rises, then flattens
+
+
+def test_a_llama_cpp_scripts_gguf_path_never_counts_as_fake(tmp_path, monkeypatch):
+    """fake_model_names() reads a script's model, models and embedding_models (so module 49's
+    script names a course-* model), never model_path: a real llama.cpp run reports the GGUF."""
+    from course.testing import fake_model_names
+
+    module = tmp_path / "modules" / "llm-model-serving"
+    module.mkdir(parents=True)
+    (module / "fake_llm.json").write_text(json.dumps(LLAMA))
+    monkeypatch.setenv("COURSE_MODULE_DIR", str(module))
+    names = fake_model_names()
+    assert "course-llama" in names and not any("SmolLM2" in n for n in names)
 
 
 @pytest.mark.parametrize("script,words", [

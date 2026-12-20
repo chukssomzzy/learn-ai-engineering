@@ -1533,7 +1533,8 @@ class FakeLLMServer(ThreadingHTTPServer):
         self.embedding_calls = 0  # counted apart, so embeddings never shift a chat rule's "call"
         self.health_checks = 0  # llama.cpp mode: GET /health answers 503 for the first "loading"
         self.llama_cpp = script.get("server") == LLAMA_CPP
-        self.slots = threading.BoundedSemaphore(script.get("slots", 1_000_000))
+        # llama.cpp mode: how many requests may generate at once (--parallel); 1 by default
+        self.slots = threading.BoundedSemaphore(script.get("slots", 1))
         self.hits: dict[int, int] = {}
         self._ids = itertools.count(1)
         # "<api>:<model>" -> earlier prompts to that model, as token ids (for prompt_cache)

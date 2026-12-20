@@ -664,14 +664,16 @@ def expect_deploy_run(slug: str | None = None, *, hosts: tuple[str, ...] | list[
     with 401; no authenticated POST /ask got a 200 whose citations are all real chunk ids of
     the corpus (rebuilt here, not trusted from the record); the version /health reported isn't
     a commit in the learner's history, at or before HEAD; the record is older than that
-    commit; or, when `require_header` is given (e.g. "rndr-id"), no response carried it.
+    commit, or later than the commit that saved it (plus an hour); cold_start_seconds is
+    shorter than its /health requests took; or, when `require_header` is given (e.g.
+    "rndr-id"), no response carried it.
     Render's headers aren't confirmed on free services yet, so that check is off by default.
 
     `see` is one lesson anchor for every failure, or a dict naming one per check: "files",
     "record", "url", "health", "auth", "ask", "version", "time", "header".
     """
     import json
-    from datetime import datetime
+    from datetime import datetime, timedelta
     from urllib.parse import urlsplit
 
     def anchor(check: str) -> str | None:
@@ -715,6 +717,17 @@ def expect_deploy_run(slug: str | None = None, *, hosts: tuple[str, ...] | list[
         fail(f"{rel} has no GET /health that answered 200 with {{\"status\": \"ok\"}}. A free "
              "service sleeps when idle and takes about a minute to wake: your smoke test should "
              "wait up to about 3 minutes for /health, then run again.", see=anchor("health"))
+    # The cold start is at least the time the /health requests took, up to the first 200.
+    waited = 0.0
+    for r in record["requests"]:
+        if r["method"].upper() == "GET" and r["path"].rstrip("/") == "/health":
+            waited += r["seconds"]
+            if r["status"] == 200:
+                break
+    if record["cold_start_seconds"] < waited - 0.5:
+        fail(f"In {rel}, cold_start_seconds ({record['cold_start_seconds']}) is shorter than the "
+             f"/health requests before the first 200 took ({waited:.1f} s). Don't edit the record "
+             "by hand: run your smoke test again.", see=anchor("record"))
 
     if (not _requests_like(record, "POST", "/ask", 401, auth=False)
             or record["unauthenticated"].get("status") != 401):
@@ -725,7 +738,8 @@ def expect_deploy_run(slug: str | None = None, *, hosts: tuple[str, ...] | list[
     citations = record["ask"].get("citations")
     real = corpus_chunk_ids()
     made_up = ([c for c in citations if c not in real] if isinstance(citations, list) else [])
-    if (not _requests_like(record, "POST", "/ask", 200, auth=True) or not isinstance(citations, list)
+    if (not _requests_like(record, "POST", "/ask", 200, auth=True) or record["ask"].get("status") != 200
+            or not isinstance(citations, list)
             or not citations or not all(isinstance(c, str) for c in citations) or made_up):
         why = (f" These aren't chunks of the lessons: {', '.join(map(str, made_up[:5]))}."
                if made_up else "")
@@ -760,6 +774,11 @@ def expect_deploy_run(slug: str | None = None, *, hosts: tuple[str, ...] | list[
         fail(f"{rel} says the smoke test ran at {record['when']}, before commit {version[:7]} it "
              f"tested was made ({committed.isoformat()}). Run the smoke test against the deployed "
              "service now, and commit the record it writes.", see=anchor("time"))
+    saved = datetime.fromisoformat(git("log", "-1", "--format=%cI", "--", rel).strip())
+    if when > saved + timedelta(hours=1):  # an hour's slack for a computer's clock
+        fail(f"{rel} says the smoke test ran at {record['when']}, after the record was committed "
+             f"({saved.isoformat()}). Don't edit the record by hand: run your smoke test again "
+             "and commit the file it writes.", see=anchor("time"))
 
     if require_header:
         name = require_header.lower()

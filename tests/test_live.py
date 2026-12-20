@@ -1072,6 +1072,18 @@ def test_expect_deploy_run_refuses_a_record_older_than_its_commit(deploy_learner
     assert "before commit" in error.friendly and error.see == "lesson.md#the-record"
     commit_deploy_run(deploy_learner, deploy_record(deploy_learner, when="2099-01-01T10:00:00"))
     assert "isn't a time with its timezone" in deploy_failure().friendly
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner, when="2099-01-01T10:00:00Z"))
+    assert "after the record was committed" in deploy_failure().friendly
+
+
+def test_expect_deploy_run_cross_checks_the_record(deploy_learner):
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner, cold_start_seconds=3.0))
+    error = deploy_failure(see={"record": "lesson.md#the-record"})
+    assert "shorter than the /health requests before the first 200 took (51.7 s)" in error.friendly
+    no_answer = deploy_record(deploy_learner)
+    no_answer["ask"]["status"] = 502
+    commit_deploy_run(deploy_learner, no_answer)
+    assert "answered 200 with citations" in deploy_failure().friendly
 
 
 def test_expect_deploy_run_can_require_renders_header(deploy_learner):

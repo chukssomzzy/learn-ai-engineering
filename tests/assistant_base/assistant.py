@@ -70,16 +70,22 @@ def load_settings():
     if missing:
         raise AssistantError(None, f"{', '.join(missing)} isn't set. Copy .env.example to .env "
                              f"in {HERE.parent.name}/{HERE.name}/ (see the lesson).")
-    dimensions = os.environ.get("LLM_EMBED_DIMENSIONS")  # optional: shorter vectors (Gemini)
+    dimensions = os.environ.get("LLM_EMBED_DIMENSIONS") or None  # optional: shorter vectors
+    min_score = os.environ.get("ASSISTANT_MIN_SCORE") or MIN_SCORE
+    try:
+        dimensions, min_score = int(dimensions) if dimensions else None, float(min_score)
+    except ValueError:
+        raise AssistantError(None, "LLM_EMBED_DIMENSIONS must be a whole number (like 768) and "
+                             "ASSISTANT_MIN_SCORE a number (like 0.7): check your .env.") from None
     return {
         "base_url": os.environ["LLM_BASE_URL"],
         "api_key": os.environ["LLM_API_KEY"],
         "model": os.environ["LLM_MODEL"],
         "embed_model": os.environ["LLM_EMBED_MODEL"],
-        "embed_dimensions": int(dimensions) if dimensions else None,
+        "embed_dimensions": dimensions,
         # Each embedding model scores differently, so each needs its own value (the lesson
         # gives Gemini's). Set ASSISTANT_MIN_SCORE in the .env at the top of the course folder.
-        "min_score": float(os.environ.get("ASSISTANT_MIN_SCORE") or MIN_SCORE),
+        "min_score": min_score,
     }
 
 
@@ -201,8 +207,9 @@ def build_index(client, settings):
         cache.update({key: vector for (key, _), vector in zip(todo, found)})
         try:  # write a new file, then swap it in, so a crash never leaves half a file
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.with_suffix(".tmp").write_text(json.dumps(cache))
-            path.with_suffix(".tmp").replace(path)
+            temporary = path.with_suffix(f".{os.getpid()}.tmp")  # one per process
+            temporary.write_text(json.dumps(cache))
+            temporary.replace(path)
         except OSError as err:
             print(f"(couldn't save the embeddings cache: {err})", file=sys.stderr)
     print(f"Indexed {len(chunks)} chunks: {len(todo)} embedded, {len(chunks) - len(todo)} from "
