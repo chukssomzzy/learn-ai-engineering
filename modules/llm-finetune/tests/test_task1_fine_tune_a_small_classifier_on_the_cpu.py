@@ -92,7 +92,10 @@ def test_accuracy():
 def test_train_classifier_runs():
     """train_classifier() trains on the rows it's given and gives back the model and its results"""
     module = learner("classifier.py")
-    train, held_out = questions("train")[:24], questions("held_out")[:8]
+    # 24 train rows (all one lesson: the file is sorted), and one held-out row of each lesson, so
+    # an accuracy measured on the wrong rows gives another number.
+    train = questions("train")[:24]
+    held_out = [next(r for r in questions("held_out") if r["lesson"] == lesson) for lesson in LABELS]
     got = run(function(module, "train_classifier"),
               "train_classifier(<24 train rows>, <8 held-out rows>, epochs=1, batch_size=8)",
               train, held_out, epochs=1, batch_size=8)
@@ -115,6 +118,19 @@ def test_train_classifier_runs():
     if not share(results["before"]) or not share(results["after"]):
         fail("train_classifier()'s \"before\" and \"after\" should be accuracies, from 0 to 1.",
              see=TASK1)
+    t = torch()
+    model, tokenizer = got[0], got[1]
+    model.eval()
+    with t.no_grad():
+        batch = tokenizer([row["question"] for row in held_out], padding=True, truncation=True,
+                          max_length=module.MAX_LENGTH, return_tensors="pt")
+        picks = model(**batch).logits.argmax(dim=-1).tolist()
+    right = sum(model.config.id2label[i] == row["lesson"] for i, row in zip(picks, held_out))
+    if abs(results["after"] - right / len(held_out)) > 0.01:
+        fail(f"train_classifier()'s \"after\" is {results['after']}, but the model it gives back "
+             f"names the right lesson for {right} of the 8 held-out rows ({right / 8:.3f}). "
+             "Measure both accuracies on the held-out rows, the second argument: "
+             "after = accuracy(model, tokenizer, held_out).", see=TASK1)
 
 
 def test_results_are_committed():

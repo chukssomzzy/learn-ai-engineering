@@ -220,6 +220,29 @@ def test_starters_have_every_stub():
         [*sol.FILES, "qlora.ipynb"])
 
 
+GUARD = 'if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file'
+
+
+@pytest.mark.parametrize("name", sol.FILES)
+def test_python_i_only_loads_the_file(name, workspace):
+    """The lesson's `uv run python -i work/llm-finetune/<file>` opens the prompt without running
+    main(): no NotImplementedError before the functions are written, and no training, scoring or
+    merging (and no overwritten results) after."""
+    import os
+    import subprocess
+
+    for text in (sol.STARTERS[name], sol.SOLUTION[name]):
+        assert re.search(r"^import sys$", text, re.MULTILINE), name
+        assert text.rstrip().endswith(f"{GUARD}\n    main()"), name
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONSTARTUP"}
+    folder = workspace / "work" / SLUG
+    r = subprocess.run([sys.executable, "-i", name], cwd=folder, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, env=env, timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert "Traceback" not in r.stderr and "NotImplementedError" not in r.stderr, r.stderr
+    assert sorted(p.name for p in folder.iterdir()) == sorted([*sol.FILES, "qlora.ipynb"])
+
+
 def test_starter_constants_match_the_course():
     """The training format, the models and the labels are the course's, character for character."""
     from course.embeddings import (SECOND_MODEL, SECOND_REVISION, SMOLLM2, SMOLLM2_REVISION,
@@ -361,6 +384,16 @@ def test_spikes_gpu_run_passes_task5(task_modules, workspace, monkeypatch):
     assert messages(run_task(task_modules, workspace, monkeypatch, 5)) == []
 
 
+def test_gpu_notebook_written_with_spaces_passes_task5(task_modules, workspace, monkeypatch):
+    """`load_in_4bit = True` and `LoraConfig (...)`, spaced out, are the same code."""
+    fills = [(todo, code.replace("load_in_4bit=True", "load_in_4bit = True")
+              .replace("LoraConfig(", "LoraConfig (")) for todo, code in sol.FILLED]
+    assert any("load_in_4bit = True" in code for _, code in fills)
+    sol.write_gpu_run(workspace, notebook=sol.ran_notebook(fills=fills))
+    commit_all(workspace, "gpu run")
+    assert messages(run_task(task_modules, workspace, monkeypatch, 5)) == []
+
+
 GPU_MISTAKES = {
     "TODOs left in": (dict(notebook=lambda: sol.ran_notebook(fills=sol.FILLED[1:])),
                       "still has TODOs to fill in (quant)"),
@@ -421,6 +454,9 @@ SMALL_MISTAKES = {
                       "truncation=True, max_length=MAX_LENGTH,", "", "cut it at MAX_LENGTH"),
     "accuracy as a count": (1, "test_accuracy", "classifier.py", "accuracy",
                             "return right / len(rows)", "return right", "the model picks"),
+    "after scored on train": (1, "test_train_classifier_runs", "classifier.py", "train_classifier",
+                              "after = accuracy(model, tokenizer, held_out)",
+                              "after = accuracy(model, tokenizer, train)", "Measure both accuracies"),
     # Task 2
     "bfloat16 load": (2, "test_load_base", "lora.py", "load_base", ", dtype=torch.float32)", ")",
                       "Pass dtype=torch.float32"),
@@ -441,6 +477,10 @@ SMALL_MISTAKES = {
                                "target_modules=TARGET_MODULES, ", "", "not on TARGET_MODULES"),
     "no optimizer step": (2, "test_train_lora_runs_and_changes_only_lora", "lora.py", "train_lora",
                           "        optimizer.step()\n", "", "haven't changed"),
+    "loss on the whole text": (2, "test_train_lora_runs_and_changes_only_lora", "lora.py", "train_lora",
+                               "loss = model(**batch).loss",
+                               'loss = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], '
+                               'labels=batch["input_ids"]).loss', "the loss on the whole text"),
     # Task 3
     "one new line between examples": (3, "test_few_shot_prefix", "evaluate.py", "few_shot_prefix",
                                       'prefix += "\\n\\n"', 'prefix += "\\n"', "needs a blank line"),
@@ -455,6 +495,9 @@ SMALL_MISTAKES = {
                                  "[prefix + prompt.format(", "[prompt.format(", "prefix + prompt.format"),
     "evaluate without other prompt": (3, "test_evaluate_scores_four_ways", "evaluate.py", "evaluate",
                                       "prompt=OTHER_PROMPT)", ")", "OTHER_PROMPT"),
+    "evaluate scores train": (3, "test_evaluate_scores_four_ways", "evaluate.py", "evaluate",
+                              'results["tuned"] = score(tuned, tokenizer, held_out)',
+                              'results["tuned"] = score(tuned, tokenizer, train)', "other rows than held_out"),
     # Task 6
     "dpo without beta": (6, "test_dpo_loss", "dpo.py", "dpo_loss",
                          "    chosen_reward = beta * (policy_chosen - ref_chosen)\n    rejected_reward = beta * (policy_rejected - ref_rejected)",
@@ -474,11 +517,27 @@ def test_likely_mistake_gets_its_own_message(name, task_modules, workspace, monk
     assert any(expected in m for m in found), (name, found)
 
 
+def test_sequence_logprob_with_cross_entropy_passes(task_modules, workspace, monkeypatch):
+    """The same sum through F.cross_entropy differs only by float rounding (about 0.001)."""
+    code = swap(sol.CODE["dpo.py"]["sequence_logprob"],
+                """    mask = labels != -100
+    logprobs = torch.log_softmax(logits, dim=-1)
+    picked = torch.gather(logprobs, 2, labels.clamp(min=0).unsqueeze(-1)).squeeze(-1)
+    return (picked * mask).sum(dim=-1)""",
+                """    losses = F.cross_entropy(logits.transpose(1, 2), labels, ignore_index=-100,
+                             reduction="none")
+    return -losses.sum(dim=-1)""")
+    write_one(workspace, "dpo.py", sequence_logprob=code)
+    assert messages(run_task(task_modules, workspace, monkeypatch, 6, only=["test_sequence_logprob"])) == []
+
+
 def test_reference_functions_pass_their_small_checks(task_modules, workspace, monkeypatch):
     sol.write_code(workspace)
-    for task, only in ((1, ["test_load_classifier", "test_encode_and_predict", "test_accuracy"]),
+    for task, only in ((1, ["test_load_classifier", "test_encode_and_predict", "test_accuracy",
+                            "test_train_classifier_runs"]),
                        (2, ["test_load_base", "test_build_example_masks_the_prompt_and_the_padding",
-                            "test_add_lora_trains_only_the_lora_matrices"]),
+                            "test_add_lora_trains_only_the_lora_matrices",
+                            "test_train_lora_runs_and_changes_only_lora"]),
                        (3, ["test_few_shot_prefix", "test_parse_lesson",
                             "test_score_asks_in_the_training_format", "test_evaluate_scores_four_ways"]),
                        (6, ["test_dpo_loss", "test_sequence_logprob"])):

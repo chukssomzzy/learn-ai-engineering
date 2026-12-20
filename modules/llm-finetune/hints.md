@@ -25,6 +25,7 @@
 <details><summary>Hint 3: train_lora's batches</summary>Keep a list <code>order</code> of example numbers. At the start of each step, if it holds fewer than <code>batch_size</code>, add a shuffled <code>list(range(len(examples)))</code> to it. Take <code>order[:batch_size]</code> for this step, then <code>order = order[batch_size:]</code>.</details>
 <details><summary>Hint 4: the loss doesn't fall</summary>Check the optimiser gets the trainable parameters (<code>[p for p in model.parameters() if p.requires_grad]</code>), and that each step calls <code>loss.backward()</code>, <code>optimizer.step()</code> and <code>optimizer.zero_grad()</code>, in that order.</details>
 <details><summary>Hint 5: training takes many seconds a step</summary>The model loaded in bfloat16. Pass <code>dtype=torch.float32</code> to <code>from_pretrained</code> in <code>load_base()</code>.</details>
+<details><summary>Hint 6: the check says the loss is on the whole text</summary>The batch already holds the labels <code>build_example()</code> made, with -100 on the prompt. Pass them all: <code>loss = model(**batch).loss</code>. With <code>labels=batch["input_ids"]</code> the loss counts the question and the padding too.</details>
 
 ## Task 3: Evaluate base vs tuned on held-out data
 

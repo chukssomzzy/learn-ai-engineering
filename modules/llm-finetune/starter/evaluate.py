@@ -12,6 +12,7 @@ try it quickly (it doesn't write eval.json then).
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import torch
@@ -109,5 +110,5 @@ def main():
     print(f"wrote {RESULTS.name}")
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file
     main()

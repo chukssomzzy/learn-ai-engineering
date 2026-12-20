@@ -4,11 +4,14 @@ questions:
   type: choice
   prompt: In `build_example()`, every token of the prompt gets the label -100. Why?
   options:
-    a: -100 tells the tokenizer to skip those tokens, so the examples are shorter
-    b: 'PyTorch''s loss skips -100, so the loss counts only the completion: the model learns to write
-      the answer, not the question'
-    c: -100 marks the padding, so the model knows where the example ends
-    d: It makes the prompt's tokens count a hundred times less than the completion's
+    a: -100 tells the tokenizer to skip those tokens, so each example is shorter and every training step
+      runs faster
+    b: 'PyTorch''s loss skips -100, so the loss counts only the completion: the model learns the answer,
+      not the question'
+    c: -100 marks where the prompt ends, so the model's attention reads the prompt but never looks at
+      the padding after it
+    d: It makes the prompt's tokens count a hundred times less in the loss than the completion's, without
+      leaving them out
   see: lesson.md#loss-on-the-completion-only
   salt: beabe90a
   answers:
@@ -28,11 +31,14 @@ questions:
   prompt: After 300 steps, your LoRA run's training loss is 0.04, and the tuned model names the right
     lesson for 66 % of the held-out questions. What does that show?
   options:
-    a: 'A bug: a loss that low should mean close to 100 % held-out'
-    b: The learning rate is too high
-    c: The held-out questions are mislabelled, since the training worked
-    d: 'Overfitting: the model knows the train questions nearly by heart, and only the held-out questions
-      show how well it learned the task'
+    a: 'A bug: a training loss that low should mean the model gets close to 100 % of the held-out questions
+      right as well'
+    b: 'The learning rate is too high: the model jumped past the best weights, so it now gets a third
+      of the questions wrong'
+    c: The held-out questions must be mislabelled, since a loss of 0.04 proves that the training itself
+      worked as it should
+    d: 'Overfitting: the model knows the train questions nearly by heart; only held-out questions show
+      if it learned the task'
   see: lesson.md#reading-the-loss
   salt: 1432d553
   answers:
@@ -42,11 +48,14 @@ questions:
   prompt: Why does Task 3 compare the tuned model with the base model given 3 worked examples, and not
     only with the base model asked cold (zero-shot)?
   options:
-    a: Asked cold, the base model doesn't even write the JSON format, so beating it says little; with
-      examples it can copy the format, which makes a fairer baseline
-    b: Zero-shot takes longer to run
-    c: The tuned model was trained with 3 examples in each prompt
-    d: Zero-shot scores can't be computed on held-out questions
+    a: Asked cold, the base model doesn't write the JSON format, so beating it says little; with examples
+      it can copy it
+    b: Zero-shot scoring takes much longer to run on 87 questions, so the 3-shot score is the only one
+      worth the wait on a CPU
+    c: The tuned model was trained with 3 worked examples in each of its prompts, so the base model has
+      to get the same 3 to be fair
+    d: Zero-shot scores can't be computed on held-out questions, because the base model has never seen
+      any of those questions before
   see: lesson.md#evaluating-fairly
   salt: d6a409a0
   answers:
@@ -55,11 +64,13 @@ questions:
   type: choice
   prompt: What does PEFT's `merge_and_unload()` give you?
   options:
-    a: The adapter alone, smaller than before
-    b: A 4-bit version of the model, ready for QLoRA
-    c: 'A plain transformers model with the adapter added into its weights: the same answers as base plus
-      adapter, but a whole model''s size again'
-    d: The base model, with the adapter removed and deleted
+    a: The adapter alone, smaller than before, with the base model's weights left out so that it's quick
+      to share on the Hub
+    b: A 4-bit version of the model with the adapter inside it, ready for QLoRA training on a free GPU
+    c: 'A plain transformers model with the adapter added into its weights: base-plus-adapter answers,
+      at a whole model''s size'
+    d: The base model again, with the adapter taken off and deleted, so that you can train a new adapter
+      on it from the beginning
   see: lesson.md#adapters-small-swappable-merged-or-not
   salt: 088a0b87
   answers:
@@ -80,10 +91,13 @@ questions:
   type: choice
   prompt: In QLoRA, what is stored in 4 bits (NF4)?
   options:
-    a: 'Everything: the model, the LoRA matrices and the gradients'
-    b: Only the LoRA matrices
+    a: 'Everything: the model''s weights, the LoRA matrices and the gradients, so that the whole training
+      run fits on a free GPU'
+    b: Only the LoRA matrices, since they are the weights that change, and so they take the most memory
+      during training
     c: The frozen model's weights; the LoRA matrices stay in higher precision and train as usual
-    d: The training data
+    d: The training data, which bitsandbytes packs into 4 bits per token so that each batch takes less
+      of the GPU's memory
   see: lesson.md#qlora-4-bit-weights
   salt: 29f48724
   answers:
@@ -105,9 +119,12 @@ questions:
   type: choice
   prompt: At the first DPO step, the loss is about 0.693 (log 2). Why?
   options:
-    a: Because beta is 0.1
-    b: DPO's loss always starts at log 2 and never falls
-    c: Because half the pairs are wrong
+    a: Because beta is 0.1, and before the first step changes anything the loss is -log sigmoid(beta),
+      which rounds to log 2
+    b: DPO's loss starts at log 2 for every model and every set of pairs, and stays near it until you
+      raise beta
+    c: Because half of the pairs start out wrong, and log 2 is the loss of a model that gets one pair
+      in two right
     d: The model is still the same as the reference, so every margin is 0, and -log sigmoid(0) = log 2
   see: lesson.md#dpo-learning-from-preferences
   salt: 1e3b05f4

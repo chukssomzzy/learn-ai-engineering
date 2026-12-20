@@ -102,10 +102,11 @@ def test_score_asks_in_the_training_format():
 def test_evaluate_scores_four_ways():
     """evaluate() scores base zero-shot, base 3-shot, tuned, and tuned with other words"""
     module = learner("evaluate.py")
-    calls = []
+    calls, scored = [], []
 
     def fake_score(model, tokenizer, rows, prefix="", prompt=PROMPT):
         calls.append((model, prefix, prompt))
+        scored.append([row.get("id") if isinstance(row, dict) else row for row in rows])
         return {"valid_json": 1.0, "lesson_accuracy": 0.5, "answers": {}}
 
     train, held_out = questions("train"), questions("held_out")
@@ -117,6 +118,10 @@ def test_evaluate_scores_four_ways():
         fail(f"evaluate() gave back {sorted(got) if isinstance(got, dict) else type(got).__name__}"
              f", but it should give back a dictionary of four scores: {', '.join(SCORES)}.",
              see=TASK3)
+    if any(ids != [row["id"] for row in held_out] for ids in scored):
+        fail("evaluate() scored other rows than held_out. Every score() call gets the held-out "
+             "rows, evaluate()'s second argument: train is only for few_shot_prefix(train).",
+             see=FAIR)
     prefix = reference_prefix(train)
     want = {("base", "", PROMPT), ("base", prefix, PROMPT), ("tuned", "", PROMPT),
             ("tuned", "", module.OTHER_PROMPT)}

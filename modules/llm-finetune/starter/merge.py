@@ -2,7 +2,7 @@
 
 Folds your LoRA adapter into the base model's weights (PEFT's merge_and_unload), saves the
 merged model to merged/ (about 540 MB, which your .gitignore keeps out), loads it back, and
-checks that it answers exactly as the base model with the adapter does. Run it:
+checks that it gives the same answers as the base model with the adapter. Run it:
 
     uv run python work/llm-finetune/merge.py
 
@@ -10,6 +10,7 @@ It prints the sizes and writes merge.json (commit it).
 """
 
 import json
+import sys
 from pathlib import Path
 
 import torch
@@ -68,5 +69,5 @@ def main():
     print(f"wrote {RESULTS.name}; the merged model is in {MERGED.name}/ (not for Git)")
 
 
-if __name__ == "__main__":
+if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file
     main()
