@@ -3,8 +3,9 @@
 import copy
 import json
 
-from _checks import (ENV, FAKE, FILTERING, GENERATED_REASONS, SEEDS, SYNTHETIC, TASK4, counts, fake, get_function,
-                     module_dir, pair, reference, ref_filter, ref_messages, ref_weakest, run, short, solution)
+from _checks import (ENV, FAKE, FILTERING, GENERATED_REASONS, READING, SEEDS, SYNTHETIC, TASK4, counts, fake,
+                     get_function, module_dir, pair, reference, ref_filter, ref_messages, ref_weakest, run, short,
+                     solution)
 
 from course.testing import FriendlyFailure, expect, expect_env_not_tracked, fail
 
@@ -162,6 +163,13 @@ ITEMS = [
     {"question": "How do I delete a merged branch", "lesson": "git-branches"},
     {"question": "how do I see every branch I have", "lesson": "git-branches"},
     {"question": "  Why did Git make a merge commit this time?  ", "lesson": "git-branches"},
+    {"question": "How do I merge a branch into main?"},
+    {"question": "How do I merge a branch into main?", "lesson": 3},
+    {"question": "What is a merge commit?", "lesson": "git-undo"},
+    {"question": "What's a branch?", "lesson": "git-branches"},
+    {"question": "Can branches be renamed?", "lesson": "git-branches"},
+    {"question": "Why " + " ".join(["really"] * 28) + " branch?", "lesson": "git-branches"},
+    {"question": "Why " + " ".join(["really"] * 29) + " branch?", "lesson": "git-branches"},
 ]
 
 
@@ -187,9 +195,9 @@ def test_filter_generated():
     if dropped.get("schema", 0) < want_dropped["schema"]:
         fail(f"{call} dropped {dropped.get('schema', 0)} item(s) for \"schema\", but "
              f"{want_dropped['schema']} aren't a dictionary with a text \"question\" and a text "
-             "\"lesson\": a model can send a string, a missing key or a null. Check "
-             "`isinstance(item, dict)` and `isinstance(item.get(\"question\"), str)` first, so "
-             "nothing crashes.", see=FILTERING)
+             "\"lesson\": a model can send a string, a missing key, a null or a number. Check "
+             "`isinstance(item, dict)`, then that both `item.get(\"question\")` and "
+             "`item.get(\"lesson\")` are `str`, first, so nothing crashes.", see=FILTERING)
     if dropped != want_dropped:
         extra = sorted(set(dropped) - set(GENERATED_REASONS))
         fail(f"{call} counted {dropped}, but it should count {want_dropped}. "
@@ -206,7 +214,7 @@ def test_filter_generated():
              "`.strip()` on it, so spaces at the ends are gone.", see=FILTERING)
     expect(known == want_known,
            f"After {call}, known should hold the normalised text of the question it started with "
-           "and of every question kept, but it holds {sorted(known)}.", see=FILTERING)
+           f"and of every question kept, but it holds {sorted(known)}.", see=FILTERING)
 
 
 def check_requests(s, sent, ref):

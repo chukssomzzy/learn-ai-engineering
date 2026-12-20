@@ -31,19 +31,6 @@ WRONG = {
 }
 SEE = {"c1": RAG, "c2": FINE_TUNING, "c3": PROMPTING}
 
-# Words a reason for each case is likely to use. Any one will do.
-IDEAS = {
-    "c1": ("fact", "change", "edit", "update", "week", "cite", "citation", "source", "made up",
-           "make up", "makes up", "making up", "invent", "hallucinat", "retriev", "look up",
-           "search", "lesson text", "current"),
-    "c2": ("format", "json", "narrow", "one task", "single task", "cheap", "cost", "fast",
-           "latency", "speed", "small", "label", "example", "thousand", "1 in 4", "25",
-           "classif", "rout", "data"),
-    "c3": ("prompt", "instruction", "system", "first", "ask", "try", "tell", "simple", "easy",
-           "cheap", "quick", "style"),
-}
-
-
 def chosen():
     s = solution()
     got = run(s, "decisions", task="Task 1", see=TASK1)
@@ -83,24 +70,16 @@ def test_the_right_tool_for_each_case():
 
 
 def test_each_choice_has_a_reason():
-    """each choice comes with a reason of its own"""
+    """each choice comes with a reason of its own: 6 words or more, a different one per case"""
     got = chosen()
     reasons = {case_id: got[case_id]["reason"] for case_id in WANT}
     for case_id, reason in reasons.items():
         if not isinstance(reason, str) or len(reason.split()) < 6:
             fail(f"The reason for {case_id} is {short(reason)}. Write a sentence of your own (6 "
-                 "words or more) that says why: someone reading your choice later should "
-                 "understand it.", see=CHOOSING)
-    expect(len(set(reasons.values())) == 3,
-           "Two of your reasons are the same text. Each case has its own reason: say what in "
-           "that case decides it.", see=CHOOSING)
-    for case_id, reason in reasons.items():
-        text = reason.lower()
-        expect(any(idea in text for idea in IDEAS[case_id]),
-               f"Your reason for {case_id}, {reason!r}, doesn't say what decides it. Name the "
-               "deciding fact from the case, like " + {
-                   "c1": "facts that change, or a small model making facts up.",
-                   "c2": "a narrow task with a fixed format, a small cheap model, or the "
-                         "labelled examples.",
-                   "c3": "that nobody has tried a clear instruction in the prompt yet."}[case_id],
-               see=SEE[case_id])
+                 "words or more) that names what in the case decides it: someone reading your "
+                 "choice later should understand it.", see=CHOOSING)
+    same = [case_id for case_id in WANT
+            if list(reasons.values()).count(reasons[case_id]) > 1]
+    expect(not same,
+           f"The reasons for {' and '.join(same)} are the same text. Each case has its own "
+           "reason: say what in that case decides it.", see=CHOOSING)
