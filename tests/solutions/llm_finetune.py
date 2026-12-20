@@ -377,7 +377,7 @@ def make_artifacts(folder: Path) -> None:
     run_script(folder, "lora.py", "--steps", "60")
     run_script(folder, "evaluate.py")
     run_script(folder, "merge.py")
-    run_script(folder, "dpo.py", "--steps", "30")
+    run_script(folder, "dpo.py", "--steps", "60")  # 30 left the loss only 0.012 below the bar
     for weights in ("classifier", "merged"):
         shutil.rmtree(folder / weights, ignore_errors=True)
 

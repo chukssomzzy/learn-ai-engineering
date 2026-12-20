@@ -11,6 +11,7 @@ import ast
 import importlib.util
 import io
 import json
+import math
 import re
 import shutil
 import sys
@@ -613,6 +614,7 @@ def test_short_runs_clear_the_thresholds_with_room(artifacts):
     dpo = json.loads((artifacts / "dpo_log.json").read_text())
     n = max(3, len(dpo["loss_log"]) // 4)
     assert sum(dpo["reward_accuracy_log"][-n:]) / n > 0.6
+    assert sum(dpo["loss_log"][-n:]) / n < math.log(2) - 0.01 - 0.02  # Task 6's bar, with room
 
 
 # ---------------------------------------------------------------------------------------------
