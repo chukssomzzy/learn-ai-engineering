@@ -97,7 +97,8 @@ question": `(348, 737)` means 348 questions, 737 numbers each.
 
 Whole numbers make an `int64` tensor; numbers with a decimal point make a
 `float32` one. Weights and inputs are floats. The lessons' numbers (0 to 7)
-are `int64`, because they name a class rather than measure something.
+are `int64`, because they name a **class** (one of the categories the model
+chooses between, here a lesson) rather than measure something.
 
 ### float32 and bfloat16
 
@@ -115,8 +116,8 @@ tensor(1000., dtype=torch.bfloat16)
 
 Half the bytes means half the memory, so big models are often stored and run
 in bfloat16 on GPUs, which have fast bfloat16 hardware. On a CPU it's
-different. The course measured it, in a spike before this module was written:
-training a LoRA (a small add-on to an LLM's weights) on SmolLM2-135M in
+different. The course measured it, in a test run before this module was
+written: training a LoRA (a small add-on to an LLM's weights) on SmolLM2-135M in
 bfloat16 was **3.7 to 35 times slower** than in float32 on the CPUs tried, and
 float32 managed about 180 to 220 tokens a second on a free 2-core Codespace.
 Most CPUs have no fast bfloat16 arithmetic, so they convert every number back
@@ -154,8 +155,8 @@ uses each word. Word order is lost (it's a "bag"), but the words are often
 enough: a question with "merge" and "conflict" in it is probably about
 conflicts.
 
-`words()` is ready-made in your `train.py`: lower case, letters and digits
-only. After Task 1, in the course folder, run
+`words()` is ready-made in your `train.py`: lower case, letters, digits and
+`_` only. After Task 1, in the course folder, run
 `uv run python -i work/llm-training-basics/train.py`:
 
 ```python
@@ -335,9 +336,9 @@ sets how small:
 - **About right**: the loss falls quickly at first, then levels out.
 
 An **optimiser** does the stepping. You'll use **AdamW**, the usual choice,
-and the one LLM fine-tuning uses too: it keeps a running average of each
-weight's recent gradients, so each weight gets a sensible step size of its
-own. `torch.optim.AdamW(model.parameters(), lr=0.001)`, then
+and the one LLM fine-tuning uses too: it keeps running averages of each
+weight's recent gradients and of their squares, so each weight gets a sensible
+step size of its own. `torch.optim.AdamW(model.parameters(), lr=0.001)`, then
 `optimizer.step()` after each `backward()`. The starter's `LR = 0.001`: on
 this data, larger rates learned faster but in jumps. Try others with
 `--lr` once your loop works.
@@ -362,6 +363,7 @@ Put together, one epoch is this, the loop at the heart of every model
 training, from yours to an LLM's:
 
 ```python
+loss_fn = nn.CrossEntropyLoss()
 model.train()
 order = torch.randperm(len(x))
 for start in range(0, len(x), batch_size):
@@ -393,6 +395,10 @@ lesson's by a few hundredths, and the checks allow for that. A seed makes a run
 repeatable, not universal. When you compare two settings, a difference smaller
 than what a different seed gives is noise.
 
+Keep `SEED = 0` and `VAL_SHARE = 0.2` in `train.py` as the starter has them.
+The checks compare your runs with this lesson's, on the same validation set,
+so changing either one fails every task's checks.
+
 ## Model files stay out of Git
 
 A trained model is its weights, saved to a file: `.pt` for PyTorch's own
@@ -414,7 +420,7 @@ checkpoints/
 
 A `.gitignore` in a folder applies to that folder and everything below it.
 `checkpoints/` ignores the whole folder; `*.pt` any file ending in `.pt`.
-Check it, after you commit it:
+Check it:
 
 ```bash
 git check-ignore -v work/llm-training-basics/checkpoints/lesson_finder.pt
@@ -548,7 +554,8 @@ overfitting sooner and more clearly than accuracy, which is why early stopping
 watches the validation loss.
 
 (The run took a few seconds on an Apple M1 Mac. Your time will differ: the
-spike found a free 2-core Codespace about 3 times slower than a Mac.)
+course's test runs found a free 2-core Codespace about 3 times slower than a
+Mac.)
 
 ## Early stopping
 
@@ -821,7 +828,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `NameError: name 'rows' is not defined` (or `'vocab'`, `'x'`) | You restarted the prompt, so the names you typed are gone. Type the example's first lines again: `rows = load_questions("train")`, `vocab = build_vocab(rows)`, `x, y = features(rows, vocab)`. |
 | `KeyError: 'stash'` in `bag_of_words` | A word that isn't in the vocabulary. Leave it out: `if word in vocab:`. |
 | `RuntimeError: mm: mat1 and mat2 shapes cannot be multiplied (4x5 and 3x5)` | The weight is stored (outputs, inputs). Turn it round: `x @ weight.T` (Task 1). |
-| `RuntimeError: mat1 and mat2 must have the same dtype, but got Long and Float` | The model got whole numbers. Make the bag of words a float tensor: `torch.zeros(...)` makes float32. |
+| `RuntimeError: mat1 and mat2 must have the same dtype, but got Long and Float` | The model got whole numbers (`Long` is PyTorch's name for `int64`). Make the bag of words a float tensor: `torch.zeros(...)` makes float32. |
 | `RuntimeError: expected target dtype to be Long or Byte, but got Float` | The lessons given to the loss are floats. `encode_labels` should give `int64`: `torch.tensor([...whole numbers...])`. |
 | `IndexError: Target 8 is out of bounds.` | A lesson number is 8 or more, but there are 8 lessons, 0 to 7. The model's output layer has `len(LABELS)` outputs. |
 | `RuntimeError: Trying to backward through the graph a second time ...` | `backward()` ran twice on the same loss. Compute a fresh loss for each batch, inside the loop. |
@@ -834,6 +841,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `ModelAPIError: the model API answered 402: ...` | The key's project has billing turned on but no credit. Make a key in a new project, on the free tier. |
 | `ModelAPIError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and `train.py` already waited and tried again. Wait a minute (or until tomorrow, for a daily limit), then run it again. |
 | `httpx.ConnectError: ... Connection refused` on port 11434 | In Task 5, with Ollama: Ollama isn't running on the machine your code runs on. Start it (`ollama serve` in another terminal), and in a Codespace, install it there (see Task 5). |
+| `httpx.ReadTimeout: ...` | One request took longer than `train.py`'s 2 minutes. With Ollama on a slow computer or a free Codespace, a small model can take that long for 10 questions, most of all the first time, while it loads. Run it again; if it keeps timing out, use a hosted model. |
 | `json.decoder.JSONDecodeError: ...` in `label_with_model` | The reply isn't plain JSON. Read it with `parse_json(reply)`, which also takes ` ```json ` fences. |
 
 ## Your project
@@ -843,9 +851,10 @@ folder has:
 
 - `train.py`: the starter. At the top, the settings (`SEED`, `HIDDEN`,
   `EPOCHS`, `BATCH_SIZE`, `LR`, `WEIGHT_DECAY`, `VAL_SHARE`, `DROPOUT`,
-  `PATIENCE`, `LABEL_BATCH`); then the functions you write; then, ready-made,
-  the model API code for Task 5 and the code that runs it all and prints the
-  tables in this lesson.
+  `PATIENCE`, `LABEL_BATCH`). `SEED` must stay 0 and `VAL_SHARE` 0.2:
+  changing either one fails every task's checks. Then the functions you
+  write; then, ready-made, the model API code for Task 5 and the code that
+  runs it all and prints the tables in this lesson.
 - `new_questions.jsonl`: 20 questions with no lesson yet, for Task 5.
 - `.env.example`: the fake model's settings (see *Your .env file*).
 
@@ -881,6 +890,10 @@ function*), then **check**:
 uv run course check llm-training-basics
 ```
 
+Some checks read your last commit (your `.gitignore`, `loss_log.json`,
+`results.json` and `live_run.json`), so when a task says to commit, commit
+first, then check.
+
 The checks train small models of their own with your code, so a check takes a
 minute or two. Each task gets a ✓ when its checks pass. The checker points at
 the next unfinished task and explains what's wrong.
@@ -891,7 +904,8 @@ about two decimal places; another computer can differ by a few hundredths, or
 stop early an epoch or two apart (see *Seeds and reproducibility*). Timings
 depend on the computer, and on what else it's doing: the runs printed here
 took 4 to 9 seconds of training while other programs kept that Mac busy, and
-a free 2-core Codespace is about 3 times slower than a Mac, the spike found.
+a free 2-core Codespace is about 3 times slower than a Mac, the course's test
+runs found.
 Anything under a minute is fine.
 
 ### Task 1: Tensors
@@ -916,12 +930,12 @@ functions:
 Try them with the examples in *A bag of words* and *A linear layer by hand*.
 
 Then make your `.env` (see *Your .env file*): the checks for this task also
-make sure Git doesn't track a `.env` file. Check, and commit:
+make sure Git doesn't track a `.env` file. Commit, and check:
 
 ```bash
-uv run course check llm-training-basics
 git add work/llm-training-basics
 git commit -m "llm-training-basics: tensors"
+uv run course check llm-training-basics
 git push
 ```
 
@@ -996,13 +1010,14 @@ The loss is low, but this is the training questions' loss, the ones the model
 learned from. Is it any good on new questions? Task 3 finds out.
 
 Check that Git ignores model files (see *Model files stay out of Git*), then
-check and commit, `loss_log.json` included:
+commit, `loss_log.json` included, and check. The checks read your last commit,
+so commit first:
 
 ```bash
 git check-ignore -v work/llm-training-basics/checkpoints/lesson_finder.pt
-uv run course check llm-training-basics
 git add work/llm-training-basics
 git commit -m "llm-training-basics: a training loop"
+uv run course check llm-training-basics
 git push
 ```
 
@@ -1072,12 +1087,13 @@ uv run python work/llm-training-basics/train.py --hidden 256 --epochs 100
 ```
 
 and run `train.py` once more with no options, so the committed
-`loss_log.json` is from the starter's settings. Check and commit:
+`loss_log.json` is from the starter's settings. Commit the new
+`loss_log.json`, then check. The checks read your last commit, so commit first:
 
 ```bash
-uv run course check llm-training-basics
 git add work/llm-training-basics
 git commit -m "llm-training-basics: a validation split and loss curves"
+uv run course check llm-training-basics
 git push
 ```
 
@@ -1101,8 +1117,11 @@ and weight decay* first.
    (the limit; early stopping decides), and one regulariser: `DROPOUT = 0.5`
    (or `WEIGHT_DECAY = 0.01`).
 
-Try it with `train.py`, and change the settings if you like: this is what
-the validation set is for. When you're happy with them, score the held-out
+Try it with `train.py`, and change the settings if you like (`HIDDEN`,
+`EPOCHS`, `BATCH_SIZE`, `LR`, `WEIGHT_DECAY`, `DROPOUT`, `PATIENCE`): this is
+what the validation set is for. Leave `SEED = 0` and `VAL_SHARE = 0.2` as they
+are: the checks need that exact validation set, so changing either one fails
+every task's checks. When you're happy with them, score the held-out
 questions, **once**:
 
 ```bash
@@ -1158,10 +1177,12 @@ It stops at epoch 57, 5 epochs after the best, and keeps epoch 52's weights.
 
 - **Held-out is lower than validation**: 0.57 against 0.70. Part of it is
   luck: on 69 and 87 questions, a few questions either way is several
-  hundredths. Part of it is that you chose the settings, and when to stop, by
-  the validation set, so they fit it a little. The held-out number played no
+  hundredths: the standard error of 0.57 on 87 questions is
+  √(0.57 × 0.43 / 87) ≈ 0.05 (see *Evals 1: test sets and metrics*). Part
+  of it is that you chose the settings, and when to stop, by the validation
+  set, so they fit it a little. The held-out number played no
   part in any choice, so it's the honest one. That's why it's scored once.
-- **For scale**: guessing gets 0.12. In the course's spike, a classifier on
+- **For scale**: guessing gets 0.12. In the course's test runs, a classifier on
   top of a small embedding model (MiniLM) reached 74% on held-out questions,
   because embeddings know that "undo" and "revert" are related, and a bag of
   words doesn't.
@@ -1192,7 +1213,9 @@ the question. Write four functions:
 
 1. **`predict(model, vocab, texts)`**: `model.eval()`, then, with no
    gradients, the bag of words of the texts, the model's scores, and each
-   row's `argmax`. Give back a list of lesson slugs: `LABELS[i]` for each.
+   row's `argmax`. `scores.argmax(dim=1).tolist()` turns that tensor into a
+   list of plain numbers (`.item()` works only on one). Give back a list of
+   lesson slugs: `LABELS[i]` for each.
 2. **`label_with_model(questions, batch_size)`**: for each batch of
    `batch_size` questions (`questions[start:start + batch_size]`):
    - one line per question, `f"{q['id']}: {q['question']}"`, joined with
@@ -1317,8 +1340,9 @@ waits and tries again when it hears 429.
 
    If it prints nothing, put the line `.env` back in the `.gitignore` at the
    top of the course folder, and run it again. Now open the new `.env` in the
-   editor and replace its three lines with your provider's, with your own key
-   in place of `paste-your-key-here`. For Gemini:
+   editor and replace everything in it (the comment lines and the three
+   `LLM_` lines, which are the fake model's) with your provider's three lines,
+   with your own key in place of `paste-your-key-here`. For Gemini:
 
    ```
    LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
@@ -1339,7 +1363,9 @@ waits and tries again when it hears 429.
    tokens. Training runs twice on your computer, so it takes a little while.
 4. **Compare it with the fake.** Which questions does the real model label
    differently from your tiny model? Read them: who's right? A good model
-   should get all 20 (the answers were checked against the lessons).
+   should get most of the 20 right, but expect a few differences: some
+   questions fall between two lessons (`n03`, `n07`, `n08`, `n13`, `n16`),
+   and the prompt gives the model only the lessons' names, not their text.
    Agreement and the "after" number will differ from the fake's.
 5. **Commit your code and the record**, check, and push:
 
@@ -1404,8 +1430,11 @@ earns a ⭐ on your progress page. Read *Checkpoints* first.
 2. **`load_checkpoint(path, hidden, dropout)`**:
    `torch.load(path, weights_only=True)`; a new
    `LessonFinder(len(vocab), hidden, dropout)` with the saved weights loaded
-   in (`load_state_dict`); a new optimiser from `make_optimizer` with its saved
-   state loaded in. Give back `(model, optimizer, epoch, vocab)`.
+   in (`model.load_state_dict(checkpoint["model"])`); a new optimiser,
+   `optimizer = make_optimizer(model)` (its defaults are fine: the saved state
+   brings the rest), with its saved state loaded in
+   (`optimizer.load_state_dict(checkpoint["optimizer"])`). Give back
+   `(model, optimizer, epoch, vocab)`.
 
 Then:
 
@@ -1425,12 +1454,12 @@ Loaded it back: the same predictions for the 20 new questions: True
 The weights are epoch 52's (early stopping put them back); 57 is where
 training stopped. 522 KB for 43,080 weights, 4 bytes each in float32, and
 AdamW's two running averages for each, plus the vocabulary. Check that Git
-ignores it (`git status` shouldn't list it), then check and commit:
+ignores it (`git status` shouldn't list it), then commit and check:
 
 ```bash
 git status
-uv run course check llm-training-basics
 git add work/llm-training-basics
 git commit -m "llm-training-basics: save and reload a checkpoint"
+uv run course check llm-training-basics
 git push
 ```

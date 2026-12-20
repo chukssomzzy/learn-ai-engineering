@@ -112,9 +112,13 @@ def test_linear_by_hand_matches_nn_linear():
     expect(torch.allclose(got, want, atol=1e-6),
            "linear_by_hand gives other numbers than nn.Linear with the same weight and bias. It "
            "computes x @ weight.T + bias: multiply, then add the bias.", see=LINEAR)
+    # PyTorch's own layer, as nn.Linear, F.linear or a called name linear(...). A variable that
+    # happens to be called linear is fine.
     source = textwrap.dedent(inspect.getsource(s.linear_by_hand))
-    names = {n.attr if isinstance(n, ast.Attribute) else n.id
-             for n in ast.walk(ast.parse(source)) if isinstance(n, (ast.Attribute, ast.Name))}
+    tree = ast.parse(source)
+    called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    names = {n.attr if isinstance(n, ast.Attribute) else n.id for n in ast.walk(tree)
+             if isinstance(n, ast.Attribute) or (isinstance(n, ast.Name) and id(n) in called)}
     expect(not names & {"linear", "Linear"},
            "linear_by_hand calls PyTorch's own linear layer. The point is to write it by hand: "
            "return x @ weight.T + bias.", see=LINEAR)
