@@ -1,0 +1,33 @@
+{
+  "description": "Training basics, Task 5: the model labels the 20 new questions in two requests of 10. Most labels are the ones checked against the lessons; n08 and n14 get an arguable lesson, and n16 a slug that isn't one of the eight (python-sets), which the learner's code must drop.",
+  "model": "course-model",
+  "models": ["course-model"],
+  "rules": [
+    {"name": "labels-n01-n10",
+     "when": {"last_user": "Before staging, how do I check which lines of a file I've changed?"},
+     "reply": {"json": {"labels": [
+       {"id": "n01", "lesson": "git-commits"},
+       {"id": "n02", "lesson": "git-commits"},
+       {"id": "n03", "lesson": "git-commits"},
+       {"id": "n04", "lesson": "git-branches"},
+       {"id": "n05", "lesson": "git-branches"},
+       {"id": "n06", "lesson": "git-undo"},
+       {"id": "n07", "lesson": "git-undo"},
+       {"id": "n08", "lesson": "git-commits"},
+       {"id": "n09", "lesson": "git-conflicts"},
+       {"id": "n10", "lesson": "git-conflicts"}]}}},
+    {"name": "labels-n11-n20",
+     "when": {"last_user": "Why can't Git combine two branches that edited the same line?"},
+     "reply": {"json": {"labels": [
+       {"id": "n11", "lesson": "git-conflicts"},
+       {"id": "n12", "lesson": "python-functions"},
+       {"id": "n13", "lesson": "python-functions"},
+       {"id": "n14", "lesson": "python-errors"},
+       {"id": "n15", "lesson": "python-dicts"},
+       {"id": "n16", "lesson": "python-sets"},
+       {"id": "n17", "lesson": "python-errors"},
+       {"id": "n18", "lesson": "python-errors"},
+       {"id": "n19", "lesson": "python-testing"},
+       {"id": "n20", "lesson": "python-testing"}]}}}
+  ]
+}
