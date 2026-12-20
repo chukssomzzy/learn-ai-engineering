@@ -141,7 +141,8 @@ STRICT RULES
 4. Browser-only steps (Use this template, opening a Codespace, the Actions tab, GitHub web pages) cannot be done here: log each in unsimulated and move on. If \`course init\` can't detect your repo, use: uv run course init --repo learner/learn-ai-engineering
 5. Warnings that an earlier module "isn't complete yet" are expected here; ignore them.
 5a. This computer has NO real API key, NO paid accounts and NO GPU. A task that needs one (a \`course live\` run on a hosted model, a hosted-model key, a Colab/Kaggle GPU notebook) cannot be done here: don't try to work around it. Do every other part of that task, log the task in unsimulated as "needs a human: <task and why>", and move on. A local model in Docker (Ollama) needs no key: do that one if Docker works.
-5b. Don't wait on anything for more than about 2 minutes (a busy port, a download, a server that won't answer). If it's still blocked, log it as a step (failed, with what you saw) and a GAP if the lesson didn't prepare you, then move on.
+5b. Don't wait more than about 2 minutes for something that should be quick (a busy port, a server that won't answer). A download the lesson says is slow may take up to about 10 minutes. If it's still blocked, log it as a step (failed, with what you saw) and a GAP if the lesson didn't prepare you, then move on.
+5c. When you start something in the background (a fake model, a server), send its output to a file INSIDE your folder, e.g. \`> ${box.learner}/.logs/fake.log 2>&1\` (first run \`cd ${box.learner} && mkdir -p .logs && echo .logs >> .git/info/exclude\` so git ignores it), never to /tmp, and read it there.
 6. Answer the quiz in work/${slug}/quiz.yaml using only the lesson. If the check marks answers wrong, re-read the linked section and try again, like a learner would. Count quiz attempts.
 7. When \`uv run course check ${slug}\` fails, fix things using its message and the lesson. Only after TWO failed attempts at the same problem may you open modules/${slug}/hints.md; record each hint you read and why.
 8. Stop after 10 check attempts in total, even if not passing.
@@ -247,7 +248,7 @@ function blindnessViolations(r, box) {
   // The harness saves oversized command output to its own tool-results files, and a background
   // command's output (e.g. the learner's fake API server) to tasks/<id>.output; reading those
   // back is reading the learner's own output, not peeking at the course.
-  return r.files_read.map(norm).map((p) => (p.startsWith('/') ? p : `${root}/${p}`)).filter((p) => !p.includes('/tool-results/') && !/\/claude-\d+\/.*\/tasks\/[^/]+\.output$/.test(p)).filter((p) =>
+  return r.files_read.map((p) => p.trim().split(/\s/)[0]).map(norm).map((p) => (p.startsWith('/') ? p : `${root}/${p}`)).filter((p) => !p.includes('/tool-results/') && !/\/claude-\d+\/.*\/tasks\/[^/]+\.output$/.test(p)).filter((p) =>
     !p.startsWith(root) || p.includes('/../') ||
     p.includes('/.grader/') ||
     p.includes(`${root}/src/`) ||
