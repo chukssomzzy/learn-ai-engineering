@@ -14,7 +14,7 @@
 ## Task 1: Decide RAG or fine-tune for three cases
 
 <details><summary>Hint 1: which is which?</summary>Ask of each case: is what's missing <strong>facts</strong> (which change, and need a source), a <strong>skill</strong> (a fixed format, a narrow task, a small fast model), or just <strong>instructions</strong> nobody has written yet? Facts point to RAG, a skill to fine-tuning, missing instructions to a better prompt. See <em>Fine-tune, RAG or a better prompt?</em></details>
-<details><summary>Hint 2: "reason is too short" or "doesn't say why"</summary>Write a sentence of at least six words, in your own words, that names what in the case decides it: the weekly edits, the fixed JSON format, the system prompt nobody has tried. Each case needs its own reason.</details>
+<details><summary>Hint 2: "6 words or more", or "the same text"</summary>The check asks two things of your reasons, and doesn't judge the wording: each is at least six words, and the three are different. Write each one in your own words, naming what in that case decides it: the weekly edits, the fixed JSON format, the system prompt nobody has tried.</details>
 
 ## Task 2: Clean and deduplicate
 
@@ -29,6 +29,7 @@
 <details><summary>Hint 1: the sizes are right but the rows differ</summary>Make <strong>one</strong> generator before the loop, <code>rng = random.Random(seed)</code>, with the parameter <code>seed</code>, and go through the lessons in sorted order: <code>sorted({row["lesson"] for row in rows})</code>. A new generator per lesson, or another order, shuffles differently.</details>
 <details><summary>Hint 2: the sizes are wrong with seed=7, validation_share=0.25</summary>Use the parameters, not the constants: <code>cut = round(len(group) * validation_share)</code>, then <code>validation += group[:cut]</code> and <code>train += group[cut:]</code>.</details>
 <details><summary>Hint 3: check_leakage didn't raise for a normalised copy</summary>Compare normalised questions on both sides: <code>keys = {normalise(row["question"]) for row in others}</code>, then <code>leaks = [row["question"] for row in rows if normalise(row["question"]) in keys]</code>.</details>
+<details><summary>Hint 4: "changed the list it was given"</summary><code>random.shuffle</code> shuffles the list you give it, in place. Shuffle a new list for each lesson, <code>group = [row for row in rows if row["lesson"] == lesson]</code>, never <code>rows</code> itself: the caller still needs its list as it was.</details>
 
 ## Task 4: Generate and filter extra examples
 
@@ -42,7 +43,8 @@
 ## Task 5: Save the data in one training format
 
 <details><summary>Hint 1: the completion is wrong</summary>One space, then real JSON: <code>" " + json.dumps({"lesson": row["lesson"]})</code>. <code>str()</code> of a dictionary uses single quotes, which isn't JSON, and no end-of-text marker goes in.</details>
-<details><summary>Hint 2: "isn't committed yet", or the committed rows differ</summary>Run <code>uv run python work/llm-finetune-data/prepare.py</code> with the fake model running, then <code>git add work/llm-finetune-data</code> and commit. The check reads your last commit, so after changing a function, run it and commit again.</details>
+<details><summary>Hint 2: save_jsonl writes the wrong lines</summary>One line per row: <code>f.write(json.dumps(row, ensure_ascii=False) + "\n")</code> inside <code>with open(path, "w", encoding="utf-8") as f:</code>. Use the <code>path</code> parameter, not a file name of your own, and <code>json.dumps</code>, not <code>str()</code>.</details>
+<details><summary>Hint 3: "isn't committed yet", or the committed rows differ</summary>Run <code>uv run python work/llm-finetune-data/prepare.py</code> with the fake model running, then <code>git add work/llm-finetune-data</code> and commit. The check reads your last commit, so after changing a function, run it and commit again.</details>
 
 ## Task 6: Run it on a real model
 
@@ -50,6 +52,7 @@
 <details><summary>Hint 2: 429, or fewer than 3 answered requests</summary>The free tier's limit was hit, even after the code's retries. Wait a minute (or until tomorrow for a daily limit) and run <code>uv run course live llm-finetune-data</code> again: it writes a new record.</details>
 <details><summary>Hint 3: 402</summary>The key's project has billing turned on with no credit. Make a new key in a new project, on the free tier.</details>
 <details><summary>Hint 4: Ollama: couldn't reach localhost:11434</summary>Ollama must run on the machine your code runs on. In a Codespace, install it there (<code>curl -fsSL https://ollama.com/install.sh | sh</code>), run <code>ollama serve</code> in another terminal, and <code>ollama pull llama3.2:3b</code>.</details>
+<details><summary>Hint 5: "replies look like the JSON asked for" fails</summary>The model ignored the shape it was asked for, which small models do. Read the reply the message shows. Then pick a model that supports structured output (see <em>Real models</em>), put it in <code>LLM_MODEL</code> in the <code>.env</code> at the top of the course folder, run <code>uv run course live llm-finetune-data</code> again, and commit the new <code>live_run.json</code>.</details>
 
 ## Task 7: Write a data card
 

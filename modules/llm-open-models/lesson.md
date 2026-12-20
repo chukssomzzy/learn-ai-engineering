@@ -341,7 +341,7 @@ services:
   ollama:
     image: ollama/ollama:0.40.24
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama-models:/root/.ollama
 
@@ -351,8 +351,13 @@ volumes:
 
 - `image: ollama/ollama:0.40.24`: a pinned version, never `latest`, so your
   setup can't change under you.
-- `ports`: Ollama's port, 11434, on the same port of your computer, so your
-  code reaches it at `http://localhost:11434`.
+- `ports`: read it right to left, as in *Vector databases*:
+  Ollama's port, 11434 inside the container, on port 11434 of your computer,
+  and only at the address `127.0.0.1`, so your code reaches it at
+  `http://localhost:11434`. Ollama has no password or key of its own, so
+  anyone who can reach the port can use your models, pull new ones and delete
+  them. Without `127.0.0.1:`, Docker opens the port on every network your
+  computer is on, shared Wi-Fi included.
 - `volumes`: a **named volume**, `ollama-models`, at `/root/.ollama`, where
   Ollama keeps the models it pulls. They survive when the container is made
   again, and they stay out of your course folder (and out of Git).
@@ -362,15 +367,21 @@ AMD computer (a Codespace) and 2.6 GB on Apple silicon, and it takes more
 room unpacked: 6.3 GB on this Mac. The three models add 1.4 GB. Make
 sure you have about 8 GB free before you start.
 
-Start it, in the course folder:
+**Read this now; you run it in Task 2, step 4**, once your `compose.yaml`
+has the service in it (the starter's is empty, and Compose would say
+`empty compose file`).
+
+Compose looks for `compose.yaml` in the folder you're in. To run every
+command from the course folder, tell it where the file is, with `-f`, as in
+*Vector databases*:
 
 ```bash
-cd work/llm-open-models
-docker compose up -d
+docker compose -f work/llm-open-models/compose.yaml up -d
 ```
 
 `-d` runs it in the background. The first time, Docker downloads the image:
-2.6 to 3.5 GB, so it takes a while. Check that Ollama answers:
+2.6 to 3.5 GB, so it takes a few minutes, longer on a slow connection.
+Check that Ollama answers:
 
 ```bash
 curl http://localhost:11434/api/version
@@ -384,10 +395,10 @@ Then pull the three models into it. `docker compose exec ollama` runs a
 command inside the `ollama` service's container:
 
 ```bash
-docker compose exec ollama ollama pull smollm2:360m-instruct-q4_K_M
-docker compose exec ollama ollama pull smollm2:360m-instruct-q8_0
-docker compose exec ollama ollama pull smollm2:360m-instruct-fp16
-docker compose exec ollama ollama list
+docker compose -f work/llm-open-models/compose.yaml exec ollama ollama pull smollm2:360m-instruct-q4_K_M
+docker compose -f work/llm-open-models/compose.yaml exec ollama ollama pull smollm2:360m-instruct-q8_0
+docker compose -f work/llm-open-models/compose.yaml exec ollama ollama pull smollm2:360m-instruct-fp16
+docker compose -f work/llm-open-models/compose.yaml exec ollama ollama list
 ```
 
 ```
@@ -397,17 +408,17 @@ smollm2:360m-instruct-q8_0      dfd48b1fa28f    386 MB    7 minutes ago
 smollm2:360m-instruct-q4_K_M    4ca41655e80e    270 MB    9 minutes ago
 ```
 
-Try one in the terminal: `docker compose exec ollama ollama run
-smollm2:360m-instruct-q4_K_M "What is a Git branch?"`.
+Try one in the terminal: `docker compose -f work/llm-open-models/compose.yaml
+exec ollama ollama run smollm2:360m-instruct-q4_K_M "What is a Git branch?"`.
 
-When you're done with it:
+When you're done with it, from the course folder (below, `...` stands for
+`docker compose -f work/llm-open-models/compose.yaml`):
 
-- `docker compose stop` stops the container; `docker compose start` starts
-  it again, with the models still there.
-- `docker compose down` removes the container, but keeps the volume, so the
-  models stay.
-- `docker compose down -v` removes the volume too: the models are deleted
-  (1.4 GB back). `docker image rm ollama/ollama:0.40.24` deletes the image.
+- `... stop` stops the container; `... start` starts it again, with the
+  models still there.
+- `... down` removes the container, but keeps the volume, so the models stay.
+- `... down -v` removes the volume too: the models are deleted (1.4 GB
+  back). `docker image rm ollama/ollama:0.40.24` deletes the image.
 
 **Where Ollama runs.** `localhost` means the machine your code runs on, so
 Ollama must run **there**:
@@ -416,7 +427,7 @@ Ollama must run **there**:
   above work as they are, in the Codespace's terminal. (Or install Ollama
   itself in the Codespace: `curl -fsSL https://ollama.com/install.sh | sh`,
   then `ollama serve` in a second terminal, and `ollama pull ...` without the
-  `docker compose exec ollama` part.)
+  `docker compose -f ... exec ollama` part.)
 - **On your own computer**, run the steps above in a terminal there, with
   Docker Desktop running. Or use the normal installer from
   [ollama.com/download](https://ollama.com/download), and `ollama pull ...`
@@ -426,8 +437,11 @@ Whichever way, Ollama answers at `http://localhost:11434`, and the rest of
 this module is the same. (If you used Ollama in an earlier module, you may
 have pulled `llama3.2:3b` there, 2 GB: this module doesn't need it, and
 `ollama rm llama3.2:3b` gives the room back.) If something else already uses port 11434 (an
-Ollama app you installed earlier, say), `docker compose up` says the port is
-taken: quit the other one, or use it instead of the container.
+Ollama app you installed earlier, say), `docker compose up` may say the port
+is taken, but it may also start without a word while the other program keeps
+answering on `localhost:11434`. Check with `curl http://localhost:11434/api/version`:
+if it doesn't print `{"version":"0.40.24"}`, it isn't your container (see
+*Reading an error*).
 
 ## Keeping model files out of Git
 
@@ -871,9 +885,10 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 |---|---|
 | `NotImplementedError` | Your code ran a function you haven't written yet. The lowest `File` line in your `golocal.py` names it: replace its `raise NotImplementedError` line. |
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The `Errno` number varies: 61 on a Mac.) |
-| `httpx.ConnectError: [Errno 111] Connection refused` on port 11434, or, under `course live`, `502 Bad Gateway` and `502 means course live couldn't reach your provider` | Ollama isn't running on the machine your code runs on. Start it (`docker compose up -d` in `work/llm-open-models/`, or `ollama serve`), and in a Codespace, run it in the Codespace (see *Ollama in a container*). |
+| `httpx.ConnectError: [Errno 111] Connection refused` on port 11434, or, under `course live`, `502 Bad Gateway` and `502 means course live couldn't reach your provider` | Ollama isn't running on the machine your code runs on. Start it (`docker compose -f work/llm-open-models/compose.yaml up -d` in the course folder, or `ollama serve`), and in a Codespace, run it in the Codespace (see *Ollama in a container*). |
 | `bind: address already in use` (from `docker compose up`) | Something else uses port 11434: an Ollama app you installed earlier, maybe. Quit it, or use it instead of the container. |
-| `LocalError: the model API answered 404: {"error":{"message":"model 'smollm2:360m-instruct-q4_K_M' not found","type":"not_found_error","param":null,"code":null}}` | Ollama hasn't got that model. Pull it: `docker compose exec ollama ollama pull smollm2:360m-instruct-q4_K_M`. |
+| No error, but `curl http://localhost:11434/api/version` doesn't print `{"version":"0.40.24"}` (another version, or the fake's reply, or 404s for models you pulled) | Another program holds port 11434 and answers in place of your container. Find it: `lsof -nP -iTCP:11434 -sTCP:LISTEN` (on Windows, `netstat -ano \| findstr 11434`) names it and its PID. Quit it (or `kill <PID>`), then `docker compose -f work/llm-open-models/compose.yaml up -d` again. If it's an Ollama app you chose on purpose, its version differs and that's fine: pull the three models with it instead. |
+| `LocalError: the model API answered 404: {"error":{"message":"model 'smollm2:360m-instruct-q4_K_M' not found","type":"not_found_error","param":null,"code":null}}` | Ollama hasn't got that model. Pull it: `docker compose -f work/llm-open-models/compose.yaml exec ollama ollama pull smollm2:360m-instruct-q4_K_M`. |
 | `httpx.HTTPStatusError: Client error '404 Not Found' for url '.../v1/api/tags'` | Ollama's own API is at the root, not under `/v1`: use `ollama_root(base_url)`. |
 | `LocalError: the model API answered 401: ...` | No key was sent. Ollama itself doesn't mind, but the fake model and hosted providers do: send `Authorization: Bearer ollama`. |
 | `httpx.ReadTimeout` | No answer within the client's timeout, twice. Is the client's timeout `TIMEOUT` (120 s)? Is the computer short of memory (`docker stats` shows the container's)? |
@@ -884,6 +899,8 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `LocalError: the model API answered 402: ...` | The key's project has billing turned on, with no credit. Make a new key in a new project on the free tier. |
 | An answer like `I'm the course's fake model for llm-agent-frameworks...` | The fake model on port 8100 is another module's. Stop it and start this one (see *Start the fake model*). |
 | `yaml... found character '\t'`, or `docker compose` says the file is invalid | `compose.yaml` has a tab: YAML only allows spaces. |
+| `no configuration file provided: not found` (from `docker compose`) | You're in the course folder without `-f`: `docker compose -f work/llm-open-models/compose.yaml ...`. |
+| `can't open file '.../work/llm-open-models/work/llm-open-models/golocal.py'`, or `pathspec 'work/llm-open-models' did not match any files` | Your terminal is inside a subfolder, so the path is doubled. `cd ../..` takes you back up two folders, to the course folder (`pwd` shows where you are). |
 | `service "ollama" refers to undefined volume ollama-models` | Declare the volume at the end of `compose.yaml`: `volumes:`, then `  ollama-models:`. |
 
 ## Your project
@@ -998,7 +1015,9 @@ have as many, take the one with more downloads.
    and most downloads next:
    `passed.sort(key=lambda model: (model["parameters"], -model["downloads"]))`
    (the minus sign puts the most downloads first), print the first with its
-   reasons for winning, and return it.
+   reasons for winning, and return it. Each ruled-out line is two spaces,
+   `no`, three spaces, then `<id>: <reasons, joined with ", ">`; the winner's
+   line is `Pick: <id> (<parameters / 1e6, no decimals>M parameters, about <memory_gb, 1 decimal> GB, licence <licence>, in Ollama as <ollama>, revision <first 7 characters of revision>)`.
 4. Try it: `uv run python work/llm-open-models/golocal.py pick`. You should see
    something like:
 
@@ -1012,8 +1031,12 @@ have as many, take the one with more downloads.
    ```
 
    Each ruled-out model is one of the traps from the lesson: two gated, one
-   non-commercial, one too big, one with no Ollama build. Take the gated
-   rule out for a moment and see what you'd have picked. Then check.
+   non-commercial, one too big, one with no Ollama build. Take one rule out
+   and the pick often stays the same, because the traps overlap: both gated
+   models also fail the licence rule. Take the gated **and** licence rules
+   out together for a moment (comment out their two `if`s) and you'd pick
+   `google/gemma-3-270m-it`, smaller still, but gated, under Google's own
+   terms. Put them back, then check.
 
 Commit and push your work so far. `git status -uall` should list your
 changed files in `work/llm-open-models/`, but **not** `.env`:
@@ -1033,7 +1056,7 @@ container* and *Keeping model files out of Git*).
 
 1. Write the Compose file from *Ollama in a container* into
    `work/llm-open-models/compose.yaml`: the service `ollama`, the image
-   `ollama/ollama:0.40.24`, port `"11434:11434"`, and the named volume
+   `ollama/ollama:0.40.24`, port `"127.0.0.1:11434:11434"`, and the named volume
    `ollama-models` at `/root/.ollama`, declared at the end.
 2. Write `work/llm-open-models/.gitignore` from *Keeping model files out of
    Git*, and ask Git about a model file:
@@ -1052,10 +1075,12 @@ container* and *Keeping model files out of Git*).
    'Hello, welcome to our new programmer!'
    ```
 
-4. Run Ollama and pull the three files, as in *Ollama in a container* (the
-   checks don't need this, but Task 5 does; start the downloads now). Then
-   say hello to the real one. A setting in front of a command beats `.env`
-   for that one command:
+4. Run Ollama and pull the three files, as in *Ollama in a container*, from
+   the course folder: `docker compose -f work/llm-open-models/compose.yaml up -d`,
+   then the three `... exec ollama ollama pull` lines (the checks don't need
+   this, but Task 5 does; start the downloads now, the image takes a few
+   minutes the first time). Then say hello to the real one. A setting in
+   front of a command beats `.env` for that one command:
 
    ```bash
    LLM_BASE_URL=http://localhost:11434/v1 uv run python work/llm-open-models/golocal.py hello
@@ -1065,11 +1090,13 @@ container* and *Keeping model files out of Git*).
    reply was recorded from this same model, but don't expect the same
    words: `hello()` sends no `temperature`, so Ollama uses the model's
    default, which is a little random. Run it twice and the greeting changes.
-5. Check, then commit and push (`compose.yaml` and `.gitignore` too):
+5. Commit, then check and push (`compose.yaml` and `.gitignore` too: the
+   check reads what Git has, so it fails until they're committed):
 
    ```bash
    git add work/llm-open-models
    git commit -m "llm-open-models: Ollama in Compose, and a first message"
+   uv run course check llm-open-models
    git push
    ```
 
@@ -1155,8 +1182,9 @@ API, its speed, and its score on the lesson finder (see *Ollama's own API*,
    ```
 
 3. Write `tokens_per_second(client, model, prompts=SPEED_PROMPTS)`: one
-   `chat()` you don't time (the first prompt, to warm up), then for each
-   prompt, time a `chat()` with `max_tokens=SPEED_MAX_TOKENS` and add up its
+   `chat()` you don't time (the first prompt, to warm up), also with
+   `max_tokens=SPEED_MAX_TOKENS`, then for each prompt, time a `chat()` with
+   `max_tokens=SPEED_MAX_TOKENS` and add up its
    `reply["usage"]["completion_tokens"]` and its seconds. Return
    `round(tokens / seconds, 1)`.
 4. Write `score_reply(text, lesson)`: `json.loads(text)` in a `try` block

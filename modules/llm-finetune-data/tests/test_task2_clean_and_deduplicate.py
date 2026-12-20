@@ -13,6 +13,7 @@ NORMALISE = [
     "git reset --hard HEAD~1",
     "What does a green check mark (✓) mean?",
     "Where does\tthe @ go?",
+    "Is my_var or snake_case better?",
     "",
 ]
 
@@ -21,6 +22,7 @@ DROP = [
     ({"question": "", "lesson": "git-undo"}, "an empty question"),
     ({"question": "what is git", "lesson": "git-commits"}, "a question of 3 words"),
     ({"question": "<p>hi</p>", "lesson": "git-commits"}, "a 1-word question with HTML in it"),
+    ({"question": "help", "lesson": "Git-Undo"}, "a 1-word question and a label in capitals"),
     ({"question": "How do I undo a commit?", "lesson": "git-undo "}, "a label with a space after it"),
     ({"question": "How do I undo a commit?", "lesson": None}, "no label (None)"),
     ({"question": "How do I undo a commit?", "lesson": "Git-Undo"}, "a label in capitals"),
@@ -79,6 +81,10 @@ def test_normalise():
         if " ".join(got.split()) == want:
             fail(f"normalise({text!r}) gave {got!r}, with spaces left at the ends or two in a "
                  f"row. Finish with `\" \".join(text.split())`: it gives {want!r}.", see=DUPLICATES)
+        if "_" in got and got.replace("_", "") == want:
+            fail(f"normalise({text!r}) gave {got!r}, but should give {want!r}: the underscore "
+                 "`_` isn't a letter or a digit, so it goes too. (A regex `\\w` counts `_` as a "
+                 "word character: use `ch.isalnum() or ch.isspace()`.)", see=DUPLICATES)
         if got.replace(" ", "") == want.replace(" ", ""):
             fail(f"normalise({text!r}) gave {got!r}, but should give {want!r}. Remove each "
                  "punctuation character: don't put a space in its place (\"Don't\" becomes "
