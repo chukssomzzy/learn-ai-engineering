@@ -1735,16 +1735,21 @@ doubling to 15 s) for the first `/health` 200, and records how long that took.
   `runtime: docker`, `plan: free`, `healthCheckPath: /health` and secrets as `sync: false`
   (`LLM_API_KEY`, `DATABASE_URL`, `ASSISTANT_API_KEYS`). `autoDeployTrigger` is `commit` by
   default, or `checksPass` (deploy only when every GitHub check on the commit passes, and not
-  at all for a commit with no checks), or `off`. Module 50 uses **`checksPass`**, so no deploy
-  secret is needed. Deploy hooks (<https://render.com/docs/deploy-hooks>), a secret URL that
-  triggers a deploy, get one paragraph as the alternative. Neither feature lists a free-plan
-  restriction; that they work on free is inferred, and the owner's real deploy will confirm.
-  **Open for module 50:** `checksPass` waits for every check on the commit, the course's own
-  `check.yml` included, and `course ci` exits non-zero while any started module has a failing
-  task. Module 50's own task 5 fails until `deploy_run.json` is committed, which needs a deploy
-  first, so with `checksPass` Render would never deploy a learner mid-module. Module 50 must
-  settle this (for example the deploy hook from its own workflow, or `commit`), and the owner
-  decides.
+  at all for a commit with no checks), or `off`. **Module 50 sets `autoDeployTrigger: off` and
+  deploys through Render's deploy hook** (<https://render.com/docs/deploy-hooks>, a secret URL
+  that triggers a deploy), called from the learner's own `.github/workflows/deploy.yml`:
+  1. On a push to `main`, a `test` job runs the learner's own tests on the fake (`course
+     fake-llm --background`, module 36's pattern).
+  2. A `deploy` job (`needs: test`) POSTs to `${{ secrets.RENDER_DEPLOY_HOOK_URL }}`.
+  3. It polls `/health` until `version` equals `${{ github.sha }}`, for up to about 5 minutes
+     (a build plus a cold start).
+  4. It runs `smoke.py`, with the service key from `${{ secrets.ASSISTANT_API_KEY }}`.
+
+  `checksPass` isn't used because it waits on every check on the commit, including the course's
+  own check workflow, which fails until `deploy_run.json` exists, so Render would never deploy.
+  **Fallback, unconfirmed:** if deploy hooks turn out not to be on the free plan (the owner's
+  real deploy will tell), use `autoDeployTrigger: commit`, and the workflow only waits on
+  `/health` and runs the smoke test.
 - **Accounts**: Render signs in with GitHub. Render's own article says no card is needed; some
   forum reports say a card prompt appears. Lessons say both.
 - **Neon Free** (<https://neon.com/pricing>, <https://neon.com/docs/introduction/plans>):
@@ -1770,15 +1775,15 @@ doubling to 15 s) for the first `/health` 200, and records how long that took.
 ### Secrets on GitHub: a deliberate change from module 36
 
 Module 36's eval gate runs on the fake in the learner's workflow, with no secrets. Deploying
-needs up to two GitHub secrets:
+needs two GitHub secrets:
 
-- the Render deploy hook URL, only if the workflow uses one instead of `autoDeployTrigger:
-  checksPass`;
-- an API key for the service (one of `ASSISTANT_API_KEYS`), for the smoke test or the optional
-  eval step after a deploy.
+- `RENDER_DEPLOY_HOOK_URL`, the Render deploy hook the `deploy` job POSTs to (not needed under
+  the `commit` fallback above);
+- `ASSISTANT_API_KEY`, one of the service's `ASSISTANT_API_KEYS`, for the smoke test and the
+  optional eval step after a deploy.
 
-**The LLM key lives only in Render's environment** (and the learner's own `.env`), never in
-GitHub and never in the image. Lessons say this is a deliberate change from module 36's "no
+**The LLM key and `DATABASE_URL` live only in Render's environment** (and the learner's own
+`.env`), never in GitHub and never in the image. Lessons say this is a deliberate change from module 36's "no
 secrets" rule, and why. Workflow checks require secrets only through `${{ secrets.X }}`.
 
 ### OWASP references
