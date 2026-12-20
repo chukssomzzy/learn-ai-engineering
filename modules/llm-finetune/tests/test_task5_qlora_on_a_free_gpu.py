@@ -8,7 +8,7 @@ from _checks import FAIR, LOSS, NOTEBOOKS, PROMPT, QLORA, TASK5, git, rel
 from course.testing import expect_gpu_run, fail
 
 MODELS = ["HuggingFaceTB/SmolLM2-1.7B"]
-MARGIN = 0.2  # tuned over the 3-shot base, in right-lesson accuracy (the spike: 11 % -> 62 %)
+MARGIN = 0.2  # tuned over the 3-shot base, in right-lesson accuracy (a free T4: 5.7 % -> 60.9 %)
 SEE = {"files": TASK5, "run": NOTEBOOKS, "record": TASK5, "gpu": NOTEBOOKS, "model": TASK5,
        "loss": LOSS, "held_out": FAIR, "scores": FAIR, "numbers": TASK5}
 PLACEHOLDER = re.compile(r"^\s*(quant|lora|trainer)\s*=\s*\.\.\.", re.MULTILINE)
