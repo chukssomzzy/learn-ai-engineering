@@ -1364,8 +1364,10 @@ waits and tries again when it hears 429.
 4. **Compare it with the fake.** Which questions does the real model label
    differently from your tiny model? Read them: who's right? A good model
    should get most of the 20 right, but expect a few differences: some
-   questions fall between two lessons (`n03`, `n07`, `n08`, `n13`, `n16`),
-   and the prompt gives the model only the lessons' names, not their text.
+   questions fall between two lessons (`n03`, `n04`, `n07`, `n08`, `n13`,
+   `n16`), and the prompt gives the model only the lessons' names, not their
+   text. (On 2026-12-20, `gemini-3.5-flash-lite` matched 18 of the 20; it put
+   `n04` under `git-undo` and `n07` under `git-commits`.)
    Agreement and the "after" number will differ from the fake's.
 5. **Commit your code and the record**, check, and push:
 
