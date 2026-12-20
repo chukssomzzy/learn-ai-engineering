@@ -38,6 +38,7 @@ class Provider(ThreadingHTTPServer):
 
     `seen` keeps the headers and paths it received. With `gate` set, a stream pauses after its
     first event until the gate opens, so a test can prove events pass through as they arrive.
+    A request for the model `slow-model` waits until `release` is set, like a model still loading.
     """
 
     daemon_threads = True
@@ -46,6 +47,7 @@ class Provider(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), ProviderHandler)
         self.seen: list[dict] = []
         self.gate = gate
+        self.release = threading.Event()
 
     @property
     def base_url(self) -> str:
@@ -58,6 +60,8 @@ class ProviderHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.seen.append({"path": self.path, "headers": dict(self.headers.items())})
+        if body.get("model") == "slow-model":
+            self.server.release.wait(10)
         auth = self.headers.get("Authorization") or self.headers.get("x-api-key") or ""
         if "wrong" in auth:
             return self.send_json(401, {"error": {
@@ -359,6 +363,32 @@ def test_other_refusals(tmp_path, provider):
     r = course_live(crashing)
     assert r.returncode == 1 and "exited with an error (code 3)" in r.stderr
     assert (crashing / "work" / SLUG / "live_run.json").exists()
+
+
+TIMES_OUT = '''
+import json, os, urllib.request
+
+req = urllib.request.Request(os.environ["LLM_BASE_URL"] + "/chat/completions", method="POST",
+                             data=json.dumps({"model": os.environ["LLM_MODEL"], "messages": []}).encode(),
+                             headers={"Content-Type": "application/json"})
+urllib.request.urlopen(req, timeout=0.5)
+'''
+
+
+def test_a_request_that_gets_no_answer_in_time_is_not_called_missing(tmp_path, provider):
+    """A program that gave up waiting (a cold local model) did call the model: say so."""
+    repo = make_repo(tmp_path, program=TIMES_OUT)
+    write_env(repo, provider.base_url, model="slow-model")
+    try:
+        r = course_live(repo)
+    finally:
+        provider.release.set()
+    assert r.returncode == 1, r.stderr
+    assert "TimeoutError" in r.stderr or "timed out" in r.stderr, r.stderr
+    assert "sent 1 request(s) to the model, but it stopped before any answer came back" in r.stderr
+    assert "Most often the request timed out" in r.stderr
+    assert "didn't call the model" not in r.stderr
+    assert not (repo / "work" / SLUG / "live_run.json").exists()
 
 
 def test_the_live_key_is_read_from_the_curriculum(tmp_path):
