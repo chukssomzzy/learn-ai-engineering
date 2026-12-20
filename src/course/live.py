@@ -311,6 +311,8 @@ class _ProxyHandler(BaseHTTPRequestHandler):
 
     def _forward(self) -> None:
         proxy = self.server
+        with proxy.lock:
+            proxy.requests += 1  # counted on arrival: a request may never get an answer
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length > 0 else None
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP}
@@ -413,6 +415,7 @@ class LiveProxy(ThreadingHTTPServer):
         self.base_path = url.path
         self.secrets = [s for s in (secrets or []) if s]
         self.calls: list[dict] = []
+        self.requests = 0  # every request the program sent, answered or not
         self.fake = False
         self.lock = threading.Lock()
 
@@ -522,6 +525,14 @@ def run(work_root: Path, slug: str, live_command: str | None,
         print("That run talked to the course's fake model, not a real one, so it doesn't count "
               "and I didn't save it. Point LLM_BASE_URL in .env at your provider (or at Ollama), "
               "then run this again.", file=sys.stderr)
+        return 1
+    if not calls and proxy.requests:
+        print(f"Your program sent {proxy.requests} request(s) to the model, but it stopped before "
+              "any answer came back, so there's nothing to save. Most often the request timed "
+              "out: a local model (Ollama) loads into memory on its first request, which can take "
+              "minutes on a CPU. Run this again: by then it has usually finished loading, and it "
+              "stays loaded for a few minutes. Otherwise, read the error your program printed "
+              "above.", file=sys.stderr)
         return 1
     if not calls:
         print("Your program didn't call the model, so there's nothing to save. Check that it "

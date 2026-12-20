@@ -857,6 +857,9 @@ instead:
 uv run python -i work/llm-open-models/golocal.py
 ```
 
+With `-i`, Python only loads the file: no command runs, and you get the `>>>`
+prompt with all your functions ready.
+
 **Paste this line every time you restart** `python -i`, before you try a
 function that calls the model:
 
