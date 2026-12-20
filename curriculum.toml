@@ -290,3 +290,11 @@ requires = ["llm-mcp"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-agent-frameworks/live.py --yes"
+
+[[module]]
+slug = "llm-finetune"
+title = "Fine-tune an open model"
+track = "LLM application engineering"
+requires = ["llm-finetune-data"]
+needs_models = ["smollm2", "second-embedder"]
+check_timeout = 600
