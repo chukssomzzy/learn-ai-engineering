@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.17.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.16.0...v0.17.0) (2026-12-20)
+
+
+### Features
+
+* **llm-finetune-data:** module 42, Fine-tuning vs RAG, and the data: build a clean training set ([#83](https://github.com/chukssomzzy/learn-ai-engineering/issues/83)) ([2d1f572](https://github.com/chukssomzzy/learn-ai-engineering/commit/2d1f572fda573dd10b63a252aef5f0e79cab1ded))
+* **llm-finetune:** module 43, Fine-tune an open model: LoRA on the CPU, QLoRA on a free GPU, and DPO ([#85](https://github.com/chukssomzzy/learn-ai-engineering/issues/85)) ([da85c4a](https://github.com/chukssomzzy/learn-ai-engineering/commit/da85c4a4378686c53d73a9265ce51fb38e41d9c3))
+* **llm-multimodal:** module 44, Multimodal AI: a screenshot, a spoken question, a local Whisper and a spoken answer ([#86](https://github.com/chukssomzzy/learn-ai-engineering/issues/86)) ([6b3c6f3](https://github.com/chukssomzzy/learn-ai-engineering/commit/6b3c6f3dbcfac6c9598a51388a88a1c167886d76))
+
+## [0.16.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.15.0...v0.16.0) (2026-12-20)
+
+
+### Features
+
+* **llm-open-models:** module 40, Open models: pick a model on the Hub, run it with Ollama, measure three quantisations ([#81](https://github.com/chukssomzzy/learn-ai-engineering/issues/81)) ([0f1775a](https://github.com/chukssomzzy/learn-ai-engineering/commit/0f1775a2d62bf650077e61b25ff1e1e9c1022ccd))
+* **llm-training-basics:** module 41, Training basics: train a tiny lesson finder in PyTorch ([#82](https://github.com/chukssomzzy/learn-ai-engineering/issues/82)) ([64156fc](https://github.com/chukssomzzy/learn-ai-engineering/commit/64156fcec3e09d2e31cc86c617f57f2de0265fd7))
+* shared infrastructure for modules 40-44 (SmolLM2, Whisper, local voice, fine-tuning dataset, multimodal and Ollama fakes, GPU-run check) ([#80](https://github.com/chukssomzzy/learn-ai-engineering/issues/80)) ([a46fcdb](https://github.com/chukssomzzy/learn-ai-engineering/commit/a46fcdb876738cab5563e916cbf77d160dbe3f36))
+
 ## [0.15.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.14.0...v0.15.0) (2026-12-19)
 
 
