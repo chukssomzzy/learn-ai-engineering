@@ -10,60 +10,60 @@ questions:
     c: -100 marks the padding, so the model knows where the example ends
     d: It makes the prompt's tokens count a hundred times less than the completion's
   see: lesson.md#loss-on-the-completion-only
-  salt: b995bdb9
+  salt: beabe90a
   answers:
-  - f3181fa49c719289951322197ef7d8d9854e243800b157905fa8a0a0770da8fd
+  - fd23596b38b07cb8304889084bf6507fff8f52ac6ae9ad3bb8c3780774612971
 - id: q2
   type: token
   prompt: LoRA with rank r = 8 sits beside a 576 x 576 weight matrix. How many numbers do its two matrices,
     A and B, train? (A number, like 1234.)
   see: lesson.md#what-lora-trains
-  salt: e0fa0ed4
+  salt: 6f3af63e
   answers:
-  - 55b065ee248c37ab894054cb0190dab36a26944a0d816cd747edb0f3e6da6a25
-  - 9038b7bbdc1a44970856f8ff05b36b7248e5bdce3dc959cac4450261c0f5d3d8
-  - e051210d2b09f90dc6a1b5daa9aff4a244bb2c74015f5a3f2d9427a3ea69093f
+  - 04c92447de20d2cf65da1c16fc9623ffc1096bc496f4c0f15106f0b85dd05acd
+  - 6fda5f106f0111a5e9309e83377ac07a05ac630d8191c2a5a048eed35d98ba52
+  - 7f89a386508b9df18872e1f0043e3750d8268310de6da424b0f843c5db2805e4
 - id: q3
   type: choice
   prompt: After 300 steps, your LoRA run's training loss is 0.04, and the tuned model names the right
     lesson for 66 % of the held-out questions. What does that show?
   options:
     a: 'A bug: a loss that low should mean close to 100 % held-out'
-    b: 'Overfitting: the model knows the train questions nearly by heart, and only the held-out questions
-      show how well it learned the task'
+    b: The learning rate is too high
     c: The held-out questions are mislabelled, since the training worked
-    d: The learning rate is too high
+    d: 'Overfitting: the model knows the train questions nearly by heart, and only the held-out questions
+      show how well it learned the task'
   see: lesson.md#reading-the-loss
-  salt: b29f68e9
+  salt: 1432d553
   answers:
-  - 0f7f16e72fa5a2877789ed75d303907050b88b64d31a1c16f00879ef9c906cac
+  - 9d2e1c9cdac45cbeeecc710742e4a918233e0cac15e619d602c4d133edbdeb3f
 - id: q4
   type: choice
   prompt: Why does Task 3 compare the tuned model with the base model given 3 worked examples, and not
     only with the base model asked cold (zero-shot)?
   options:
-    a: Zero-shot takes longer to run
-    b: Asked cold, the base model doesn't even write the JSON format, so beating it says little; with
+    a: Asked cold, the base model doesn't even write the JSON format, so beating it says little; with
       examples it can copy the format, which makes a fairer baseline
+    b: Zero-shot takes longer to run
     c: The tuned model was trained with 3 examples in each prompt
     d: Zero-shot scores can't be computed on held-out questions
   see: lesson.md#evaluating-fairly
-  salt: 663feb66
+  salt: d6a409a0
   answers:
-  - d198eb8ddec881cbfc9676da1b3bdf5abbb366c5505a87d0b877047820d83bf1
+  - 5907e9d2cec8f25bf8f16e7ba932e1c777a0d3e0454845c67fb35b98de8be69c
 - id: q5
   type: choice
   prompt: What does PEFT's `merge_and_unload()` give you?
   options:
     a: The adapter alone, smaller than before
-    b: 'A plain transformers model with the adapter added into its weights: the same answers as base plus
+    b: A 4-bit version of the model, ready for QLoRA
+    c: 'A plain transformers model with the adapter added into its weights: the same answers as base plus
       adapter, but a whole model''s size again'
-    c: A 4-bit version of the model, ready for QLoRA
     d: The base model, with the adapter removed and deleted
   see: lesson.md#adapters-small-swappable-merged-or-not
-  salt: 1bcf5bc0
+  salt: 088a0b87
   answers:
-  - 0af1066415035035f93e966f6a73edeff4913c19b95af56dfe7bcd1cd2d5260e
+  - 24449ad1c188a0c478be5dd6aed28b53ce0c0491bb66cf49b33a7f9fc0479470
 - id: q6
   type: choice
   prompt: You train on Colab's free NVIDIA T4. Which 16-bit type do you train and compute in?
@@ -73,9 +73,9 @@ questions:
     c: 'Neither: a T4 only computes in float32'
     d: int4, because QLoRA computes in 4 bits
   see: lesson.md#gpu-notebooks-colab-and-kaggle
-  salt: cd9af228
+  salt: dad5662d
   answers:
-  - 1f86053f042629f7f40659d4da69bd49f78ec00a91b74267e9ddb7736e9a4361
+  - 1e8b6d7cd553199fadeeeaa961915834852b8d8f8f62dfa4b4cde8dfdf09903c
 - id: q7
   type: choice
   prompt: In QLoRA, what is stored in 4 bits (NF4)?
@@ -85,9 +85,9 @@ questions:
     c: The frozen model's weights; the LoRA matrices stay in higher precision and train as usual
     d: The training data
   see: lesson.md#qlora-4-bit-weights
-  salt: fb7b1506
+  salt: 29f48724
   answers:
-  - a22ee920b56b955a8c64f8253d131f86b8b6d1f5e877f150f3c5685aacc2faff
+  - 481da73c89a7331aef2c087368a2d81d16ac999ba7bc050ff5bcbbb789c23cad
 - id: q8
   type: multi
   prompt: Which of these belong in your Git repository? (Give every letter that does, like a,c.)
@@ -98,18 +98,18 @@ questions:
     d: adapter/adapter_model.safetensors, the LoRA adapter (3.7 MB)
     e: classifier/, the fine-tuned classifier's weights
   see: lesson.md#what-to-commit-and-where-weights-go
-  salt: b494b1c3
+  salt: f673f97e
   answers:
-  - 6632e260ab187f28997b852a9663814b61791e8f7b3cbef19f3501180a8d01ab
+  - c62004816f481c476f01aea5361df7bc71932e404e801abc93240ffe34226310
 - id: q9
   type: choice
   prompt: At the first DPO step, the loss is about 0.693 (log 2). Why?
   options:
     a: Because beta is 0.1
-    b: The model is still the same as the reference, so every margin is 0, and -log sigmoid(0) = log 2
+    b: DPO's loss always starts at log 2 and never falls
     c: Because half the pairs are wrong
-    d: DPO's loss always starts at log 2 and never falls
+    d: The model is still the same as the reference, so every margin is 0, and -log sigmoid(0) = log 2
   see: lesson.md#dpo-learning-from-preferences
-  salt: 257d0890
+  salt: 1e3b05f4
   answers:
-  - bc3fd0ce49d2daab32b082eec094012bc930fac7a4efce7d31cbd188b6d6deb0
+  - b5d0140543ac9dc65e39682c4a1c4940290f9cd74f75a6d19969f90f171280d5
