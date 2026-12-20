@@ -1,0 +1,36 @@
+{
+  "description": "Lesson-finder training data: new questions for the three weakest lessons, with planted problems for the filters (module 42). Made by tests/solutions/llm_finetune_data.py, fake_script().",
+  "model": "course-model",
+  "rules": [
+    {
+      "name": "git-branches",
+      "when": {
+        "last_user": "Lesson: git-branches"
+      },
+      "reply": {
+        "text": "```json\n{\n  \"questions\": [\n    {\n      \"question\": \"Is a branch just a pointer to a commit, or a copy of the whole project?\",\n      \"lesson\": \"git-branches\"\n    },\n    {\n      \"question\": \"How can I go back to the branch I was on a minute ago?\",\n      \"lesson\": \"git-branches\"\n    },\n    {\n      \"question\": \"Why should I check git status before switching to another branch?\",\n      \"lesson\": \"git-branches\"\n    },\n    {\n      \"question\": \"Can I commit on a new branch without changing main at all?\",\n      \"lesson\": \"git-branches\"\n    },\n    {\n      \"question\": \"How do I keep the side branch visible in the graph after merging it?\",\n      \"lesson\": \"git-branches\"\n    },\n    {\n      \"question\": \"How do I undo my last commit but keep my changes?\",\n      \"lesson\": \"git-undo\"\n    },\n    {\n      \"question\": \"Branch names?\",\n      \"lesson\": \"git-branches\"\n    },\n    {\n      \"question\": \"what is a git branch\",\n      \"lesson\": \"git-branches\"\n    }\n  ]\n}\n```"
+      }
+    },
+    {
+      "name": "git-commits",
+      "when": {
+        "last_user": "Lesson: git-commits"
+      },
+      "reply": {
+        "text": "{\n  \"questions\": [\n    {\n      \"question\": \"What is the difference between the working folder and the staging area?\",\n      \"lesson\": \"git-commits\"\n    },\n    {\n      \"question\": \"How do I write a commit message with a short summary and a longer body?\",\n      \"lesson\": \"git-commits\"\n    },\n    {\n      \"question\": \"Can I commit only one of the two files I changed?\",\n      \"lesson\": \"git-commits\"\n    },\n    {\n      \"question\": \"How do I find the commit that deleted a line from my file?\",\n      \"lesson\": \"git-commits\"\n    },\n    {\n      \"question\": \"Why does my .tmp file still show up in git status after I added it to .gitignore?\",\n      \"lesson\": \"git-commits\"\n    },\n    {\n      \"text\": \"How do I see the history of just one file?\",\n      \"lesson\": \"git-commits\"\n    },\n    {\n      \"question\": \"how can I see exact lines that I changed but have not staged yet\",\n      \"lesson\": \"git-commits\"\n    },\n    {\n      \"question\": \"can i commit only one of the two files i changed\",\n      \"lesson\": \"git-commits\"\n    }\n  ]\n}"
+      }
+    },
+    {
+      "name": "python-testing",
+      "when": {
+        "last_user": "Lesson: python-testing"
+      },
+      "reply": {
+        "text": "{\n  \"questions\": [\n    {\n      \"question\": \"Why does pytest not find my test when the function is called check_total?\",\n      \"lesson\": \"python-testing\"\n    },\n    {\n      \"question\": \"How do I test that my function raises a TypeError when it gets text?\",\n      \"lesson\": \"python-testing\"\n    },\n    {\n      \"question\": \"What is a good edge case to test for a function that takes a list?\",\n      \"lesson\": \"python-testing\"\n    },\n    {\n      \"question\": \"How do I give a test a temporary folder to write files in?\",\n      \"lesson\": \"python-testing\"\n    },\n    {\n      \"question\": \"Why should a new test fail before I fix the bug?\",\n      \"lesson\": \"python-testing\"\n    },\n    {\n      \"question\": \"I am writing tests for my shop project and I would like to know whether it is better to write one big test function with many asserts in it or lots of small test functions that each check just one thing, and why?\",\n      \"lesson\": \"python-testing\"\n    },\n    {\n      \"question\": [\n        \"What does pytest -v show?\"\n      ],\n      \"lesson\": \"python-testing\"\n    },\n    {\n      \"question\": \"What error does Python raise when an assert condition fails?\",\n      \"lesson\": \"python-testing\"\n    }\n  ]\n}"
+      }
+    }
+  ],
+  "default": {
+    "text": "The fake model has new questions recorded only for git-branches, git-commits and python-testing: the three lessons with the fewest training rows. Your request named none of them. Check weakest_lessons(), and that your message is GENERATE_PROMPT filled in, with its line \"Lesson: <the lesson>\"."
+  }
+}
