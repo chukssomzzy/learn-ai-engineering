@@ -613,6 +613,164 @@ def expect_gpu_run(slug: str | None = None, *, models: list[str] | None = None,
 
 
 # ---------------------------------------------------------------------------------------------
+# Module 50: the real deployment, graded from the record the learner's smoke test commits
+
+DEPLOY_HOSTS = ("onrender.com",)
+# What smoke.py writes to work/<slug>/deploy_run.json (docs/AUTHORING.md has the full schema):
+# each key and the JSON types it may have.
+DEPLOY_RUN_KEYS = {
+    "url": str, "when": str, "cold_start_seconds": (int, float), "version": str,
+    "health": dict, "unauthenticated": dict, "ask": dict, "requests": list,
+}
+DEPLOY_REQUEST_KEYS = {"method": str, "path": str, "status": int, "seconds": (int, float),
+                       "auth": bool, "headers": dict}
+_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def corpus_chunk_ids(lessons: list[dict] | None = None, size: int = 800) -> set[str]:
+    """Every chunk id of the corpus ("git-undo#8", ...), rebuilt with module 31's chunker (the
+    shared assistant's chunk_lesson): paragraphs packed into chunks of at most `size`
+    characters, a longer paragraph alone. 256 ids for data/course-lessons.jsonl."""
+    from course.embeddings import load_corpus
+
+    ids = set()
+    for lesson in load_corpus() if lessons is None else lessons:
+        n, current = 0, ""
+        for paragraph in lesson["text"].split("\n\n"):
+            if current and len(current) + 2 + len(paragraph) > size:
+                n, current = n + 1, paragraph
+            else:
+                current = f"{current}\n\n{paragraph}" if current else paragraph
+        ids.update(f"{lesson['slug']}#{i}" for i in range(n + 1 if current else n))
+    return ids
+
+
+def _requests_like(record: dict, method: str, path: str, status: int, auth: bool | None = None):
+    return [r for r in record["requests"] if r["method"].upper() == method
+            and r["path"].split("?")[0].rstrip("/") == path and r["status"] == status
+            and (auth is None or r["auth"] is auth)]
+
+
+def expect_deploy_run(slug: str | None = None, *, hosts: tuple[str, ...] | list[str] = DEPLOY_HOSTS,
+                      require_header: str | None = None, record_file: str = "deploy_run.json",
+                      see: str | dict[str, str] | None = None) -> dict:
+    """The learner's real deployment (module 50), checked from work/<slug>/deploy_run.json,
+    which their own smoke test (smoke.py <url>) writes after it calls the deployed service.
+    Fails kindly otherwise; returns the record, so a module can check more.
+
+    It fails when: the record isn't committed, or isn't valid JSON with the keys and types
+    smoke.py writes; the URL isn't https:// on one of `hosts` (onrender.com by default); no
+    GET /health got a 200 with {"status": "ok"}; no unauthenticated POST /ask was refused
+    with 401; no authenticated POST /ask got a 200 whose citations are all real chunk ids of
+    the corpus (rebuilt here, not trusted from the record); the version /health reported isn't
+    a commit in the learner's history, at or before HEAD; the record is older than that
+    commit; or, when `require_header` is given (e.g. "rndr-id"), no response carried it.
+    Render's headers aren't confirmed on free services yet, so that check is off by default.
+
+    `see` is one lesson anchor for every failure, or a dict naming one per check: "files",
+    "record", "url", "health", "auth", "ask", "version", "time", "header".
+    """
+    import json
+    from datetime import datetime
+    from urllib.parse import urlsplit
+
+    def anchor(check: str) -> str | None:
+        return see.get(check) if isinstance(see, dict) else see
+
+    slug = slug or work_dir().name
+    rel = f"work/{slug}/{record_file}"
+    run_it = f"uv run python work/{slug}/smoke.py https://<your service>.onrender.com"
+    if not git_ok("cat-file", "-e", f"HEAD:{rel}"):
+        if (work_root() / rel).is_file():
+            fail(f"{rel} isn't committed yet, and the check reads what you committed (GitHub "
+                 f"never sees your disk). Run: git add {rel} && git commit -m \"Deploy run\"",
+                 see=anchor("files"))
+        fail(f"There's no {rel} yet. Deploy your service, then run your smoke test against it "
+             f"(`{run_it}`) and commit the {record_file} it writes.", see=anchor("files"))
+
+    try:
+        record = json.loads(git("show", f"HEAD:{rel}"))
+    except ValueError:
+        record = None
+    bad = ([k for k, kind in DEPLOY_RUN_KEYS.items()
+            if k not in record or not isinstance(record[k], kind) or isinstance(record[k], bool)]
+           if isinstance(record, dict) else list(DEPLOY_RUN_KEYS))
+    if not bad and not all(isinstance(r, dict) and all(
+            isinstance(r.get(k), kind) and (k == "auth" or not isinstance(r.get(k), bool))
+            for k, kind in DEPLOY_REQUEST_KEYS.items()) for r in record["requests"]):
+        bad = ["requests (each needs method, path, status, seconds, auth and headers)"]
+    if bad:
+        what = f" (missing or wrong: {', '.join(bad)})" if isinstance(record, dict) else ""
+        fail(f"The committed {rel} isn't a record your smoke test wrote{what}. Don't edit it by "
+             f"hand: run `{run_it}` again and commit the file it writes.", see=anchor("record"))
+
+    url = urlsplit(record["url"])
+    host = (url.hostname or "").lower()
+    if url.scheme != "https" or not any(host == h or host.endswith("." + h) for h in hosts):
+        fail(f"{rel} tested {record['url']!r}, and this task needs your deployed service's "
+             f"https:// address on {' or '.join(hosts)}, like https://<name>.{hosts[0]}. Run "
+             "your smoke test against the URL Render shows for your service.", see=anchor("url"))
+
+    if not _requests_like(record, "GET", "/health", 200) or record["health"].get("status") != "ok":
+        fail(f"{rel} has no GET /health that answered 200 with {{\"status\": \"ok\"}}. A free "
+             "service sleeps when idle and takes about a minute to wake: your smoke test should "
+             "wait up to about 3 minutes for /health, then run again.", see=anchor("health"))
+
+    if (not _requests_like(record, "POST", "/ask", 401, auth=False)
+            or record["unauthenticated"].get("status") != 401):
+        fail(f"{rel} has no POST /ask without a key that was refused with 401. Your service must "
+             "refuse a request with no API key (and your smoke test must try one), or anyone "
+             "who finds the URL can spend your model quota.", see=anchor("auth"))
+
+    citations = record["ask"].get("citations")
+    real = corpus_chunk_ids()
+    made_up = ([c for c in citations if c not in real] if isinstance(citations, list) else [])
+    if (not _requests_like(record, "POST", "/ask", 200, auth=True) or not isinstance(citations, list)
+            or not citations or not all(isinstance(c, str) for c in citations) or made_up):
+        why = (f" These aren't chunks of the lessons: {', '.join(map(str, made_up[:5]))}."
+               if made_up else "")
+        fail(f"{rel} has no POST /ask with your API key that answered 200 with citations from the "
+             f"lessons (ids like git-undo#8).{why} Check the service's logs on Render, and that "
+             "the smoke test asks a question the lessons answer.", see=anchor("ask"))
+
+    version = record["health"].get("version")
+    if version != record["version"]:
+        fail(f"In {rel}, \"version\" ({record['version']!r}) isn't the version /health reported "
+             f"({version!r}). Don't edit the record by hand: run your smoke test again.",
+             see=anchor("version"))
+    if (not isinstance(version, str) or not _COMMIT.match(version)
+            or not git_ok("cat-file", "-e", f"{version}^{{commit}}")
+            or not git_ok("merge-base", "--is-ancestor", version, "HEAD")):
+        why = (" It says 'dev': set APP_VERSION from RENDER_GIT_COMMIT, the commit Render "
+               "deployed." if version == "dev" else "")
+        fail(f"The service reported version {version!r}, which isn't a commit in your history "
+             f"(at or before the one you're checking).{why} /health must report the commit "
+             "Render deployed: push, let Render deploy it, then run your smoke test again.",
+             see=anchor("version"))
+
+    try:
+        when = datetime.fromisoformat(record["when"])
+        committed = datetime.fromisoformat(git("show", "-s", "--format=%cI", version).strip())
+    except ValueError:
+        when = committed = None
+    if when is None or when.tzinfo is None:
+        fail(f"{rel} has \"when\" {record['when']!r}, which isn't a time with its timezone (like "
+             "2026-12-21T10:04:12Z). Run your smoke test again.", see=anchor("time"))
+    if when < committed:
+        fail(f"{rel} says the smoke test ran at {record['when']}, before commit {version[:7]} it "
+             f"tested was made ({committed.isoformat()}). Run the smoke test against the deployed "
+             "service now, and commit the record it writes.", see=anchor("time"))
+
+    if require_header:
+        name = require_header.lower()
+        if not any(name in {k.lower() for k in r["headers"]} for r in record["requests"]):
+            fail(f"No response in {rel} carries the {require_header} header that Render adds, so "
+                 f"it doesn't look like it came from Render. Run your smoke test against your "
+                 "service's onrender.com address.", see=anchor("header"))
+    return record
+
+
+# ---------------------------------------------------------------------------------------------
 # Docker Compose in checks (module 32's pgvector): one project, cleaned up whatever happens
 
 

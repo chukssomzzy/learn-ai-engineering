@@ -313,6 +313,60 @@ def test_ollama_on_localhost_is_allowed(tmp_path):
     assert live.upstream_host("https://user:secret@example.test:8443/v1") == "example.test:8443"
 
 
+def test_llama_cpps_docker_port_8080_is_allowed(tmp_path):
+    """Module 49: llama.cpp's Docker image listens on 8080 (the binary's own default is 9931)."""
+    (tmp_path / ".env").write_text("LLM_BASE_URL=http://localhost:8080/v1\nLLM_API_KEY=none\n"
+                                   "LLM_MODEL=SmolLM2-360M-Instruct-Q4_K_M\n")
+    assert live.read_env(tmp_path)["LLM_BASE_URL"] == "http://localhost:8080/v1"
+
+
+BATCH_INDEXER = '''
+import json, os, urllib.request
+
+base, key = os.environ["LLM_BASE_URL"], os.environ["LLM_API_KEY"]
+
+def post(path, body):
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json",
+                                          "Authorization": "Bearer " + key})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+chunks = [f"chunk {n} of the lessons" for n in range(256)]
+vectors = []
+for start in range(0, len(chunks), 100):  # the shared assistant's batches
+    vectors += post("/embeddings", {"model": os.environ["LLM_EMBED_MODEL"],
+                                    "input": chunks[start:start + 100]})["data"]
+print(len(vectors), "chunks indexed")
+reply = post("/chat/completions", {"model": os.environ["LLM_MODEL"],
+                                   "messages": [{"role": "user", "content": "How do I undo?"}]})
+print(reply["choices"][0]["message"]["content"])
+'''
+
+
+def test_an_index_embedded_in_batches_is_one_record_entry_per_request(tmp_path, provider):
+    """Batch 5's live runs embed the whole corpus (256 chunks) through the proxy before they
+    chat: the record gets one short entry per request, never the vectors."""
+    repo = make_repo(tmp_path, program=BATCH_INDEXER)
+    with (repo / "curriculum.toml").open("a") as fh:
+        fh.write('live_needs = ["LLM_EMBED_MODEL"]\n')
+    write_env(repo, provider.base_url)
+    with (repo / ".env").open("a") as fh:
+        fh.write("LLM_EMBED_MODEL=real-embedder\n")
+    r = course_live(repo)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "256 chunks indexed" in r.stdout and "A real answer to 1 message(s)." in r.stdout
+    record, text = record_of(repo)
+    assert [(c["path"], c["reply_preview"]) for c in record["calls"]] == [
+        ("/v1/embeddings", "100 vectors of 768 numbers"),
+        ("/v1/embeddings", "100 vectors of 768 numbers"),
+        ("/v1/embeddings", "56 vectors of 768 numbers"),
+        ("/v1/chat/completions", "A real answer to 1 message(s)."),
+    ]
+    assert "0.0123" not in text and len(text) < 3000
+    assert "4 call(s) to 127.0.0.1" in r.stdout and "Model: real-embedder, real-model-1" in r.stdout
+
+
 def test_the_fake_is_detected_and_refused(tmp_path):
     repo = make_repo(tmp_path)
     with fake_llm({"default": {"text": "I'm the fake."}}) as fake:
@@ -840,3 +894,190 @@ def test_expect_gpu_run_refuses_a_record_its_notebook_never_printed(gpu_learner)
     commit_gpu_run(gpu_learner, gpu_record(train_seconds=61.0, steps=300), gpu_notebook())
     message = gpu_failure().friendly
     assert "steps, train_seconds" in message
+
+
+# ---------------------------------------------------------------------------------------------
+# expect_deploy_run: module 50's real deployment, from the record the learner's smoke test writes
+
+DEPLOY_SLUG = "llm-deployment"
+URL = "https://course-assistant-x1y2.onrender.com"
+
+
+def deploy_record(repo: Path, **changes) -> dict:
+    """What smoke.py writes after testing the service deployed from the current HEAD."""
+    from datetime import datetime, timedelta, timezone
+
+    sha = git(repo, "rev-parse", "HEAD").strip()
+    when = (datetime.now(timezone.utc) + timedelta(seconds=5)).replace(microsecond=0)
+    headers = {"content-type": "application/json", "rndr-id": "4a7b-c1d2",
+               "x-render-origin-server": "Render"}
+    record = {
+        "url": URL,
+        "when": when.isoformat().replace("+00:00", "Z"),
+        "cold_start_seconds": 51.7,
+        "version": sha,
+        "health": {"status": "ok", "version": sha},
+        "unauthenticated": {"status": 401, "detail": "Missing or invalid API key."},
+        "ask": {"question": "How do I undo my last commit?", "status": 200,
+                "answer_preview": "Run `git reset --soft HEAD~1` [git-undo#8].",
+                "citations": ["git-undo#8", "git-undo#9"], "model": "gemini-3.5-flash-lite",
+                "usage": {"prompt_tokens": 1180, "completion_tokens": 62, "total_tokens": 1242}},
+        "requests": [
+            {"method": "GET", "path": "/health", "status": 503, "seconds": 30.0, "auth": False,
+             "headers": headers},
+            {"method": "GET", "path": "/health", "status": 200, "seconds": 21.7, "auth": False,
+             "headers": headers},
+            {"method": "POST", "path": "/ask", "status": 401, "seconds": 0.08, "auth": False,
+             "headers": {**headers, "www-authenticate": "Bearer"}},
+            {"method": "POST", "path": "/ask", "status": 200, "seconds": 2.4, "auth": True,
+             "headers": headers},
+        ],
+    }
+    record.update(changes)
+    return record
+
+
+@pytest.fixture
+def deploy_learner(learner):
+    (learner / "work" / DEPLOY_SLUG).mkdir()
+    return learner
+
+
+def commit_deploy_run(repo: Path, record: dict | str) -> None:
+    path = repo / "work" / DEPLOY_SLUG / "deploy_run.json"
+    path.write_text(record if isinstance(record, str) else json.dumps(record, indent=2))
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "Deploy run")
+
+
+def deploy_failure(**kwargs) -> FriendlyFailure:
+    from course.testing import expect_deploy_run
+
+    with pytest.raises(FriendlyFailure) as caught:
+        expect_deploy_run(DEPLOY_SLUG, **kwargs)
+    return caught.value
+
+
+def test_corpus_chunk_ids_match_the_shared_assistants_chunker():
+    import importlib.util
+
+    from course.embeddings import load_corpus
+    from course.testing import corpus_chunk_ids
+
+    spec = importlib.util.spec_from_file_location("assistant_for_ids",
+                                                  ROOT / "tests/assistant_base/assistant.py")
+    assistant = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(assistant)
+    ids = {c["id"] for lesson in load_corpus() for c in assistant.chunk_lesson(lesson)}
+    assert corpus_chunk_ids() == ids and len(ids) == 256
+
+
+def test_expect_deploy_run_passes_and_returns_the_record(deploy_learner):
+    from course.testing import expect_deploy_run
+
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner))
+    record = expect_deploy_run(DEPLOY_SLUG, require_header="Rndr-Id")
+    assert record["ask"]["citations"] == ["git-undo#8", "git-undo#9"]
+    # Another host suffix, when a module allows one; the header check is off by default.
+    other = deploy_record(deploy_learner, url="https://assistant.example.app")
+    for r in other["requests"]:
+        r["headers"] = {"content-type": "application/json"}
+    commit_deploy_run(deploy_learner, other)
+    assert expect_deploy_run(DEPLOY_SLUG, hosts=["example.app"])["url"].endswith("example.app")
+
+
+def test_expect_deploy_run_names_a_missing_or_uncommitted_record(deploy_learner):
+    error = deploy_failure(see="lesson.md#task-5-the-real-deployment")
+    assert "There's no work/llm-deployment/deploy_run.json yet" in error.friendly
+    assert "smoke.py https://" in error.friendly and error.see == "lesson.md#task-5-the-real-deployment"
+    (deploy_learner / "work" / DEPLOY_SLUG / "deploy_run.json").write_text("{}")
+    error = deploy_failure(see={"files": "lesson.md#commit-it"})
+    assert "isn't committed yet" in error.friendly and error.see == "lesson.md#commit-it"
+
+
+@pytest.mark.parametrize("change,words", [
+    ("not json", "isn't a record your smoke test wrote"),
+    ({"health": None}, "(missing or wrong: health)"),
+    ({"requests": [{"method": "GET", "path": "/health"}]}, "each needs method, path, status"),
+])
+def test_expect_deploy_run_refuses_a_record_it_cant_read(deploy_learner, change, words):
+    record = change if isinstance(change, str) else deploy_record(deploy_learner, **change)
+    commit_deploy_run(deploy_learner, record)
+    error = deploy_failure(see={"record": "lesson.md#the-record"})
+    assert words in error.friendly and error.see == "lesson.md#the-record"
+
+
+@pytest.mark.parametrize("url", ["http://course-assistant-x1y2.onrender.com",
+                                 "https://course-assistant.example.com",
+                                 "https://onrender.com.attacker.example", "http://localhost:8000"])
+def test_expect_deploy_run_needs_an_https_onrender_url(deploy_learner, url):
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner, url=url))
+    error = deploy_failure(see={"url": "lesson.md#deploy-to-render"})
+    assert "https:// address on onrender.com" in error.friendly and error.see == "lesson.md#deploy-to-render"
+
+
+def test_expect_deploy_run_needs_health_a_401_and_an_answer_with_real_citations(deploy_learner):
+    good = deploy_record(deploy_learner)
+    asleep = deploy_record(deploy_learner, requests=[good["requests"][0], *good["requests"][2:]])
+    commit_deploy_run(deploy_learner, asleep)
+    error = deploy_failure(see={"health": "lesson.md#cold-starts"})
+    assert "no GET /health that answered 200" in error.friendly and "3 minutes" in error.friendly
+    assert error.see == "lesson.md#cold-starts"
+
+    open_door = deploy_record(deploy_learner, unauthenticated={"status": 200})
+    open_door["requests"][2]["status"] = 200
+    commit_deploy_run(deploy_learner, open_door)
+    error = deploy_failure(see={"auth": "lesson.md#require-a-key"})
+    assert "refused with 401" in error.friendly and error.see == "lesson.md#require-a-key"
+
+    made_up = deploy_record(deploy_learner)
+    made_up["ask"]["citations"] = ["git-undo#8", "git-undo#99", "docker#1"]
+    commit_deploy_run(deploy_learner, made_up)
+    error = deploy_failure(see={"ask": "lesson.md#the-smoke-test"})
+    assert "aren't chunks of the lessons: git-undo#99, docker#1" in error.friendly
+    no_answer = deploy_record(deploy_learner)
+    no_answer["requests"][3]["status"] = 502
+    commit_deploy_run(deploy_learner, no_answer)
+    assert "answered 200 with citations" in deploy_failure().friendly
+
+
+def test_expect_deploy_run_needs_the_deployed_commit_in_the_learners_history(deploy_learner):
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner, version="dev",
+                                                    health={"status": "ok", "version": "dev"}))
+    error = deploy_failure(see={"version": "lesson.md#which-commit"})
+    assert "It says 'dev'" in error.friendly and "RENDER_GIT_COMMIT" in error.friendly
+    assert error.see == "lesson.md#which-commit"
+
+    stranger = "0123456789abcdef0123456789abcdef01234567"
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner, version=stranger,
+                                                    health={"status": "ok", "version": stranger}))
+    assert "isn't a commit in your history" in deploy_failure().friendly
+
+    git(deploy_learner, "switch", "-q", "-c", "elsewhere")
+    git(deploy_learner, "commit", "-q", "--allow-empty", "-m", "Not on main")
+    elsewhere = deploy_record(deploy_learner)
+    git(deploy_learner, "switch", "-q", "-")
+    commit_deploy_run(deploy_learner, elsewhere)
+    assert "isn't a commit in your history" in deploy_failure().friendly
+
+    mismatch = deploy_record(deploy_learner)
+    mismatch["version"] = "dev"
+    commit_deploy_run(deploy_learner, mismatch)
+    assert "isn't the version /health reported" in deploy_failure().friendly
+
+
+def test_expect_deploy_run_refuses_a_record_older_than_its_commit(deploy_learner):
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner, when="2026-01-01T00:00:00Z"))
+    error = deploy_failure(see={"time": "lesson.md#the-record"})
+    assert "before commit" in error.friendly and error.see == "lesson.md#the-record"
+    commit_deploy_run(deploy_learner, deploy_record(deploy_learner, when="2099-01-01T10:00:00"))
+    assert "isn't a time with its timezone" in deploy_failure().friendly
+
+
+def test_expect_deploy_run_can_require_renders_header(deploy_learner):
+    record = deploy_record(deploy_learner)
+    for r in record["requests"]:
+        r["headers"] = {"content-type": "application/json"}
+    commit_deploy_run(deploy_learner, record)
+    error = deploy_failure(require_header="rndr-id", see={"header": "lesson.md#is-it-render"})
+    assert "rndr-id header that Render adds" in error.friendly and error.see == "lesson.md#is-it-render"
