@@ -593,10 +593,11 @@ same loop you wrote, with extras: a learning-rate schedule
 instead of storing them, to save memory) and mixed precision. You give it the
 `LoraConfig` as `peft_config`, and it adds LoRA to the 4-bit model.
 
-The spike (2026-12-19, SmolLM2-1.7B, LoRA r=16 on every linear layer, 2
-epochs at batch 8, on the uncleaned questions): load 61 s, training 133 s
-(110 steps), scoring 48 s per model; base 3-shot **11 %** right lesson, tuned
-**62 %**. The ten times bigger model learned the task in two minutes.
+This module's notebook on a free Colab T4 (2026-12-20, SmolLM2-1.7B, LoRA r=16
+on every linear layer, 2 epochs at batch 8 on the 348 training questions):
+load 53 s, training 99 s (88 steps), peak GPU memory 1.66 GB, scoring 16 s per
+model; base 3-shot **5.7 %** right lesson, tuned **60.9 %**. The ten times
+bigger model learned the task in under two minutes.
 
 ## DPO: learning from preferences
 
@@ -1118,7 +1119,7 @@ libraries install, the model downloads (3.4 GB), the base model is scored,
 LoRA trains for about 90 steps, and the tuned model is scored. The trainer's
 own progress table may not show in the saved file, so the cells print the
 losses and the scores themselves. A tuned model well above the 3-shot base
-(the spike: 11 % → 62 %) means it worked.
+(on a free T4: 5.7 % → 60.9 %) means it worked.
 
 **4. Bring the results back.** In Colab, the last cell downloads
 `gpu_run.json` (if your browser asks, allow the download). Then File →

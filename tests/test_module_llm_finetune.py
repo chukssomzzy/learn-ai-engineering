@@ -246,9 +246,9 @@ def test_notebook_pins_data_and_format():
     code = "\n".join("".join(c["source"]) for c in STARTER_NOTEBOOK["cells"]
                      if c["cell_type"] == "code")
     assert ('%pip install -q transformers==5.27.1 peft==0.22.0 trl==1.20.0 bitsandbytes==0.51.0 '
-            'accelerate==1.16.0 datasets "pyarrow<24"') in code
+            'accelerate==1.16.0 datasets==5.2.0') in code
     assert ('%pip install -q transformers==5.27.1 peft==0.22.0 trl==1.20.0 bitsandbytes==0.51.0 '
-            'accelerate==1.16.0 datasets "pyarrow<24"') in (ROOT / "docs/AUTHORING.md").read_text()
+            'accelerate==1.16.0 datasets==5.2.0') in (ROOT / "docs/AUTHORING.md").read_text()
     digest = hashlib.sha256((ROOT / "data/finetune-questions.jsonl").read_bytes()).hexdigest()
     assert f'DATA_SHA256 = "{digest}"' in code
     assert 'REPO = "HuggingFaceTB/SmolLM2-1.7B"' in code
