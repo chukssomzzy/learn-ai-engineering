@@ -240,7 +240,8 @@ def test_python_i_only_loads_the_file(name, workspace):
                        capture_output=True, text=True, env=env, timeout=120)
     assert r.returncode == 0, r.stderr
     assert "Traceback" not in r.stderr and "NotImplementedError" not in r.stderr, r.stderr
-    assert sorted(p.name for p in folder.iterdir()) == sorted([*sol.FILES, "qlora.ipynb"])
+    made = sorted(p.name for p in folder.iterdir() if p.name != "__pycache__")  # Python's own cache
+    assert made == sorted([*sol.FILES, "qlora.ipynb"])
 
 
 def test_starter_constants_match_the_course():
