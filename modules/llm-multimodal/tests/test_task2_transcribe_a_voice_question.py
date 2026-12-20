@@ -1,6 +1,7 @@
 """Transcribe a voice question"""
 
 import ast
+import time
 import wave
 
 from _checks import (QUESTION_WORDS, TASK2, WHISPER, assistant, overlap, question, raises, run,
@@ -9,6 +10,43 @@ from _checks import (QUESTION_WORDS, TASK2, WHISPER, assistant, overlap, questio
 from course.testing import expect, fail, work_dir
 
 KEYS = ("text", "language", "probability", "seconds", "took")
+PAUSE = 0.3  # seconds the timed Whisper below waits before its first segment
+
+
+class TimedWhisper:
+    """The learner's Whisper, with a pause before the first segment comes out of the generator.
+
+    It notes when transcribe() was called and when the last segment came out, so the check knows
+    the least time a clock around the whole transcription must show, on any computer."""
+
+    def __init__(self, model):
+        self.model = model
+        self.called = self.last = None
+
+    def transcribe(self, *args, **kwargs):
+        self.called = time.perf_counter()
+        segments, info = self.model.transcribe(*args, **kwargs)
+        return self.segments(segments), info
+
+    def segments(self, segments):
+        time.sleep(PAUSE)
+        for segment in segments:
+            self.last = time.perf_counter()
+            yield segment
+        self.last = time.perf_counter()
+
+
+def timed(a):
+    """Make the learner's whisper_model() give back a TimedWhisper around the real model."""
+    real = a.whisper_model
+    timer = TimedWhisper(None)
+
+    def whisper_model():
+        timer.model = real()
+        return timer
+
+    a.whisper_model = whisper_model
+    return timer
 
 
 def test_transcribe_hears_the_question():
@@ -17,6 +55,7 @@ def test_transcribe_hears_the_question():
     path = question()
     with wave.open(str(path), "rb") as clip:
         length = clip.getnframes() / clip.getframerate()
+    timer = timed(a)
     got = run(a, "transcribe", path, task="Task 2", see=TASK2)
     if isinstance(got, str):
         fail("transcribe() gave back only the text. Give back a dictionary with \"text\", "
@@ -44,7 +83,9 @@ def test_transcribe_hears_the_question():
            f"transcribe()'s \"language\" is {short(got['language'])}, but it should be what Whisper "
            "detected, info.language: \"en\" for this English question.", see=WHISPER)
     probability = got["probability"]
-    expect(isinstance(probability, float) and 0.5 <= probability <= 1,
+    # An int 1 is right too: with language="en", Whisper doesn't detect, and is exactly 1 sure.
+    expect(isinstance(probability, (int, float)) and not isinstance(probability, bool)
+           and 0.5 <= probability <= 1,
            f"transcribe()'s \"probability\" is {short(probability)}, but it should be how sure "
            "Whisper is of the language, info.language_probability, a number from 0 to 1 (rounded "
            "to 2 places).", see=WHISPER)
@@ -57,6 +98,13 @@ def test_transcribe_hears_the_question():
            f"transcribe()'s \"took\" is {short(took)}, but it should be how many seconds Whisper "
            "took: time.perf_counter() before transcribe(), and again after you've joined the "
            "segments' text.", see=WHISPER)
+    if timer.called is not None and timer.last is not None:
+        least = timer.last - timer.called
+        expect(took >= least - 0.01,
+               f"transcribe()'s \"took\" is {took} s, but Whisper worked for at least "
+               f"{least:.2f} s here. segments is a generator: Whisper does its work while you loop "
+               "over it. Stop the clock after the line that joins the segments' text, not right "
+               "after model.transcribe().", see=WHISPER)
 
 
 def test_transcribe_loads_whisper_once():
@@ -83,6 +131,11 @@ def test_transcribe_refuses_what_isnt_audio(tmp_path):
            "transcribe() on a file that doesn't exist should raise FileNotFoundError, but it "
            + ("gave back a result." if err is None else f"raised {type(err).__name__}: {err}.")
            + " Check path.is_file() first.", see=TASK2)
+    err = raises(a, "transcribe", str(tmp_path / "nowhere.wav"))
+    expect(isinstance(err, FileNotFoundError),
+           "transcribe() given the path as a string should work like a Path, but it "
+           + ("gave back a result." if err is None else f"raised {type(err).__name__}: {err}.")
+           + " Start with path = Path(path), so a string works too.", see=TASK2)
     err = raises(a, "transcribe", screenshot())
     if isinstance(err, IndexError):
         fail("transcribe(SCREENSHOT) crashed inside Whisper with IndexError: FFmpeg opened the "

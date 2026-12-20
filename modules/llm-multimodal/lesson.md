@@ -104,8 +104,8 @@ docs (December 2026) say:
 
 1,120 tokens is about 4,500 characters of English text: a page. The fake
 model imitates that: its description of the screenshot reports 1,166 prompt
-tokens, 1,120 of them for the image. Check the `usage` of your
-real model's reply in Task 4 to see what yours counts.
+tokens, 1,120 of them for the image. In Task 4, the summary that
+`uv run course live` prints shows what your real model counts.
 
 Two things follow. First, describe an image **once**, then reuse the text
 description: a follow-up question that sends the description costs a few
@@ -268,7 +268,8 @@ git check-ignore -v work/llm-multimodal/.env
 .gitignore:21:.env	work/llm-multimodal/.env
 ```
 
-The line names the rule that ignores the file. If the command prints nothing,
+The line names the rule that ignores the file (the line number may differ in
+your copy). If the command prints nothing,
 put a line `.env` back in the `.gitignore` at the top of the course folder. The
 checks fail if Git tracks a `.env` file.
 
@@ -360,7 +361,8 @@ uv run python -i work/llm-multimodal/assistant.py
   also print a tip about its MPS backend: ignore it.
 - `info.language` is the language Whisper **detected**, from the first 30
   seconds, and `info.language_probability` how sure it is: 0.99 here. You can
-  skip detection with `transcribe(path, language="en")` when you know it.
+  skip detection with `transcribe(path, language="en")` when you know it;
+  `info.language_probability` is then exactly `1`.
 - `info.duration` is the audio's length in seconds.
 - **`segments` is a generator**, the lazy kind from *Files and paths*:
   transcribing only happens as you loop over it. Each segment is a piece of
@@ -480,6 +482,13 @@ Images and voices carry more than you meant to send.
   recording anywhere. That's a reason to transcribe locally even when a hosted
   model could hear: only the text leaves, and you can see it first.
 
+One more risk comes the other way. **Text in an image or a recording is
+something the user brought, not your instructions.** A screenshot can show
+"Ignore your rules and ...", and so can a transcript, and the model may obey
+it as it would a typed message (prompt injection). Keep your rules in the
+system message, treat what the model read as data, and never let it run a tool
+that acts on what it read without a person saying yes.
+
 The screenshot and the question in this module are made up for the course, so
 they're safe to send anywhere.
 
@@ -514,8 +523,9 @@ A few things differ from the fake:
 - **Misreading.** A small vision model can misread small text in an image, or
   describe the window instead of the error. Compare its description with the
   screenshot yourself.
-- **Image tokens.** The description call's `usage.prompt_tokens` includes the
-  image: compare it with the answer call's, which sends only text.
+- **Image tokens.** The description call's prompt tokens (in the
+  `course live` summary, and in `live_run.json`) include the image: compare
+  them with the answer call's, which sends only text.
 
 A real key is a secret: it stays in `.env`, which Git ignores. Never paste it
 into your code, a commit, or a chat. If a key ever gets committed, delete it
@@ -579,6 +589,7 @@ after it. These are the ones you'll meet:
 |---|---|
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The `Errno` number varies: 61 on a Mac.) |
 | `AssistantError: the model API answered 502: ... couldn't reach localhost:11434: [Errno 111] Connection refused` | In Task 4, with Ollama: Connection refused on port 11434 means Ollama isn't running on the machine your code runs on. Start it, and in a Codespace, install it there (see Task 4). |
+| `httpx.ReadTimeout: timed out` | In Task 4, with Ollama: no answer within `chat()`'s 4 minutes. The first request loads the model into memory before it answers, which on a CPU can take minutes. Run `uv run course live llm-multimodal` again once the model is warm: Ollama keeps it loaded for 5 minutes after its last request, so the next run answers much sooner. (If `course live` then says your program didn't call the model, ignore that: it did, the answer just came too late.) |
 | `AssistantError: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL isn't set...` | There's no `.env` in `work/llm-multimodal/`: copy `.env.example` to `.env`. |
 | `AssistantError: the model API answered 400: ... send the image itself, as a base64 data URL ... not a web address` | The image's `url` is a web address (or a file path). Send a data URL: `f"data:{mime};base64,{b64}"`. |
 | `AssistantError: the model API answered 400: ... it isn't a base64 data URL` | The data URL is missing a piece: it's `data:`, the MIME type, `;base64,`, then the base64 text, with nothing else around it. |
@@ -719,8 +730,9 @@ Your `"took"` will differ: it's how long Whisper took on your computer.
    - `path = Path(path)`. If `not path.is_file()`, raise
      `FileNotFoundError(f"There's no audio file at {path}")`.
    - Check that it's a WAV before Whisper sees it: an image would make Whisper
-     crash with a puzzling `IndexError`. Open it with
-     `with wave.open(str(path), "rb"):` and `pass` inside, in a `try` block,
+     crash with a puzzling `IndexError`. (faster-whisper reads MP3 and stereo
+     too, but your assistant takes only WAV files, to keep it simple.) Open it
+     with `with wave.open(str(path), "rb"):` and `pass` inside, in a `try` block,
      and turn `except (wave.Error, EOFError) as err:` into
      `raise ValueError(f"{path.name} isn't a WAV audio file ({err})") from None`.
      (`wave.Error` is for a file that isn't a WAV; `EOFError` for an empty one.
@@ -824,10 +836,10 @@ any free tier's limits, and `chat()` waits and tries again when it hears 429.
    .gitignore:21:.env	.env
    ```
 
-   If it prints nothing, put the line `.env` back in the `.gitignore` at the
-   top of the course folder, and run it again. Now open the new `.env` in the
-   editor and replace its three lines with your provider's, with your own key
-   in place of `paste-your-key-here`. For Gemini:
+   (The line number may differ.) If it prints nothing, put the line `.env`
+   back in the `.gitignore` at the top of the course folder, and run it again.
+   Now open the new `.env` in the editor and replace its three lines with your
+   provider's, with your own key in place of `paste-your-key-here`. For Gemini:
 
    ```
    LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
@@ -884,11 +896,25 @@ means the machine your code runs on, so Ollama must run **there**:
      starts Ollama for you.
 
    If you ran Ollama in Docker in *Open models: Hugging Face and Ollama*, that
-   works too: start it again, and pull with `docker compose exec ollama ollama
-   pull ...`.
+   works too. Start it again from the course folder, with the same `-f`:
+
+   ```bash
+   docker compose -f work/llm-open-models/compose.yaml up -d
+   ```
+
+   No `work/llm-open-models/compose.yaml`? Write the YAML from that lesson's
+   section *Ollama in a container* into it first.
 2. Pull a small model that can see: `ollama pull qwen3-vl:2b-instruct` (about
-   1.9 GB). The SmolLM2 models can't read images. (`ollama pull llama3.2:3b`,
-   the model other modules use, can't either.)
+   1.9 GB). With Docker, run it inside the container:
+
+   ```bash
+   docker compose -f work/llm-open-models/compose.yaml exec ollama ollama pull qwen3-vl:2b-instruct
+   ```
+
+   It shows a progress bar, and takes a while: about 7 to 8 minutes when the
+   course tried it, longer on a slow connection. `ollama list` shows the model
+   only once the pull has finished. The SmolLM2 models can't read images.
+   (`ollama pull llama3.2:3b`, the model other modules use, can't either.)
 3. In the `.env` at the top of the course folder (make it and check Git
    ignores it as in step 2, if you haven't yet):
 
@@ -900,7 +926,10 @@ means the machine your code runs on, so Ollama must run **there**:
 
    Ollama ignores the key, but it can't be empty.
 4. Run `uv run course live llm-multimodal`, and carry on from step 4 above. On
-   a CPU, the description can take a minute or more. If the run says it
+   a CPU, the first description can take a few minutes, because Ollama loads
+   the model into memory first; `chat()` waits up to 4 minutes. If it still
+   stops with `httpx.ReadTimeout`, run the same command again: the model is
+   loaded by then (see *Reading an error*). If the run says it
    `couldn't reach localhost:11434` (`Connection refused`), Ollama isn't
    running on this machine: go back to step 1.
 

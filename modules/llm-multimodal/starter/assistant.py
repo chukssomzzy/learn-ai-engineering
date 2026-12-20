@@ -79,11 +79,12 @@ def settings():
 def chat(messages):
     """Send the conversation to the model, and give back its reply's text. A rate-limited
     request (429) is sent again, after the wait the API asks for (Retry-After), or 2, 4, 8...
-    seconds."""
+    seconds. It waits up to 4 minutes for an answer: a local model's first request loads the model
+    into memory first, which on a CPU can take minutes."""
     base_url, key, model = settings()
     body = {"model": model, "messages": messages}
     for attempt in range(1, TRIES + 1):
-        response = httpx.post(f"{base_url}/chat/completions", json=body, timeout=120,
+        response = httpx.post(f"{base_url}/chat/completions", json=body, timeout=240,
                               headers={"Authorization": f"Bearer {key}"})
         if response.status_code != 429 or attempt == TRIES:
             break

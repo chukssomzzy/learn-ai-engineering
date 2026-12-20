@@ -131,9 +131,11 @@ def test_check_links_point_at_real_lesson_headings(checks):
 
 
 def test_lesson_links_no_module_built_alongside():
-    """Modules 40 to 43 are built side by side: the lesson names them by title, never links them."""
+    """Modules 40 to 43 are built side by side: the lesson names them by title, never links them.
+    A learner's own folder, like work/llm-open-models/compose.yaml in a command, isn't a link."""
     for slug in ("llm-open-models", "llm-training-basics", "llm-finetune-data", "llm-finetune"):
-        assert f"]({slug}" not in LESSON and f"/{slug}/" not in LESSON and f"../{slug}" not in LESSON, slug
+        assert f"]({slug}" not in LESSON and f"../{slug}" not in LESSON, slug
+        assert not re.search(rf"(?<!\bwork)/{slug}/", LESSON), slug
     assert not re.search(r"\bmodule \d+\b", LESSON, re.IGNORECASE)
 
 
@@ -434,6 +436,8 @@ MISTAKES = {
 '''), ("Supported values for a system message", "refused the image part")),
     "question_constant": (with_(describe_image=swap(C["describe_image"], '"text": question}', '"text": DESCRIBE_QUESTION}')),
                           ("Use the\nquestion parameter", )),
+    "image_part_no_path": (with_(image_part=swap(C["image_part"], "    path = Path(path)\n", "")),
+                           ("image_part() given the path as a string raised AttributeError",)),
     # Task 2
     "text_only": (with_(transcribe=swap(C["transcribe"], '    return {\n        "text": text,', '    return text\n    return {\n        "text": text,')),
                   ("gave back only the text",)),
@@ -452,6 +456,13 @@ MISTAKES = {
                ("EOFError",)),
     "seconds_is_took": (with_(transcribe=swap(C["transcribe"], '"seconds": round(info.duration, 2)', '"seconds": round(took, 2)')),
                         ("info.duration",)),
+    "clock_before_join": (with_(transcribe=swap(C["transcribe"], """    text = "".join(segment.text for segment in segments).strip()
+    took = time.perf_counter() - start
+""", """    took = time.perf_counter() - start
+    text = "".join(segment.text for segment in segments).strip()
+""")), ("but Whisper worked for at least",)),
+    "transcribe_no_path": (with_(transcribe=swap(C["transcribe"], "    path = Path(path)\n", "")),
+                           ("transcribe() given the path as a string should work like a Path",)),
     # Task 3
     "description_in_system": (with_(answer='''def answer(question, description=None):
     system = ANSWER_SYSTEM
@@ -482,6 +493,15 @@ def test_likely_mistake_gets_its_own_message(learner, name):
     flat = " ".join(r.stdout.split())
     for message in messages:
         assert " ".join(message.split()) in flat, r.stdout
+
+
+def test_transcribe_with_a_named_language_passes_task_2(learner):
+    """With language="en", faster-whisper gives language_probability as the int 1: that's right."""
+    start(learner, SLUG)
+    sol.write(learner, with_(transcribe=swap(C["transcribe"], "model.transcribe(str(path))",
+                                             'model.transcribe(str(path), language="en")')))
+    r = check(learner)
+    assert "✓ Task 2: Transcribe a voice question" in r.stdout, r.stdout
 
 
 OPTIONAL_MISTAKES = {

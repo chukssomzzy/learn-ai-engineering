@@ -58,6 +58,10 @@ def test_image_part_is_a_data_url():
     expect(sent == shot.read_bytes(),
            "The base64 in image_part(SCREENSHOT)'s URL isn't the file's bytes. Read the whole file "
            "with path.read_bytes() and encode those bytes, unchanged.", see=SENDING)
+    err = raises(a, "image_part", str(shot))
+    expect(err is None,
+           f"image_part() given the path as a string raised {type(err).__name__}: {err}. Start "
+           "with path = Path(path), so a string works too.", see=TASK1)
 
 
 def test_image_part_names_the_type(tmp_path):

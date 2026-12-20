@@ -25,6 +25,8 @@
 <details><summary>Hint 2: Whisper</summary><code>model = whisper_model()</code>, then <code>segments, info = model.transcribe(str(path))</code>. Don't build a <code>WhisperModel</code> in <code>transcribe</code>: <code>whisper_model()</code> loads it once and keeps it.</details>
 <details><summary>Hint 3: the text, and the time</summary><code>text = "".join(segment.text for segment in segments).strip()</code>. Start the clock (<code>start = time.perf_counter()</code>) before <code>model.transcribe(...)</code> and stop it after this line: the loop over <code>segments</code> is where Whisper does its work.</details>
 <details><summary>Hint 4: the dictionary</summary><code>{"text": text, "language": info.language, "probability": round(info.language_probability, 2), "seconds": round(info.duration, 2), "took": round(took, 2)}</code>.</details>
+<details><summary>Hint 5: "took" is too small</summary>Stop the clock only after the line that joins the segments' text. <code>model.transcribe()</code> gives back a generator: Whisper does its work while you loop over <code>segments</code>, so a clock stopped right after <code>model.transcribe(...)</code> times only the language detection.</details>
+<details><summary>Hint 6: you passed language="en", and "probability" is 1</summary>That's right: when you name the language, Whisper doesn't detect it, and <code>info.language_probability</code> is exactly <code>1</code>. The check accepts it. Without <code>language=</code>, Whisper detects it and is about 0.99 sure.</details>
 
 ## Task 3: Answer it
 
@@ -37,6 +39,9 @@
 <details><summary>Hint 2: a 400 or 404 that mentions images</summary>The model can't see. Use one that takes images: <code>gemini-3.5-flash-lite</code> on Gemini, a free vision model on OpenRouter, or <code>qwen3-vl:2b-instruct</code> on Ollama (<code>ollama pull qwen3-vl:2b-instruct</code>).</details>
 <details><summary>Hint 3: 429, or the run stops</summary>The free tier's limit: <code>chat()</code> already waited and tried again. Wait a minute (or until tomorrow, for a daily limit), and run <code>uv run course live llm-multimodal</code> again.</details>
 <details><summary>Hint 4: the check says the record isn't committed</summary><code>git add work/llm-multimodal/live_run.json</code>, then <code>git commit -m "llm-multimodal: run it on a real model"</code>. The check reads the committed file, not the one on your disk.</details>
+<details><summary>Hint 5: httpx.ReadTimeout with Ollama</summary>The model didn't answer within <code>chat()</code>'s 4 minutes: its first request loads it into memory, which on a CPU can take minutes. Run <code>uv run course live llm-multimodal</code> again: Ollama keeps the model loaded for 5 minutes after its last request, so the second run answers much sooner.</details>
+<details><summary>Hint 6: 401 or 403</summary>The provider refused your key. Check <code>LLM_API_KEY</code> in the <code>.env</code> at the top of the course folder: the whole key, with no quotes or spaces around it. If you made a new key, put the new one there.</details>
+<details><summary>Hint 7: the check says there's no answered call with 2 (or 3) messages</summary>The record holds every call your run made, and one of the two didn't get an answer. Look at the run's output: the description call failed if the model can't read images (pick one that can, see Hint 2); the answer call is missing if Task 3 isn't finished. Fix it, run <code>uv run course live llm-multimodal</code> again, and commit the new <code>live_run.json</code>.</details>
 
 ## Task 5: Speak the answer back
 

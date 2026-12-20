@@ -4,11 +4,14 @@ questions:
   type: choice
   prompt: Why does sending an image to a model cost tokens, like text does?
   options:
-    a: The image is turned into words first, and the words are counted
-    b: Providers charge a fixed fee per request with an image, written as tokens
-    c: The image is cut into patches, and each patch (or group of patches) becomes a vector the
-      model reads alongside the text's tokens
-    d: The base64 text of the image is counted, 4 characters to a token
+    a: The image is first turned into a written description in words, and those words are
+      counted like any text
+    b: Providers add a fixed charge to every request that carries an image, and write that charge
+      as tokens
+    c: It's cut into patches, and each patch (or group of them) becomes a vector read alongside the
+      text
+    d: The image's base64 text is sent with the message and counted like any other text, about 4
+      characters a token
   see: lesson.md#how-a-model-sees-an-image
   salt: 79bf33be
   answers:
@@ -18,10 +21,10 @@ questions:
   prompt: 'Your image part''s URL comes out as `data:image/png;base64,b''iVBORw0KGgo...''`. What
     went wrong?'
   options:
-    a: The file was read with read_text() instead of read_bytes()
-    b: base64.b64encode() gives bytes, and the f-string wrote them as b'...'; add .decode("ascii")
-    c: The MIME type should be image/base64
-    d: Nothing; providers accept it as it is
+    a: The file was read with read_text() instead of read_bytes(), so its bytes came out as text
+    b: 'b64encode() gives bytes, which an f-string writes as b''...''; add .decode("ascii")'
+    c: 'The MIME type is wrong: a base64 image''s data URL should say image/base64, not image/png'
+    d: 'Nothing is wrong: providers read the b''...'' around the base64 and take it off themselves'
   see: lesson.md#sending-an-image
   salt: 9ec81e5d
   answers:
@@ -56,11 +59,10 @@ questions:
     = model.transcribe(path)`, then `took = time.perf_counter() - start`, and only after that
     you join the segments'' text. Why is `took` too small?'
   options:
-    a: perf_counter() only counts whole seconds
-    b: The model was loaded before the clock started
-    c: int8 makes the clock run slower
-    d: segments is a generator, so most of the transcribing happens later, when you loop over it
-      to join the text
+    a: perf_counter() only counts whole seconds, so a short transcription rounds down to 0
+    b: transcribe() runs on the GPU, and perf_counter() can only time work done on the CPU
+    c: int8 weights make the computer's clock tick more slowly while Whisper is working
+    d: 'segments is a generator: the work happens later, in the loop that joins the text'
   see: lesson.md#speech-to-text-with-whisper
   salt: 2ca45423
   answers:
@@ -82,11 +84,10 @@ questions:
   prompt: In Task 3, why does the answer call send the screenshot's description as text, rather
     than the screenshot itself again?
   options:
-    a: Models can't take an image and a question in the same request
-    b: The image costs about a thousand tokens on every request that carries it; the description,
-      described once, costs a few dozen
-    c: The description is more accurate than the image
-    d: The fake model can't take two images
+    a: A model can't take an image and a question in the same request, so they must be split
+    b: The image costs about a thousand tokens on each request; the description, a few dozen
+    c: A description is always more accurate than the image it was made from, so the answer improves
+    d: The fake model refuses a second image in one conversation, so the code must send text instead
   see: lesson.md#how-a-model-sees-an-image
   salt: d0105267
   answers:
@@ -98,9 +99,10 @@ questions:
   options:
     a: Crop a screenshot, or copy its text, so only what's needed is sent
     b: Transcribe the voice with a local Whisper, so only the text leaves the computer
-    c: Send screenshots that show an API key, since the provider is trusted
-    d: Don't send personal information to a provider's free tier, whose terms let it use the
-      content to improve its products
+    c: Send screenshots that show an API key anyway, since the provider is trusted and keeps them
+      private
+    d: Don't send personal information on a free tier whose terms let the provider use it to
+      improve its products
   see: lesson.md#privacy-images-and-voices
   salt: fa2d5334
   answers:
@@ -109,11 +111,10 @@ questions:
   type: choice
   prompt: 'The voice says "Run `git pull` first" as "Run first". Why?'
   options:
-    a: The voice can only say 3 words at a time
-    b: Whisper didn't hear the middle of the sentence
-    c: 'The voice skips any "word" its pronunciation dictionary lacks, and "`git" and "pull`",
-      with their backticks stuck on, aren''t words it knows'
-    d: Backticks make the voice stop until the next sentence
+    a: The voice can only say three words at a time, so it drops the middle of longer sentences
+    b: Whisper misheard the middle of the sentence, so the voice was given fewer words to say
+    c: 'Its dictionary has no "`git" or "pull`" (backticks stuck on), and it skips unknown words'
+    d: A backtick tells the voice to stay silent until it reaches the next backtick in the text
   see: lesson.md#text-to-speech
   salt: 5d9928ed
   answers:
