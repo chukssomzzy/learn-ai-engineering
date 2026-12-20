@@ -1,0 +1,136 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: You train a small model on a CPU. Why does the lesson load and train it in float32, not
+    bfloat16?
+  options:
+    a: A float32 file takes half the disk space of a bfloat16 one, and a model trained on a CPU is
+      saved after every epoch
+    b: PyTorch computes gradients only in float32, so a bfloat16 model has its weights copied to
+      float32 before every backward pass
+    c: bfloat16 is faster on a CPU as well, but this model is so small that the speed-up isn't worth
+      the extra code it needs
+    d: Most CPUs have no fast bfloat16 arithmetic, so training was several times slower, and tiny
+      weight updates can round away to nothing
+  see: lesson.md#float32-and-bfloat16
+  salt: ed1a3ec2
+  answers:
+  - 3792753ecc02d0e0b6b2b7b75422257ff3eba107c14d4c966a97c94a415f899c
+- id: q2
+  type: choice
+  prompt: What does `loss.backward()` do?
+  options:
+    a: For every weight, it works out which way a small change would move the loss, and how
+      strongly, and stores that in `.grad`
+    b: It changes every weight a little, in the direction that makes the loss smaller, by the
+      learning rate the optimiser was given
+    c: It runs the model backwards, from the eight scores to the bag of words, to find which words
+      in the question caused the loss
+    d: It undoes the last `optimizer.step()`, putting every weight back where it was before the
+      batch that made the loss go up
+  see: lesson.md#gradients-and-autograd
+  salt: '22114257'
+  answers:
+  - d18c7abb0971a4372733878be56f470ce7efecfd182f910bbc1f5de4d5a31d7a
+- id: q3
+  type: choice
+  prompt: You raise the learning rate from 0.001 to 1.0, and the training loss jumps around and
+    ends higher than it started. What happened?
+  options:
+    a: The model has too few weights for 279 questions, and the bigger learning rate shows that it
+      underfits the data
+    b: The model overfitted, learning the training questions by heart, so their loss rose as it
+      memorised them
+    c: Each step was so big that it overshot the low point of the loss, landing somewhere worse each
+      time
+    d: The mini-batches were too small, so each step saw only a few questions and its loss was an
+      average over too little data
+  see: lesson.md#gradient-descent-and-the-learning-rate
+  salt: d288cee7
+  answers:
+  - 6dad83f2deef14f84c4ddaba9be2609e6bca5fd36dbc9b0f7b5ece6d2d9e6ef5
+- id: q4
+  type: choice
+  prompt: Why does every mini-batch start with `optimizer.zero_grad()`?
+  options:
+    a: It sets every weight back to zero before the batch, so that each batch's step starts from the
+      same place as the first
+    b: It resets the learning rate to its starting value, which AdamW would otherwise keep lowering
+      after every batch
+    c: '`backward()` adds to what is already in `.grad`, so without it each step would also use
+      earlier batches'' gradients'
+    d: It turns dropout off for the batch, like `model.eval()`, so the loss is measured with every
+      hidden number in use
+  see: lesson.md#the-training-loop
+  salt: af71f979
+  answers:
+  - 017b85dd88727ed20fb91c2734a26af23dd0419d6266e7e70ae0e363940b1523
+- id: q5
+  type: choice
+  prompt: Over 100 epochs, the training loss keeps falling, but the validation loss falls until
+    epoch 12 and then rises. What is the model doing after epoch 12?
+  options:
+    a: 'Underfitting: it is still too simple for the data, so it needs more epochs or a bigger hidden
+      layer to catch up'
+    b: 'Overfitting: it learns the training questions'' own words, not what marks a lesson, so it does
+      worse on new ones'
+    c: 'Nothing wrong: the validation loss always rises late in training, and only the training loss
+      shows real progress'
+    d: 'Forgetting: each later epoch overwrites what the earlier ones learned, so it loses the patterns
+      it had found by epoch 12'
+  see: lesson.md#underfitting-and-overfitting
+  salt: c8726b09
+  answers:
+  - e492b5ae717cbcef2727ee0a7c471dd86ddb913d7a417470edb418d1f501e12a
+- id: q6
+  type: choice
+  prompt: With early stopping and a patience of 5, the best validation loss was at epoch 20. What
+    happens?
+  options:
+    a: It stops at epoch 25, after 5 epochs with no better validation loss, and the model gets epoch
+      20's weights back
+    b: It stops at epoch 20, as soon as the best validation loss is reached, and keeps the weights it
+      has at that moment
+    c: It stops at epoch 25, after 5 epochs with no better validation loss, and keeps the weights it
+      has at epoch 25
+    d: It runs every epoch to the end, and patience only decides which epoch the table marks as the
+      lowest validation loss
+  see: lesson.md#early-stopping
+  salt: 5aea05ba
+  answers:
+  - 3d48fbad59c7a5321e2354e8bc5d3c9625d13abbf862dd2d89e3187dbe052a8b
+- id: q7
+  type: choice
+  prompt: Your model scores 0.70 on validation and 0.57 on the held-out set. Why can the
+    validation number flatter it?
+  options:
+    a: The validation questions were picked to be easier than the held-out ones, so that training
+      gets clear feedback
+    b: Held-out questions are scored by a stricter rule, which counts a guess right only when the
+      model is confident
+    c: The validation questions come from the training questions, so the model has seen them in
+      training already
+    d: You chose the settings, and when to stop, by the validation set, so they fit it a little,
+      and held-out played no part
+  see: lesson.md#train-validation-and-test
+  salt: 75b9a109
+  answers:
+  - 5ac57aad76d8d76d588279d3a315ed9d1cb2be56b3c151949db6335ce72148dc
+- id: q8
+  type: choice
+  prompt: A big model labels 2,000 new questions for your small model's training set. What is
+    the main risk, and what do you do about it?
+  options:
+    a: Its labels are so much better than a person's that the small model can't learn them; use
+      fewer of them
+    b: Its mistakes become training data that the small model learns; check a sample by hand, and
+      measure on human labels
+    c: None, as long as the request has a JSON schema; the schema makes every label one of the eight
+      lessons, so all are right
+    d: The cost; 2,000 questions are too many requests for a free tier, so label them by hand, which
+      is cheaper
+  see: lesson.md#labelling-data-with-a-model
+  salt: 280a9c6f
+  answers:
+  - 75bf4839e0e93a5f2add4126303761c107bf06e89bc13f8fbcafeb8dd7d58968
