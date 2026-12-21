@@ -70,7 +70,8 @@ def print_result(result: ModuleResult, verbose: bool = False, needs_commit: bool
             for x in q.questions:
                 if x.correct:
                     continue
-                state = "no answer yet" if not x.answered else "not right yet"
+                state = ("not in your quiz.yaml: add a line for it" if not x.in_sheet
+                         else "no answer yet" if not x.answered else "not right yet")
                 print(f"     {red('✗')} {x.qid} ({state}): {x.prompt}")
                 if x.see:
                     print(dim(f"        📖 re-read: {lesson_link(m.slug, x.see)}"))
