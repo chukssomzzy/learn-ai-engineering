@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.17.0...v0.17.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **quiz:** a question added to a quiz after a learner started it gets a line in their answer sheet ([#91](https://github.com/chukssomzzy/learn-ai-engineering/issues/91)) ([510baa7](https://github.com/chukssomzzy/learn-ai-engineering/commit/510baa7d70b5dadeb6fb1d4f19db454977f2d965))
+
 ## [0.17.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.16.0...v0.17.0) (2026-12-20)
 
 
