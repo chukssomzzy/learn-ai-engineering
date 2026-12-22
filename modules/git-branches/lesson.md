@@ -36,6 +36,8 @@ A ── B ── C        ← main
 `main` didn't move. The work on `add-about` stays out of `main` until you
 decide to bring it in.
 
+![Commits A, B and C in a row, with the label main pointing at C. Commit D comes after C on its own line, with the label add-about pointing at it, and HEAD pointing at add-about: your next commit moves add-about forward, and main stays on C.](images/a-branch-is-a-label.svg)
+
 ## HEAD: where you are
 
 Git calls the branch you're on **HEAD**. Your next commit goes onto that
@@ -166,6 +168,8 @@ git merge add-about
 changes on `main`.)
 
 Git can do a merge in two ways.
+
+![Two ways to merge. Fast-forward: main hadn't moved, so its label slides from C to D and no commit is made. A merge commit: main moved on to E while add-about made D, so Git makes a new commit M whose first parent is E and whose second parent is D.](images/two-ways-to-merge.svg)
 
 ### Fast-forward
 
@@ -642,3 +646,19 @@ run `git push`.
 
 Your branches only ever lived on your computer, and you deleted them after
 merging, so there's nothing else to push. `main` holds all their work.
+
+## What you built
+
+![The history you built: from your starting commit, main has three merge commits. Each one brings in a branch that went out and came back: add-about with about.md, add-contact with contact.md, and add-links with links.md. The three branch labels are deleted, and main, with HEAD on it, points at the last merge.](images/what-you-built.svg)
+
+Three pages, each made on its own branch and merged into `main` with a merge
+commit. The branch names are gone, but `git log --graph` still shows where
+each one went out and came back, because every merge commit remembers both of
+its parents.
+
+**Something to think about:** if you had let Git fast-forward the first merge,
+`about.md` would still be on `main`, but nothing in the history would say it
+was ever a branch. A teammate is reading the history six months from now,
+looking for when the about page came in and what came in with it. What would
+they lose without the merge commit, and is there any time you'd rather they
+did?

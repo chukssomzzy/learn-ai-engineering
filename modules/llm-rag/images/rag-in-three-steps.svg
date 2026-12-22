@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>RAG in three steps: retrieve, augment, generate</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f2328"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="378" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+
+  <text x="32" y="44" font-size="19" font-weight="600" fill="#1f2328">RAG: find the evidence first, then ask</text>
+  <text x="32" y="70" font-size="14" fill="#59636e">For every question, your code picks the chunks to send. The model answers from them, and cites them.</text>
+
+  <!-- the question -->
+  <rect x="32" y="90" width="300" height="32" rx="16" fill="#f6f8fa" stroke="#59636e"/>
+  <text x="182" y="111" font-size="14" fill="#1f2328" text-anchor="middle">"How do I undo my last commit?"</text>
+  <path d="M132,122 L132,142" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- 1 retrieve -->
+  <rect x="32" y="148" width="208" height="170" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+  <text x="48" y="174" font-size="15" font-weight="600" fill="#0969da">1  Retrieve</text>
+  <text x="48" y="196" font-size="13" fill="#1f2328">Search 256 chunks of the</text>
+  <text x="48" y="213" font-size="13" fill="#1f2328">lessons by meaning. Keep</text>
+  <text x="48" y="230" font-size="13" fill="#1f2328">the top 4.</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#1f2328">
+    <rect x="48" y="244" width="176" height="22" rx="4" fill="#ffffff" stroke="#0969da"/>
+    <text x="56" y="259">git-undo#8</text>
+    <rect x="48" y="270" width="176" height="22" rx="4" fill="#ffffff" stroke="#0969da"/>
+    <text x="56" y="285">git-undo#9</text>
+    <text x="56" y="308" fill="#59636e">+ 2 more</text>
+  </g>
+
+  <!-- 2 augment -->
+  <rect x="256" y="148" width="208" height="170" rx="10" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+  <text x="272" y="174" font-size="15" font-weight="600" fill="#8250df">2  Augment</text>
+  <text x="272" y="196" font-size="13" fill="#1f2328">Build the prompt: the</text>
+  <text x="272" y="213" font-size="13" fill="#1f2328">rules, the chunks, then</text>
+  <text x="272" y="230" font-size="13" fill="#1f2328">the question, last.</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#1f2328">
+    <rect x="272" y="242" width="184" height="66" rx="4" fill="#ffffff" stroke="#8250df"/>
+    <text x="280" y="258">&lt;chunk id="git-undo#8"&gt;</text>
+    <text x="280" y="274">&lt;chunk id="git-undo#9"&gt;</text>
+    <text x="280" y="290" fill="#59636e">...</text>
+    <text x="280" y="303">Question: How do I...</text>
+  </g>
+
+  <!-- 3 generate -->
+  <rect x="480" y="148" width="208" height="170" rx="10" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+  <text x="496" y="174" font-size="15" font-weight="600" fill="#1a7f37">3  Generate</text>
+  <text x="496" y="196" font-size="13" fill="#1f2328">The model answers from</text>
+  <text x="496" y="213" font-size="13" fill="#1f2328">the chunks, and cites</text>
+  <text x="496" y="230" font-size="13" fill="#1f2328">the ones it used.</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" fill="#1f2328">
+    <rect x="496" y="242" width="184" height="66" rx="4" fill="#ffffff" stroke="#1a7f37"/>
+    <text x="504" y="257">Run git reset --soft</text>
+    <text x="504" y="271">HEAD~1 <tspan fill="#1a7f37" font-weight="600">[git-undo#8]</tspan></text>
+    <text x="504" y="288" fill="#59636e">sources: <tspan fill="#1a7f37">git-undo#8,</tspan></text>
+    <text x="569" y="301" fill="#1a7f37">git-undo#9</text>
+  </g>
+
+  <path d="M240,233 L250,233" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M464,233 L474,233" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <text x="32" y="346" font-size="14" fill="#1f2328">The model is the same as before. What changes is what you send it.</text>
+  <text x="32" y="366" font-size="13" fill="#59636e">Because your code chose the chunks, it can check every citation: an id it never sent is dropped.</text>
+</svg>
