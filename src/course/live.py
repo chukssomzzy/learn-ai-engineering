@@ -408,6 +408,7 @@ class LiveProxy(ThreadingHTTPServer):
     """Forwards everything to `base_url`'s host and notes what comes back in `calls`."""
 
     daemon_threads = True
+    request_queue_size = 64  # the default, 5, resets a burst of new connections (a benchmark's)
 
     def __init__(self, base_url: str, secrets: list[str] | None = None):
         super().__init__(("127.0.0.1", 0), _ProxyHandler)

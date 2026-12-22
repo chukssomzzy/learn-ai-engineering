@@ -1105,3 +1105,10 @@ def test_expect_deploy_run_can_require_renders_header(deploy_learner):
     commit_deploy_run(deploy_learner, record)
     error = deploy_failure(require_header="rndr-id", see={"header": "lesson.md#is-it-render"})
     assert "rndr-id header that Render adds" in error.friendly and error.see == "lesson.md#is-it-render"
+
+
+def test_a_burst_of_new_connections_isnt_reset():
+    """Eight clients connecting at once overflowed the default listen backlog of 5 on a Mac
+    (module 49's benchmark, 15 resets in 60 rounds), so the server asks for more."""
+    from course import live
+    assert live.LiveProxy.request_queue_size >= 64
