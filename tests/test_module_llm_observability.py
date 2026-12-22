@@ -584,7 +584,11 @@ def test_lesson_and_quiz_facts_from_the_evaluation():
     flat = " ".join(LESSON.split())
     assert "run the same command again: the model is loaded" not in flat
     assert "run it again once it's loaded" not in flat
-    assert "running again doesn't help" in flat and "EMBED_BATCH = 10" in flat
+    assert "ASSISTANT_EMBED_BATCH=10" in flat and "LLM_TIMEOUT=600" in flat
+    assert "running it again carries on where it stopped" in flat
+    for stale in ("running again doesn't help", "EMBED_BATCH = 10", "timeout=60", "timeout=300",
+                  "nothing is saved until", "no vector is saved"):
+        assert stale not in flat, stale
     assert "30 s to send a batch" not in flat
     assert "isn't enough on its own for SIGTERM" in flat
     assert "embedding should be the slowest" not in flat and "`retrieve` is often the slowest" in flat
@@ -604,7 +608,8 @@ def test_lesson_and_quiz_facts_from_the_evaluation():
                   "smollm2:360m-instruct-q4_K_M", "OTEL_EXPORTER_OTLP_TIMEOUT"):
         assert fixed in flat, fixed
     hints = " ".join((MODULE / "hints.md").read_text().split())
-    assert "httpx.ReadTimeout on Ollama" in hints and "EMBED_BATCH = 10" in hints
+    assert "httpx.ReadTimeout on Ollama" in hints and "ASSISTANT_EMBED_BATCH=10" in hints
+    assert "LLM_TIMEOUT=600" in hints and "nothing is saved" not in hints
     assert "git restore work/llm-observability/traces.jsonl" in hints
     q4 = next(q for q in yaml.safe_load((MODULE / "quiz.yaml").read_text())["questions"] if q["id"] == "q4")
     assert "handle SIGTERM" in " ".join(q4["options"]["b"].split())

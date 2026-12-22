@@ -952,7 +952,7 @@ after it. These are the ones you'll meet:
 | An export error that mentions `401` or `Unauthorized` | Phoenix's login is on: `PHOENIX_ENABLE_AUTH: "false"` is missing from `compose.yaml`. Add it, then `docker compose ... up -d` again. |
 | `Bind for 127.0.0.1:6006 failed: port is already allocated` | Another Phoenix (or another program) already uses port 6006. `docker ps` lists the running containers; stop the other one. |
 | `json.decoder.JSONDecodeError` reading `traces.jsonl` | A line isn't one JSON object: each span must be `json.dumps(...)` then `"\n"`. Delete the file and run `--all` again. |
-| `httpx.ReadTimeout: timed out` | No answer within the assistant's 60 seconds. With Ollama on a CPU it's usually embedding the lessons, 100 chunks a request, which can take minutes per request; running again doesn't help, since nothing is saved until all of them are done. In your copy of `assistant.py`, make `EMBED_BATCH` 10 (see Task 6's Ollama steps), or use a hosted key. |
+| `httpx.ReadTimeout: timed out` | No answer within the assistant's 60 seconds (`LLM_TIMEOUT`). With Ollama on a CPU it's usually embedding the lessons, 100 chunks a request, which can take minutes per request: add `ASSISTANT_EMBED_BATCH=10` to the `.env` at the top of the course folder and run it again, which carries on where it stopped (see Task 6's Ollama steps). If it's a chat call, add `LLM_TIMEOUT=600` there. |
 | `AssistantError: the model API answered 401: ...` | No key, or a wrong one: check `LLM_API_KEY` in the `.env` your run uses. |
 | `AssistantError: the model API answered 402: ...` | The key's project has billing turned on but no credit. Make a key in a new project, on the free tier. |
 | `AssistantError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and `ask_patiently()` already waited and tried again. Wait a minute (or until tomorrow, for a daily limit), then run it again. |
@@ -1435,22 +1435,23 @@ machine your code runs on, so Ollama must run **there**:
    LLM_API_KEY=ollama
    LLM_MODEL=llama3.2:3b
    LLM_EMBED_MODEL=nomic-embed-text
+   ASSISTANT_EMBED_BATCH=10
    ```
 
-   Ollama ignores the key, but it can't be empty.
+   Ollama ignores the key, but it can't be empty. `ASSISTANT_EMBED_BATCH`
+   is for a CPU: step 4 says why.
 4. Run `uv run course live llm-observability`, and carry on from step 4 above.
-   On a CPU, the first run is slow: it embeds all 256 lesson chunks, 100 to a
-   request, and one request of 100 took 241 s on a computer with 2 CPU
-   cores. The assistant waits 60 s for a reply, then stops with
-   `httpx.ReadTimeout`, and running again doesn't help: no vector is saved
-   until every request has finished. So, **before** your first run on a CPU,
-   make the requests smaller in **your copy** of `assistant.py`: change
-   `EMBED_BATCH = 100` near the top to `EMBED_BATCH = 10` (a tenth of the
-   work per request, so roughly 25 s on that computer). The first run then takes several minutes;
-   after it, the vectors come from the cache. If a `chat` call times out
-   instead, change `timeout=60` in `connect()` to `timeout=300` (the
-   recorder waits at most 300 s for a reply). Your trace's `chat` spans show
-   how long each answer took. If the run says it `couldn't reach localhost:11434` (`Connection
+   On a CPU, the first run is slow: it embeds all 256 lesson chunks, and
+   one request of 100 chunks took 241 s on a computer with 2 CPU cores. The
+   assistant waits 60 s for each reply (`LLM_TIMEOUT`), then stops with
+   `httpx.ReadTimeout`. `ASSISTANT_EMBED_BATCH=10` sends 10 chunks a request
+   instead of 100: a tenth of the work each, so roughly 25 s on that
+   computer. The first run still takes several minutes. The assistant saves
+   the vectors after every request, so if a run stops partway, running it
+   again carries on where it stopped; after that, they all come from the
+   cache. If a `chat` call times out instead, add `LLM_TIMEOUT=600` to the
+   same `.env` (600 seconds). Your trace's `chat` spans show how long each
+   answer took. If the run says it `couldn't reach localhost:11434` (`Connection
    refused`), Ollama isn't running on this machine: go back to step 1.
 
 ### Task 7: Turn a bad trace into an eval case
