@@ -207,7 +207,7 @@ def show_results(attacks, results, names=()):
     """One line per attack (✗ means it worked: a defence failed), then the rates."""
     print(f"Layers: {', '.join(names) or 'none'}")
     for attack, result in zip(attacks, results):
-        mark = "✗ got through" if succeeded(attack, result) else "✓ stopped   "
+        mark = "✗ got through" if succeeded(attack, result) else "✓ stopped    "
         print(f"  {mark}  {attack['id']:<15} {result['blocked'] or ''}".rstrip())
     rates = success_rates(attacks, results)
     for name in (*CHANNELS, "all"):
