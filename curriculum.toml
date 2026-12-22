@@ -332,3 +332,13 @@ optional = true
 needs_models = ["whisper-tiny", "kitten-tts"]
 check_timeout = 300
 live = "uv run python work/llm-multimodal/assistant.py"
+
+[[module]]
+slug = "llm-safety"
+title = "Safety, security and guardrails"
+track = "LLM application engineering"
+requires = ["llm-reliability"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-safety/guard.py live"
+live_needs = ["LLM_EMBED_MODEL"]
