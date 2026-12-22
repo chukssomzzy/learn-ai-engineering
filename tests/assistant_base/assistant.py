@@ -178,6 +178,9 @@ def embed(client, model, texts, dimensions=None):
             response = client.post("/embeddings", json=body)
             if response.status_code != 429 or attempt == 2:
                 break
+            if "per day" in _error_message(response).lower():  # a daily quota: waiting won't help
+                raise AssistantError(429, _error_message(response) + " (A daily limit: run it "
+                                     "again tomorrow. The vectors made so far are saved.)")
             retry_after = response.headers.get("retry-after", "")
             # No Retry-After (Gemini sends none): 30 s, then 60 s, so the third try comes after
             # a per-minute limit's window. Gemini's free tier counts each text as one request.
