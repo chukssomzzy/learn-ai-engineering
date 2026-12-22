@@ -42,7 +42,7 @@ def test_live_run_answered_every_question():
     if len(answered) < QUESTIONS:
         failed = sorted({str(call.get("status")) for call in chats if call.get("status") != 200})
         why = (f" The others got {', '.join(failed)}: 429 is the free tier's rate limit (wait a "
-               "minute and run it again), 401 or 403 your key, 404 the model's name."
+               "minute and run it again, or until tomorrow if its message says \"per day\"), 401 or 403 your key, 404 the model's name."
                if failed else " Did the run stop early? Read what it printed.")
         fail(f"Your live run has {len(answered)} answered request(s) to /chat/completions, and "
              f"live.py asks {QUESTIONS} questions.{why} Run `{RUN_IT}` again, and commit the new "

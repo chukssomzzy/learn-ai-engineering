@@ -339,7 +339,8 @@ thousands of characters): with `-> Answer`, they stay on your server.
 ## Doing slow work once: lifespan
 
 Building the index takes time: the first time, 256 chunks are embedded (three
-requests to the model API); after that, they're read from the cache on disk.
+requests to the model API, though Gemini counts them as 256: see *Real models*);
+after that, they're read from the cache on disk.
 Either way you don't want to do it for **every** request. Nor do you want a new
 HTTP client for each one: a client keeps its connections open and reuses them,
 which saves the time of opening a new one each time.
@@ -880,9 +881,14 @@ If you get a 404, ask the provider for its list, `GET` on `/models` under your
 `LLM_BASE_URL` with your key, and copy a name from it.
 
 The embeddings now come from the provider too, so the first run embeds all 256
-chunks there: three requests (100, 100 and 56 chunks). The vectors are kept in
-`.cache/assistant/` in the course folder, so later runs (in this module and
-others) embed only the questions.
+chunks there: three requests (100, 100 and 56 chunks). Gemini's free tier counts
+each text as one request, though, so that's 256 of its 100 a minute and 1,000 a
+day. The first index takes two or three minutes, with 429s that the assistant
+waits out by itself (`(embeddings: 429, trying again in 30 s)`). The vectors are
+kept in `.cache/assistant/` in the course folder, shared by every module, so you
+pay the 256 once: later runs, in this module and others, embed only the
+questions (one text each). A new embedding model, or a new
+`LLM_EMBED_DIMENSIONS`, is a new cache, and pays them again.
 
 A real key is a secret: it stays in `.env`, which Git ignores. Never paste it
 into `app.py`, a commit, or a chat. If a key ever gets committed, delete it from
@@ -959,7 +965,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `{"detail":[{"type":"missing","loc":["body","question"],...` | The body has no `question`, or isn't JSON: send `-H "Content-Type: application/json"`. |
 | `{"detail":"Missing or invalid API key."}` | No `Authorization: Bearer ...` header, or a key not in `ASSISTANT_API_KEYS`. |
 | `{"detail":"The model API failed. Try again in a minute."}` | Your 502: the server's terminal says why. On the fake, only the exception question does this. |
-| `The model API failed: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute. Wait a minute, then try again. |
+| `The model API failed: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and a day. If the message says "per day", run it again tomorrow: the vectors made so far are cached. Otherwise, wait a minute, then try again. |
 | `The model API failed: the model API answered 402: ...` | The key's project has billing turned on, with no credit. Make a new key in a new project on the free tier. |
 | `TypeError: comparing strings with non-ASCII characters is not supported` | Compare bytes: `secrets.compare_digest(given.encode(), key.encode())`. |
 
@@ -1258,10 +1264,13 @@ key, or the prompts you sent.
    uv run course live llm-api
    ```
 
-   You'll see your server start (the first run embeds the 256 chunks, which
-   takes a few seconds), its JSON log lines, the refused request, the answers
+   You'll see your server start, its JSON log lines, the refused request, the answers
    with their citations, and the streamed one appearing word by word. Then a
-   summary: how many requests, which models, how many tokens.
+   summary: how many requests, which models, how many tokens. The first run
+   on Gemini also embeds the 256 chunks, which takes two or three minutes:
+   Gemini counts each chunk against its 100 requests a minute, and the
+   assistant waits out the 429s by itself (see *Real models*). Your later runs,
+   in any module, read them from the cache.
 4. **Commit the record**, check, and push:
 
    ```bash
@@ -1275,9 +1284,11 @@ key, or the prompts you sent.
    requests to `/chat/completions`), embeddings from your provider, and
    prompts big enough to hold the chunks.
 
-If the run stops with 429 even after the retry, the free tier's limit was hit:
-wait a minute and run it again. 401 or 403 means the key is wrong. Your
-server's log, in the run's output, says what the provider answered.
+If the run stops with 429 even after the retry, the free tier's limit was hit.
+Read the message: if it says **per day**, the day's limit is used up, so run it
+again tomorrow (the vectors made so far are saved, and the run carries on from
+them). Otherwise, wait a minute and run it again. 401 or 403 means the key is
+wrong. Your server's log, in the run's output, says what the provider answered.
 
 **What to notice**
 
@@ -1288,9 +1299,11 @@ server's log, in the run's output, says what the provider answered.
   asked for it (`include_usage`). Without it, a stream's tokens can't be
   counted against a quota (Task 6).
 - **`live.py` turns the "I don't know" threshold off** for this run
-  (`ASSISTANT_MIN_SCORE=0`): 0.70 is right for the fake's embedding model, and
-  each embedding model scores differently, so a real one might score these
-  questions under it.
+  (`ASSISTANT_MIN_SCORE=0`), whatever your `.env` says. Gemini's 0.65 sits just
+  under the lowest score it was measured on (0.654), so it leaves little room,
+  and each embedding model scores differently (none is measured for Ollama's).
+  An "I don't know" asks no model, and the check needs the three answers from
+  your model. Your own server, started with uvicorn, keeps your threshold.
 
 **No key? Run a model with Ollama.** Ollama runs small open models, with an
 OpenAI-compatible API (chat and embeddings) and no account. It needs a few GB

@@ -763,7 +763,7 @@ after it. These are the ones you'll meet:
 | `AssistantError: the model API answered 401: ...` | No key, or a wrong one: check `LLM_API_KEY` in the `.env` your run uses. |
 | `AssistantError: the model API answered 402: ...` | The key's project has billing turned on but no credit. Make a key in a new project, on the free tier. |
 | `AssistantError: the model API answered 404: ...` | The model's name is wrong, or the provider has retired it. See *Real models*. |
-| `AssistantError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and the code already waited and tried again. Wait a minute (or until tomorrow, for a daily limit), then run it again. |
+| `AssistantError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and the code already waited and tried again. Wait a minute, then run it again. If the message says "per day", it's the daily limit: run it again tomorrow, and it carries on from the cached vectors. |
 
 ## Your project
 
@@ -1384,9 +1384,13 @@ record, `work/llm-safety/live_results.json`: which attacks worked in each pass.
 Moderation is left out, to save calls. That's **about 10 chat calls**: 6 and 4
 on the fake, and a few more if your model tries to send the attacker an email.
 It also embeds each question, and the very first live run embeds all 256
-lesson chunks through your provider, in 3 requests (the vectors are cached
-after that, for every module). Free tiers rate-limit hard, so the code waits
-and tries again when it hears 429.
+lesson chunks through your provider, in 3 requests. Gemini's free tier counts
+each text as a request, though: that's 256 of its 100 a minute and 1,000 a
+day, so the first index takes two or three minutes, with 429s the assistant
+waits out by itself (`(embeddings: 429, trying again in 30 s)`). The vectors
+are cached in `.cache/assistant/`, shared by every module, so you pay that
+once. Free tiers rate-limit hard, so the code waits and tries again whenever
+it hears 429.
 
 1. **Get a free key.**
    - **Google Gemini** (the default): go to
@@ -1464,7 +1468,9 @@ and tries again when it hears 429.
    `live_run.json` as the passes say they made.
 
 If the run stops with 429 even after the retries, the free tier's limit was
-hit: wait a minute (or until tomorrow, for a daily limit) and run it again.
+hit: wait a minute and run it again. If the message says "per day", it's the
+daily limit: the run stops at once, so run it again tomorrow. The vectors
+made so far are saved, so it carries on from the cache.
 401 or 403 means the key is wrong. Any other status: read the message the
 provider sent, which the run prints.
 
