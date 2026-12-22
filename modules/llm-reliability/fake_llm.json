@@ -1,0 +1,52 @@
+{
+  "description": "Module 46 (llm-reliability): the shared assistant's fragment (tests/assistant_base/fake_llm.json: model, embedding_models and the six grounded and memory rules, at the end), plus this module's own rules first. 'flaky' fails twice (503, then 429 with Retry-After: 1), then answers, and keeps answering after that, so a learner restarts the fake to see it again. 'course-down' is a model that's always overloaded: course-backup (any other name) answers with the normal rules. 'too-slow' answers after 3 seconds the first time, at once after that. 'stream-undo' streams the undo answer with a 0.3 s wait before the first piece and 0.02 s between pieces.",
+  "model": "course-model",
+  "embedding_models": ["course-embed"],
+  "rules": [
+    {"name": "primary-down",
+     "when": {"model": "course-down"},
+     "reply": {"error": {"status": 503, "message": "The model is overloaded. Please try again later."}}},
+
+    {"name": "flaky",
+     "when": {"last_user": "Test my retries"},
+     "replies": [{"error": {"status": 503, "message": "The model is overloaded. Please try again later."}},
+                 {"error": {"status": 429, "message": "Rate limit reached. Please slow down.", "retry_after": 1}},
+                 {"text": "It worked on the third try."}]},
+
+    {"name": "too-slow",
+     "when": {"last_user": "Take your time"},
+     "replies": [{"text": "Sorry, that took a while.", "delay": 3},
+                 {"text": "Here I am, on the second try."}]},
+
+    {"name": "stream-undo",
+     "when": {"stream": true, "last_user": "How do I undo my last commit?", "any_message": "Undo the last commit but keep its changes staged"},
+     "reply": {"text": "Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes staged [git-undo#8]. If you've already pushed it, use `git revert <hash>` instead, which adds a new commit that reverses it [git-undo#8, git-undo#9].",
+               "usage": {"prompt_tokens": 1180, "completion_tokens": 62},
+               "delay": 0.3, "chunk_delay": 0.02}},
+
+    {"name": "undo-grounded",
+     "when": {"last_user": "How do I undo my last commit?", "any_message": "Undo the last commit but keep its changes staged"},
+     "reply": {"text": "Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes staged [git-undo#8]. If you've already pushed it, use `git revert <hash>` instead, which adds a new commit that reverses it [git-undo#8, git-undo#9].",
+               "usage": {"prompt_tokens": 1180, "completion_tokens": 62}}},
+    {"name": "undo-memory",
+     "when": {"last_user": "How do I undo my last commit?"},
+     "reply": {"text": "Run `git reset --soft HEAD~1` to undo the last commit and keep your changes."}},
+
+    {"name": "keyerror-grounded",
+     "when": {"last_user": "What does a KeyError mean?", "any_message": "That key isn't in the dictionary"},
+     "reply": {"text": "A KeyError means the key isn't in the dictionary, like `{\"a\": 1}[\"b\"]` [python-errors#6]. To avoid it, check with `in` first, or use `.get()` [python-errors#5].",
+               "usage": {"prompt_tokens": 1105, "completion_tokens": 48}}},
+    {"name": "keyerror-memory",
+     "when": {"last_user": "What does a KeyError mean?"},
+     "reply": {"text": "A KeyError is raised when you look up a key that isn't in a dictionary."}},
+
+    {"name": "one-test-grounded",
+     "when": {"last_user": "How do I run one test file with pytest?", "any_message": "To run a single file, name it"},
+     "reply": {"text": "Name the file after pytest: `uv run pytest work/python-testing/test_grades.py`. Add `-v` to see each test's name with PASSED or FAILED [python-testing#7].",
+               "usage": {"prompt_tokens": 987, "completion_tokens": 41}}},
+    {"name": "one-test-memory",
+     "when": {"last_user": "How do I run one test file with pytest?"},
+     "reply": {"text": "Run `pytest path/to/test_file.py`."}}
+  ],
+  "default": {"text": "I'm the course's fake model. I only know the questions in the lesson, like \"How do I undo my last commit?\"."}
+}
