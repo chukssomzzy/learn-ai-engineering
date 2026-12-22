@@ -681,7 +681,8 @@ A few things differ from the fake:
   one.
 - **Retrieval scores.** Each embedding model scores differently. Your
   off-topic check compares the best chunk's score with `min_score`, 0.70,
-  which is right for the fake's embedding model. On another one, a real course
+  which is right for the fake's embedding model (Gemini's, at 768
+  dimensions, is 0.65: Task 6 sets it). On another one, a real course
   question may score lower and be refused as `off-topic`: the output shows the
   reason. That's a finding to read, not a failure. To fix it, put a line
   `ASSISTANT_MIN_SCORE=...` in the `.env` at the top of the course folder, a
@@ -1422,7 +1423,14 @@ and tries again when it hears 429.
    LLM_API_KEY=paste-your-key-here
    LLM_MODEL=gemini-3.5-flash-lite
    LLM_EMBED_MODEL=gemini-embedding-001
+   LLM_EMBED_DIMENSIONS=768
+   ASSISTANT_MIN_SCORE=0.65
    ```
+
+   `LLM_EMBED_DIMENSIONS=768` asks Gemini for shorter vectors (768 numbers, not 3072), the
+   size the deployment module needs too. `ASSISTANT_MIN_SCORE=0.65` is Gemini's "I don't
+   know" threshold at that size, measured on this course's lessons: questions they answer
+   scored 0.654 to 0.762, others mostly under 0.65. Check it against your own questions.
 
    For OpenRouter, `LLM_BASE_URL=https://openrouter.ai/api/v1`, a free chat
    model that supports tools as `LLM_MODEL`, and a free embedding model as
