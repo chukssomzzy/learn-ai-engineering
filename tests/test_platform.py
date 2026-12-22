@@ -84,6 +84,70 @@ def test_upgrade_replaces_course_files_only(learner, upstream):
     assert "ada/my-course/progress" in (learner / "README.md").read_text()
 
 
+def add_quiz_question(module_dir, qid="q2"):
+    """The course adds a question to a module's quiz after a learner started it."""
+    import yaml
+    from course import quiz
+
+    path = module_dir / "quiz.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["questions"].append({
+        "id": qid, "type": "choice", "prompt": "Pick b", "options": {"a": "No", "b": "Yes"},
+        "salt": "testsalt", "answers": [quiz.answer_hash("testsalt", qid, "b")],
+    })
+    path.write_text(yaml.safe_dump(data))
+
+
+def test_upgrade_adds_new_quiz_questions_to_answer_sheets(learner, upstream):
+    start(learner, "python-functions")  # answers q1
+    commit_all(learner, "My answers")
+    add_quiz_question(upstream / "modules/python-functions")
+    set_setting(upstream, "version", "v0.2.0")
+    commit_all(upstream, "Course v0.2.0")
+    git(upstream, "tag", "v0.2.0")
+
+    r = course(learner, "upgrade")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "python-functions: q2" in r.stdout
+    sheet = (learner / "work/python-functions/quiz.yaml").read_text()
+    assert sheet.startswith("q1: yes\n")  # the learner's answer is untouched
+    assert "# q2. Pick b" in sheet and "#     b) Yes" in sheet and sheet.rstrip().endswith("q2:")
+    assert "work/ folder was not touched" not in r.stdout  # it was, a little: say so
+
+
+def test_check_adds_a_question_missing_from_the_sheet(learner):
+    """A learner who upgraded before upgrades added questions: check adds the line instead."""
+    start(learner, "python-functions")
+    add_quiz_question(learner / "modules/python-functions")
+    commit_all(learner, "Upgraded the course")
+    sheet = learner / "work/python-functions/quiz.yaml"
+
+    course(learner, "ci")  # CI grades what was pushed (against the upstream) and writes nothing
+    assert sheet.read_text() == "q1: yes\n"
+
+    r = course(learner, "check", "python-functions")
+    assert r.returncode == 1
+    assert "python-functions quiz gained q2" in r.stdout
+    assert "q2 (no answer yet)" in r.stdout
+    assert sheet.read_text().startswith("q1: yes\n") and sheet.read_text().rstrip().endswith("q2:")
+
+    sheet.write_text(sheet.read_text().rstrip() + " b\n")  # answer it: "q2: b"
+    r = course(learner, "check", "python-functions")
+    assert "gained" not in r.stdout  # added once, never again
+    assert "Quiz: 2/2" in r.stdout
+
+
+def test_a_full_answer_sheet_is_left_alone(learner):
+    from course import quiz
+
+    start(learner, "python-functions")
+    sheet = learner / "work/python-functions/quiz.yaml"
+    before = sheet.read_text()
+    assert quiz.add_missing_questions(learner / "modules/python-functions", sheet.parent) == []
+    assert sheet.read_text() == before
+    assert quiz.add_missing_questions(learner / "modules/python-functions", learner / "work/none") == []
+
+
 def test_upgrade_refuses_with_uncommitted_changes(learner):
     (learner / "work/notes.txt").write_text("wip")
     r = course(learner, "upgrade")

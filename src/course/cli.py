@@ -248,6 +248,19 @@ def warn_uncommitted(work: Path, slugs: list[str]) -> None:
     ))
 
 
+def add_new_questions(roots: Roots, modules=None) -> dict[str, list[str]]:
+    """For each started module (all of them by default), add any quiz questions its answer
+    sheet lacks. Returns {slug: [ids added]} for the sheets that changed."""
+    if modules is None:
+        modules = load_curriculum(roots.course)
+    added = {}
+    for m in modules:
+        ids = quiz.add_missing_questions(roots.module_dir(m.slug), roots.work_dir(m.slug))
+        if ids:
+            added[m.slug] = ids
+    return added
+
+
 def cmd_check(args) -> int:
     roots = _roots(args)
     curriculum = load_curriculum(roots.course)
@@ -271,6 +284,9 @@ def cmd_check(args) -> int:
         if embeddings.intel_mac():
             refused = True
             targets = [m for m in targets if m not in need]
+    # A quiz that gained questions in an upgrade: put them in the learner's sheet, so there's a
+    # line to answer them on (not in CI, which grades what was pushed and writes nothing).
+    added = {} if args.json else add_new_questions(roots, targets)
     results = [grading.grade_module(roots, m) for m in targets]
 
     if args.json:
@@ -287,6 +303,10 @@ def cmd_check(args) -> int:
             print("You haven't started any modules yet, so there's nothing to check.")
             print(f"Begin with:  uv run course start {first.slug}")
             return 0
+        for slug, ids in added.items():
+            print(ui.yellow(f"\n📝 The {slug} quiz gained {', '.join(ids)} in a course update. I added "
+                            f"{'it' if len(ids) == 1 else 'them'} to the end of work/{slug}/quiz.yaml: "
+                            "answer there, then commit."))
         passed_slugs = {r.module.slug for r in results if r.passed}
         for r in results:
             missing = [q for q in r.module.requires if q not in passed_slugs and not (
@@ -462,8 +482,15 @@ def cmd_upgrade(args) -> int:
     set_setting(work, "version", target)
     if settings.get("repo"):
         apply_progress_block(work / "README.md", settings["repo"])
+    added = add_new_questions(Roots(course=work, work=work))
     print(ui.green(f"✓ Upgraded the course from {current} to {target}."))
-    print("  Your work/ folder was not touched.")
+    if added:
+        print("  Your answers weren't changed. These quizzes gained questions, now at the end of")
+        print("  their work/<module>/quiz.yaml for you to answer:")
+        for slug, ids in added.items():
+            print(f"    {slug}: {', '.join(ids)}")
+    else:
+        print("  Your work/ folder was not touched.")
     print("  Review the changes with `git status`, then commit them:")
     print(f'  git add -A && git commit -m "Upgrade course to {target}"')
     return 0

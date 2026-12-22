@@ -24,6 +24,7 @@ class QuestionResult:
     correct: bool
     answered: bool
     see: str | None
+    in_sheet: bool = True  # False: the learner's quiz.yaml has no line for it (e.g. added later)
 
 
 @dataclass
@@ -106,7 +107,8 @@ def grade(module_dir: Path, work_dir: Path) -> QuizResult:
         correct = bool(norm) and answer_hash(q["salt"], q["id"], norm) in q["answers"]
         results.append(
             QuestionResult(
-                qid=q["id"], prompt=q["prompt"], correct=correct, answered=bool(norm), see=q.get("see")
+                qid=q["id"], prompt=q["prompt"], correct=correct, answered=bool(norm), see=q.get("see"),
+                in_sheet=q["id"] in answers,
             )
         )
     return QuizResult(results)
@@ -127,14 +129,41 @@ def answer_sheet(title: str, slug: str, questions: list[dict]) -> str:
     ]
     for q in questions:
         lines.append("")
-        wrapped = textwrap.wrap(q["prompt"], 76) or [""]
-        lines.append(f"# {q['id']}. {wrapped[0]}")
-        lines.extend(f"#     {w}" for w in wrapped[1:])
-        for letter, text in (q.get("options") or {}).items():
-            lines.append(f"#     {letter}) {text}")
-        if q["type"] == "multi":
-            lines.append("#     (choose ALL that are true)")
-        elif q["type"] == "token":
-            lines.append("#     (type the exact answer)")
-        lines.append(f"{q['id']}:")
+        lines.extend(question_block(q))
     return "\n".join(lines) + "\n"
+
+
+def question_block(q: dict) -> list[str]:
+    """One question in an answer sheet: the prompt and options as comments, then `qN:`."""
+    wrapped = textwrap.wrap(q["prompt"], 76) or [""]
+    lines = [f"# {q['id']}. {wrapped[0]}"]
+    lines.extend(f"#     {w}" for w in wrapped[1:])
+    for letter, text in (q.get("options") or {}).items():
+        lines.append(f"#     {letter}) {text}")
+    if q["type"] == "multi":
+        lines.append("#     (choose ALL that are true)")
+    elif q["type"] == "token":
+        lines.append("#     (type the exact answer)")
+    lines.append(f"{q['id']}:")
+    return lines
+
+
+def add_missing_questions(module_dir: Path, work_dir: Path) -> list[str]:
+    """Add the questions a learner's answer sheet doesn't have yet to its end, and return their
+    ids. A sheet is written once, by `course start`, so a question the course added later (in an
+    upgrade) would otherwise be graded as wrong with no line to answer it on. Answers already in
+    the sheet are never changed. No sheet (module not started): nothing to do."""
+    path = work_dir / "quiz.yaml"
+    if not path.is_file():
+        return []
+    text = path.read_text()
+    have = parse_answers(text)
+    missing = [q for q in load_questions(module_dir) if q["id"] not in have]
+    if not missing:
+        return []
+    lines = ["", "", "# Added in a course update: answer these too."]
+    for q in missing:
+        lines.append("")
+        lines.extend(question_block(q))
+    path.write_text(text.rstrip("\n") + "\n".join(lines) + "\n")
+    return [q["id"] for q in missing]
