@@ -180,7 +180,7 @@ def embed(client, model, texts, dimensions=None):
                 break
             if "per day" in _error_message(response).lower():  # a daily quota: waiting won't help
                 raise AssistantError(429, _error_message(response) + " (A daily limit: run it "
-                                     "again tomorrow. The vectors made so far are saved.)")
+                                     "again tomorrow.)")
             retry_after = response.headers.get("retry-after", "")
             # No Retry-After (Gemini sends none): 30 s, then 60 s, so the third try comes after
             # a per-minute limit's window. Gemini's free tier counts each text as one request.
@@ -238,8 +238,14 @@ def build_index(client, settings):
     batch = embed_batch()
     for start in range(0, len(todo), batch):
         part = todo[start:start + batch]
-        found = embed(client, settings["embed_model"], [text for _, text in part],
-                      settings["embed_dimensions"])
+        try:
+            found = embed(client, settings["embed_model"], [text for _, text in part],
+                          settings["embed_dimensions"])
+        except AssistantError as err:  # say what's kept: every batch before this one
+            if err.message.endswith("again tomorrow.)"):
+                raise AssistantError(err.status, err.message[:-1] + " The vectors made so far "
+                                     "are saved.)") from None
+            raise
         cache.update({key: vector for (key, _), vector in zip(part, found)})
         _save_cache(path, cache)
     print(f"Indexed {len(chunks)} chunks: {len(todo)} embedded, {len(chunks) - len(todo)} from "

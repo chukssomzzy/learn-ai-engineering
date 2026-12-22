@@ -221,6 +221,28 @@ def test_a_daily_429_stops_at_once_and_says_tomorrow(assistant, monkeypatch):
         with pytest.raises(assistant.AssistantError) as caught:
             assistant.embed(c, "gemini-embedding-001", ["a"])
     assert waits == [] and caught.value.status == 429 and "tomorrow" in str(caught.value)
+    # embed() keeps nothing, so it never claims to; build_index() saves every batch, and says so.
+    assert "saved" not in str(caught.value)
+
+
+def test_a_daily_429_while_indexing_says_the_vectors_so_far_are_kept(assistant, monkeypatch):
+    replies = iter([200, 429])
+
+    def gemini(request):
+        texts = json.loads(request.content)["input"]
+        if next(replies) == 429:
+            return httpx.Response(429, json={"error": {"message": "Embed content requests per "
+                                                                  "day limit exceeded."}})
+        return httpx.Response(200, json={"data": [{"index": n, "embedding": [1.0, float(n)]}
+                                                  for n in range(len(texts))]})
+    monkeypatch.setenv("ASSISTANT_EMBED_BATCH", "200")
+    settings = {"embed_model": "gemini-embedding-001", "embed_dimensions": None}
+    with httpx.Client(base_url="https://gemini.test/v1", transport=httpx.MockTransport(gemini)) as c:
+        with pytest.raises(assistant.AssistantError) as caught:
+            assistant.build_index(c, settings)
+    assert str(caught.value).endswith("(A daily limit: run it again tomorrow. The vectors made so "
+                                      "far are saved.)")
+    assert len(json.loads(assistant._cache_file(settings).read_text())) == 200
 
 
 def test_a_missing_setting_names_itself_kindly(assistant, monkeypatch):
