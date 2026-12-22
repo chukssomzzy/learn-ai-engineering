@@ -332,3 +332,11 @@ optional = true
 needs_models = ["whisper-tiny", "kitten-tts"]
 check_timeout = 300
 live = "uv run python work/llm-multimodal/assistant.py"
+
+[[module]]
+slug = "llm-deployment"
+title = "Deployment"
+track = "LLM application engineering"
+requires = ["llm-api"]
+needs_models = true
+check_timeout = 600
