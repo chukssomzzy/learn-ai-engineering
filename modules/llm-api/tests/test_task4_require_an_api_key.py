@@ -90,9 +90,14 @@ def test_no_keys_means_nobody_gets_in():
         ready(s)
         expect_401(ask(s, UNDO, key="anything"), "With ASSISTANT_API_KEYS empty, POST /ask with "
                    "the key 'anything'")
-        expect_401(send(s, "POST /ask", "POST", "/ask", TASK4, json={"question": UNDO},
-                        headers={"Authorization": "Bearer "}),
-                   "With ASSISTANT_API_KEYS empty, POST /ask with an empty key")
+        response = send(s, "POST /ask", "POST", "/ask", TASK4, json={"question": UNDO},
+                        headers={"Authorization": "Bearer "})
+        if response.status_code == 200:
+            fail("With ASSISTANT_API_KEYS empty, POST /ask with an empty key answered 200. "
+                 "\"\".split(\",\") is [\"\"], a list with one empty key in it, and an empty key "
+                 "matched it. Keep only the pieces that aren't empty: "
+                 "[key.strip() for key in keys.split(\",\") if key.strip()].", see=TASK4)
+        expect_401(response, "With ASSISTANT_API_KEYS empty, POST /ask with an empty key")
 
 
 def test_keys_are_compared_safely():

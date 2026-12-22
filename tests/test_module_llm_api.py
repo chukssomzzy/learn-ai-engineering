@@ -15,7 +15,6 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 
 import pytest
 from helpers import ROOT, commit_all, course, git, load_checks, start
@@ -217,7 +216,7 @@ def test_lesson_links_only_released_modules():
     and never by number."""
     assert not re.search(r"\]\((?:\.\./)?(?:llm-|modules/)", LESSON)
     assert not re.search(r"\b(?:module|Module) \d+", LESSON)
-    for title in ("*Async Python*", "*Files and generators*", "*Deployment*"):
+    for title in ("*Async Python*", "*Files and paths*", "*Deployment*"):
         assert title in LESSON, title
 
 
@@ -385,7 +384,7 @@ MISTAKES = {
     "endpoint_without_key": (4, version(4, ask=sol.ASK_TASK2), ["your API answered without a valid key"]),
     "stream_without_key": (4, version(4, stream=sol.STREAM_TASK3), ["POST /ask/stream with no key answered 200"]),
     "equals": (4, version(4, auth=EQUALS), ["secrets.compare_digest"]),
-    "str_digest": (4, version(4, auth=STR_DIGEST), ["compare bytes"]),
+    "str_digest": (4, version(4, auth=STR_DIGEST), ["Compare bytes"]),
     "forbidden": (4, version(4, auth=FORBIDDEN), ["it should answer 401"]),
     "no_challenge": (4, version(4, auth=NO_CHALLENGE), ["WWW-Authenticate: Bearer"]),
     "no_strip": (4, version(4, lifespan=NO_STRIP), ["strip"]),
@@ -580,9 +579,9 @@ def test_fake_llm_banner_in_the_lesson():
 
 
 def test_lesson_code_is_the_reference_code():
-    flat = LESSON
+    flat = "\n".join(line.strip() for line in LESSON.splitlines())  # code in a list is indented
     for part in (sol.MODELS, sol.MIDDLEWARE, sol.AUTH, sol.ENDPOINT_TASK3, sol.ASK_TASK2):
-        body = part.strip()
+        body = "\n".join(line.strip() for line in part.strip().splitlines())
         assert body in flat, body[:80]
     for line in sol.STREAM_ANSWER.splitlines():
         if line.strip() and not line.strip().startswith('"""') and "events, then one" not in line \

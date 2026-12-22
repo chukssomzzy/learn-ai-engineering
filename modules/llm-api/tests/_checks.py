@@ -336,6 +336,10 @@ def explain_crash(what, exc, see):
         fail(head + "A function got the wrong arguments. Compare the call with the lesson's: "
              "assistant.answer(state.client, state.index, state.settings, body.question).",
              see=see)
+    if isinstance(exc, TypeError) and "non-ASCII" in message:
+        fail(head + "secrets.compare_digest() refuses text with letters outside ASCII, and a "
+             "client can send any key it likes. Compare bytes: "
+             "secrets.compare_digest(given.encode(), key.encode()).", see=KEYS)
     if isinstance(exc, NameError):
         fail(head + "Keep the import lines at the top of the file, as the starter has them.",
              see=PROJECT)
