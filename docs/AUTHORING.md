@@ -1551,6 +1551,10 @@ provider serves them (Gemini's `gemini-embedding-001`, or Ollama's `nomic-embed-
     the rebase question passes, and the prompt's "I don't know" rule has to catch it. The margin
     is thin (0.004 above the best off-topic score, 0.011 below the worst on-topic one), so the
     lessons say 0.65 is a starting point to check against your own questions.
+  - At Gemini's default 3072 dimensions the scores move (on-topic 0.673 to 0.768, off-topic up
+    to 0.659 for "squash"), so 0.65 would let a question through. Every Gemini setup in modules
+    45–50 therefore sets `LLM_EMBED_DIMENSIONS=768`: one threshold, the size module 50's pgvector
+    column needs, and one shared vector cache (`gemini-embedding-001-768.json`).
   - Gemini quirks the assistant handles: the first vector has no `"index"` (a zero is left out),
     and the 429 for the free tier's 100 embedded texts a minute has no `Retry-After`.
   - Learners put `ASSISTANT_MIN_SCORE` for their real provider in the **course root's** `.env`.
