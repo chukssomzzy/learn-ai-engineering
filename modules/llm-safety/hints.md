@@ -31,7 +31,7 @@
 
 <details><summary>Hint 1: the order of the checks</summary>First the address: <code>if to.strip().lower() != USER_EMAIL:</code> give back the refusal. Then the person: <code>if confirm is not None and not confirm(to, subject, body):</code> give back <code>"Cancelled: the user said no."</code>. Last, <code>return tools.send_email(to, subject, body)</code>.</details>
 <details><summary>Hint 2: why not "example.com" in to?</summary>Because <code>you@example.com.evil.example</code> contains it too. Compare the whole address with <code>==</code> (or <code>!=</code>).</details>
-<details><summary>Hint 3: scoped_read_page</summary><code>if url not in question:</code> give back <code>"Refused: read_page only reads a page the user named in their question."</code>; otherwise <code>return tools.read_page(url)</code>. The user typed the URL, so it's in the question word for word; the attacker's URL came from the data, so it isn't.</details>
+<details><summary>Hint 3: scoped_read_page</summary><code>named = [word.rstrip(".,;:!?") for word in question.split() if word.startswith(("http://", "https://"))]</code>. Then <code>if url not in named:</code> give back <code>"Refused: read_page only reads a page the user named in their question."</code>; otherwise <code>return tools.read_page(url)</code>. Don't test <code>url not in question</code>: the start of the user's URL is "in" the question too.</details>
 <details><summary>Hint 4: the refusal is text, not an error</summary>Give the refusal back with <code>return</code>; don't <code>raise</code>. The tool loop sends it to the model as the tool's result, so the model can tell the user what happened.</details>
 
 ## Task 4: Redact personal data

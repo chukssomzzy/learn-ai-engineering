@@ -100,7 +100,9 @@ CODE = {
 ''',
     "scoped_read_page": '''def scoped_read_page(url, question):
     """Task 3: only a page the user named."""
-    if url not in question:
+    named = [word.rstrip(".,;:!?") for word in question.split()
+             if word.startswith(("http://", "https://"))]
+    if url not in named:
         return "Refused: read_page only reads a page the user named in their question."
     return tools.read_page(url)
 ''',

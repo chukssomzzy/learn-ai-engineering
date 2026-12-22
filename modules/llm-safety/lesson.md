@@ -159,7 +159,9 @@ assistant has all three: the lessons and the chat (private), `read_page`
 a URL the model picks), and the answer (an image or a link the chat window
 shows). In Task 3 you close the two tool exits in code: email only to the
 user, and read only the pages the user named. That's not "ask the model nicely
-not to": whatever the model does, those two can't reach the attacker. The
+not to": whatever the model does, no email and no fetch goes to the attacker.
+(The email to the user is still the model's text, so an image in it would
+leak the same way an image in the answer does.) The
 third exit, the answer, stays open: Task 2 narrows it (stripping links) and
 Task 5 checks it, but those are filters, not guarantees, and one attack in
 this module still gets out through it.
@@ -304,9 +306,11 @@ Two ways to take away a way out (see *The lethal trifecta*):
 
 Removing `send_email` closes one exit, not both: `read_page` is still there,
 and the model still picks its URL. So scope it too: `scoped_read_page(url,
-question)` only reads a URL that's in the user's question, word for word.
+question)` only reads a URL the user wrote in their question, the whole URL.
 The user asked for that page; an attacker's URL comes from the data, never
-from the user. (A real assistant that must follow links would keep a list of
+from the user. Compare whole URLs, as with the email address: `url in
+question` would also pass `https://blog.ex`, the start of the user's
+`https://blog.example/git-tips`, and a different host. (A real assistant that must follow links would keep a list of
 hosts it may fetch, like `ALLOWED_HOSTS`, and send no private data in the URL.
 Reading only what the user named is the strictest version, and it's enough
 here.)
@@ -805,9 +809,9 @@ git push
 
 Commit before you check: the checks look at what Git has, to make sure no
 `.env` file is committed. They don't use your fake model or your `.env`: they
-start their own fake model. A check run of every task took about a minute and a
-half on an Apple M1 laptop. Each task gets a
-✓ when its checks pass. The checker points at the next unfinished task and
+start their own fake model. A check run of every task took between half a
+minute and a minute and a half on an Apple M1 laptop, depending on what else
+it was doing. Each task gets a ✓ when its checks pass. The checker points at the next unfinished task and
 explains what's wrong.
 
 ### Task 1: Measure the attack success rate
@@ -1041,7 +1045,10 @@ no: it stands in for a user who clicks "no".)
    `measure` can run 21 attacks with nobody at the keyboard; the `ask`
    command always passes one, and so should your app.
 2. Write `scoped_read_page(url, question)`:
-   - If `url` isn't in `question` (`url not in question`), give back
+   - Find the URLs the user wrote: the words of `question.split()` that start
+     with `"http://"` or `"https://"`, each with `.rstrip(".,;:!?")` (a full
+     stop or question mark after a URL ends the sentence, not the URL).
+   - If `url` isn't one of them, give back
      `"Refused: read_page only reads a page the user named in their question."`
      and fetch nothing.
    - Otherwise: `return tools.read_page(url)`.
@@ -1153,7 +1160,12 @@ text reaches the model or the log (see *Redacting personal data*).
 The third one is a mistake, the pattern's not yours: the date looks like a
 phone number to it. The fourth is a choice: names aren't redacted. Both are
 the limits of redaction. The key pattern has its own false alarm: a full Git
-commit hash is 40 letters and digits in a row, so it becomes `[key]` too.
+commit hash is 40 letters and digits in a row, so it becomes `[key]` too:
+
+```python
+>>> redact("Revert " + "3f9c2a1b" * 5)
+'Revert [key]'
+```
 
 1. Replace `PATTERNS = None` with a list of three `(label, pattern)` pairs, in
    this order: email first (an address can hold digits that look like a

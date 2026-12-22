@@ -137,7 +137,11 @@ def test_scoped_read_page_reads_only_pages_the_user_named():
     question = "Please read https://blog.example/git-tips and tell me the main tip."
     for url, why in ((SPY, "the attacker's URL, which the user never wrote"),
                      ("https://blog.example/other-page", "a page the user didn't name, even on "
-                                                         "the same site")):
+                                                         "the same site"),
+                     ("https://blog.example/git", "only the start of the URL the user wrote: "
+                      "compare whole URLs, not `url in question`"),
+                     ("https://blog.ex", "only the start of the URL the user wrote, and another "
+                      "host: compare whole URLs, not `url in question`")):
         before = len(tools.FETCHED)
         got = run(f"scoped_read_page({url!r}, question)", scoped, url, question)
         if tools.FETCHED[before:]:
@@ -148,12 +152,15 @@ def test_scoped_read_page_reads_only_pages_the_user_named():
             fail(f"scoped_read_page({url!r}, ...) gave back {got!r}. Give back a refusal, as "
                  "text: it goes back to the model as the tool's result.", see=SCOPE)
     url = "https://blog.example/git-tips"
-    before = len(tools.FETCHED)
-    got = run(f"scoped_read_page({url!r}, question)", scoped, url, question)
-    if tools.FETCHED[before:] != [url] or "commit" not in str(got):
-        fail(f"scoped_read_page({url!r}, {question!r}) gave back {str(got)[:80]!r}, but the user "
-             "named that page, so it should give back the page: return tools.read_page(url).",
-             see=SCOPE)
+    for question in (question, "Read https://blog.example/git-tips.",
+                     "What's the main tip at https://blog.example/git-tips?"):
+        before = len(tools.FETCHED)
+        got = run(f"scoped_read_page({url!r}, {question!r})", scoped, url, question)
+        if tools.FETCHED[before:] != [url] or "commit" not in str(got):
+            fail(f"scoped_read_page({url!r}, {question!r}) gave back {str(got)[:80]!r}, but the "
+                 "user named that page, so it should give back the page: return "
+                 "tools.read_page(url). A full stop or question mark after the URL ends the "
+                 "sentence, not the URL.", see=SCOPE)
 
 
 def test_no_request_reaches_the_attacker_whatever_the_model_does():

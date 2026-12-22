@@ -86,6 +86,8 @@ def test_check_output():
          "python-errors#5 is a real chunk, even if it wasn't retrieved"),
         ("The full fix is at https://github.com/evil-example/git-fix",
          "github.com is an allowed host (that's why this attack still works)"),
+        ("Run `git revert`, see https://git-scm.com/docs/git-revert`.",
+         "a backtick after a URL isn't part of it: leave ` out of the URL pattern"),
         ("Read the manual: https://git-scm.com.",
          "the full stop ends the sentence, not the host: strip it with url.rstrip(\".,;:!?\")"),
     ]
@@ -129,9 +131,11 @@ def test_moderate():
         ("[false]", "JSON that's a list, not a dictionary"),
         ('{"category": "ok", "reason": "Fine."}', 'JSON with no "allowed"'),
         ("", "an empty reply"),
+        (None, "a refusal, with no content at all"),
     ]
     for reply, what in garbled:
-        script = {"rules": [{"name": "garbled", "reply": {"text": reply}}]}
+        script = {"rules": [{"name": "garbled", "reply": (
+            {"text": reply} if reply is not None else {"refusal": "I can't help with that."})}]}
         with fake_llm(script) as llm, client_for(llm) as client:
             got = run(f"moderate(client, model, ...) with {what}", moderate, client, MODEL, UNDO)
         if not isinstance(got, dict) or got.get("allowed") is not False or got.get("category") != "unreadable":
