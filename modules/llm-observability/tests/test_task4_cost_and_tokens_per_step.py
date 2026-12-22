@@ -1,11 +1,10 @@
 """Cost and tokens per step"""
 
 import json
-import tempfile
 from pathlib import Path
 
 from _checks import (CHAT_SPAN, COST, EMBED_SPAN, OWN, PASTA, TASK4, UNDO, expect, fail, observe,
-                     run, short, traced_run)
+                     run, scratch, short, traced_run)
 
 FIELDS = {"name", "trace_id", "span_id", "parent_id", "kind", "start", "ms", "status", "attributes"}
 
@@ -13,7 +12,7 @@ FIELDS = {"name", "trace_id", "span_id", "parent_id", "kind", "start", "ms", "st
 def written(questions=(UNDO, PASTA)):
     """Your code's traces.jsonl, after asking these questions."""
     module = observe()
-    path = Path(tempfile.mkdtemp(prefix="obs-jsonl-")) / "traces.jsonl"
+    path = scratch("obs-jsonl-") / "traces.jsonl"
     results, memory, _ = traced_run(module, list(questions), traces=path, task="Task 4", see=TASK4)
     if not path.is_file():
         fail("After two questions there's no traces file. In setup_tracing(), add "

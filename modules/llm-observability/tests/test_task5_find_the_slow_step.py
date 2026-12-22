@@ -1,18 +1,17 @@
 """Find the slow step"""
 
 import json
-import tempfile
 from pathlib import Path
 
-from _checks import (CHAT_SPAN, EMBED_SPAN, PERCENTILES, TASK5, expect, observe, run, script, short,
-                     traced_run)
+from _checks import (CHAT_SPAN, EMBED_SPAN, PERCENTILES, TASK5, expect, observe, run, scratch,
+                     script, short, traced_run)
 
 DELAY = 0.25  # seconds: far slower than any other step, even on a busy computer
 
 
 def traces_with(module, **slow):
     """Ask all ten QUESTIONS with one step made slow by the fake; the spans your code wrote."""
-    path = Path(tempfile.mkdtemp(prefix="obs-slow-")) / "traces.jsonl"
+    path = scratch("obs-slow-") / "traces.jsonl"
     traced_run(module, module.QUESTIONS, fake_script=script(**slow), traces=path, task="Task 5",
                see=TASK5)
     return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]

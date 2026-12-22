@@ -591,7 +591,20 @@ def test_lesson_and_quiz_facts_from_the_evaluation():
     assert "max(times, key=lambda name: percentile(times[name], 50))" in flat
     assert 'attributes["gen_ai.operation.name"]' in flat
     assert "3 to 10 words" in flat
+    for fixed in ("says which module it serves when it can tell",
+                  "the only log line should be the WARNING",
+                  "Task 1's `try:` goes **inside** the `with`",
+                  "docker pull arizephoenix/phoenix:23.2.0",
+                  "On the fake, only the stash question's tokens change",
+                  '| `"parent_id"` |', "gen_ai.response.finish_reasons",
+                  'log.info("Asked %r (trace %s)", question, trace_id)',
+                  "`--all` rewrites `traces.jsonl` with the fake's traces",
+                  "the checks pass `k=2`, `k=4` or `k=6`",
+                  "only on the chat span: the embedding's cost is left out",
+                  "smollm2:360m-instruct-q4_K_M", "OTEL_EXPORTER_OTLP_TIMEOUT"):
+        assert fixed in flat, fixed
     hints = " ".join((MODULE / "hints.md").read_text().split())
     assert "httpx.ReadTimeout on Ollama" in hints and "EMBED_BATCH = 10" in hints
+    assert "git restore work/llm-observability/traces.jsonl" in hints
     q4 = next(q for q in yaml.safe_load((MODULE / "quiz.yaml").read_text())["questions"] if q["id"] == "q4")
     assert "handle SIGTERM" in " ".join(q4["options"]["b"].split())

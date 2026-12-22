@@ -1425,7 +1425,7 @@ machine your code runs on, so Ollama must run **there**:
 2. Pull a chat model and an embedding model: `ollama pull llama3.2:3b` (about
    2 GB) and `ollama pull nomic-embed-text` (about 270 MB). `ollama list`
    shows them once the pulls have finished. A chat model you pulled for an
-   earlier module, like `smollm2:360m`, works too: put its name in
+   earlier module, like `smollm2:360m-instruct-q4_K_M`, works too: put its name in
    `LLM_MODEL`. Its answers will be worse; the traces will be just as good.
 3. In the `.env` at the top of the course folder (make it and check Git
    ignores it as in step 2, if you haven't yet):
@@ -1445,8 +1445,8 @@ machine your code runs on, so Ollama must run **there**:
    `httpx.ReadTimeout`, and running again doesn't help: no vector is saved
    until every request has finished. So, **before** your first run on a CPU,
    make the requests smaller in **your copy** of `assistant.py`: change
-   `EMBED_BATCH = 100` near the top to `EMBED_BATCH = 10` (about 25 s a
-   request on that computer). The first run then takes several minutes;
+   `EMBED_BATCH = 100` near the top to `EMBED_BATCH = 10` (a tenth of the
+   work per request, so roughly 25 s on that computer). The first run then takes several minutes;
    after it, the vectors come from the cache. If a `chat` call times out
    instead, change `timeout=60` in `connect()` to `timeout=300` (the
    recorder waits at most 300 s for a reply). Your trace's `chat` spans show

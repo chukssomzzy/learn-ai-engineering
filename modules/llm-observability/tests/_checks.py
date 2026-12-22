@@ -16,7 +16,9 @@ import copy
 import gzip
 import json
 import logging
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -257,6 +259,13 @@ class Memory:
                       key=lambda s: s["start"])
 
 
+def scratch(prefix):
+    """A new temporary folder, removed when the check run ends, so checks leave nothing behind."""
+    folder = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return Path(folder)
+
+
 def traced_run(module, questions, *, fake_script=None, capture=True, traces=None, task="Task 2",
                see=TASK2, tolerate=(), k=None):
     """Ask questions with your ask(), traced through your setup_tracing() provider. Gives back
@@ -266,7 +275,7 @@ def traced_run(module, questions, *, fake_script=None, capture=True, traces=None
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    traces = traces or Path(tempfile.mkdtemp(prefix="obs-traces-")) / "traces.jsonl"
+    traces = traces or scratch("obs-traces-") / "traces.jsonl"
     with fake(fake_script, capture=capture) as llm:
         settings, client, index = settings_and_index(module)
         provider = run(module, "setup_tracing", traces, task=task, see=see)
