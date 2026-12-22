@@ -1206,6 +1206,11 @@ Evals: 5 of 5 passed (100%).
 Every check passed. Saved work/llm-deployment/deploy_run.json.
 ```
 
+A run that passes writes `deploy_run.json`. Once you've committed the one
+from Render (Task 5), a local run replaces it: run the smoke test against
+Render again before your next commit, or `git restore
+work/llm-deployment/deploy_run.json`.
+
 The prompt loads your file **once**, when it starts: after you edit and save
 it, `exit()` and run the command again. Don't leave test lines at the bottom
 of your files: the checks load the whole file.
@@ -1244,8 +1249,7 @@ You'll ship the course assistant, in `work/llm-deployment/` and
 **Before you start: the last required task deploys for real.** Tasks 1 to 4
 run on your computer and are checked on the fake model, but Task 5 needs the
 three accounts in *Three free accounts* (Render, Neon, Gemini), and the
-module isn't complete without it. Every task from Task 2 on also needs Docker
-running.
+module isn't complete without it. Every task also needs Docker running.
 
 **First, the quiz.** Answer the questions in `work/llm-deployment/quiz.yaml`,
 then check it:
@@ -1430,11 +1434,12 @@ a password they make up, and delete it when they finish.
 
 4. Watch it run: on GitHub, **Actions → Deploy**, or `gh run watch`. The
    `test` job takes a few minutes (the first run downloads the embedding
-   model). For now each job stops at its **Smoke test** step, red, because
+   model). For now it goes red at its **Smoke test** step, because
    `smoke.py` isn't written yet: that's Task 5. Everything before it should
-   be green: the image built under its budget, the service started, and, in
-   `deploy`, Render served your commit (on Render, the service's **Events**
-   page shows that deploy).
+   be green: the image built under its budget, the database, the fake model,
+   the index and the service started. `deploy` is **skipped**, because
+   `test` failed: that's `needs: test` doing its job. Your first deploy
+   through the hook comes in Task 5.
 
 ### Task 5: The real deployment and its smoke test
 
@@ -1445,7 +1450,8 @@ a password they make up, and delete it when they finish.
    `None` when nothing answered. Try it against your local service (see
    *Try your functions*).
 2. Commit and push, and let your workflow deploy it: both smoke tests now
-   run your code. Wait until it's green.
+   run your code. Wait until both jobs are green. On Render, the service's
+   **Events** page shows a deploy of your commit, started by the hook.
 3. Run your smoke test against Render, from your computer. It sends the
    `ASSISTANT_API_KEY` from your `.env`, which Render accepts since Task 3:
 
@@ -1453,8 +1459,7 @@ a password they make up, and delete it when they finish.
    uv run python work/llm-deployment/smoke.py https://<your service>.onrender.com
    ```
 
-   That's 1 question: 2 embedding requests at most (the question) and 1
-   model call. If the service was asleep, the first line shows how long it
+   That's 1 question: 1 embedding request and 1 model call. If the service was asleep, the first line shows how long it
    took to wake.
 4. Commit the record **right away** (the check wants it within an hour of
    the run), check, then push:
@@ -1479,10 +1484,14 @@ Optional: the module is complete without it.
    `raise SmokeError(...)` when the share that passed is under `threshold`;
    otherwise `return` it.
 2. Add `--evals` to both smoke-test lines in your workflow.
-3. Try it locally, then against Render (5 questions: 5 model calls at most):
+3. Try it locally, then against Render. A run asks the smoke test's
+   question and the 5 eval questions: 6 model calls at most. Each run
+   replaces `deploy_run.json`, and Task 5 needs the one from Render, so make
+   the run against Render the last one before you commit:
 
    ```bash
    uv run python work/llm-deployment/smoke.py http://127.0.0.1:8000 --evals
+   uv run python work/llm-deployment/smoke.py https://<your service>.onrender.com --evals
    ```
 
 4. Commit, check, then push:

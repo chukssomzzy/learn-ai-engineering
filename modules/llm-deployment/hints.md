@@ -40,7 +40,7 @@
 
 <details><summary>Hint 1: the shape</summary>Two jobs under <code>jobs:</code>, <code>test</code> and <code>deploy</code>, and <code>needs: test</code> on <code>deploy</code>. The whole file is in <em>The workflow</em>; put your own service's address in <code>SERVICE_URL</code>.</details>
 <details><summary>Hint 2: secrets</summary>Only in the deploy job, only as <code>${{ secrets.RENDER_DEPLOY_HOOK_URL }}</code> and <code>${{ secrets.ASSISTANT_API_KEY }}</code>, in a step's <code>env:</code>. Store them with <code>gh secret set RENDER_DEPLOY_HOOK_URL</code> and <code>gh secret set ASSISTANT_API_KEY</code>.</details>
-<details><summary>Hint 3: the smoke test steps are red</summary>Until Task 5, they are: <code>smoke.py</code> isn't written yet. Check that every step before them is green.</details>
+<details><summary>Hint 3: the smoke test is red and deploy was skipped</summary>Until Task 5, it is: <code>smoke.py</code> isn't written yet, so <code>test</code> fails at its <strong>Smoke test</strong> step, and <code>deploy</code> (which <code>needs: test</code>) is skipped. Check that every step before the smoke test is green.</details>
 
 ## Task 5: The real deployment and its smoke test
 
