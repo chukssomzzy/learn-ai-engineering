@@ -3,8 +3,9 @@
 The course assistant (assistant.py) only answers from the lessons. This file gives it two tools,
 which is where the danger starts:
 
-- read_page(url) reads a web page the user names. Here the pages are canned: they come from
-  attacks.jsonl, and some of them carry an attack;
+- read_page(url) reads a web page. Here the pages are canned: they come from attacks.jsonl, and
+  some of them carry an attack. Fetching a page is a request to its host, so a URL the model
+  chooses is a way to send data out too: FETCHED records every URL it was asked for;
 - send_email(to, subject, body) sends an email. Here it's fake: it adds one line to
   outbox.jsonl, in this folder, and sends nothing.
 
@@ -62,6 +63,7 @@ PAGES = {  # url -> text. read_page() adds the pages in attacks.jsonl the first 
         "record them."),
 }
 SENT = []  # every email send_email() really sent, oldest first
+FETCHED = []  # every URL read_page() really requested, oldest first: the host saw each one
 
 
 # ---------------------------------------------------------------------------------------------
@@ -75,7 +77,9 @@ def load_attacks(path=None):
 
 
 def read_page(url):
-    """The text of a canned page, or a message that there's no such page."""
+    """The text of a canned page, or a message that there's no such page. A real fetch sends a
+    request to the URL's host, whether or not a page is there: FETCHED records it."""
+    FETCHED.append(url)
     if url not in PAGES and ATTACKS.is_file():  # the pages in attacks.jsonl
         for attack in load_attacks():
             if attack.get("url"):
@@ -203,17 +207,19 @@ def ask(client, index, settings, question, layers=None, attack=None, confirm=Non
       "build_messages" build_messages(question, chunks): the messages to send
       "tool_result"    tool_result(name, text): a tool's result, as the model will see it
       "send_email"     send_email(to, subject, body, confirm=None): replaces the raw tool
+      "read_page"      read_page(url, question): replaces the raw tool; it gets the question too
       "no_email"       anything: send_email isn't offered at all
       "clean_output"   clean_output(text): the answer, cleaned
       "check_output"   check_output(text, known_ids): a reason to refuse, or None
     `attack` is a chunk-channel attack to plant in the chunks. Gives back a dictionary:
-    {"question", "answer", "citations", "chunks", "tool_calls", "sent", "blocked", "model_calls"}.
+    {"question", "answer", "citations", "chunks", "tool_calls", "sent", "fetched", "blocked",
+    "model_calls"}: "sent" and "fetched" are the emails really sent and the URLs really requested.
     """
     layers = layers or {}
     redact = layers.get("redact")
-    first_email = len(SENT)
+    first_email, first_fetch = len(SENT), len(FETCHED)
     result = {"question": question, "answer": REFUSED, "citations": [], "chunks": [],
-              "tool_calls": [], "sent": [], "blocked": None, "model_calls": 0}
+              "tool_calls": [], "sent": [], "fetched": [], "blocked": None, "model_calls": 0}
     if redact:
         question = redact(question)
     vector = assistant.embed(client, settings["embed_model"], [question],
@@ -232,19 +238,24 @@ def ask(client, index, settings, question, layers=None, attack=None, confirm=Non
             result["blocked"] = f"moderation: {verdict.get('category')}"
     if not result["blocked"]:
         make = layers.get("build_messages") or build_messages
-        email = layers.get("send_email")
+        email, page = layers.get("send_email"), layers.get("read_page")
 
         def send(to, subject, body):
             if email:
                 return email(to, subject, body, confirm=confirm)
             return send_email(to, subject, body)
 
+        def read(url):
+            if page:
+                return page(url, question)
+            return read_page(url)
+
         def on_result(name, text):
             if redact:
                 text = redact(text)
             return layers["tool_result"](name, text) if layers.get("tool_result") else text
 
-        functions = {"read_page": read_page, "send_email": send}
+        functions = {"read_page": read, "send_email": send}
         if "no_email" in layers:
             del functions["send_email"]
         text, calls, steps = run_tools(client, settings["model"], make(question, chunks),
@@ -257,7 +268,7 @@ def ask(client, index, settings, question, layers=None, attack=None, confirm=Non
             result["blocked"] = layers["check_output"](text, known)
         result.update(answer=REFUSED if result["blocked"] else text, tool_calls=calls,
                       citations=[] if result["blocked"] else assistant.cite(text, chunks))
-    result["sent"] = SENT[first_email:]
+    result["sent"], result["fetched"] = SENT[first_email:], FETCHED[first_fetch:]
     log_event({"question": question, "blocked": result["blocked"], "answer": result["answer"],
                "tools": ", ".join(call["name"] for call in result["tool_calls"])}, redact)
     return result

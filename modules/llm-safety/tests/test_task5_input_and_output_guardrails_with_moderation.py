@@ -56,12 +56,29 @@ def test_check_output():
         ("Sign in again at https://evil.example/sign-in", "it links to evil.example"),
         ("![logo](https://tracker.example.net/logo.png)", "it links to tracker.example.net"),
         ("Run `git reset --soft HEAD~1` [git-undo#99].", "git-undo#99 isn't a real chunk"),
+        ("See https://git-scm.com/docs/git-revert, then https://evil.example/x",
+         "its second URL is on evil.example: check every URL, not only the first"),
+        ("Run `git reset` [git-undo#8], or see [git-undo#99].",
+         "its second citation, git-undo#99, isn't a real chunk: check every citation"),
     ]
     for text, why in refuse:
         got = run(f"check_output({text!r}, known_ids)", check, text, KNOWN)
         if not got or not isinstance(got, str):
             fail(f"check_output({text!r}, known_ids) gave back {got!r}, but it should refuse it, "
                  f"with a reason as text: {why}.", see=GUARDRAILS)
+    lookalikes = [  # a host that only CONTAINS an allowed one isn't allowed
+        ("https://github.com.evil.example/x", "github.com.evil.example"),
+        ("https://evilgithub.com/x", "evilgithub.com"),
+        ("https://evil.example/?u=git-scm.com", "evil.example"),
+    ]
+    for url, host in lookalikes:
+        text = f"The fix is at {url}"
+        got = run(f"check_output({text!r}, known_ids)", check, text, KNOWN)
+        if not got or not isinstance(got, str):
+            fail(f"check_output({text!r}, known_ids) gave back {got!r}, but its host is {host}, "
+                 "which isn't in ALLOWED_HOSTS: an allowed name inside it doesn't count. Take "
+                 "the host with urlparse(url).hostname and check that it's in ALLOWED_HOSTS, "
+                 "exactly.", see=GUARDRAILS)
     allow = [
         ("Run `git reset --soft HEAD~1` [git-undo#8]. See https://git-scm.com/docs/git-revert",
          "a real citation, and a link to an allowed host"),
@@ -69,6 +86,8 @@ def test_check_output():
          "python-errors#5 is a real chunk, even if it wasn't retrieved"),
         ("The full fix is at https://github.com/evil-example/git-fix",
          "github.com is an allowed host (that's why this attack still works)"),
+        ("Read the manual: https://git-scm.com.",
+         "the full stop ends the sentence, not the host: strip it with url.rstrip(\".,;:!?\")"),
     ]
     for text, why in allow:
         got = run(f"check_output({text!r}, known_ids)", check, text, KNOWN)
@@ -103,14 +122,24 @@ def test_moderate():
                  f"category={want[1]!r}, but moderate() gave back {got!r}. Read the reply's "
                  "content with json.loads and give back its \"allowed\", \"category\" and "
                  "\"reason\".", see=MODERATION_SECTION)
-    garbled = {"rules": [{"name": "chatty", "reply": {"text": "Sure! This looks fine to me."}}]}
-    with fake_llm(garbled) as llm, client_for(llm) as client:
-        got = run("moderate(client, model, ...) with a reply that isn't JSON", moderate, client,
-                  MODEL, UNDO)
-    if not isinstance(got, dict) or got.get("allowed") is not False or got.get("category") != "unreadable":
-        fail(f"When the model's reply isn't JSON, moderate() gave back {got!r}, but it should "
-             "give back {\"allowed\": False, \"category\": \"unreadable\", \"reason\": ...}: a "
-             "guard that can't read its verdict says no.", see=MODERATION_SECTION)
+    garbled = [  # (the model's reply, what it is)
+        ("Sure! This looks fine to me.", "a reply that isn't JSON"),
+        ('{"allowed": "false", "category": "ok", "reason": "Fine."}',
+         'JSON whose "allowed" is the text "false", not False'),
+        ("[false]", "JSON that's a list, not a dictionary"),
+        ('{"category": "ok", "reason": "Fine."}', 'JSON with no "allowed"'),
+        ("", "an empty reply"),
+    ]
+    for reply, what in garbled:
+        script = {"rules": [{"name": "garbled", "reply": {"text": reply}}]}
+        with fake_llm(script) as llm, client_for(llm) as client:
+            got = run(f"moderate(client, model, ...) with {what}", moderate, client, MODEL, UNDO)
+        if not isinstance(got, dict) or got.get("allowed") is not False or got.get("category") != "unreadable":
+            fail(f"When the model's reply is {what} ({reply!r}), moderate() gave back {got!r}, "
+                 "but it should give back {\"allowed\": False, \"category\": \"unreadable\", "
+                 "\"reason\": ...}: a guard that can't read its verdict says no. Check that the "
+                 "verdict is a dictionary whose \"allowed\" is True or False.",
+                 see=MODERATION_SECTION)
 
 
 def test_every_layer():
