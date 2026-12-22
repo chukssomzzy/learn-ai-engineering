@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.2](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.17.1...v0.17.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **checker:** a missing environment variable never prints the environment ([#100](https://github.com/chukssomzzy/learn-ai-engineering/issues/100)) ([6518edd](https://github.com/chukssomzzy/learn-ai-engineering/commit/6518edd8cea7238d4e996a6c7538b8cbb490d793))
+
 ## [0.17.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.17.0...v0.17.1) (2026-12-21)
 
 
