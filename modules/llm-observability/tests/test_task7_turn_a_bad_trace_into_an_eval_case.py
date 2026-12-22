@@ -93,7 +93,13 @@ def run_with_k(module, k):
     ask = module.ask
     module.ask = lambda *args, **kwargs: ask(*args, **{**kwargs, "k": k})
     try:
-        return traced_run(module, [STASH], task="Task 7", see=TASK7)[0][0]
+        result = traced_run(module, [STASH], task="Task 7", see=TASK7)[0][0]
+        found = len(result.get("chunks") or [])
+        expect(found == k,
+               f"ask(..., k={k}) retrieved {found} chunks, not {k}, so this check can't test "
+               "passes(): ask() must pass its own `k` parameter to retrieve(), not the constant "
+               "K.", see=TASK7)
+        return result
     finally:
         module.ask = ask
         module.K = original

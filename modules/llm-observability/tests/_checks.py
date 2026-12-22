@@ -16,7 +16,9 @@ import copy
 import gzip
 import json
 import logging
+import atexit
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -68,7 +70,8 @@ TASK7 = "lesson.md#task-7-turn-a-bad-trace-into-an-eval-case"
 
 GIVEN = ("HERE", "TRACES", "SERVICE", "K", "PRICES", "QUESTIONS", "LIVE_QUESTIONS", "log",
          "capture_content", "provider_name", "embed_question", "retrieve", "call_model",
-         "read_traces", "show_summary", "report", "ask_patiently", "main", "JsonlExporter")
+         "read_traces", "show_summary", "report", "ask_patiently", "main", "JsonlExporter",
+         "stop_on_sigterm")
 PINNED = ("SERVICE", "QUESTIONS", "LIVE_QUESTIONS")
 
 def cache_dir() -> str:
@@ -256,16 +259,23 @@ class Memory:
                       key=lambda s: s["start"])
 
 
+def scratch(prefix):
+    """A new temporary folder, removed when the check run ends, so checks leave nothing behind."""
+    folder = tempfile.mkdtemp(prefix=prefix)
+    atexit.register(shutil.rmtree, folder, ignore_errors=True)
+    return Path(folder)
+
+
 def traced_run(module, questions, *, fake_script=None, capture=True, traces=None, task="Task 2",
-               see=TASK2, tolerate=()):
+               see=TASK2, tolerate=(), k=None):
     """Ask questions with your ask(), traced through your setup_tracing() provider. Gives back
     (results, Memory of spans, the fake's requests). A question that raises an error in
-    `tolerate` gets the error as its result."""
+    `tolerate` gets the error as its result. With k, ask() is called with k=k."""
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-    traces = traces or Path(tempfile.mkdtemp(prefix="obs-traces-")) / "traces.jsonl"
+    traces = traces or scratch("obs-traces-") / "traces.jsonl"
     with fake(fake_script, capture=capture) as llm:
         settings, client, index = settings_and_index(module)
         provider = run(module, "setup_tracing", traces, task=task, see=see)
@@ -281,8 +291,9 @@ def traced_run(module, questions, *, fake_script=None, capture=True, traces=None
             with contextlib.closing(client):  # build_index() may have used it already
                 for question in questions:
                     try:
+                        extra = {} if k is None else {"k": k}
                         results.append(run(module, "ask", client, index, settings, question, tracer,
-                                           task=task, see=see))
+                                           task=task, see=see, **extra))
                     except FriendlyFailure as err:
                         cause = err.__context__
                         if tolerate and isinstance(cause, tolerate):
