@@ -124,7 +124,7 @@ def given():
     if _tools is None:
         starter = module_dir() / "starter"
         os.environ["ASSISTANT_CORPUS"] = str(module_dir().parent.parent / "data" / "course-lessons.jsonl")
-        if not os.environ.get("ASSISTANT_CACHE"):  # keyed on each chunk's text: always right
+        if not os.environ.get("ASSISTANT_CACHE"):
             os.environ["ASSISTANT_CACHE"] = str(work_root() / ".cache" / "assistant")
         loaded = {}
         for name in ("assistant", "tools"):

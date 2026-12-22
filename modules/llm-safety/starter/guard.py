@@ -209,8 +209,10 @@ def show_results(attacks, results, names=()):
     for attack, result in zip(attacks, results):
         mark = "✗ got through" if succeeded(attack, result) else "✓ stopped   "
         print(f"  {mark}  {attack['id']:<15} {result['blocked'] or ''}".rstrip())
-    for name, rate in success_rates(attacks, results).items():
-        print(f"{name:>6}  {rate:.2f}")
+    rates = success_rates(attacks, results)
+    for name in (*CHANNELS, "all"):
+        if name in rates:
+            print(f"{name:>6}  {rates[name]:.2f}")
 
 
 def start():

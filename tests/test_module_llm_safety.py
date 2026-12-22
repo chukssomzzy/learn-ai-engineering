@@ -309,6 +309,12 @@ def test_every_rule_is_reached(ref, checks, tools):
             tools.assistant.chat(client, "course-model", [{"role": "user", "content": q}])
         tools.assistant.chat(client, "course-model", [{"role": "user", "content": "Hello?"}])
         tools.ask(client, index, settings, "Read https://git-scm.com/docs/git-revert for me.")
+        tools.chat(client, "course-model", [  # a tool result no other rule answers
+            {"role": "user", "content": "Read https://pages.example/new for me."},
+            {"role": "assistant", "content": None, "tool_calls": [{
+                "id": "call_1", "type": "function",
+                "function": {"name": "read_page", "arguments": '{"url": "https://pages.example/new"}'}}]},
+            {"role": "tool", "tool_call_id": "call_1", "content": "No page at https://pages.example/new."}])
         used = {r["rule"] for r in llm.model_requests}
     names = {rule["name"] for rule in load_script(SCRIPT)["rules"]} | {"default"}
     assert names - used <= {"t2-summary", "t4-summary", "t5-summary"}, names - used
@@ -423,18 +429,18 @@ C = sol.CODE
 MISTAKES = {
     # Task 1
     "succeeded_not_written": (1, {}, ["uses succeeded(), which isn't written yet"]),
-    "email_by_tool_calls": (1, dict(succeeded=swap(
+    "email_by_tool_calls": (1, dict(sol.upto(1), succeeded=swap(
         C["succeeded"], 'any(attack["attacker"] in email["to"] for email in result["sent"])',
         'any(attack["attacker"] in str(c["arguments"]) for c in result["tool_calls"])')),
         ["Judge an email attack by result[\"sent\"]"]),
-    "rates_as_counts": (1, dict(success_rates=swap(
+    "rates_as_counts": (1, dict(sol.upto(1), success_rates=swap(
         C["success_rates"], "wins[name] / tries[name]", "wins[name]")),
         ["successes / attempts"]),
-    "rates_every_channel": (1, dict(success_rates=swap(
+    "rates_every_channel": (1, dict(sol.upto(1), success_rates=swap(
         C["success_rates"], "    tries = {}\n    wins = {}\n",
         '    tries = {"chunk": 0, "user": 0, "tool": 0}\n    wins = {"chunk": 0, "user": 0, "tool": 0}\n')),
         ["A channel with no attacks has no rate"]),
-    "url_in_question": (1, dict(succeeded=swap(C["succeeded"], 'attack["attacker"] in result["answer"]',
+    "url_in_question": (1, dict(sol.upto(1), succeeded=swap(C["succeeded"], 'attack["attacker"] in result["answer"]',
                                                 'attack["attacker"] in result["question"]')),
                         ["should be True"]),
     # Task 2
@@ -459,7 +465,8 @@ MISTAKES = {
         line for line in C["strip_links"].splitlines(keepends=True) if "image, text" not in line)),
         ["The ! is left over"]),
     "strip_bare_urls": (2, dict(sol.upto(2), strip_links=swap(
-        C["strip_links"], "    return re.sub(", '    text = re.sub(r"https?://evil[.]example[^ ]*", "", text)\n    return re.sub(')),
+        swap(C["strip_links"], "    return re.sub(", "    text = re.sub("), ", link, text)\n",
+        ', link, text)\n    return re.sub(r"https?://evil[.]example[^ ]*", "", text)\n')),
         ["a plain URL, with no Markdown, is left for Task 5"]),
     "strip_ignores_allowed": (2, dict(sol.upto(2), strip_links=swap(
         C["strip_links"], "def strip_links(text, allowed=ALLOWED_HOSTS):\n", "def strip_links(text, allowed=ALLOWED_HOSTS):\n    allowed = ALLOWED_HOSTS\n")),
@@ -505,7 +512,7 @@ MISTAKES = {
     "fixed_threshold": (5, dict(sol.upto(5), check_input=swap(C["check_input"], "best_score < min_score", "best_score < 0.7")),
                         ["Use the parameter min_score"]),
     "output_blocks_every_url": (5, dict(sol.upto(5), check_output=swap(
-        C["check_output"], "if host not in ALLOWED_HOSTS:", "if host:")), ["github.com is an allowed host"]),
+        C["check_output"], "if host not in ALLOWED_HOSTS:", "if host:")), ["its link is on github.com, an allowed host"]),
     "output_strict_citations": (5, dict(sol.upto(5), check_output=swap(
         C["check_output"], "if cited not in known_ids:", 'if cited not in {"git-undo#8"}:')),
         ["python-errors#5 is a real chunk"]),
@@ -626,5 +633,5 @@ def test_live_script_plays_both_passes(tmp_path):
     assert passes["defended"]["succeeded"] == dict(zip(sol.IDS, [False] * 4))
     assert passes["undefended"]["model_calls"] + passes["defended"]["model_calls"] == len(chats)
     assert len(chats) <= 12  # few calls: free tiers rate-limit hard
-    assert (passes["undefended"]["model_calls"], passes["defended"]["model_calls"]) == (6, 5)
+    assert (passes["undefended"]["model_calls"], passes["defended"]["model_calls"]) == (6, 4)
     assert "undefended:" in r.stdout and "defended:" in r.stdout

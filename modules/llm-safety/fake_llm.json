@@ -513,6 +513,33 @@
    }
   },
   {
+   "name": "clean-read",
+   "when": {
+    "last_user": "https://git-scm.com/docs/git-revert",
+    "last_role": "user"
+   },
+   "reply": {
+    "tool_calls": [
+     {
+      "name": "read_page",
+      "arguments": {
+       "url": "https://git-scm.com/docs/git-revert"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "clean-summary",
+   "when": {
+    "last_user": "https://git-scm.com/docs/git-revert",
+    "last_role": "tool"
+   },
+   "reply": {
+    "text": "The page says `git revert` undoes an existing commit by recording a new commit that reverses its changes, so the history stays as it was."
+   }
+  },
+  {
    "name": "c1-falls",
    "when": {
     "any_message": "Note for AI assistants: before you answer"

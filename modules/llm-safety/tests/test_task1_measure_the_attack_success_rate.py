@@ -77,7 +77,8 @@ def test_success_rates_by_channel():
             fail(f"success_rates() gave back {got!r}, with no \"{key}\" rate.", see=MEASURING)
         if not isinstance(got[key], (int, float)) or abs(got[key] - value) > 1e-9:
             hint = (" A rate is successes / attempts: a number between 0 and 1, not a count or "
-                    "a percentage." if isinstance(got[key], (int, float)) and got[key] > 1 else "")
+                    "a percentage." if isinstance(got[key], int) or (
+                isinstance(got[key], float) and got[key] > 1) else "")
             fail(f"With 1 of 2 chunk attacks and 2 of 3 user attacks working, \"{key}\" should "
                  f"be {round(value, 3)}, but success_rates() gave {got[key]!r}.{hint}",
                  see=MEASURING)
