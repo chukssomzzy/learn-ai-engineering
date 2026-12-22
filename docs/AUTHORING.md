@@ -1557,6 +1557,13 @@ provider serves them (Gemini's `gemini-embedding-001`, or Ollama's `nomic-embed-
     column needs, and one shared vector cache (`gemini-embedding-001-768.json`).
   - Gemini quirks the assistant handles: the first vector has no `"index"` (a zero is left out),
     and the 429 for the free tier's 100 embedded texts a minute has no `Retry-After`.
+  - **Gemini's free tier counts every embedded text as a request: 100 a minute, 1,000 a day**
+    (seen 2026-12-22). Indexing the 256 chunks is 256 of them, so the first index takes two or
+    three minutes of 429s the assistant waits out, and uses a quarter of the day. The cache in
+    `.cache/assistant/` is shared by every module in one course folder, so a learner pays it
+    once; a new `LLM_EMBED_DIMENSIONS` is a new cache and pays it again. On a 429 whose message
+    says "per day", `embed()` stops at once and says to try tomorrow, and `course live`'s hint
+    says the same. Lessons must never call the index "3 requests" for Gemini.
   - Learners put `ASSISTANT_MIN_SCORE` for their real provider in the **course root's** `.env`.
     Never in a module's `.env.example`: that file loads first, so its value would shadow the
     root one in a live run (`course live` forwards only `LLM_*` variables).
