@@ -1,0 +1,216 @@
+{
+  "description": "llm-observability: the shared course assistant's fragment (tests/assistant_base/fake_llm.json, copied), plus a grounded and a 'memory' reply for five more questions, so ten questions (eight on-topic, two off) make traces worth reading. The stash question's answering chunk (git-branches#5) ranks 5th with bge, so with k=4 it gets the memory reply and no citation: the bad trace Task 7 turns into an eval case. Checks add delays (slow chat, slow embeddings) and errors to a copy of this script.",
+  "model": "course-model",
+  "embedding_models": [
+    "course-embed"
+  ],
+  "rules": [
+    {
+      "name": "undo-grounded",
+      "when": {
+        "last_user": "How do I undo my last commit?",
+        "any_message": "Undo the last commit but keep its changes staged"
+      },
+      "reply": {
+        "text": "Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes staged [git-undo#8]. If you've already pushed it, use `git revert <hash>` instead, which adds a new commit that reverses it [git-undo#8, git-undo#9].",
+        "usage": {
+          "prompt_tokens": 1180,
+          "completion_tokens": 62
+        }
+      }
+    },
+    {
+      "name": "undo-memory",
+      "when": {
+        "last_user": "How do I undo my last commit?"
+      },
+      "reply": {
+        "text": "Run `git reset --soft HEAD~1` to undo the last commit and keep your changes."
+      }
+    },
+    {
+      "name": "keyerror-grounded",
+      "when": {
+        "last_user": "What does a KeyError mean?",
+        "any_message": "That key isn't in the dictionary"
+      },
+      "reply": {
+        "text": "A KeyError means the key isn't in the dictionary, like `{\"a\": 1}[\"b\"]` [python-errors#6]. To avoid it, check with `in` first, or use `.get()` [python-errors#5].",
+        "usage": {
+          "prompt_tokens": 1105,
+          "completion_tokens": 48
+        }
+      }
+    },
+    {
+      "name": "keyerror-memory",
+      "when": {
+        "last_user": "What does a KeyError mean?"
+      },
+      "reply": {
+        "text": "A KeyError is raised when you look up a key that isn't in a dictionary."
+      }
+    },
+    {
+      "name": "one-test-grounded",
+      "when": {
+        "last_user": "How do I run one test file with pytest?",
+        "any_message": "To run a single file, name it"
+      },
+      "reply": {
+        "text": "Name the file after pytest: `uv run pytest work/python-testing/test_grades.py`. Add `-v` to see each test's name with PASSED or FAILED [python-testing#7].",
+        "usage": {
+          "prompt_tokens": 987,
+          "completion_tokens": 41
+        }
+      }
+    },
+    {
+      "name": "one-test-memory",
+      "when": {
+        "last_user": "How do I run one test file with pytest?"
+      },
+      "reply": {
+        "text": "Run `pytest path/to/test_file.py`."
+      }
+    },
+    {
+      "name": "stash-grounded",
+      "when": {
+        "last_user": "Where can I put my unfinished changes before switching branches?",
+        "any_message": "saves them in a hidden shelf"
+      },
+      "reply": {
+        "text": "Use `git stash`: it saves your uncommitted changes in a hidden shelf and gives you a clean folder, so you can switch branches. Later, `git stash pop` puts them back [git-branches#5].",
+        "usage": {
+          "prompt_tokens": 1314,
+          "completion_tokens": 47
+        }
+      }
+    },
+    {
+      "name": "stash-memory",
+      "when": {
+        "last_user": "Where can I put my unfinished changes before switching branches?"
+      },
+      "reply": {
+        "text": "Commit your changes before you switch branches, so they aren't lost.",
+        "usage": {
+          "prompt_tokens": 943,
+          "completion_tokens": 14
+        }
+      }
+    },
+    {
+      "name": "merge-abort-grounded",
+      "when": {
+        "last_user": "How do I cancel a merge that went wrong?",
+        "any_message": "puts everything back exactly as it was"
+      },
+      "reply": {
+        "text": "Run `git merge --abort`: it puts everything back exactly as it was before you ran `git merge` [git-conflicts#12]. It only works while the merge is still going, before you commit [git-conflicts#12].",
+        "usage": {
+          "prompt_tokens": 1011,
+          "completion_tokens": 52
+        }
+      }
+    },
+    {
+      "name": "merge-abort-memory",
+      "when": {
+        "last_user": "How do I cancel a merge that went wrong?"
+      },
+      "reply": {
+        "text": "Run `git merge --abort` to cancel the merge.",
+        "usage": {
+          "prompt_tokens": 1011,
+          "completion_tokens": 11
+        }
+      }
+    },
+    {
+      "name": "none-grounded",
+      "when": {
+        "last_user": "Why does my function give back None?",
+        "any_message": "finishes without reaching a `return` line"
+      },
+      "reply": {
+        "text": "A function that finishes without reaching a `return` line gives back `None` [python-functions#9]. Add a `return` with the value you want to give back [python-functions#9].",
+        "usage": {
+          "prompt_tokens": 1035,
+          "completion_tokens": 39
+        }
+      }
+    },
+    {
+      "name": "none-memory",
+      "when": {
+        "last_user": "Why does my function give back None?"
+      },
+      "reply": {
+        "text": "Your function probably has no return statement, so Python returns None.",
+        "usage": {
+          "prompt_tokens": 1035,
+          "completion_tokens": 14
+        }
+      }
+    },
+    {
+      "name": "sort-grounded",
+      "when": {
+        "last_user": "How do I sort a dictionary by value?",
+        "any_message": "To sort by **count**"
+      },
+      "reply": {
+        "text": "Use `sorted(counts.items(), key=...)`: without `key=`, `sorted()` compares the pairs by their first item, the key; with a `key=` function that picks the value out of each pair, it sorts by value [python-dicts#12].",
+        "usage": {
+          "prompt_tokens": 1001,
+          "completion_tokens": 55
+        }
+      }
+    },
+    {
+      "name": "sort-memory",
+      "when": {
+        "last_user": "How do I sort a dictionary by value?"
+      },
+      "reply": {
+        "text": "Use `sorted(d.items(), key=lambda pair: pair[1])`.",
+        "usage": {
+          "prompt_tokens": 1001,
+          "completion_tokens": 15
+        }
+      }
+    },
+    {
+      "name": "password-grounded",
+      "when": {
+        "last_user": "How do I keep a password file out of Git?",
+        "any_message": "Some files should never be committed"
+      },
+      "reply": {
+        "text": "List the file in `.gitignore`, one pattern per line, like `secrets.txt` [git-commits#11]. Ignored files don't show up in `git status`, and `git add -A` skips them [git-commits#11].",
+        "usage": {
+          "prompt_tokens": 940,
+          "completion_tokens": 45
+        }
+      }
+    },
+    {
+      "name": "password-memory",
+      "when": {
+        "last_user": "How do I keep a password file out of Git?"
+      },
+      "reply": {
+        "text": "Add the file's name to a .gitignore file.",
+        "usage": {
+          "prompt_tokens": 940,
+          "completion_tokens": 11
+        }
+      }
+    }
+  ],
+  "default": {
+    "text": "I'm the course's fake model. I only know the questions in the lesson, like \"How do I undo my last commit?\"."
+  }
+}

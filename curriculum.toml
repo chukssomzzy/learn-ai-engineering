@@ -334,6 +334,34 @@ check_timeout = 300
 live = "uv run python work/llm-multimodal/assistant.py"
 
 [[module]]
+slug = "llm-observability"
+title = "Observability and tracing"
+track = "LLM application engineering"
+requires = ["llm-finetune"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-observability/observe.py --live"
+
+[[module]]
+slug = "llm-reliability"
+title = "Reliability, latency and cost"
+track = "LLM application engineering"
+requires = ["llm-observability"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-reliability/reliable.py live"
+
+[[module]]
+slug = "llm-safety"
+title = "Safety, security and guardrails"
+track = "LLM application engineering"
+requires = ["llm-reliability"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-safety/guard.py live"
+live_needs = ["LLM_EMBED_MODEL"]
+
+[[module]]
 slug = "llm-api"
 title = "Serving with FastAPI"
 track = "LLM application engineering"
