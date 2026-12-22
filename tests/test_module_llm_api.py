@@ -301,6 +301,20 @@ NONE_NOT_ALLOWED = swap(sol.MODELS, "    model: str | None\n    usage: dict | No
 PRINT_HEADERS = swap(sol.MIDDLEWARE, '"request_id": request_id}', '"request_id": request_id, "headers": dict(request.headers)}')
 NO_ID = swap(sol.MIDDLEWARE, ', "request_id": request_id}', "}")
 WHOLE_URL = swap(sol.MIDDLEWARE, '"path": request.url.path', '"path": str(request.url)')
+NO_FINALLY = '''@app.middleware("http")
+async def log_requests(request: Request, call_next):
+    request_id = uuid.uuid4().hex
+    started = time.perf_counter()
+    response = await call_next(request)
+    ms = round((time.perf_counter() - started) * 1000, 1)
+    response.headers["X-Request-ID"] = request_id
+    print(json.dumps({"method": request.method, "path": request.url.path,
+                      "status": response.status_code, "ms": ms, "request_id": request_id}),
+          flush=True)
+    return response
+'''
+ONLY_ASSISTANT_ERRORS_ASK = swap(sol.ASK_TASK2, "except (assistant.AssistantError, httpx.HTTPError) as err:",
+                                 "except assistant.AssistantError as err:")
 
 ST = sol.STREAM_ANSWER
 BLOCKING_RETRIEVE = swap(ST, "await asyncio.to_thread(retrieve, question)", "retrieve(question)")
@@ -324,6 +338,17 @@ WHOLE_AT_ONCE = swap(ST, '''                        text += piece
     '        yield ServerSentEvent(event="done", data={"citations": assistant.cite',
     '        yield ServerSentEvent(event="token", data={"text": text})\n'
     '        yield ServerSentEvent(event="done", data={"citations": assistant.cite')
+DONE_LINE = '        yield ServerSentEvent(event="done", data={"citations": assistant.cite'
+BUFFERED = swap(ST, '''                        text += piece
+                        yield ServerSentEvent(event="token", data={"text": piece})''', '''                        text += piece
+                        pieces.append(piece)''')  # every piece kept, and sent after the loop
+BUFFERED = swap(BUFFERED, '        text, usage = "", None\n', '        text, usage, pieces = "", None, []\n')
+BUFFERED = swap(BUFFERED, DONE_LINE, '        for piece in pieces:\n'
+                '            yield ServerSentEvent(event="token", data={"text": piece})\n' + DONE_LINE)
+WHOLE_REPLY_READ = swap(ST, '''        async with state.stream_client.stream("POST", "/chat/completions", json=body) as response:''',
+                        '''        response = await state.stream_client.post("/chat/completions", json=body)
+        if True:''')
+ONLY_HTTP_ERRORS = swap(ST, "except (assistant.AssistantError, httpx.HTTPError) as err:", "except httpx.HTTPError as err:")
 OPEN_STREAM = swap(ST, '''        async with state.stream_client.stream("POST", "/chat/completions", json=body) as response:
             if response.is_error:''', '''        request_ = state.stream_client.build_request("POST", "/chat/completions", json=body)
         response = await state.stream_client.send(request_, stream=True)
@@ -365,6 +390,8 @@ MISTAKES = {
     "logs_headers": (2, version(2, middleware=PRINT_HEADERS), ["but it should have exactly"]),
     "no_request_id": (2, version(2, middleware=NO_ID), ["but it should have exactly"]),
     "logs_whole_url": (2, version(2, middleware=WHOLE_URL), ["request.url.path"]),
+    "crash_not_logged": (2, version(2, middleware=NO_FINALLY), ["print the line in `finally:`"]),
+    "timeout_is_a_500": (2, version(2, ask=ONLY_ASSISTANT_ERRORS_ASK), ["Catch httpx's errors too"]),
     # Task 3
     "stream_not_written": (3, version(2), ["Your app has no POST /ask/stream endpoint yet"]),
     "no_stream_client": (3, version(3, lifespan=sol.LIFESPAN_TASK2), ["app.state has no stream_client"]),
@@ -377,6 +404,10 @@ MISTAKES = {
     "crashes_on_broken_stream": (3, version(3, stream=ONLY_ASSISTANT_ERRORS + "\n\n" + sol.ENDPOINT_TASK3), ["Catch httpx.HTTPError too"]),
     "ignores_error_status": (3, version(3, stream=NO_IS_ERROR + "\n\n" + sol.ENDPOINT_TASK3), ["response.is_error"]),
     "no_threshold": (3, version(3, stream=NO_THRESHOLD + "\n\n" + sol.ENDPOINT_TASK3), ["still asked the model"]),
+    "buffered": (3, version(3, stream=BUFFERED + "\n\n" + sol.ENDPOINT_TASK3), ["after the model's whole reply had been read"]),
+    "whole_reply_read": (3, version(3, stream=WHOLE_REPLY_READ + "\n\n" + sol.ENDPOINT_TASK3),
+                         ['sent only an "error" event', "yield each piece"]),
+    "retrieval_error_crashes": (3, version(3, stream=ONLY_HTTP_ERRORS + "\n\n" + sol.ENDPOINT_TASK3), ["retrieve() raised AssistantError"]),
     "whole_at_once": (3, version(3, stream=WHOLE_AT_ONCE + "\n\n" + sol.ENDPOINT_TASK3), ["in one token event"]),
     "plain_response": (3, version(3, stream=sol.STREAM_TASK3.replace(", response_class=EventSourceResponse", "")), ["text/event-stream"]),
     # Task 4
@@ -405,6 +436,11 @@ OPTIONAL_MISTAKES = {
                            ["count a stream's tokens too"]),
     "ask_not_counted": (version(6, ask=sol.ASK_TASK4.replace("Depends(require_key)", "Depends(limit)")),
                         ["After an answer that used 1242 tokens"]),
+    "never_refills": (version(6, limits=swap(LIMITS, "        tokens = min(state.per_minute, tokens + (now - last) * state.per_minute / 60)\n", "")),
+                      ["still refused half a second later"]),
+    "quota_never_resets": (version(6, limits=swap(LIMITS, "day = (key, datetime.now(timezone.utc).date())", "day = key")
+                                   .replace("day = (key, datetime.now(timezone.utc).date())", "day = key")),
+                           ["still refused tomorrow"]),
 }
 
 
@@ -433,7 +469,9 @@ OTHER_ASK = '''@app.post("/ask", response_model=Answer)
 def ask(body: Question, key: Annotated[str, Depends(require_key)]):
     try:
         result = assistant.answer(app.state.client, app.state.index, app.state.settings, body.question)
-    except assistant.AssistantError:
+    except httpx.TimeoutException:
+        raise HTTPException(504, SAFE_ERROR)
+    except (assistant.AssistantError, httpx.HTTPError):
         raise HTTPException(502, SAFE_ERROR)
     return Answer(answer=result["answer"], citations=result["citations"], model=result["model"],
                   usage=result["usage"])
@@ -451,7 +489,12 @@ def require_key(credentials: HTTPAuthorizationCredentials | None = Depends(beare
 '''
 
 
-@pytest.mark.parametrize("parts", [{"ask": OTHER_ASK}, {"auth": OTHER_AUTH}])
+# The app may print JSON of its own: only the request log is held to one line per request.
+OWN_JSON = swap(sol.ASK_TASK4, "    return result\n",
+                '    print(json.dumps({"question_chars": len(body.question)}), flush=True)\n    return result\n')
+
+
+@pytest.mark.parametrize("parts", [{"ask": OTHER_ASK}, {"auth": OTHER_AUTH}, {"ask": OWN_JSON}])
 def test_other_correct_solutions_pass(parts, task_modules, workspace, monkeypatch, cache):
     results = run_checks(task_modules, workspace, monkeypatch, cache, version(4, **parts), tasks=(1, 2, 3, 4))
     for task in results:
@@ -518,6 +561,46 @@ def test_live_script_runs_three_questions_on_the_fake(workspace, cache):
     assert out.count("POST /ask -> 200") == 2 and "POST /ask/stream" in out
     assert "citations: ['python-testing#7']" in out
     assert '"path": "/ask/stream"' in out  # the server's own log lines reach the learner
+
+
+def test_live_script_waits_as_long_as_the_model_may(monkeypatch):
+    """A model on a CPU needs a longer LLM_TIMEOUT: live.py waits for the index's 3 requests,
+    and for an answer's 2, each up to that long."""
+    spec = importlib.util.spec_from_file_location("llm_api_live", MODULE / "starter" / "live.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    monkeypatch.delenv("LLM_TIMEOUT", raising=False)
+    assert live.waits() == (300, 150)
+    monkeypatch.setenv("LLM_TIMEOUT", "600")
+    start, answer = live.waits()
+    assert start > 3 * 600 and answer > 2 * 600
+    monkeypatch.setenv("LLM_TIMEOUT", "ten minutes")
+    with pytest.raises(SystemExit, match="number of seconds, like 600"):
+        live.waits()
+
+
+def test_reading_an_error_explains_a_timeout_at_startup(tmp_path, monkeypatch):
+    """What a server prints when an embeddings request takes longer than the client waits (a
+    model on a CPU) is in the lesson's error table."""
+    spec = importlib.util.spec_from_file_location("llm_api_assistant", MODULE / "starter" / "assistant.py")
+    assistant = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(assistant)
+    slow = {"name": "slow-embeddings", "when": {"api": "embeddings"}, "reply": {"delay": 2}}
+    script = json.loads(SCRIPT.read_text())
+    script["rules"].insert(0, slow)
+    monkeypatch.setenv("ASSISTANT_CACHE", str(tmp_path))
+    monkeypatch.setenv("ASSISTANT_CORPUS", str(ROOT / "data" / "course-lessons.jsonl"))
+    with fake_llm(script) as llm:
+        settings = {"base_url": llm.base_url, "api_key": KEY, "model": "course-model",
+                    "embed_model": "course-embed", "embed_dimensions": None, "min_score": 0.7}
+        import httpx
+        client = httpx.Client(base_url=llm.base_url, timeout=0.5, headers={"Authorization": f"Bearer {KEY}"})
+        with client, pytest.raises(httpx.HTTPError) as caught:
+            assistant.build_index(client, settings)
+    shown = f"httpx.{type(caught.value).__name__}: {caught.value}"
+    table = LESSON.split("## Reading an error", 1)[1].split("## Your project", 1)[0]
+    row = next((line for line in table.splitlines() if line.startswith(f"| `{shown}`")), None)
+    assert row and "Application startup failed" in row and "LLM_TIMEOUT=600" in row, shown
 
 
 # ---------------------------------------------------------------------------------------------
@@ -620,6 +703,8 @@ def test_lesson_examples(workspace, cache, monkeypatch, checks):
             refused = client.post("/ask", json={"question": "How do I undo my last commit?"})
             streamed = client.post("/ask/stream", json={"question": "How do I undo my last commit?"}, headers=h)
             spec_doc = client.get("/openapi.json").json()
+            state = app_module.app.state
+            assert state.stream_client.timeout == state.client.timeout  # one LLM_TIMEOUT for both
     sys.modules.pop("assistant", None)
     assert health.json() == {"status": "ok", "version": "dev"}
     assert json.dumps(health.json()) in LESSON or str(health.text) in LESSON

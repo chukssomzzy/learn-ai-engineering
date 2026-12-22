@@ -20,6 +20,7 @@ from _checks import (
     UNDO_ANSWER,
     UNDO_CITATIONS,
     ask,
+    headers,
     health_time_during,
     json_of,
     need_route,
@@ -36,6 +37,30 @@ ANSWER_KEYS = {"answer", "citations", "model", "usage"}
 def ready(s):
     need_route(s.loaded, "/ask", "POST", "ask", "Task 2", TASK2)
     need_state(s, "settings", "client", "index")
+
+
+def log_lines(s):
+    """The request log: JSON lines with a path or a request id (other JSON the app prints is
+    its own business)."""
+    return [line for line in s.log_lines() if "path" in line or "request_id" in line]
+
+
+def with_answer_raising(s, error):
+    """POST /ask while assistant.answer() raises error: (the response, or None if the app let
+    the error out, and what it let out)."""
+    assistant = s.loaded.module.assistant
+    given = assistant.answer
+
+    def broken(*args, **kwargs):
+        raise error
+
+    assistant.answer = broken
+    try:
+        return s.client.post("/ask", json={"question": UNDO}, headers=headers()), None
+    except Exception as exc:  # noqa: BLE001 - the app let it out: a 500
+        return None, exc
+    finally:
+        assistant.answer = given
 
 
 def test_lifespan_builds_the_index_once():
@@ -141,6 +166,40 @@ def test_model_errors_become_a_safe_502():
              "server (stderr).", see=ERRORS)
 
 
+def test_model_timeouts_become_a_safe_502():
+    """when the model API doesn't answer in time, POST /ask answers 502, not 500"""
+    import httpx
+    with server() as s:
+        ready(s)
+        response, raised = with_answer_raising(s, httpx.ReadTimeout("timed out"))
+    if raised is not None:
+        fail(f"When the model API didn't answer in time (httpx.ReadTimeout), POST /ask crashed "
+             f"with {type(raised).__name__}, so a client gets 500 Internal Server Error, which "
+             "says the bug is yours. Catch httpx's errors too: `except (assistant.AssistantError, "
+             "httpx.HTTPError) as err:`, and raise HTTPException(status_code=502, "
+             "detail=SAFE_ERROR).", see=ERRORS)
+    if response.status_code not in (502, 504):
+        fail(f"When the model API didn't answer in time, POST /ask answered "
+             f"{response.status_code} {response.text[:200]}, but it should answer 502 Bad Gateway "
+             "(or 504 Gateway Timeout).", see=ERRORS)
+
+
+def test_a_crash_is_logged_too():
+    """a request that crashes the endpoint (a 500) still prints its line of JSON"""
+    with server() as s:
+        ready(s)
+        s.loaded.out.truncate(0)
+        s.loaded.out.seek(0)
+        response, _ = with_answer_raising(s, RuntimeError("a bug, planted by the check"))
+        lines = log_lines(s)
+    status = 500 if response is None else response.status_code
+    if [(line.get("path"), line.get("status")) for line in lines] != [("/ask", status)]:
+        fail(f"When POST /ask crashed (a 500), your app printed {lines[:3]} for it, but it should "
+             f"print one line, with \"status\": {status}. A crash makes `await call_next(request)` "
+             "raise, so nothing after it runs: put it in `try:`, and print the line in `finally:`, "
+             "with status = 500 until call_next gives a response.", see=LOGGING)
+
+
 def test_ask_is_def_not_async_def():
     """/ask is a plain def, so a slow model never freezes the server"""
     with server() as s:
@@ -166,7 +225,7 @@ def test_one_json_log_line_per_request():
         send(s, "GET /health", "GET", "/health", TASK2)
         ask(s, UNDO)
         ask(s, "")
-        lines = s.log_lines()
+        lines = log_lines(s)
         printed = s.printed
     if not lines:
         shown = printed.strip()[:200]

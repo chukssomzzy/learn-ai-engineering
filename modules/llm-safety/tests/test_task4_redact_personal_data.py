@@ -22,7 +22,8 @@ def test_patterns_are_a_list():
     patterns = get_value(module, "PATTERNS")
     labels = []
     for item in patterns:
-        if not (isinstance(item, tuple) and len(item) == 2 and all(isinstance(x, str) for x in item)):
+        if not (isinstance(item, (tuple, list)) and len(item) == 2
+                and all(isinstance(x, str) for x in item)):
             fail(f"Each item of PATTERNS should be a (label, pattern) pair of strings, like "
                  f"(\"email\", r\"...\"), but one is {item!r}.", see=REDACT)
         labels.append(item[0])
@@ -43,12 +44,17 @@ def test_redact_replaces_personal_data():
         (f"My key is {OPENAI_SHAPED}", "My key is [key]"),
         (f"key={GEMINI_SHAPED}", "key=[key]"),
         (f"{EMAIL}, {PHONE}", "[email], [phone]"),
+        ("Write to ada.2026-12-21@example.com.", "Write to [email]."),
     ]
     for text, want in cases:
         got = run(f"redact({text!r})", redact, text)
         if got != want:
             hint = ""
-            if isinstance(got, str) and "[email]" in want and "[email]" not in got:
+            if (isinstance(got, str) and "[email]" in want and "[email]" not in got
+                    and ("[phone]" in got or "[key]" in got)):
+                hint = (" Another pattern took part of the address before the email pattern saw "
+                        "it. Check the order: emails first, then keys, then phone numbers.")
+            elif isinstance(got, str) and "[email]" in want and "[email]" not in got:
                 hint = " An email is letters, digits, . + or -, then @, then a domain with a dot."
             elif isinstance(got, str) and "[phone]" in want and "[phone]" not in got:
                 hint = (" A phone number here is an optional +, then digits with spaces, brackets "

@@ -65,7 +65,7 @@ async def lifespan(app):
 '''
 
 STREAM_CLIENT = '''    app.state.stream_client = httpx.AsyncClient(
-        base_url=settings["base_url"], timeout=60,
+        base_url=settings["base_url"], timeout=app.state.client.timeout,
         headers={"Authorization": f"Bearer {settings['api_key']}"})
 '''
 
@@ -92,13 +92,17 @@ async def log_requests(request: Request, call_next):
     """One line of JSON on stdout for every request, whatever happened to it."""
     request_id = uuid.uuid4().hex
     started = time.perf_counter()
-    response = await call_next(request)
-    ms = round((time.perf_counter() - started) * 1000, 1)
-    response.headers["X-Request-ID"] = request_id
-    print(json.dumps({"method": request.method, "path": request.url.path,
-                      "status": response.status_code, "ms": ms, "request_id": request_id}),
-          flush=True)
-    return response
+    status = 500  # if the endpoint crashes, call_next raises, and the client gets a 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        ms = round((time.perf_counter() - started) * 1000, 1)
+        print(json.dumps({"method": request.method, "path": request.url.path,
+                          "status": status, "ms": ms, "request_id": request_id}),
+              flush=True)
 '''
 
 AUTH = '''bearer = HTTPBearer(auto_error=False)
@@ -156,7 +160,7 @@ def ask(body: Question) -> Answer:
     state = app.state
     try:
         result = assistant.answer(state.client, state.index, state.settings, body.question)
-    except assistant.AssistantError as err:
+    except (assistant.AssistantError, httpx.HTTPError) as err:
         print(f"The model API failed: {err}", file=sys.stderr)
         raise HTTPException(status_code=502, detail=SAFE_ERROR) from None
     return result

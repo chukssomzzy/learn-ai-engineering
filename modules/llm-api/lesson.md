@@ -126,7 +126,8 @@ which module it serves, and so does the first line in that terminal:
   terminal, press **Ctrl+C**, and run the command above again.
 - If you can't find it, run this one on another port:
   `uv run course fake-llm llm-api --port 8101`. Then use `8101` in place of
-  `8100` in `LLM_BASE_URL` in `work/llm-api/.env`.
+  `8100` in `LLM_BASE_URL` in `work/llm-api/.env`. If 8101 is taken too, any
+  free port works: try 8102, then 8103.
 
 ## Your .env file
 
@@ -237,9 +238,11 @@ use. Once Task 1 is done, at the Python prompt, in the course folder:
 ## Running it with uvicorn
 
 A FastAPI app is a Python object; something has to listen on a port, read the
-HTTP requests that arrive, and hand them to it. That's an **ASGI server**, and
-the one everybody uses with FastAPI is **uvicorn**. In your first terminal,
-with the fake model running in the second:
+HTTP requests that arrive, and hand them to it. That's an **ASGI server** (ASGI
+is the standard way a Python web server hands requests to an async app), and
+the one everybody uses with FastAPI is **uvicorn**. You'll run it in Task 1;
+this is what it looks like. In your first terminal, with the fake model running
+in the second:
 
 ```bash
 cd work/llm-api
@@ -313,7 +316,8 @@ When an endpoint has a parameter whose type is a model, like
 against `Question`, and gives you a `Question`: `body.question` is the text.
 If the body doesn't fit (no `question`, not text, empty, or over 500
 characters), FastAPI answers **422 Unprocessable Content** by itself, and your
-function never runs:
+function never runs. (curl and older tools call it *Unprocessable Entity*: the
+same code, under its old name.)
 
 ```
 $ curl -s -H "Authorization: Bearer course-api-key" -H "Content-Type: application/json" \
@@ -419,13 +423,15 @@ can tell what happened without reading the text:
 | 503 | Service Unavailable | I'm overloaded or starting; try again later. | |
 | 504 | Gateway Timeout | The server behind mine didn't answer in time. | |
 
-When the model API fails, `assistant.answer()` raises `AssistantError`, with the
-provider's status and message. Left alone, it would crash your endpoint: the
-client gets a **500**, which says "a bug in my code". It isn't one, so catch it
-and answer **502**, with an `HTTPException`:
+When the model API says no, `assistant.answer()` raises `AssistantError`, with
+the provider's status and message. When it doesn't answer at all (it's down, or
+slower than the client's timeout), httpx raises its own error, an
+`httpx.HTTPError` such as `httpx.ReadTimeout`. Left alone, either would crash
+your endpoint: the client gets a **500**, which says "a bug in my code". It
+isn't one, so catch both and answer **502**, with an `HTTPException`:
 
 ```python
-    except assistant.AssistantError as err:
+    except (assistant.AssistantError, httpx.HTTPError) as err:
         print(f"The model API failed: {err}", file=sys.stderr)
         raise HTTPException(status_code=502, detail=SAFE_ERROR) from None
 ```
@@ -450,9 +456,9 @@ and in the server's terminal:
 The model API failed: the model API answered 503: The model is overloaded. Please try again later. (request req_7f3a9c, project course-demo-project)
 ```
 
-(`from None` hides the original error from the traceback. A timeout, when the
-model doesn't answer at all, is an `httpx.TimeoutException` rather than an
-`AssistantError`; a **504** fits it, and you may add that too.)
+(`from None` hides the original error from the traceback. A timeout fits
+**504** better: you may catch `httpx.TimeoutException` first, in an `except` of
+its own, and answer 504.)
 
 ## Logging to stdout
 
@@ -471,13 +477,17 @@ async def log_requests(request: Request, call_next):
     """One line of JSON on stdout for every request, whatever happened to it."""
     request_id = uuid.uuid4().hex
     started = time.perf_counter()
-    response = await call_next(request)
-    ms = round((time.perf_counter() - started) * 1000, 1)
-    response.headers["X-Request-ID"] = request_id
-    print(json.dumps({"method": request.method, "path": request.url.path,
-                      "status": response.status_code, "ms": ms, "request_id": request_id}),
-          flush=True)
-    return response
+    status = 500  # if the endpoint crashes, call_next raises, and the client gets a 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        response.headers["X-Request-ID"] = request_id
+        return response
+    finally:
+        ms = round((time.perf_counter() - started) * 1000, 1)
+        print(json.dumps({"method": request.method, "path": request.url.path,
+                          "status": status, "ms": ms, "request_id": request_id}),
+              flush=True)
 ```
 
 `call_next(request)` passes the request on to the endpoint and gives back its
@@ -492,6 +502,12 @@ request, even a 401 or a 422 that never reaches your function:
 - The **request id** is a random, unique name for this request. It goes back to
   the client as the `X-Request-ID` header, so when a user reports a problem,
   they can give you the id, and you find the line.
+- **A crash is logged too.** When your endpoint raises an error that nothing
+  catches, `call_next` raises it again here, and there's no response to read.
+  `finally` (from *Errors and exceptions*) runs anyway, so the line is printed
+  with `"status": 500`, and the error goes on to uvicorn, which prints its
+  traceback. That 500 has no `X-Request-ID` header: the response for it is
+  made after your middleware has given up.
 - `flush=True` writes the line now, instead of keeping it in a buffer.
 - **What never goes in a log:** keys, passwords, and the headers that carry
   them, and whole URLs (some clients put keys in them): only
@@ -554,8 +570,9 @@ the status (200) and the headers went out with the first event.
 **Why SSE, not WebSockets?** A **WebSocket** is a two-way connection: both
 sides can send at any time, for as long as it stays open. It's the right tool
 for a chat room or a game. Here only the server talks, once per question, and
-SSE does that with a normal HTTP request: your auth, your logs, proxies and load
-balancers all work as for any other request. (Browsers' built-in `EventSource`
+SSE does that with a normal HTTP request: your auth, your logs, proxies (servers
+in between that pass requests on) and load balancers (which share requests out
+among several copies of a server) all work as for any other request. (Browsers' built-in `EventSource`
 only sends `GET`s, with no `Authorization` header, so a web page reads this
 stream with `fetch()` instead. A Python client uses `httpx.stream`.)
 
@@ -598,11 +615,12 @@ That client is made once, in the lifespan, next to the other one:
 
 ```python
     app.state.stream_client = httpx.AsyncClient(
-        base_url=settings["base_url"], timeout=60,
+        base_url=settings["base_url"], timeout=app.state.client.timeout,
         headers={"Authorization": f"Bearer {settings['api_key']}"})
 ```
 
-and closed when the server stops: `await app.state.stream_client.aclose()`.
+with the same timeout as the other one, and closed when the server stops:
+`await app.state.stream_client.aclose()`.
 
 Each line from the model is a chunk, as in *Your first model call*:
 `data: {...}` with the new text in `["choices"][0]["delta"]["content"]`, then
@@ -698,8 +716,8 @@ second guard: it works for any code that reads a stream for a client, whoever
 calls it, and the checks drive your `stream_answer` with a stand-in request to
 test it. The `async with` is the part that must never be missing.
 
-Try it: with your server running, start the slow question streaming, and press
-**Ctrl+C** after a few words:
+In Task 3, once your stream works, try it: with your server running, start the
+slow question streaming, and press **Ctrl+C** after a few words:
 
 ```bash
 curl -N -H "Authorization: Bearer course-api-key" -H "Content-Type: application/json" \
@@ -707,8 +725,9 @@ curl -N -H "Authorization: Bearer course-api-key" -H "Content-Type: application/
 ```
 
 (`-N` shows each event as it arrives.) When you stop curl, your server stops
-reading the model's stream and closes it, so the model stops writing, and a real
-provider stops billing for it.
+reading the model's stream and closes it, so the model can stop writing. Many
+hosted providers then stop counting tokens, but not all do: a rate limit per
+key (see *Rate limits and quotas*) bounds the cost either way.
 
 ## API keys
 
@@ -721,7 +740,13 @@ sends in a header,
 Authorization: Bearer course-api-key
 ```
 
-"Bearer" means "whoever holds this key may use it", like a ticket. FastAPI's
+"Bearer" means "whoever holds this key may use it", like a ticket, so it must
+only travel over **HTTPS**: over plain `http://`, anyone on the network between
+the client and your server can read it. `http://127.0.0.1` is fine, because
+the request never leaves your computer; an API on the internet is always
+`https://`.
+
+FastAPI's
 `HTTPBearer` reads that header for you, and a **dependency** (`Depends`) runs it
 before your endpoint:
 
@@ -833,6 +858,12 @@ that all of them read and update, like **Redis** (its `INCR` and key expiry
 are made for this) or a database table. Optional Task 6 builds the in-memory
 version.
 
+Task 6's quota has two gaps, which are fine here. Tokens are counted after the
+answer, so the request that goes over the quota is still answered in full. And
+a stream whose client hangs up before the `done` event is never counted. A real
+service **reserves** an estimate of the tokens before it calls the model, and
+counts what was really used in a `finally:`, whatever happened to the request.
+
 ## Real models
 
 The checks only ever use the fake model, but your API works with any provider
@@ -917,7 +948,10 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `httpx.ConnectError: [Errno 61] Connection refused`, then `Application startup failed`, when your server starts (111 on Linux) | The fake model isn't running: start it in your second terminal. |
 | `AssistantError: the model API answered 502: course live couldn't reach localhost:11434: [Errno 111] Connection refused` | In Task 5, with Ollama: Ollama isn't running on the machine your code runs on. Start it (`ollama serve` in another terminal), and in a Codespace, install it there (see Task 5). |
 | `ERROR: Error loading ASGI app. Could not import module "app".` | uvicorn runs from the folder you're in: `cd work/llm-api` first. |
-| `ERROR: [Errno 48] error while attempting to bind on address ('127.0.0.1', 8000): [errno 48] address already in use` (98 on Linux) | Something already listens on port 8000, maybe your server in another terminal. Stop it, or use `--port 8001`. |
+| `ERROR: [Errno 48] error while attempting to bind on address ('127.0.0.1', 8000): [errno 48] address already in use` (98 on Linux) | Something already listens on port 8000, maybe your server in another terminal. Stop it, or use `--port 8001`. This comes only after `Application startup complete`, once the index is built: until then, curl reaches whatever else is on that port. |
+| `httpx.ReadTimeout: timed out`, then `Application startup failed`, when your server starts (in Task 5, then `Your API stopped before it was ready`) | The model took longer than the assistant waits for one request: `LLM_TIMEOUT` seconds, 60 if it isn't set. Ollama on a CPU can take minutes to embed the lessons' chunks. Add `LLM_TIMEOUT=600` to the `.env` at the top of the course folder, and run it again. |
+| `The model API failed: timed out`, in your server's terminal | The same, for one question: your 502. Set `LLM_TIMEOUT` as in the row above. |
+| `fatal: pathspec 'work/llm-api' did not match any files` | You're in `work/llm-api/`: Git and `course` commands run in the course folder. `cd ../..` first. |
 | `AssistantError: LLM_BASE_URL, ... isn't set` | There's no `.env` in `work/llm-api/`: copy `.env.example` to `.env`. |
 | `AttributeError: 'State' object has no attribute 'index'` | The lifespan didn't put it in `app.state` (Task 2). |
 | `{"detail":"Not Found"}` | No endpoint has that method and path: check both, and that the decorator is right above its `def`. |
@@ -966,7 +1000,9 @@ to the section to re-read.
 
 **How every task works.** Write the task's parts in `work/llm-api/app.py`,
 **save**, **try** them (see *Try your function*), then **commit** and
-**check**:
+**check**. Run the Git and `course` commands in the course folder, not in
+`work/llm-api/`, where your server's terminal is: in a terminal that's there,
+run `cd ../..` first.
 
 ```bash
 uv run course check llm-api
@@ -1039,7 +1075,7 @@ $ curl -s -H "Authorization: Bearer course-api-key" -H "Content-Type: applicatio
        state = app.state
        try:
            result = assistant.answer(state.client, state.index, state.settings, body.question)
-       except assistant.AssistantError as err:
+       except (assistant.AssistantError, httpx.HTTPError) as err:
            print(f"The model API failed: {err}", file=sys.stderr)
            raise HTTPException(status_code=502, detail=SAFE_ERROR) from None
        return result
@@ -1104,8 +1140,9 @@ On the M1 laptop, the first word arrived after 0.07 seconds, and the last after
    events*.
 3. Restart your server and try the example above, then the pasta question, the
    exception question (an `error` event), and the slow one, stopped halfway
-   with Ctrl+C (see *When the client goes away*). Watch the fake model's
-   terminal.
+   with Ctrl+C (see *When the client goes away*). In your server's terminal,
+   each stream's log line comes as soon as the stream starts, with an `ms` of a
+   few milliseconds, even for the slow one.
 
 Commit, check and push:
 
@@ -1182,8 +1219,9 @@ key, or the prompts you sent.
    No key, or don't want one? Use Ollama: see the end of this task.
 2. **Fill in `.env` at the top of the course folder**, next to
    `curriculum.toml` (not the one in `work/llm-api/`: that one stays on the
-   fake model). Make it, and check that Git ignores it **before** your key goes
-   in. In the course folder:
+   fake model). If there's one already, from an earlier module, don't copy over
+   it: open it and change its `LLM_` lines. If not, make it, and check that Git
+   ignores it **before** your key goes in. In the course folder:
 
    ```bash
    cp work/llm-api/.env.example .env
@@ -1270,14 +1308,20 @@ means the machine your code runs on, so Ollama must run **there**:
    LLM_API_KEY=ollama
    LLM_MODEL=llama3.2:3b
    LLM_EMBED_MODEL=nomic-embed-text
+   LLM_TIMEOUT=600
    ```
 
-   Ollama ignores the key, but it can't be empty.
-4. Run `uv run course live llm-api`, and carry on from step 4 above. On a CPU,
-   embedding the 256 chunks the first time takes a while; `live.py` waits up
-   to 5 minutes for your server to be ready. If your server stops at startup with
+   Ollama ignores the key, but it can't be empty. `LLM_TIMEOUT` is how many
+   seconds the assistant waits for one request to the model (60 if it isn't
+   set). A model on a CPU is slow: one batch of 100 chunks to embed took about
+   3 minutes on a test machine.
+4. Run `uv run course live llm-api`, and carry on from step 4 above. The first
+   run embeds the 256 chunks, in 3 requests, before your server is ready: on a
+   CPU that takes minutes, and `live.py` waits (up to 4 times `LLM_TIMEOUT`),
+   saying so every minute. If your server stops at startup with
    `course live couldn't reach localhost:11434` (`Connection refused`),
-   Ollama isn't running on this machine: go back to step 1.
+   Ollama isn't running on this machine: go back to step 1. With
+   `httpx.ReadTimeout`, see *Reading an error*.
 
 ### Task 6: A per-key rate limit and token quota
 

@@ -46,6 +46,14 @@ KEYERROR = "What does a KeyError mean?"
 ONE_TEST = "How do I run one test file with pytest?"
 PASTA = "What's a good recipe for pasta?"
 RETRY = {408, 429, 500, 502, 503, 504}
+# A fake whose answers are the other client errors, one question each (any model gets them).
+CLIENT_ERRORS = {"model": MODEL, "rules": [
+    {"name": "not-found", "when": {"last_user": "Not found"},
+     "reply": {"error": {"status": 404, "message": "The model course-modle doesn't exist."}}},
+    {"name": "forbidden", "when": {"last_user": "Forbidden"},
+     "reply": {"error": {"status": 403, "message": "This key may not use this model."}}},
+    {"name": "unprocessable", "when": {"last_user": "Unprocessable"},
+     "reply": {"error": {"status": 422, "message": "temperature must be at most 2."}}}]}
 THRESHOLDS = (0.80, 0.82, 0.84, 0.86, 0.88, 0.90, 0.92, 0.94, 0.96, 0.98)
 
 # Lesson anchors

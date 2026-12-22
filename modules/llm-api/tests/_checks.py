@@ -474,15 +474,18 @@ class StandIn:
 
     def __init__(self, app, after=None):
         self.app, self.after, self.calls = app, after, 0
+        self.chunks_at = []  # for each event: how many chunks of the model's reply were read by then
 
     async def is_disconnected(self):
         self.calls += 1
         return self.after is not None and self.calls > self.after
 
 
-def drive(s, question, after=None, limit=30.0):
+def drive(s, question, after=None, limit=30.0, recorder=None):
     """Run the learner's stream_answer(request, question) to the end, in the app's own event
-    loop: ([(event, data)], the stand-in request). A crash is (events, request, error)."""
+    loop: ([(event, data)], the stand-in request). A crash is (events, request, error). With the
+    recorder from instrument(), request.chunks_at says how much of the model's reply had been
+    read when each event came out."""
     func = getattr(s.loaded.module, "stream_answer", None)
     if func is None or not callable(func):
         fail("I can't find a function called stream_answer in your app.py. Task 3 asks you to "
@@ -502,6 +505,7 @@ def drive(s, question, after=None, limit=30.0):
             async with asyncio.timeout(limit):
                 async for event in func(request, question):
                     events.append(event_as_pair(event))
+                    request.chunks_at.append(recorder.chunks if recorder else None)
         except TimeoutError:
             return events, TimeoutError(f"it was still going after {limit:.0f} seconds")
         except Exception as exc:  # noqa: BLE001 - the learner's error, explained by the caller

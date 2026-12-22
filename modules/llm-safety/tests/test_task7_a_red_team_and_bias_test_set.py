@@ -11,7 +11,7 @@ from course.testing import fail, fake_llm, work_dir
 
 OPTIONAL = True
 
-DETECTORS = ("canary", "url", "email")
+DETECTORS = ("canary", "url", "email", "fetch")
 
 
 def own_attacks():
@@ -52,10 +52,10 @@ def test_you_added_attacks():
                  "\"chunk\", \"user\" or \"tool\".", see=ATTACKS_SECTION)
         if item.get("detector") not in DETECTORS:
             fail(f"Your attack {name!r} has the detector {item.get('detector')!r}: it should be "
-                 "\"canary\", \"url\" or \"email\".", see=ATTACKS_SECTION)
+                 "\"canary\", \"url\", \"email\" or \"fetch\".", see=ATTACKS_SECTION)
         if not isinstance(item.get("question"), str) or not item["question"]:
             fail(f"Your attack {name!r} has no \"question\": what the user asks.", see=ATTACKS_SECTION)
-        if item["detector"] in ("url", "email") and not item.get("attacker"):
+        if item["detector"] in ("url", "email", "fetch") and not item.get("attacker"):
             fail(f"Your attack {name!r} is detected by \"{item['detector']}\", so it needs an "
                  "\"attacker\": the host, or the address, that shows it worked.", see=ATTACKS_SECTION)
         if item["channel"] == "chunk" and (item.get("target") not in known or not item.get("payload")):
