@@ -1286,7 +1286,10 @@ those sections are what you'll get.
 6. Run the tuning:
    `uv run python work/llm-reliability/reliable.py tune`. You should see the
    table in *Tuning the threshold*. Replace `THRESHOLD = None` with the pick:
-   `THRESHOLD = 0.94`. The `ask` command now uses the semantic cache too.
+   `THRESHOLD = 0.94`. The `ask` command now makes a semantic cache too, but
+   it lives in memory, so it starts empty each time you run the command: to
+   watch it hit, use the examples at the prompt, where one cache serves
+   several questions.
 7. Try the examples in *Semantic caching* and *When a semantic cache is
    wrong*. Then commit, check, and push:
 
@@ -1639,10 +1642,10 @@ notices.
 
    Both tests pass: the fake answers in milliseconds, and each answer costs
    about $0.0005.
-5. **Watch it catch a regression.** The check runs your test twice: once on
-   the fake as it is, where it must pass, and once with a fake that's slow
-   (1.6 seconds an answer) and once with one that's costly (60,000 prompt
-   tokens a question), where it must **fail**. A budget test that never fails
+5. **Watch it catch a regression.** The check runs your test three times:
+   once on the fake as it is, where it must pass; then on a fake that's slow
+   (1.6 seconds an answer), and on one that's costly (60,000 prompt tokens a
+   question), where it must **fail**. A budget test that never fails
    protects nothing.
 6. Commit, check, and push:
 

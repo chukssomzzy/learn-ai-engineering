@@ -61,7 +61,7 @@ RETRY_STATUSES = None  # replace None with the set of statuses worth trying agai
 def retry_after_seconds(value, now=None):
     """How many seconds a Retry-After header asks you to wait, as a float, or None when there's
     no header (value is None or "") or it can't be read. The header is either a number of seconds,
-    like "2", or an HTTP date, like "Wed, 21 Dec 2026 10:00:05 GMT": then it's the seconds from
+    like "2", or an HTTP date, like "Mon, 21 Dec 2026 10:00:05 GMT": then it's the seconds from
     `now` (a timezone-aware datetime; the current time if None) to that date. Never below 0."""
     raise NotImplementedError
 
