@@ -1243,7 +1243,14 @@ key, or the prompts you sent.
    LLM_API_KEY=paste-your-key-here
    LLM_MODEL=gemini-3.5-flash-lite
    LLM_EMBED_MODEL=gemini-embedding-001
+   LLM_EMBED_DIMENSIONS=768
+   ASSISTANT_MIN_SCORE=0.65
    ```
+
+   `LLM_EMBED_DIMENSIONS=768` asks Gemini for shorter vectors (768 numbers, not 3072), the
+   size the deployment module needs too. `ASSISTANT_MIN_SCORE=0.65` is Gemini's "I don't
+   know" threshold at that size, measured on this course's lessons: questions they answer
+   scored 0.654 to 0.762, others mostly under 0.65. Check it against your own questions.
 
 3. **Run it**, in the course folder:
 

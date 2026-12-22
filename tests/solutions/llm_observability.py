@@ -288,7 +288,7 @@ A_INFO = ('    log.info("Indexed %d chunks: %d embedded, %d from the cache.", le
           '             len(chunks) - len(todo))\n')
 A_DOTENV = "from dotenv import load_dotenv\n"
 A_OTEL = "from dotenv import load_dotenv\nfrom opentelemetry import trace\n"
-A_DATA = '        data = sorted(response.json()["data"], key=lambda item: item["index"])\n'
+A_DATA = '        data = sorted(response.json()["data"], key=lambda item: item.get("index", 0))\n'
 A_USAGE = A_DATA + '''        usage = response.json().get("usage") or {}  # Gemini sends none for embeddings
         if "prompt_tokens" in usage:  # on the span that's open now (embed_question's), if any
             trace.get_current_span().set_attribute("gen_ai.usage.input_tokens", usage["prompt_tokens"])
