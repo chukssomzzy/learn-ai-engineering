@@ -143,6 +143,9 @@ def model(script=None, timeout=10, key=KEY):
 
 
 _index = {}
+# Embedding all 256 chunks with the fake's local model takes seconds on a laptop but can take
+# over a minute on a busy CI runner: the index gets far longer than a check's 10 s.
+INDEX_TIMEOUT = 600
 
 
 def index():
@@ -150,7 +153,7 @@ def index():
     are bge's, the same from every fresh fake)."""
     if "index" not in _index:
         assistant = given()
-        with model() as (llm, client), contextlib.redirect_stderr(io.StringIO()):
+        with model(timeout=INDEX_TIMEOUT) as (llm, client), contextlib.redirect_stderr(io.StringIO()):
             _index["index"] = assistant.build_index(client, settings(llm))
     return _index["index"]
 
