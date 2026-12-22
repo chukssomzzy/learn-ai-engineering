@@ -56,8 +56,9 @@
 
 <details><summary>Hint 1: "This module's live run also needs LLM_EMBED_MODEL"</summary>Add an <code>LLM_EMBED_MODEL=...</code> line to the <code>.env</code> at the top of the course folder: <code>gemini-embedding-001</code> on Gemini, <code>nomic-embed-text</code> on Ollama (after <code>ollama pull nomic-embed-text</code>).</details>
 <details><summary>Hint 2: every answer is "I don't know"</summary>Your embedding model scores lower than the fake's. Look at the top scores the run printed, and set <code>ASSISTANT_MIN_SCORE</code> in the <code>.env</code> at the top of the course folder between the answerable questions' scores and the others'. See <i>Real models</i>.</details>
-<details><summary>Hint 3: the check says traces.jsonl doesn't match live_run.json</summary>Both must come from the same run. Run <code>uv run course live llm-observability</code>, then <code>git add work/llm-observability</code> and commit, without running <code>observe.py</code> in between.</details>
-<details><summary>Hint 4: 429, or 402</summary>429: the free tier's rate limit. Wait a minute, or until tomorrow for a daily limit, and run it again. 402: the key's project has billing on with no credit: make a key in a new project.</details>
+<details><summary>Hint 3: the check says traces.jsonl doesn't match live_run.json</summary>Both must come from the same run. Run <code>uv run course live llm-observability</code>, then <code>git add work/llm-observability</code> and commit, without running <code>observe.py</code> in between. If you ran <code>--all</code> since, <code>git restore work/llm-observability/traces.jsonl</code> puts back the committed one.</details>
+<details><summary>Hint 4: httpx.ReadTimeout on Ollama</summary>On a CPU, embedding 100 lesson chunks in one request can take minutes, longer than the assistant's 60 s, and running again doesn't help: nothing is saved until every request is done. In your copy of <code>assistant.py</code>, change <code>EMBED_BATCH = 100</code> to <code>EMBED_BATCH = 10</code>, and run it again. See Task 6's Ollama steps.</details>
+<details><summary>Hint 5: 429, or 402</summary>429: the free tier's rate limit. Wait a minute, or until tomorrow for a daily limit, and run it again. 402: the key's project has billing on with no credit: make a key in a new project.</details>
 
 ## Task 7: Turn a bad trace into an eval case
 

@@ -104,6 +104,11 @@ def test_tokens_and_cost_on_the_model_spans():
            "embeddings reply's usage, which assistant.embed() throws away: in your assistant.py, "
            "after `data = ...`, read response.json().get(\"usage\") and set the tokens on "
            "trace.get_current_span().", see=COST)
+    expect("assistant.cost_usd" not in embed["attributes"],
+           f"Only the chat span gets assistant.cost_usd, but your embedding span has one too "
+           f"({short(embed['attributes'].get('assistant.cost_usd'))}). "
+           "This module leaves the embedding's cost out (see Tokens and cost): take it off, and "
+           "the summary's cost is the chat call's alone.", see=COST)
 
 
 def test_one_summary_row_per_question():

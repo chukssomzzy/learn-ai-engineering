@@ -1,6 +1,7 @@
 """Trace every request"""
 
-from _checks import (CHAT_SPAN, EMBED, EMBED_SPAN, ERRORS, GENAI, MODEL, PARTS, PASTA, PRIVACY,
+from _checks import (CHAT_SPAN, EMBED, EMBED_SPAN, ERRORS, FUNCTIONS_SECTION, GENAI, MODEL, PARTS,
+                     PASTA, PRIVACY,
                      SERVICE, SPANS, TASK2, UNDO, ask_error, expect, fail, observe, run, short,
                      traced_run)
 
@@ -59,6 +60,30 @@ def test_one_ask_span_with_three_steps_under_it():
     expect(result.get("citations") == ["git-undo#8", "git-undo#9"],
            f"ask(\"{UNDO}\") should still answer like assistant.answer(), citing ['git-undo#8', "
            f"'git-undo#9'], but its citations were {result.get('citations')!r}.", see=TASK2)
+
+
+def test_retrieve_uses_k_and_says_what_it_found():
+    """ask() retrieves k chunks, and the retrieve span records k, the top score and the ids"""
+    module = observe()
+    results, memory, _ = traced_run(module, [UNDO], k=2)
+    ids = [chunk["id"] for chunk in results[0].get("chunks") or []]
+    expect(len(ids) == 2,
+           f"ask(..., k=2) should retrieve 2 chunks, but its result has {len(ids)}. Pass ask()'s "
+           "own `k` parameter to retrieve(), not the constant K: the checks, and Task 7, call "
+           "ask() with other values.", see=FUNCTIONS_SECTION)
+    retrieve = memory.named("retrieve")
+    expect(retrieve, "There's no span named \"retrieve\".", see=SPANS)
+    a = retrieve[0]["attributes"]
+    expect(a.get("assistant.k") == 2,
+           f"The retrieve span should carry assistant.k, the k it was given (2 here); it has "
+           f"{a.get('assistant.k')!r}.", see=TASK2)
+    expect(list(a.get("assistant.chunk_ids") or []) == ids,
+           f"The retrieve span's assistant.chunk_ids should be the ids of the chunks retrieved, "
+           f"{ids}, best first; it has {a.get('assistant.chunk_ids')!r}.", see=TASK2)
+    top = a.get("assistant.top_score")
+    expect(isinstance(top, float) and abs(top - results[0]["chunks"][0]["score"]) < 1e-9,
+           f"The retrieve span's assistant.top_score should be the best chunk's score, "
+           f"{results[0]['chunks'][0]['score']:.3f}; it has {short(top)}.", see=TASK2)
 
 
 def test_model_calls_carry_the_genai_attributes():

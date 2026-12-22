@@ -68,7 +68,8 @@ TASK7 = "lesson.md#task-7-turn-a-bad-trace-into-an-eval-case"
 
 GIVEN = ("HERE", "TRACES", "SERVICE", "K", "PRICES", "QUESTIONS", "LIVE_QUESTIONS", "log",
          "capture_content", "provider_name", "embed_question", "retrieve", "call_model",
-         "read_traces", "show_summary", "report", "ask_patiently", "main", "JsonlExporter")
+         "read_traces", "show_summary", "report", "ask_patiently", "main", "JsonlExporter",
+         "stop_on_sigterm")
 PINNED = ("SERVICE", "QUESTIONS", "LIVE_QUESTIONS")
 
 def cache_dir() -> str:
@@ -257,10 +258,10 @@ class Memory:
 
 
 def traced_run(module, questions, *, fake_script=None, capture=True, traces=None, task="Task 2",
-               see=TASK2, tolerate=()):
+               see=TASK2, tolerate=(), k=None):
     """Ask questions with your ask(), traced through your setup_tracing() provider. Gives back
     (results, Memory of spans, the fake's requests). A question that raises an error in
-    `tolerate` gets the error as its result."""
+    `tolerate` gets the error as its result. With k, ask() is called with k=k."""
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -281,8 +282,9 @@ def traced_run(module, questions, *, fake_script=None, capture=True, traces=None
             with contextlib.closing(client):  # build_index() may have used it already
                 for question in questions:
                     try:
+                        extra = {} if k is None else {"k": k}
                         results.append(run(module, "ask", client, index, settings, question, tracer,
-                                           task=task, see=see))
+                                           task=task, see=see, **extra))
                     except FriendlyFailure as err:
                         cause = err.__context__
                         if tolerate and isinstance(cause, tolerate):

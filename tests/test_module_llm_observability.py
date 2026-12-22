@@ -318,6 +318,22 @@ MISTAKES = {
                     "    return sum(values) / len(values)"), ("counting from 1",)),
     "hard_coded": (obs("    times = step_times(spans)\n    return max(times, key=lambda name: percentile(times[name], 50))",
                        '    return "chat course-model"'), ("A name\nwritten in by hand",)),
+    "mean_step": (obs("max(times, key=lambda name: percentile(times[name], 50))",
+                      "max(times, key=lambda name: sum(times[name]) / len(times[name]))"),
+                  ("its mean is higher, but its p50 is 10",)),
+    # Task 2: the retrieve span, and ask()'s own k (Task 7 says so too, before it blames passes())
+    "constant_k": (obs("chunks = retrieve(index, vector, k, tracer)", "chunks = retrieve(index, vector, K, tracer)"),
+                   ("ask(..., k=2) should retrieve 2 chunks", "not the constant K")),
+    "k_written_in": (obs('span.set_attribute("assistant.k", k)', 'span.set_attribute("assistant.k", 4)'),
+                     ("assistant.k, the k it was given",)),
+    "worst_score": (obs('span.set_attribute("assistant.top_score", chunks[0]["score"])',
+                        'span.set_attribute("assistant.top_score", chunks[-1]["score"])'),
+                    ("should be the best chunk's score",)),
+    # Task 4: only the chat call is priced
+    "embed_priced": (obs('span.set_attributes(gen_ai_attributes("embeddings", model, settings["base_url"]))',
+                         'span.set_attributes(gen_ai_attributes("embeddings", model, settings["base_url"]))\n'
+                         '        span.set_attribute("assistant.cost_usd", 0.000001)'),
+                     ("Only the chat span gets assistant.cost_usd",)),
 }
 
 
@@ -379,6 +395,10 @@ OPTIONAL_MISTAKES = {
     "python_none": ({"cases": None, "raw": '{"id": "t01", "question": "x", "lesson": None}\n'}, "isn't valid JSON"),
     "always_true": ({"observe": swap(sol.observe_code(7), "    return found and said and cited", "    return True")},
                     "passes() should give False"),
+    # Task 2's k=2 check passes, but ask(k=4) still uses K: Task 7 says so before it blames passes()
+    "k_ignored": ({"observe": swap(sol.observe_code(7), "chunks = retrieve(index, vector, k, tracer)",
+                                   "chunks = retrieve(index, vector, K if k == 4 else k, tracer)")},
+                  "ask(..., k=4) retrieved 6 chunks, not 4"),
 }
 
 
@@ -422,3 +442,156 @@ def test_lesson_examples_for_cost_and_percentile(tmp_path, monkeypatch):
     assert ">>> cost(\"llama3.2:3b\", 1180, 62)\n>>>\n" in LESSON
     mean = sum(times) / len(times)
     assert f"the mean is {mean} ms" in LESSON and sum(t < mean for t in times) == 7
+
+
+# ---------------------------------------------------------------------------------------------
+# Fixes from the 2026-12-22 evaluation
+
+
+def task7_step5_commands():
+    """The git lines of Task 7 step 5, as the lesson shows them (check and push left out)."""
+    section = LESSON[LESSON.index("## Task 7"):]
+    block = section[section.index("5. Commit, check and push"):]
+    block = block[block.index("```bash\n") + len("```bash\n"):]
+    block = block[:block.index("```")]
+    return [line.split() for line in (raw.strip() for raw in block.splitlines())
+            if line.startswith("git ") and line.split()[1] in ("add", "commit", "restore")]
+
+
+def run_git_line(learner, argv):
+    import shlex
+    return subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                           *shlex.split(" ".join(argv[1:]))], cwd=learner, capture_output=True, text=True)
+
+
+def after_task7_runs(learner):
+    """Tasks 1-6 done with a live run committed; then Task 7's code, and --all's fake traces."""
+    start(learner, SLUG)
+    sol.write(learner, 6)
+    commit_all(learner, "Tasks 1-5")
+    sol.write_live_run(learner)
+    sol.write(learner, 7)
+    fake = sol.live_spans(model="course-model")
+    (learner / sol.WORK / "traces.jsonl").write_text("".join(json.dumps(s) + "\n" for s in fake))
+
+
+def test_task7_step5_keeps_the_real_model_traces(learner):
+    """Following Task 7 step 5 after --all leaves Task 6 green: the committed traces are the live run's."""
+    commands = task7_step5_commands()
+    assert [c[:2] for c in commands] == [["git", "add"], ["git", "commit"], ["git", "restore"]], commands
+    after_task7_runs(learner)
+    for argv in commands:
+        r = run_git_line(learner, argv)
+        assert r.returncode == 0, (argv, r.stderr)
+    assert git(learner, "status", "--porcelain", sol.WORK) == ""
+    r = check(learner)
+    assert "✓ Task 6: Run it on a real model" in r.stdout, r.stdout
+    assert "✓ Task 7 (optional)" in r.stdout, r.stdout
+
+
+def test_task7_old_step5_would_turn_task6_red(learner):
+    """The planted mistake: the old step 5, `git add work/llm-observability`, commits the fake's traces."""
+    after_task7_runs(learner)
+    git(learner, "add", sol.WORK)
+    git(learner, "commit", "-q", "-m", "Task 7")
+    r = check(learner)
+    assert "✗ Task 6: Run it on a real model" in r.stdout, r.stdout
+    assert "from a run on the fake model" in " ".join(r.stdout.split()), r.stdout
+
+
+def test_task7_step5_before_task6_says_what_the_lesson_says(learner):
+    """Without Task 6, traces.jsonl was never committed: git restore complains, as the lesson warns."""
+    start(learner, SLUG)
+    sol.write(learner, 7)
+    (learner / sol.WORK / "traces.jsonl").write_text("{}\n")
+    results = [run_git_line(learner, argv) for argv in task7_step5_commands()]
+    assert [r.returncode for r in results[:2]] == [0, 0], [r.stderr for r in results]
+    assert results[2].returncode != 0 and "known to git" in results[2].stderr, results[2].stderr
+    assert "says the file isn't known to Git" in " ".join(LESSON.split())
+
+
+SIGTERM_SCRIPT = '''
+import sys, time
+from pathlib import Path
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
+
+class FileExporter(SpanExporter):
+    def export(self, spans):
+        with open(sys.argv[1], "a") as f:
+            f.writelines(span.name + "\\n" for span in spans)
+        return SpanExportResult.SUCCESS
+
+provider = TracerProvider()
+provider.add_span_processor(BatchSpanProcessor(FileExporter(), schedule_delay_millis=60_000))
+{handler}
+try:
+    with provider.get_tracer("t").start_as_current_span("last request"):
+        pass
+    print("ready", flush=True)
+    time.sleep(30)
+finally:
+    provider.shutdown()
+'''
+
+
+def test_sigterm_handler_lets_finally_flush_the_spans(tmp_path):
+    """The starter's stop_on_sigterm() turns SIGTERM into an ordinary exit, so finally's
+    provider.shutdown() sends the waiting spans; without it, SIGTERM loses them."""
+    import signal
+
+    tree = ast.parse(sol.STARTER)
+    handler = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "stop_on_sigterm")
+    main_block = next(n for n in tree.body if isinstance(n, ast.If) and "__main__" in ast.unparse(n.test))
+    assert "signal.signal(signal.SIGTERM, stop_on_sigterm)" in ast.unparse(main_block.body[0])
+    installed = "import signal\n" + ast.unparse(handler) + "\nsignal.signal(signal.SIGTERM, stop_on_sigterm)"
+    outcomes = {}
+    for name, code in (("handled", installed), ("unhandled", "")):
+        out = tmp_path / f"{name}.txt"
+        proc = subprocess.Popen([sys.executable, "-c", SIGTERM_SCRIPT.replace("{handler}", code), str(out)],
+                                stdout=subprocess.PIPE, text=True)
+        assert proc.stdout.readline().strip() == "ready"
+        proc.send_signal(signal.SIGTERM)
+        proc.wait(timeout=30)
+        outcomes[name] = (proc.returncode, out.read_text() if out.exists() else "")
+    assert outcomes["handled"] == (143, "last request\n"), outcomes
+    assert outcomes["unhandled"] == (-signal.SIGTERM, ""), outcomes
+    assert "def stop_on_sigterm(signum, frame):\n    raise SystemExit(128 + signum)" in LESSON
+
+
+def test_report_after_task4_ends_without_a_traceback(tmp_path, monkeypatch, capsys):
+    """--report with Task 4 done prints the summary, then says the step table is Task 5's."""
+    import importlib.util
+
+    (tmp_path / "assistant.py").write_text(sol.assistant_code(4))
+    (tmp_path / "observe.py").write_text(sol.observe_code(4))
+    (tmp_path / "traces.jsonl").write_text("".join(json.dumps(s) + "\n" for s in sol.live_spans()))
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, "assistant", raising=False)
+    spec = importlib.util.spec_from_file_location("observe_task4", tmp_path / "observe.py")
+    observe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(observe)
+    observe.main(["--report"])
+    out = capsys.readouterr().out
+    assert "(The step table comes in Task 5.)" in out, out
+    assert "`(The step table comes in Task 5.)`" in LESSON
+
+
+def test_lesson_and_quiz_facts_from_the_evaluation():
+    """What the evaluation found wrong stays fixed."""
+    import yaml
+
+    flat = " ".join(LESSON.split())
+    assert "run the same command again: the model is loaded" not in flat
+    assert "run it again once it's loaded" not in flat
+    assert "running again doesn't help" in flat and "EMBED_BATCH = 10" in flat
+    assert "30 s to send a batch" not in flat
+    assert "isn't enough on its own for SIGTERM" in flat
+    assert "embedding should be the slowest" not in flat and "`retrieve` is often the slowest" in flat
+    assert "max(times, key=lambda name: percentile(times[name], 50))" in flat
+    assert 'attributes["gen_ai.operation.name"]' in flat
+    assert "3 to 10 words" in flat
+    hints = " ".join((MODULE / "hints.md").read_text().split())
+    assert "httpx.ReadTimeout on Ollama" in hints and "EMBED_BATCH = 10" in hints
+    q4 = next(q for q in yaml.safe_load((MODULE / "quiz.yaml").read_text())["questions"] if q["id"] == "q4")
+    assert "handle SIGTERM" in " ".join(q4["options"]["b"].split())

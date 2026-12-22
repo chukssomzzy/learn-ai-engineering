@@ -66,3 +66,26 @@ def test_the_slowest_step_comes_from_the_data():
                "step_times() and give back the name with the highest: max(times, key=...). A name "
                "written in by hand is right only until something else gets slow.",
                see=PERCENTILES)
+
+
+def test_the_slowest_step_goes_by_the_p50():
+    """slowest_step() compares p50s, so one slow call doesn't make a step the slowest"""
+    module = observe()
+    times = {CHAT_SPAN: [50.0] * 5, EMBED_SPAN: [10.0, 10.0, 10.0, 10.0, 1000.0],
+             "retrieve": [1.0] * 5}
+    spans = []
+    for n in range(5):
+        trace_id, root = f"{n + 1:032x}", f"{n + 1:016x}"
+        spans.append({"name": "ask", "trace_id": trace_id, "span_id": root, "parent_id": None,
+                      "kind": "INTERNAL", "start": n, "ms": 70.0, "status": "UNSET",
+                      "attributes": {}})
+        for i, (name, ms) in enumerate(times.items()):
+            spans.append({"name": name, "trace_id": trace_id, "span_id": f"{n + 1:08x}{i + 1:08x}",
+                          "parent_id": root, "kind": "INTERNAL", "start": n, "ms": ms[n],
+                          "status": "UNSET", "attributes": {}})
+    got = run(module, "slowest_step", spans, task="Task 5", see=TASK5)
+    expect(got == CHAT_SPAN,
+           f"Here {CHAT_SPAN!r} takes 50 ms every time, and {EMBED_SPAN!r} 10 ms, except once, "
+           f"1000 ms: its mean is higher, but its p50 is 10. slowest_step() said {short(got)}; it "
+           "should go by each step's p50 (percentile(times[name], 50)), so that one slow call "
+           "doesn't hide which step is slow every time.", see=PERCENTILES)
