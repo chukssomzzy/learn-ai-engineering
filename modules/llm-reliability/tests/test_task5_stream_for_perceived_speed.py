@@ -104,6 +104,42 @@ CHUNK = ('data: {"choices": [{"index": 0, "delta": {"content": "%s"}, "finish_re
          "\n\n")
 
 
+def _dropped(halfway):
+    """A client whose connection drops: before any answer, or after the first piece of text."""
+    import httpx
+
+    def pieces():
+        yield (CHUNK % "Run git ").encode()
+        raise httpx.ReadError("connection reset by peer")
+
+    def handler(request):
+        if not halfway:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=pieces())
+    return httpx.Client(base_url="http://model.test/v1", transport=httpx.MockTransport(handler))
+
+
+def test_a_dropped_connection_is_an_error():
+    """stream_chat() raises AssistantError(None, ...) when the connection drops"""
+    s = solution()
+    func = get_function(s, "stream_chat")
+    for when, halfway, raised in (("before any answer", False, "httpx.ConnectError"),
+                                  ("halfway through the answer", True, "httpx.ReadError")):
+        with _dropped(halfway) as client:
+            run = call_learner(Run(what=f"stream_chat() when the connection dropped {when}"), func,
+                               client, MODEL, [{"role": "user", "content": "Hi"}])
+        if run.error is None:
+            fail(f"stream_chat() gave back {str(run.value)[:120]!r} when the connection dropped "
+                 f"{when}. That's no answer, or half of one: raise AssistantError(None, ...).",
+                 see=STREAMING)
+        if type(run.error).__name__ != "AssistantError" or status_of(run.error) is not None:
+            fail(f"stream_chat() raised {type(run.error).__name__}: {str(run.error)[:120]} when the "
+                 f"connection dropped {when}. httpx raises a TransportError (here {raised}) from "
+                 "client.stream(...) or from response.iter_lines(). Put the whole `with "
+                 "client.stream(...)` block in a `try:`, and turn `except httpx.TransportError` "
+                 "into AssistantError(None, ...), as chat_with_retries() does.", see=STREAMING)
+
+
 def test_a_cut_off_stream_is_an_error():
     """stream_chat() raises AssistantError when the stream stops before [DONE]"""
     s = solution()

@@ -114,6 +114,8 @@ def test_cacheable():
         ("a model's \"I don't know\"", reply("I don't know: the chunks don't say."), True),
         ("a reply cut off by the token limit (finish_reason \"length\")",
          reply("Run git reset --so", finish="length"), False),
+        ("a reply the provider's filter stopped (finish_reason \"content_filter\")",
+         reply("Here is how to", finish="content_filter"), False),
         ("a refusal (content None)", reply(None, refusal="I can't help with that."), False),
         ("an empty answer", reply(""), False),
     ]

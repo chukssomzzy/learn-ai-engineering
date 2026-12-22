@@ -33,9 +33,11 @@ in other words, a **fallback model** for when the main one is down, and
 run it all on a real model, and, if you like, write a test that fails when
 the assistant gets too slow or too costly.
 
-Plan for about **four hours**: about an hour and a half to read up to *Your
-project*, then about half an hour for each task. The optional Task 7 takes
-another half hour.
+Plan for about **four and a half hours**: about an hour and a half to read up
+to *Your project*, then about half an hour for each of the six required tasks.
+The optional Task 7 takes another half hour. You don't have to do it in one
+sitting: after Task 2 is a good place to stop, with retries and the exact cache
+done and checked.
 
 The course gives you a **fake model** to build against: a small server that
 answers like a model API, with replies recorded in advance. This module's
@@ -71,6 +73,12 @@ As in earlier modules, there are three kinds of code block:
 - Commands like `uv ...` or `git ...` with no `>>>` in front: type them in the
   **terminal**, in the course folder. If you see `>>>`, type `exit()` first.
 - Other code blocks: code for a file.
+
+Up to *Your project*, the `>>>` examples show what your code will do once
+it's written: **read them, don't type them yet**. They need the fake model,
+your `.env` and functions you haven't written, which come later. Once you've
+set those up (*Start the fake model*, *Your .env file*, *Try your function*),
+come back and type any example whose functions you've written.
 
 ## How model APIs fail
 
@@ -168,6 +176,14 @@ the checks can pass one whose numbers they know.
 How many tries? `MAX_ATTEMPTS` is 4: the first, and 3 more. With full jitter,
 the three waits add up to at most 3.5 seconds. Enough for a blip; not so many
 that a user waits a minute for an error.
+
+That 3.5 seconds counts only the backoff waits, though. Each try may also wait
+for its timeout (see *Timeouts*), and a server may ask for up to
+`MAX_RETRY_AFTER` seconds with `Retry-After`. Add them up, and in the worst
+case one question takes minutes. Production code often sets **an overall
+deadline** for the whole request, say 30 seconds: before each retry, it checks
+the time left, and gives up when there isn't enough. This module doesn't build
+one, but keep the idea for an app with real users.
 
 ## Retry-After
 
@@ -284,8 +300,9 @@ app can cache in three places:
    for it next time. The model **still runs** and writes a new answer: you
    save part of the price of the prompt, not the call.
 2. **An exact cache**, in your code. If the very same request comes again,
-   give back the answer you got last time. **No model call** at all: it costs
-   nothing and answers in a millisecond.
+   give back the answer you got last time. **No chat call** at all: it answers
+   in a millisecond, and costs only the question's embedding (the given `ask()`
+   embeds every question first, for the semantic cache and the search).
 3. **A semantic cache**, in your code. If a request **means the same** as one
    you've answered, give back that answer. "How do I undo my last commit?"
    and "How can I take back the commit I just made?" get one answer. It saves
@@ -381,6 +398,13 @@ tools keep a cache fresh:
 Your `get` asks the cache's `clock` for the time, not `time.time()` directly.
 The checks pass a clock they move forward by hand, so they can test a whole
 day of TTL in a millisecond.
+
+These tools are for the exact cache, kept in `cache.db`. The semantic cache
+you build next lives in memory: it empties when the program stops, so it
+can't go stale for long. A semantic cache kept on disk, or shared between
+servers, needs the same care: a TTL, and its entries kept apart by model,
+prompt and lesson version, so a question never gets an answer made for
+another setup.
 
 ## Semantic caching
 
@@ -631,9 +655,22 @@ Gemini's OpenAI-compatible API shows it in an example
 ([Gemini's OpenAI compatibility](https://aistudio.google.com/docs/openai)). If
 a provider sends no usage chunk, your `usage` stays `None`.
 
-**`[DONE]` matters.** If the connection drops halfway, the lines just stop.
-Without `[DONE]`, you can't tell a finished answer from a cut-off one. So
-your `stream_chat` raises an error when the stream ends without it.
+**When the connection drops halfway**, httpx usually raises an error from
+`iter_lines()`: `httpx.ReadError`, or `httpx.RemoteProtocolError` when the
+server closed the connection before the end. Both are kinds of
+`httpx.TransportError`, like the timeouts in *Timeouts*, so your
+`stream_chat` catches that one and raises `AssistantError(None, ...)`: no
+answer, or half of one, is no answer.
+
+**`[DONE]` matters too.** If a proxy ends it cleanly, the lines just stop,
+with no error at all. Without `[DONE]`, you can't tell a finished answer from
+a cut-off one. So your `stream_chat` raises an error when the stream ends
+without it.
+
+`[DONE]` says the **stream** is whole, not the **answer**. An answer cut
+short by the token limit ends with `"finish_reason": "length"` in its last
+chunk, then `[DONE]` as usual. Your `stream_chat` doesn't check that; a cache
+that kept streamed answers would have to, as `cacheable()` does.
 
 With httpx, `client.stream(...)` sends the request and gives you the answer
 **before** it has all arrived; `response.iter_lines()` gives it line by line,
@@ -671,6 +708,16 @@ Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes 
 The first words showed up after a third of a second; the whole answer took
 four times as long. (Timed on an Apple-silicon Mac; yours will differ a
 little.) Without streaming, the user would have seen nothing for 1.2 seconds.
+
+**What these layers don't cover.** Your retries and fallback wrap the chat
+call in `ask()`, and nothing else. The question's embedding goes through the
+given `embed()`, which tries a 429 again a few times, and fails on anything
+else. And the given `stream_question()` calls your `stream_chat` with no
+retry and no fallback, on purpose: a stream can be retried only before its
+first piece is shown. Once words are on the screen, a second try would show
+them again from the start. So a busy provider can still stop a run on an
+embedding or a stream. In a real app, you'd put those calls behind retries
+too, and retry a stream only if `on_text` hasn't been called yet.
 
 ## Budgets
 
@@ -710,8 +757,9 @@ prompt tokens and 62 completion tokens:
 Half a tenth of a cent: about **51 cents per thousand questions**. Most of it
 is the prompt, the four chunks, not the answer. On the **free tier**, the same
 calls cost nothing: you pay in rate limits instead. But budget at the paid
-price: that's what the app costs the day it has real users. And every cache
-hit costs $0.
+price: that's what the app costs the day it has real users. And a cache hit
+costs no chat call: only the question's embedding, a tiny fraction of the
+price.
 
 Budgets also guard against a nastier problem: **runaway use**. A loop that
 retries for ever, a user who sends ten thousand questions, a prompt that
@@ -729,7 +777,8 @@ tokens: permits), and refills at a steady rate, say one per second. Each
 request takes one permit; when the bucket is empty, the request waits for the
 next one. Short bursts go through at once; a steady flood slows to the refill
 rate. Limiting **your own users** (each API key gets N requests a minute) is
-the server's side of the same idea: it's part of *Serving with FastAPI*.
+the server's side of the same idea: it comes in a later module, on serving
+the assistant as an API.
 
 In the optional Task 7, you write a test that checks your budgets on the fake
 model, so a change that makes the assistant slower or costlier fails the
@@ -795,7 +844,9 @@ says which module it serves, and so does the first line in that terminal:
   terminal, press **Ctrl+C**, and run the command above again.
 - If you can't find it, run this one on another port:
   `uv run course fake-llm llm-reliability --port 8101`. Then use `8101` in
-  place of `8100` in `LLM_BASE_URL` in `work/llm-reliability/.env`.
+  place of `8100` in `LLM_BASE_URL` in `work/llm-reliability/.env`. If 8101
+  is in use too, try `--port 8102`, then 8103, and so on, until it says
+  `Ready:`; then use that number in `LLM_BASE_URL`.
 
 ## Your .env file
 
@@ -1382,23 +1433,29 @@ an Apple-silicon Mac).
    `"stream_options": {"include_usage": True}`, besides `"model"` and
    `"messages"`. Note the time, `started = clock()`, and start
    `first, pieces, usage, done = None, [], None, False`.
-2. Send it with `with client.stream("POST", "/chat/completions", json=body) as response:`.
-   Inside: if `response.is_error`, call `response.read()`, then
+2. Start a `try:`, and in it send the request with
+   `with client.stream("POST", "/chat/completions", json=body) as response:`.
+   Inside the `with`: if `response.is_error`, call `response.read()`, then
    `raise AssistantError(response.status_code, assistant._error_message(response))`.
-3. Still inside, loop `for line in response.iter_lines():`
+3. Still inside the `with`, loop `for line in response.iter_lines():`
    - skip (`continue`) lines that don't start with `"data:"`;
    - `data = line[len("data:"):].strip()`; if it's `"[DONE]"`, set
      `done = True` and `break`;
    - else `chunk = json.loads(data)`. If `chunk.get("usage")`, keep it in
      `usage`. For each choice in `chunk.get("choices") or []`, the piece is
-     `(choice.get("delta") or {}).get("content")`. If there is one: if
+     `(choice.get("delta") or {}).get("content")`. If the piece has text
+     (`if piece:`: the first chunk's empty `""` doesn't count), then: if
      `first` is still `None`, set `first = clock() - started`; append the
      piece to `pieces`; and if `on_text` isn't `None`, call `on_text(piece)`.
-4. After the `with` block: if not `done`, raise
+4. Close the `try` with `except httpx.TransportError as err:`, and in it
+   `raise AssistantError(None, f"the stream broke off ({type(err).__name__}): the answer may be cut off") from err`.
+   That turns a refused connection, a timeout, or a connection that drops
+   halfway into an `AssistantError`, as in `chat_with_retries`.
+5. After the `try`: if not `done`, raise
    `AssistantError(None, "the stream stopped before data: [DONE]: the answer may be cut off")`.
    Else return
    `{"text": "".join(pieces), "ttft": first, "seconds": clock() - started, "usage": usage}`.
-5. Try the example in *Streaming and time to first token*, and the `stream`
+6. Try the example in *Streaming and time to first token*, and the `stream`
    command above. Then commit, check, and push:
 
    ```bash
@@ -1514,6 +1571,13 @@ If the run stops with 429 even after your retries, the free tier's limit was
 hit: wait a minute and run it again. 401 or 403 means the key is wrong. Any
 other status: read the message the provider sent, which the run prints.
 
+If it stops on an embedding or on the stream, with a 503 or a timeout, that
+call wasn't behind your retries (see *What these layers don't cover*, in
+*Streaming and time to first token*). Wait a moment, then run
+`uv run course live llm-reliability` again. Each run starts with an empty
+exact cache, and a run that finishes writes both files over the old ones, so
+a run that stopped halfway leaves nothing to clean up.
+
 **What to notice**
 
 - **Pass 2 cost nothing.** In `live_run.json`, after the stream, there are
@@ -1544,6 +1608,14 @@ GB of disk, and runs slower than a hosted model. `localhost` in
    - **On your own computer** (Mac, Windows or Linux), use the normal
      installer from [ollama.com/download](https://ollama.com/download). It
      starts Ollama for you.
+   - **The Docker Ollama** from *Open models: Hugging Face and Ollama*
+     answers at the same `localhost:11434`; pull the models in step 2 through
+     it, with
+     `docker compose -f work/llm-open-models/compose.yaml exec ollama ollama pull ...`.
+     But on a Mac, use the app
+     instead: Docker on a Mac runs Ollama with no GPU, and building the index
+     (256 chunks, 100 at a time) can take longer than the 60-second read
+     timeout, so the run stops with `httpx.ReadTimeout`.
 2. Pull a small chat model and an embedding model:
    `ollama pull llama3.2:3b` (about 2.0 GB), then
    `ollama pull nomic-embed-text`.
@@ -1570,9 +1642,10 @@ This task is **optional**: the module is complete without it, and finishing it
 earns a ⭐ on your progress page.
 
 You write a test that fails when the assistant gets too slow or too costly
-(see *Budgets*). Any change that makes it worse, a slower prompt, a bigger
-one, a missing cache, then shows up as a failing test, before any user
-notices.
+(see *Budgets*). Any change that makes it worse, a slower model or a bigger
+prompt, then shows up as a failing test, before any user notices. The test
+asks with no cache, so it measures the path every new question takes; it
+doesn't check that your caches work (Task 6's second pass shows that).
 
 1. Write `percentile_95(values)`: sort them,
    `ordered = sorted(values)`, and return the one at position

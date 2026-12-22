@@ -3,9 +3,9 @@
 from datetime import datetime, timezone
 
 from _checks import (
-    BACKOFF, DOWN, FLAKY, MODEL, RETRY, RETRY_AFTER, SLOW, TASK1, TIMEOUTS, Rng, Run,
-    Sleeps, call_learner, client_for, constant, explain_crash, get_function, model, run_local,
-    run_with, solution, status_of,
+    BACKOFF, CLIENT_ERRORS, DOWN, FAIL_WAYS, FLAKY, MODEL, RETRY, RETRY_AFTER, SLOW, TASK1,
+    TIMEOUTS, Rng, Run, Sleeps, call_learner, client_for, constant, explain_crash, get_function,
+    model, run_local, run_with, solution, status_of,
 )
 
 from course.testing import fail, fake_llm
@@ -32,16 +32,16 @@ def test_retry_statuses():
     if never:
         fail(f"RETRY_STATUSES has {', '.join(map(str, never))}. Those are client errors: the "
              "request itself is wrong (a bad body, a bad key, a wrong model name), and sending it "
-             "again gets the same answer. Never retry them.", see=BACKOFF)
+             "again gets the same answer. Never retry them.", see=FAIL_WAYS)
     missing = sorted(RETRY - got)
     if missing:
         fail(f"RETRY_STATUSES is missing {', '.join(map(str, missing))}. Retry 408 (the request "
              "took too long), 429 (rate limited) and 500, 502, 503 and 504 (the server's own "
-             "trouble).", see=BACKOFF)
+             "trouble).", see=FAIL_WAYS)
     extra = sorted(got - RETRY)
     if extra:
         fail(f"RETRY_STATUSES also has {', '.join(map(str, extra))}. Keep to 408, 429, 500, 502, "
-             "503 and 504.", see=BACKOFF)
+             "503 and 504.", see=FAIL_WAYS)
 
 
 def test_retry_after_seconds():
@@ -163,13 +163,17 @@ def test_retries_until_it_works():
 
 
 def test_never_retries_a_client_error():
-    """chat_with_retries() never retries a 400 or a 401: it raises AssistantError at once"""
+    """chat_with_retries() never retries a client error (400, 401, 403, 404, 422): it raises at once"""
     s = solution()
     func = get_function(s, "chat_with_retries")
-    for what, key, messages, status in (("an empty list of messages", "course-test-key", [], 400),
-                                        ("a wrong key", "wrong-key", [{"role": "user", "content": "Hi"}], 401)):
+    cases = [("an empty list of messages", "course-test-key", [], 400, None),
+             ("a wrong key", "wrong-key", [{"role": "user", "content": "Hi"}], 401, None)]
+    cases += [(f"a {status}", "course-test-key", [{"role": "user", "content": rule["when"]["last_user"]}],
+               status, CLIENT_ERRORS)
+              for rule in CLIENT_ERRORS["rules"] for status in [rule["reply"]["error"]["status"]]]
+    for what, key, messages, status, script in cases:
         sleeps = Sleeps()
-        with fake_llm(api_key="course-test-key") as llm, client_for(llm, key=key) as client:
+        with fake_llm(script, api_key="course-test-key") as llm, client_for(llm, key=key) as client:
             run = run_with(llm, f"chat_with_retries() with {what}", func, client, MODEL, messages,
                            sleep=sleeps, rng=Rng(0.5), explain=False)
         if run.error is None:
@@ -179,7 +183,7 @@ def test_never_retries_a_client_error():
         if len(run.chats) > 1:
             fail(f"chat_with_retries() sent {len(run.chats)} requests when the first got {status}. "
                  f"{status} is a client error: the same request gets the same answer, so raise "
-                 "AssistantError at once.", see=BACKOFF)
+                 "AssistantError at once.", see=FAIL_WAYS)
         if type(run.error).__name__ != "AssistantError" or status_of(run.error) != status:
             fail(f"chat_with_retries() raised {type(run.error).__name__}: {str(run.error)[:150]} "
                  f"for a {status}. Raise AssistantError(response.status_code, message), so the "

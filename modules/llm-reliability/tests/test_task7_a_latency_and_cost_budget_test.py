@@ -33,12 +33,19 @@ def test_percentile_95():
     if got != 0.4:
         fail(f"percentile_95([0.2, 0.4, 0.3]) gave {got!r}, but with 3 numbers the nearest rank is "
              "the 3rd smallest, 0.4. Sort the numbers first.", see=BUDGETS)
-    values = [0.5, 0.1, 0.3, 0.2, 0.4, 0.9, 0.8, 0.7, 0.6, 1.0] * 2  # 20 numbers
+    # 20 different numbers, so the 19th smallest (the p95) isn't the largest too.
+    values = [round(0.1 * i, 1) for i in (7, 3, 19, 1, 12, 20, 5, 14, 9, 16, 2, 18, 11, 6, 15, 8,
+                                           13, 4, 17, 10)]
     got = run_local("percentile_95(<20 numbers>)", func, values).value
-    want = sorted(values)[18]  # ceil(0.95 * 20) = 19th, counting from 1
+    want = sorted(values)[18]  # ceil(0.95 * 20) = 19th, counting from 1: 1.9
     if got != want:
         fail(f"percentile_95() of 20 numbers gave {got!r}, but the 95th percentile by nearest rank "
              f"is the 19th smallest, {want}: sort them, then take ordered[math.ceil(0.95 * n) - 1].",
+             see=BUDGETS)
+    got = run_local("percentile_95([1.0] * 19 + [9.0])", func, [1.0] * 19 + [9.0]).value
+    if got != 1.0:
+        fail(f"percentile_95([1.0] * 19 + [9.0]) gave {got!r}, but it's 1.0: with 20 numbers, one "
+             "slow answer is the 1 in 20 the p95 allows. Take ordered[math.ceil(0.95 * n) - 1].",
              see=BUDGETS)
 
 
@@ -53,6 +60,12 @@ def test_cost_of():
         fail(f"cost_of() of a million prompt tokens and 200,000 completion tokens, at $0.30 and "
              f"$2.50 a million, gave {got!r}, but it's 0.30 + 0.50 = 0.80 dollars. Price each kind "
              "at its own rate, per million tokens, and use the prices argument.", see=BUDGETS)
+    got = run_local("cost_of(usage, {\"input\": 1.0, \"output\": 4.0})", func, usage,
+                    {"input": 1.0, "output": 4.0}).value
+    if not isinstance(got, (int, float)) or abs(got - 1.8) > 1e-9:
+        fail(f"cost_of() of the same usage at $1.00 and $4.00 a million gave {got!r}, but it's "
+             "1.00 + 0.80 = 1.80 dollars. Use the prices argument, not PRICES: a caller may pass "
+             "other prices.", see=BUDGETS)
     if run_local("cost_of(None)", func, None).value != 0:
         fail("cost_of(None) should be 0: no usage, no model call, nothing paid.", see=BUDGETS)
 

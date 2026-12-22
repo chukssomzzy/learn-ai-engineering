@@ -142,8 +142,9 @@ def put(workspace, text, gitignore=sol.GITIGNORE, budget=None, commit=True):
 
 def run_checks(task_modules, workspace, monkeypatch, text, tasks=(1, 2, 3, 4, 5), only=None,
                **files):
-    """Run the task checks on reliable.py = text. Returns {task: [(test name, message or None)]}.
-    `only` keeps the checks whose name contains it."""
+    """Run the task checks on reliable.py = text. Returns {task: [(test name, message or None)]},
+    each message ending with the "(see lesson.md#...)" link the learner gets. `only` keeps the
+    checks whose name contains it."""
     put(workspace, text, **files)
     monkeypatch.setenv("COURSE_WORK_ROOT", str(workspace))
     monkeypatch.setenv("COURSE_WORK_DIR", str(workspace / "work" / SLUG))
@@ -163,7 +164,8 @@ def run_checks(task_modules, workspace, monkeypatch, text, tasks=(1, 2, 3, 4, 5)
                 quiet(func)
                 results[task].append((name, None))
             except FriendlyFailure as failure:
-                results[task].append((name, failure.friendly))
+                link = f"\n(see {failure.see})" if failure.see else ""
+                results[task].append((name, failure.friendly + link))
     return results
 
 
@@ -426,6 +428,59 @@ def test_lesson_shows_the_reference_files():
     assert textwrap.indent(sol.BUDGET_TEST, "   ") in LESSON
 
 
+def section(heading):
+    """The lesson's text from this heading to the next heading of the same level or higher."""
+    start = LESSON.index(heading)
+    level = heading.split(" ")[0]
+    ends = [LESSON.find(f"\n{h} ", start + 1) for h in ("#" * n for n in range(1, len(level) + 1))]
+    ends = [e for e in ends if e != -1]
+    return LESSON[start:min(ends) if ends else len(LESSON)]
+
+
+def test_lesson_fixes_from_the_evaluation():
+    """What the 2026-12-22 evaluation found unclear or wrong in the lesson stays fixed."""
+    flat = " ".join(LESSON.split())
+    # The early `>>>` examples need setup that comes later: say so before the first one.
+    assert flat.index("read them, don't type them yet") < flat.index(">>> ")
+    # A dropped stream raises from httpx (the lines don't just stop), and [DONE] doesn't mean
+    # the answer is whole: a token-limited one ends with "length" and [DONE] too.
+    streaming = " ".join(section("## Streaming and time to first token").split())
+    assert "the lines just stop" not in flat.replace("a proxy ends it cleanly, the lines just stop", "")
+    assert "httpx.ReadError" in streaming and "httpx.TransportError" in streaming
+    assert '"finish_reason": "length"' in streaming
+    task5 = " ".join(section("### Task 5: Stream for perceived speed").split())
+    assert "except httpx.TransportError as err:" in task5
+    assert "`if piece:`" in task5
+    # What the layers don't protect: the embedding calls and the stream.
+    assert "can be retried only before its first piece" in flat
+    assert "run `uv run course live llm-reliability` again" in flat
+    # The worst-case wait, and a deadline for the whole request.
+    assert "an overall deadline" in flat
+    # The time it takes, by the lesson's own numbers: 1.5 h + 6 tasks of half an hour.
+    assert "about **four and a half hours**" in flat
+    # A cache hit still embeds the question; the in-memory semantic cache empties at exit.
+    assert "it costs nothing and answers in a millisecond" not in flat
+    assert "every cache hit costs $0" not in flat
+    assert "empties when the program stops" in flat
+    # A module the curriculum doesn't have yet is described, not named.
+    assert "Serving with FastAPI" not in flat
+    # If 8101 is busy too.
+    assert "--port 8102" in flat
+    # The budget test asks with no cache: it can't catch a missing one.
+    assert "a missing cache" not in flat
+    # Ollama in Docker on a Mac: too slow for the index.
+    ollama = flat[flat.index("No key? Run the models with Ollama."):]
+    assert "Docker" in ollama
+
+
+def test_hints_and_starter_name_the_dropped_connection():
+    """Task 5's hint and the stub's docstring say what the dropped-connection check wants."""
+    hints = (MODULE / "hints.md").read_text()
+    task5 = hints[hints.index("## Task 5"):hints.index("## Task 6")]
+    assert "except httpx.TransportError as err:" in task5
+    assert "httpx.TransportError" in sol.STUBS["stream_chat"]
+
+
 def test_main_runs_every_command_on_the_fake(tmp_path):
     """reliable.py's commands, as the lesson runs them, against a fake model."""
     folder = tmp_path / "work" / SLUG
@@ -610,6 +665,11 @@ MISTAKES = {
                           "statuses", ["Never retry them"]),
     "statuses_missing_408": (1, dict(T1, RETRY_STATUSES="RETRY_STATUSES = {429, 500, 502, 503, 504}\n"),
                              "statuses", ["missing 408"]),
+    "statuses_missing_links_the_table": (1, dict(T1, RETRY_STATUSES="RETRY_STATUSES = {429, 500, 502, 503, 504}\n"),
+                                         "statuses", ["own trouble). (see lesson.md#how-model-apis-fail)"]),
+    "statuses_extra_links_the_table": (1, dict(T1, RETRY_STATUSES="RETRY_STATUSES = {408, 409, 429, 500, 502, 503, 504}\n"),
+                                       "statuses", ["also has 409. Keep to 408, 429, 500, 502, 503 and 504. "
+                                                    "(see lesson.md#how-model-apis-fail)"]),
     "statuses_strings": (1, dict(T1, RETRY_STATUSES='RETRY_STATUSES = {"408", "429", "500", "502", "503", "504"}\n'),
                          "statuses", ["write 429, not \"429\""]),
     "retry_after_text": (1, dict(T1, retry_after_seconds="def retry_after_seconds(value, now=None):\n    return value or None\n\n\n"),
@@ -656,6 +716,12 @@ MISTAKES = {
     "raise_for_status": (1, dict(T1, chat_with_retries=part(R, "            if not response.is_error:\n                return response.json()\n",
                                                             "            response.raise_for_status()\n            return response.json()\n")),
                          "until_it_works", ["raise_for_status()", "gave up after the first answer"]),
+    "statuses_with_404": (1, dict(T1, RETRY_STATUSES="RETRY_STATUSES = {404, 408, 429, 500, 502, 503, 504}\n"),
+                          "statuses", ["Never retry them. (see lesson.md#how-model-apis-fail)"]),
+    "client_errors_400_401_only": (1, dict(T1, chat_with_retries=part(R, "if response.status_code not in RETRY_STATUSES:",
+                                                                       "if response.status_code in (400, 401):")),
+                                   "client_error", ["404 is a client error: the same request gets the same answer, so raise "
+                                                    "AssistantError at once. (see lesson.md#how-model-apis-fail)"]),
     # Task 2
     "no_gitignore": (2, dict(T2, gitignore=None), "cache_file", ["Git doesn't ignore work/llm-reliability/cache.db"]),
     "key_not_sorted": (2, dict(T2, cache_key=part("cache_key", ", sort_keys=True", "")), "cache_key", ["sort_keys=True"]),
@@ -681,6 +747,9 @@ MISTAKES = {
     "put_no_commit": (2, dict(T2, put=part("put", "        self.db.commit()\n", "")), "response_cache", ["self.db.commit()"]),
     "put_dict_not_json": (2, dict(T2, put=part("put", "json.dumps(reply)", "reply")), "response_cache", ["json.dumps(reply)"]),
     "put_insert_only": (2, dict(T2, put=part("put", "INSERT OR REPLACE", "INSERT OR IGNORE")), "response_cache", ["INSERT OR REPLACE"]),
+    "cacheable_only_rejects_length": (2, dict(T2, cacheable=part("cacheable", 'choice.get("finish_reason") == "stop" and ',
+                                                                 'choice.get("finish_reason") != "length" and ')),
+                                      "cacheable", ['(finish_reason "content_filter")']),
     # Task 3
     "lookup_first_not_best": (3, dict(T3, lookup=part("lookup", "            if score > best_score:\n", "            if best is None:\n")),
                               "lookup", ["the closest of the two"]),
@@ -700,7 +769,9 @@ MISTAKES = {
                              "table", ["not all pairs"]),
     "table_strictly_above": (3, dict(T3, threshold_table=part("threshold_table", "sum(s >= t for s in same)", "sum(s > t for s in same)")
                                      .replace("sum(s >= t for s in different)", "sum(s > t for s in different)")),
-                             "table", []),
+                             "table", ["a score equal to the threshold is a hit"]),
+    "lookup_strictly_above": (3, dict(T3, lookup=part("lookup", "best_score < self.threshold", "best_score <= self.threshold")),
+                              "lookup", ["A score equal to the threshold is a hit"]),
     "pick_highest": (3, dict(T3, pick_threshold=part("pick_threshold", 'key=lambda row: row["threshold"])', 'key=lambda row: -row["threshold"])')),
                      "pick", ["LOWEST"]),
     "threshold_unset": (3, {k: v for k, v in T3.items() if k != "THRESHOLD"}, "tuned", ["THRESHOLD is still None"]),
@@ -708,7 +779,13 @@ MISTAKES = {
     # Task 4
     "falls_back_on_400": (4, dict(T4, chat_with_fallback=part("chat_with_fallback", "        if not fallback or (err.status is not None and err.status not in RETRY_STATUSES):\n",
                                                               "        if not fallback:\n")),
-                          "client_error", ["your bug"]),
+                          "client_error", ["Raise the error when it has a status (not None) that isn't in RETRY_STATUSES"]),
+    "fallback_forgets_no_answer": (4, dict(T4, chat_with_fallback=part("chat_with_fallback", "        if not fallback or (err.status is not None and err.status not in RETRY_STATUSES):\n",
+                                                                       "        if not fallback or err.status not in RETRY_STATUSES:\n")),
+                                   "no_answer", ["when the main model gave no answer at all"]),
+    "fallback_400_401_only": (4, dict(T4, chat_with_fallback=part("chat_with_fallback", "        if not fallback or (err.status is not None and err.status not in RETRY_STATUSES):\n",
+                                                                  "        if not fallback or err.status in (400, 401):\n")),
+                              "client_error", ["after a 404"]),
     "fallback_no_options": (4, dict(T4, chat_with_fallback=part("chat_with_fallback", "return chat_with_retries(client, model, messages, **options), model",
                                                                 "return chat_with_retries(client, model, messages, attempts=1, **{k: v for k, v in options.items() if k != 'attempts'}), model")),
                             "down", ["Give the main model its retries first"]),
@@ -721,18 +798,30 @@ MISTAKES = {
     # Task 5
     "stream_no_usage": (5, dict(T5, stream_chat=part("stream_chat", ',\n            "stream_options": {"include_usage": True}}', "}")),
                         "streams", ["include_usage"]),
-    "stream_with_post": (5, dict(T5, stream_chat=part("stream_chat", '    with client.stream("POST", "/chat/completions", json=body) as response:\n',
-                                                      '    with contextlib.nullcontext(client.post("/chat/completions", json=body)) as response:\n')
+    "stream_with_post": (5, dict(T5, stream_chat=part("stream_chat", '        with client.stream("POST", "/chat/completions", json=body) as response:\n',
+                                                      '        with contextlib.nullcontext(client.post("/chat/completions", json=body)) as response:\n')
                                  .replace("def stream_chat(", "import contextlib\n\n\ndef stream_chat(", 1)),
                          "streams", ["loses the head start"]),
     "stream_no_done_check": (5, dict(T5, stream_chat=part("stream_chat", '    if not done:\n        raise AssistantError(None, "the stream stopped before data: [DONE]: the answer may be cut off")\n', "")),
                              "cut_off", ["rather than give back half an answer"]),
     "stream_needs_space": (5, dict(T5, stream_chat=part("stream_chat", 'if not line.startswith("data:"):', 'if not line.startswith("data: "):')),
                            "cut_off", ["no space after the colon"]),
-    "stream_no_error_check": (5, dict(T5, stream_chat=part("stream_chat", "        if response.is_error:\n            response.read()\n            raise AssistantError(response.status_code, assistant._error_message(response))\n", "")),
+    "stream_no_error_check": (5, dict(T5, stream_chat=part("stream_chat", "            if response.is_error:\n                response.read()\n                raise AssistantError(response.status_code, assistant._error_message(response))\n", "")),
                               "error_status", ["An error is never streamed", "503"]),
-    "stream_no_on_text": (5, dict(T5, stream_chat=part("stream_chat", "                    if on_text is not None:\n                        on_text(piece)\n", "")),
+    "stream_no_on_text": (5, dict(T5, stream_chat=part("stream_chat", "                        if on_text is not None:\n                            on_text(piece)\n", "")),
                           "streams", ["on_text was called 0 time(s)"]),
+    "stream_catches_nothing": (5, dict(T5, stream_chat=part("stream_chat", "except httpx.TransportError as err:", "except httpx.HTTPStatusError as err:")),
+                               "dropped", ["when the connection dropped"]),
+    "stream_catches_connect_only": (5, dict(T5, stream_chat=part("stream_chat", "except httpx.TransportError as err:", "except httpx.ConnectError as err:")),
+                                    "dropped", ["halfway through the answer"]),
+    # Task 7 (optional)
+    "percentile_max": (7, dict(P, percentile_95="def percentile_95(values):\n    return max(values)\n\n\n"),
+                       "percentile", ["is the 19th smallest"]),
+    "percentile_off_by_one": (7, dict(P, percentile_95=part("percentile_95", "ordered[math.ceil(0.95 * len(ordered)) - 1]",
+                                                            "ordered[int(0.95 * len(ordered))]")),
+                              "percentile", ["is the 19th smallest"]),
+    "cost_ignores_prices": (7, dict(P, cost_of=part("cost_of", 'prices["input"]', 'PRICES["input"]').replace('prices["output"]', 'PRICES["output"]')),
+                            "cost_of", ["Use the prices argument, not PRICES"]),
 }
 
 
