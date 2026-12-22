@@ -1,12 +1,11 @@
 """View traces in Phoenix"""
 
 import os
-import tempfile
 from pathlib import Path
 
 import yaml
-from _checks import (CHAT_SPAN, EXPORTERS, FLUSH, PHOENIX, SERVICE, TASK3, UNDO, Receiver, expect,
-                     fail, fake, observe, short)
+from _checks import (CHAT_SPAN, EXPORTERS, FLUSH, PHOENIX, SERVICE, TASK3, UNDO, expect, fail, fake,
+                     observe, Receiver, scratch, short)
 
 from course.testing import FriendlyFailure, work_dir
 
@@ -75,7 +74,7 @@ def run_main(module, receiver):
         return made[-1]
 
     module.setup_tracing = recording
-    module.TRACES = Path(tempfile.mkdtemp(prefix="obs-main-")) / "traces.jsonl"
+    module.TRACES = scratch("obs-main-") / "traces.jsonl"
     with fake(OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=receiver.url, OTEL_BSP_SCHEDULE_DELAY="60000"):
         try:
             module.main([UNDO])
@@ -143,7 +142,7 @@ def test_no_endpoint_means_no_otlp_exporter():
     module = observe()
     saved = os.environ.pop("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", None)
     try:
-        provider = module.setup_tracing(Path(tempfile.mkdtemp()) / "traces.jsonl")
+        provider = module.setup_tracing(scratch("obs-") / "traces.jsonl")
     except NotImplementedError:
         fail("setup_tracing() isn't written yet.", see=TASK3)
     finally:

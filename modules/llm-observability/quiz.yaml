@@ -52,13 +52,14 @@ questions:
   prompt: Your service runs in a container. When Docker stops it (with SIGTERM), the spans of its
     last few requests never reach Phoenix. What explains it?
   options:
-    a: Phoenix drops spans that arrive after the container that sent them has stopped running
-    b: The batch processor still held them, and atexit doesn't run on a signal that isn't handled;
-      call provider.shutdown()
+    a: Phoenix drops spans that arrive after the container that sent them has stopped, so it never
+      keeps the last ones
+    b: The batch processor still held them, and an unhandled SIGTERM skips finally and atexit;
+      handle SIGTERM, then shut down
     c: SIGTERM deletes the container's network first, so spans can only be sent before the signal
       arrives, never after it
     d: Spans are sent only when a trace has 512 of them, and the last few requests didn't make
-      that many
+      that many, so none went
   see: lesson.md#flush-before-you-exit
   salt: f70c2e04
   answers:

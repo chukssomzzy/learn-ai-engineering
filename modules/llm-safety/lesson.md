@@ -752,7 +752,7 @@ after it. These are the ones you'll meet:
 |---|---|
 | `httpx.ConnectError: [Errno 111] Connection refused` | Nothing is listening there. Is the fake model running in your second terminal? (The `Errno` number varies: 61 on a Mac.) |
 | `AssistantError: the model API answered 502: ... couldn't reach localhost:11434: [Errno 111] Connection refused` | In Task 6, with Ollama: Connection refused on port 11434 means Ollama isn't running on the machine your code runs on. Start it, and in a Codespace, install it there (see Task 6). |
-| `httpx.ReadTimeout: timed out` | In Task 6, with Ollama: the first request loads the model into memory, which on a CPU can take minutes. Run `uv run course live llm-safety` again: the model stays loaded for a few minutes. |
+| `httpx.ReadTimeout: timed out` | In Task 6, with Ollama: the first request loads the model into memory, which on a CPU can take minutes. Run `uv run course live llm-safety` again: the model stays loaded for a few minutes, and the index carries on where it stopped. If it still times out, add `ASSISTANT_EMBED_BATCH=10` (and, for a slow answer, `LLM_TIMEOUT=600`) to the `.env` at the top of the course folder. |
 | `LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, LLM_EMBED_MODEL isn't set...` | There's no `.env` in `work/llm-safety/`: copy `.env.example` to `.env`. |
 | `NotImplementedError` | A function you haven't written yet ran: the `File` line above it names it. `measure` needs Task 1's two functions; each layer needs its own task's. |
 | `TypeError: 'NoneType' object is not iterable` | `PATTERNS` or `INJECTION` is still `None`: make it a list (Task 4, Task 5). |

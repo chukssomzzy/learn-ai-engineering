@@ -34,7 +34,8 @@ from dotenv import load_dotenv
 HERE = Path(__file__).resolve().parent  # work/<this module>/, where your .env is
 ROOT = HERE.parent.parent  # the course folder (in a container with no course folder: "/")
 CHUNK_SIZE = 800  # the most characters in one chunk, unless one paragraph is longer
-EMBED_BATCH = 100  # texts per embeddings request: Gemini's limit (it refuses more)
+EMBED_BATCH = 100  # texts per embeddings request: Gemini's limit. ASSISTANT_EMBED_BATCH changes it
+TIMEOUT = 60  # seconds to wait for one model request. LLM_TIMEOUT changes it
 MIN_SCORE = 0.70  # below this top score, say "I don't know". Right for bge, the fake's model
 NO_ANSWER = "I don't know: nothing in the lessons matches that question."
 SYSTEM = (
@@ -72,27 +73,31 @@ def load_settings():
                              f"in {HERE.parent.name}/{HERE.name}/ (see the lesson).")
     dimensions = os.environ.get("LLM_EMBED_DIMENSIONS") or None  # optional: shorter vectors
     min_score = os.environ.get("ASSISTANT_MIN_SCORE") or MIN_SCORE
+    timeout = os.environ.get("LLM_TIMEOUT") or TIMEOUT  # a slow model on a CPU needs longer
     try:
-        dimensions, min_score = int(dimensions) if dimensions else None, float(min_score)
+        dimensions = int(dimensions) if dimensions else None
+        min_score, timeout = float(min_score), float(timeout)
     except ValueError:
-        raise AssistantError(None, "LLM_EMBED_DIMENSIONS must be a whole number (like 768) and "
-                             "ASSISTANT_MIN_SCORE a number (like 0.7): check your .env.") from None
+        raise AssistantError(None, "LLM_EMBED_DIMENSIONS must be a whole number (like 768), "
+                             "ASSISTANT_MIN_SCORE a number (like 0.7) and LLM_TIMEOUT a number "
+                             "of seconds (like 600): check your .env.") from None
     return {
         "base_url": os.environ["LLM_BASE_URL"],
         "api_key": os.environ["LLM_API_KEY"],
         "model": os.environ["LLM_MODEL"],
         "embed_model": os.environ["LLM_EMBED_MODEL"],
         "embed_dimensions": dimensions,
-        # Each embedding model scores differently, so each needs its own value (the lesson
-        # gives Gemini's). Set ASSISTANT_MIN_SCORE in the .env at the top of the course folder.
+        # Each embedding model scores differently, so each needs its own value: measure yours
+        # and set ASSISTANT_MIN_SCORE in the .env at the top of the course folder.
         "min_score": min_score,
+        "timeout": timeout,
     }
 
 
 def connect(settings):
     """One HTTP client for every call, with the key and a timeout. httpx joins the base URL and
     a path like "/chat/completions" cleanly, whether or not the base URL ends in "/"."""
-    return httpx.Client(base_url=settings["base_url"], timeout=60,
+    return httpx.Client(base_url=settings["base_url"], timeout=settings.get("timeout", TIMEOUT),
                         headers={"Authorization": f"Bearer {settings['api_key']}"})
 
 
@@ -149,13 +154,24 @@ def chunk_lesson(lesson, size=CHUNK_SIZE):
 # Embeddings and the index
 
 
+def embed_batch():
+    """Texts per embeddings request: EMBED_BATCH, or ASSISTANT_EMBED_BATCH if it's set. A model on
+    a CPU (Ollama) needs smaller batches, like 10, so each request ends within the timeout."""
+    value = os.environ.get("ASSISTANT_EMBED_BATCH") or EMBED_BATCH
+    try:
+        return max(1, int(value))
+    except ValueError:
+        raise AssistantError(None, "ASSISTANT_EMBED_BATCH must be a whole number (like 10): "
+                             "check your .env.") from None
+
+
 def embed(client, model, texts, dimensions=None):
-    """One vector per text, in the same order, from POST /embeddings, EMBED_BATCH texts at a
+    """One vector per text, in the same order, from POST /embeddings, embed_batch() texts at a
     time. A 429 (rate limit) is tried again, up to 3 tries: the minimum to get the index through
     a free tier. (The reliability module teaches retries properly.)"""
-    vectors = []
-    for start in range(0, len(texts), EMBED_BATCH):
-        body = {"model": model, "input": texts[start:start + EMBED_BATCH]}
+    vectors, batch = [], embed_batch()
+    for start in range(0, len(texts), batch):
+        body = {"model": model, "input": texts[start:start + batch]}
         if dimensions:
             body["dimensions"] = dimensions
         for attempt in range(3):
@@ -190,9 +206,21 @@ def _cache_file(settings):
     return folder / f"{name}.json"
 
 
+def _save_cache(path, cache):
+    """Write a new file, then swap it in, so a crash never leaves half a file."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(f".{os.getpid()}.tmp")  # one per process
+        temporary.write_text(json.dumps(cache))
+        temporary.replace(path)
+    except OSError as err:
+        print(f"(couldn't save the embeddings cache: {err})", file=sys.stderr)
+
+
 def build_index(client, settings):
     """Chunk every lesson and embed every chunk. A chunk embedded before (same text, same model)
-    comes from the cache on disk instead, so a second run embeds nothing."""
+    comes from the cache on disk instead, so a second run embeds nothing. The cache is saved after
+    every batch, so a run that stops halfway (a timeout) carries on where it stopped next time."""
     chunks = [chunk for lesson in load_lessons() for chunk in chunk_lesson(lesson)]
     keys = [hashlib.sha256(chunk["text"].encode()).hexdigest() for chunk in chunks]
     path = _cache_file(settings)
@@ -201,17 +229,13 @@ def build_index(client, settings):
     except ValueError:  # a damaged cache file: start again
         cache = {}
     todo = sorted({key: chunk["text"] for key, chunk in zip(keys, chunks) if key not in cache}.items())
-    if todo:
-        found = embed(client, settings["embed_model"], [text for _, text in todo],
+    batch = embed_batch()
+    for start in range(0, len(todo), batch):
+        part = todo[start:start + batch]
+        found = embed(client, settings["embed_model"], [text for _, text in part],
                       settings["embed_dimensions"])
-        cache.update({key: vector for (key, _), vector in zip(todo, found)})
-        try:  # write a new file, then swap it in, so a crash never leaves half a file
-            path.parent.mkdir(parents=True, exist_ok=True)
-            temporary = path.with_suffix(f".{os.getpid()}.tmp")  # one per process
-            temporary.write_text(json.dumps(cache))
-            temporary.replace(path)
-        except OSError as err:
-            print(f"(couldn't save the embeddings cache: {err})", file=sys.stderr)
+        cache.update({key: vector for (key, _), vector in zip(part, found)})
+        _save_cache(path, cache)
     print(f"Indexed {len(chunks)} chunks: {len(todo)} embedded, {len(chunks) - len(todo)} from "
           "the cache.", file=sys.stderr)
     return {"chunks": chunks, "vectors": [normalise(cache[key]) for key in keys],

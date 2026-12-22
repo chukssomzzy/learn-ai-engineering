@@ -1,11 +1,10 @@
 """Cost and tokens per step"""
 
 import json
-import tempfile
 from pathlib import Path
 
 from _checks import (CHAT_SPAN, COST, EMBED_SPAN, OWN, PASTA, TASK4, UNDO, expect, fail, observe,
-                     run, short, traced_run)
+                     run, scratch, short, traced_run)
 
 FIELDS = {"name", "trace_id", "span_id", "parent_id", "kind", "start", "ms", "status", "attributes"}
 
@@ -13,7 +12,7 @@ FIELDS = {"name", "trace_id", "span_id", "parent_id", "kind", "start", "ms", "st
 def written(questions=(UNDO, PASTA)):
     """Your code's traces.jsonl, after asking these questions."""
     module = observe()
-    path = Path(tempfile.mkdtemp(prefix="obs-jsonl-")) / "traces.jsonl"
+    path = scratch("obs-jsonl-") / "traces.jsonl"
     results, memory, _ = traced_run(module, list(questions), traces=path, task="Task 4", see=TASK4)
     if not path.is_file():
         fail("After two questions there's no traces file. In setup_tracing(), add "
@@ -104,6 +103,11 @@ def test_tokens_and_cost_on_the_model_spans():
            "embeddings reply's usage, which assistant.embed() throws away: in your assistant.py, "
            "after `data = ...`, read response.json().get(\"usage\") and set the tokens on "
            "trace.get_current_span().", see=COST)
+    expect("assistant.cost_usd" not in embed["attributes"],
+           f"Only the chat span gets assistant.cost_usd, but your embedding span has one too "
+           f"({short(embed['attributes'].get('assistant.cost_usd'))}). "
+           "This module leaves the embedding's cost out (see Tokens and cost): take it off, and "
+           "the summary's cost is the chat call's alone.", see=COST)
 
 
 def test_one_summary_row_per_question():
