@@ -456,7 +456,8 @@ services:
 ```
 
 - **The image is pinned**: `23.2.0`, released on 2026-12-18. `latest` would
-  give you a different Phoenix next month. The download is about 330 MB.
+  give you a different Phoenix next month. The download is about 330 MB, and
+  it takes about 1.5 GB on disk once unpacked.
 - **Port 6006** serves the web page **and** receives OTLP over HTTP, at
   `http://localhost:6006/v1/traces`. Port 4317 receives OTLP over gRPC, another
   way to send the same spans; your code uses HTTP, but it's standard to publish
@@ -626,8 +627,9 @@ matters:
   model that rambles costs more than one that's brief.
 - **"I don't know" is free**: it never calls the model.
 - **Embedding a question costs almost nothing**: about 10 tokens, at $0.15 per
-  million. Embedding the whole course once is about 60,000 tokens: under a
-  cent. This module leaves embedding cost out of the totals.
+  million. Even embedding the whole course once (about 200,000 characters,
+  so some tens of thousands of tokens) costs under a cent. This module leaves
+  embedding cost out of the totals.
 
 Gemini's **free tier** costs nothing, within its rate limits. `PRICES` shows
 what the same calls would cost on the paid tier, which is what you'd plan
@@ -669,7 +671,7 @@ A finished span (a `ReadableSpan`) has what you need, but not in a shape
 A JSON line from your file, for the `retrieve` step:
 
 ```json
-{"name": "retrieve", "trace_id": "38875e98bfa1c5aecbd105579d60b0d0", "span_id": "4372dc5011358bac", "parent_id": "8b725a8639fdc7de", "kind": "INTERNAL", "start": 1797907634731140000, "ms": 3.745, "status": "UNSET", "attributes": {"assistant.k": 4, "assistant.top_score": 0.7962920949170207, "assistant.chunk_ids": ["git-undo#8", "git-undo#9", "git-commits#6", "git-undo#17"]}}
+{"name": "retrieve", "trace_id": "9654b26071aceb583a495e1daf079230", "span_id": "d743badf1d156d6a", "parent_id": "d9bc4661079b87a2", "kind": "INTERNAL", "start": 1797911649581181000, "ms": 4.026, "status": "UNSET", "attributes": {"assistant.k": 4, "assistant.top_score": 0.7962920949170207, "assistant.chunk_ids": ["git-undo#8", "git-undo#9", "git-commits#6", "git-undo#17"]}}
 ```
 
 Open the file with `"a"` (append), never `"w"`: `export()` is called again for
@@ -808,7 +810,7 @@ A few things differ from the fake:
   look at the `(top score ...)` that `observe.py` prints after each question:
   the answerable ones score higher than pasta and Kubernetes. Pick a value
   between the two groups, and put it in the `.env` at the top of the course
-  folder, like `ASSISTANT_MIN_SCORE=0.62`. Never in the one in your module
+  folder, as `ASSISTANT_MIN_SCORE=` and your value. Never in the one in your module
   folder: that one is read first, and would replace it in live runs too.
 - **The slow step changes.** A real chat call takes about a second or more;
   embedding one question over the network takes a fraction of that.
@@ -904,10 +906,11 @@ after it. These are the ones you'll meet:
 | `NotImplementedError` | A function you haven't written yet, or one it calls. The traceback's `File` lines name it. |
 | `ValueError: Unknown level: 'VERBOSE'` | `LOG_LEVEL` must be a level's name: `DEBUG`, `INFO`, `WARNING` or `ERROR`. |
 | A warning `Invalid type dict for attribute '...' value`, and the attribute is missing | A span attribute must be text, a number, `True`/`False`, or a list of one kind of those. Not a dictionary, and not `None`. |
-| `Failed to export span batch ...`, with `localhost:4318` or `localhost:6006` and `Connection refused` | Your OTLP exporter can't reach anything. Is Phoenix running (`docker compose ... up -d`)? Is `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set, and does it end in `/v1/traces`? |
-| `Failed to export span batch code: 401` | Phoenix's login is on: `PHOENIX_ENABLE_AUTH: "false"` is missing from `compose.yaml`. Add it, then `docker compose ... up -d` again. |
+| `WARNING ... Transient error HTTPConnectionPool(host='localhost', port=6006): ... Failed to establish a new connection`, then `ERROR ... Failed to export spans batch due to timeout, max retries or shutdown.` | Your OTLP exporter can't reach anything (the port may say 4318, the default). Is Phoenix running (`docker compose ... up -d`)? Is `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` set, and does it end in `/v1/traces`? If you've stopped Phoenix, put the `#` back in front of that line. |
+| An export error that mentions `401` or `Unauthorized` | Phoenix's login is on: `PHOENIX_ENABLE_AUTH: "false"` is missing from `compose.yaml`. Add it, then `docker compose ... up -d` again. |
 | `Bind for 127.0.0.1:6006 failed: port is already allocated` | Another Phoenix (or another program) already uses port 6006. `docker ps` lists the running containers; stop the other one. |
 | `json.decoder.JSONDecodeError` reading `traces.jsonl` | A line isn't one JSON object: each span must be `json.dumps(...)` then `"\n"`. Delete the file and run `--all` again. |
+| `httpx.ReadTimeout: timed out` | No answer within the assistant's 60 seconds. With Ollama on a CPU, the first request loads the model into memory first: run it again once it's loaded (Ollama keeps it for 5 minutes after its last request). |
 | `AssistantError: the model API answered 401: ...` | No key, or a wrong one: check `LLM_API_KEY` in the `.env` your run uses. |
 | `AssistantError: the model API answered 402: ...` | The key's project has billing turned on but no credit. Make a key in a new project, on the free tier. |
 | `AssistantError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and `ask_patiently()` already waited and tried again. Wait a minute (or until tomorrow, for a daily limit), then run it again. |
@@ -1375,9 +1378,10 @@ machine your code runs on, so Ollama must run **there**:
 
    Ollama ignores the key, but it can't be empty.
 4. Run `uv run course live llm-observability`, and carry on from step 4 above.
-   On a CPU, the first answer can take a minute or more, because Ollama loads
-   the model into memory first: your trace's `chat` span shows exactly how
-   long. If the run says it `couldn't reach localhost:11434` (`Connection
+   On a CPU, the first answer can be slow, because Ollama loads the model into
+   memory first: your trace's `chat` span shows exactly how long. If it stops
+   with `httpx.ReadTimeout`, run the same command again: the model is loaded
+   by then (see *Reading an error*). If the run says it `couldn't reach localhost:11434` (`Connection
    refused`), Ollama isn't running on this machine: go back to step 1.
 
 ### Task 7: Turn a bad trace into an eval case

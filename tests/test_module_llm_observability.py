@@ -1,4 +1,4 @@
-"""llm-observability: the module's checks, driven through the CLI, and the lesson's examples.
+"""llm-observability: the module's checks, driven through the CLI, and the lesson's model-free examples.
 
 Each mistake keeps every other part right (sol.observe_code / sol.assistant_code give the finished
 files; one swap plants the mistake), so the check for the mistaken task is the one that fails and
@@ -393,3 +393,32 @@ def test_optional_task_mistakes_are_explained_without_failing_the_module(learner
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "✗ Task 7 (optional)" in r.stdout and message in " ".join(r.stdout.split()), r.stdout
+
+
+# ---------------------------------------------------------------------------------------------
+# The lesson's examples that need no model: run against the reference solution
+
+
+def test_lesson_examples_for_cost_and_percentile(tmp_path, monkeypatch):
+    import importlib.util
+
+    (tmp_path / "assistant.py").write_text(sol.assistant_code(7))
+    (tmp_path / "observe.py").write_text(sol.SOLUTION)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.delitem(sys.modules, "assistant", raising=False)
+    spec = importlib.util.spec_from_file_location("observe_example", tmp_path / "observe.py")
+    observe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(observe)
+    times = [12.0, 3.0, 7.0, 40.0, 5.0, 9.0, 8.0, 6.0, 11.0, 4.0]
+    shown = {
+        'cost("course-model", 1180, 62)': observe.cost("course-model", 1180, 62),
+        'cost("gemini-3.5-flash-lite", 1_000_000, 0)': observe.cost("gemini-3.5-flash-lite", 1_000_000, 0),
+        f"percentile({times}, 50)": observe.percentile(times, 50),
+        f"percentile({times}, 95)": observe.percentile(times, 95),
+    }
+    for call, value in shown.items():
+        assert f">>> {call}\n{value!r}\n" in LESSON, call
+    assert observe.cost("llama3.2:3b", 1180, 62) is None
+    assert ">>> cost(\"llama3.2:3b\", 1180, 62)\n>>>\n" in LESSON
+    mean = sum(times) / len(times)
+    assert f"the mean is {mean} ms" in LESSON and sum(t < mean for t in times) == 7
