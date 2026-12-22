@@ -332,3 +332,13 @@ optional = true
 needs_models = ["whisper-tiny", "kitten-tts"]
 check_timeout = 300
 live = "uv run python work/llm-multimodal/assistant.py"
+
+[[module]]
+slug = "llm-observability"
+title = "Observability and tracing"
+track = "LLM application engineering"
+requires = ["llm-finetune"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-observability/observe.py --live"
+live_needs = ["LLM_EMBED_MODEL"]

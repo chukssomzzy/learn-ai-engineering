@@ -42,7 +42,8 @@ def setup_logging():
     level = os.environ.get("LOG_LEVEL") or "INFO"
     logging.basicConfig(level=level.upper(), force=True,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # it logs every request at INFO
+    for noisy in ("httpx", "httpcore"):  # they log every request, at INFO and DEBUG
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 '''
 
 ASK_1 = '''

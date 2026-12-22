@@ -71,14 +71,11 @@ GIVEN = ("HERE", "TRACES", "SERVICE", "K", "PRICES", "QUESTIONS", "LIVE_QUESTION
          "read_traces", "show_summary", "report", "ask_patiently", "main", "JsonlExporter")
 PINNED = ("SERVICE", "QUESTIONS", "LIVE_QUESTIONS")
 
-_cache = None  # one embeddings cache for the whole check run: the index is embedded once
-
-
 def cache_dir() -> str:
-    global _cache
-    if _cache is None:
-        _cache = tempfile.mkdtemp(prefix="obs-cache-")
-    return _cache
+    """The checks' own embeddings cache, kept between check runs: the fake's vectors for a text
+    never change, so the lessons are embedded once (about a minute), not on every check. Never
+    your course folder's .cache/, so your own runs and the checks' never mix."""
+    return str(Path(tempfile.gettempdir()) / "course-llm-observability-cache")
 
 
 def corpus() -> str:
@@ -92,8 +89,9 @@ def starter_module():
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             name = getattr(node.targets[0], "id", None)
-            if name in PINNED:
-                values[name] = ast.literal_eval(node.value)
+            if name in PINNED:  # literals, or slices of the ones above (LIVE_QUESTIONS)
+                values[name] = eval(compile(ast.Expression(node.value), FILE, "eval"),  # noqa: S307
+                                    {"__builtins__": {}}, dict(values))
     return values
 
 
@@ -205,12 +203,12 @@ def fake(fake_script=None, *, capture: bool = True, **env):
     is put back as it was afterwards."""
     saved = dict(os.environ)
     with fake_llm(fake_script, api_key=KEY) as llm:
-        os.environ.update(
+        os.environ.update(dict(
             LLM_BASE_URL=llm.base_url, LLM_API_KEY=KEY, LLM_MODEL=MODEL, LLM_EMBED_MODEL=EMBED,
             LLM_EMBED_DIMENSIONS="", ASSISTANT_MIN_SCORE="", ASSISTANT_CORPUS=corpus(),
             ASSISTANT_CACHE=cache_dir(), LOG_LEVEL="INFO", OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="",
-            OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT="SPAN_ONLY" if capture else "",
-            **env)
+            OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT="SPAN_ONLY" if capture else "")
+            | env)
         try:
             yield llm
         finally:
@@ -280,7 +278,7 @@ def traced_run(module, questions, *, fake_script=None, capture=True, traces=None
         tracer = provider.get_tracer("check")
         results = []
         try:
-            with client:
+            with contextlib.closing(client):  # build_index() may have used it already
                 for question in questions:
                     try:
                         results.append(run(module, "ask", client, index, settings, question, tracer,
