@@ -10,6 +10,7 @@ the mistaken task is the one that fails and explains itself.
 
 import ast
 import importlib.util
+import os
 import io
 import json
 import re
@@ -354,6 +355,9 @@ TASK1_MISTAKES = {
     "no_exec": (dict(dockerfile=swap(D, CMD, CMD.replace("exec ", ""))),
                 "Start uvicorn with exec in front"),
     "ignore_no_env": (dict(dockerignore=swap(I, ".env\n.env.*\n", "")), "doesn't keep .env out"),
+    # .env.* matches .env.production, never .env itself (Docker's patterns, like the shell's).
+    "ignore_env_star_only": (dict(dockerignore=swap(I, ".env\n.env.*\n", ".env.*\n")),
+                             "doesn't keep .env out"),
     "ignore_no_venv": (dict(dockerignore=swap(I, ".venv\n", "")), "doesn't keep .venv out"),
 }
 
@@ -364,6 +368,13 @@ def test_task1_mistake_gets_its_own_message(task_modules, workspace, name):
     put(workspace, task=1, **changes)
     messages = failures(run_checks(task_modules, (1,)), 1)
     assert any(message in m for m in messages), messages
+
+
+def test_copy_flags_in_any_order_pass(task_modules, workspace):
+    """--chown before --from is the same COPY (the blind learner wrote it that way)."""
+    put(workspace, task=1, dockerfile=swap(D, "COPY --from=build /app/.venv /app/.venv",
+                                           "COPY --chown=app:app --from=build /app/.venv /app/.venv"))
+    assert not failures(run_checks(task_modules, (1,)), 1)
 
 
 def test_shell_form_cmd_with_exec_passes(task_modules, workspace):
@@ -387,6 +398,10 @@ COMPOSE_MISTAKES = {
                         "has the password written in compose.yaml"),
     "wrong_target": (swap(C, "127.0.0.1:8000:10000", "127.0.0.1:8000:8000"), "but the server listens on 10000"),
     "no_dimensions": (swap(C, '      LLM_EMBED_DIMENSIONS: "768"\n', ""), "has no LLM_EMBED_DIMENSIONS"),
+    "fake_dimensions": (swap(C, 'LLM_EMBED_DIMENSIONS: "768"', 'LLM_EMBED_DIMENSIONS: "384"'),
+                        'write LLM_EMBED_DIMENSIONS: "768"'),
+    "no_env_file": (swap(C, "    env_file:\n      - path: ../../.env\n        required: false\n", ""),
+                    "api never gets your real provider's settings"),
     "plain_postgres": (swap(C, "pgvector/pgvector:pg17", "postgres:17"), "plain Postgres"),
     "db_password": (swap(C, "      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}", "      POSTGRES_PASSWORD: hunter2"),
                     "db's POSTGRES_PASSWORD is written in compose.yaml"),
@@ -416,6 +431,17 @@ def test_compose_mistake_gets_its_own_message(task_modules, workspace, name):
 # Task 2: store.py and index.py mistakes (Docker: one database per test process)
 
 CT, AC, SE, IX = sol.CREATE_TABLE, sol.ADD_CHUNKS, sol.SEARCH, sol.INDEX
+STARTER_SEARCH = re.search(r"def search\(.*?\n(?=\S)|def search\(.*", (MODULE / "starter" / "store.py").read_text(),
+                           flags=re.S).group(0)
+PYTHON_RANKING = swap(STARTER_SEARCH, "    raise NotImplementedError", """    import math
+    names = ["id", "lesson", "title", "track", "text"]
+    rows = conn.execute("SELECT id, lesson, title, track, text, embedding::text FROM chunks").fetchall()
+    def score(text):
+        e = [float(x) for x in text.strip("[]").split(",")]
+        dot = sum(a * b for a, b in zip(e, vector))
+        return dot / (math.sqrt(sum(a * a for a in e)) * math.sqrt(sum(b * b for b in vector)))
+    found = [{**dict(zip(names, row[:5])), "score": score(row[5])} for row in rows]
+    return sorted(found, key=lambda r: -r["score"])[:k]""")
 STORE_MISTAKES = {
     "no_extension": (dict(create_table=swap(CT, '    conn.execute("CREATE EXTENSION IF NOT EXISTS vector")\n', "")),
                      None, "the vector type doesn't exist yet"),
@@ -439,6 +465,12 @@ STORE_MISTAKES = {
                      "embedded"),
     "index_fixed_size": ({}, swap(IX, 'store.create_table(conn, settings["embed_dimensions"])',
                                   "store.create_table(conn, 384)"), "The size comes from the settings"),
+    # Without embed()'s 4th argument the real model sends its full size (3072 for Gemini): the
+    # check's run, at 256, shows the same mismatch, and the message names the argument.
+    "embed_no_dimensions": ({}, swap(IX, ',\n                              settings["embed_dimensions"])', ")"),
+                            "as assistant.embed()'s 4th argument"),
+    # Ranking in Python under the starter's docstring, which mentions <=>.
+    "ranks_in_python": (dict(search=PYTHON_RANKING), None, "isn't ranking in SQL"),
 }
 
 
@@ -512,7 +544,7 @@ def test_a_committed_env_file_fails_task_3(task_modules, workspace):
 # ---------------------------------------------------------------------------------------------
 # Task 4: the workflow
 
-W = sol.DEPLOY_YML
+W = sol.DEPLOY_YML_REAL
 WORKFLOW_MISTAKES = {
     "no_needs": (swap(W, "    needs: test\n", ""), "doesn't wait for test"),
     "one_job": (swap(W, "      - name: The service's logs\n        if: always()\n        run: docker logs api || true\n\n"
@@ -538,8 +570,15 @@ WORKFLOW_MISTAKES = {
     "no_retrieval": (swap(W, "uv sync --frozen --group retrieval", "uv sync --frozen"), "without the retrieval"),
     "no_build": (swap(W, "      - name: Build the image\n        run: docker build -t course-assistant work/llm-deployment\n\n", ""),
                  "never builds the image"),
-    "placeholder_url": (swap(W, "https://course-assistant-x1y2.onrender.com", "https://<your service>.onrender.com"),
-                        "with your service's real name"),
+    # The lesson's workflow, copied as it is: its address is a placeholder.
+    "placeholder_url": (sol.DEPLOY_YML, "with your service's real name"),
+    "no_db": (swap(W, "      - name: Start the database\n        run: docker compose up -d --wait db\n"
+                      "        working-directory: work/llm-deployment\n\n", ""),
+              "never starts the database"),
+    "no_index": (swap(W, "      - name: Index the lessons\n        run: uv run --no-sync python "
+                         "work/llm-deployment/index.py\n\n", ""), "never runs index.py"),
+    "no_service": (re.sub(r"      - name: Start the service, from the image\n.*?course-assistant\n\n", "", W,
+                          flags=re.S), "never starts the service"),
     "secret_in_test": (swap(W, "      ASSISTANT_API_KEY: ci-only-key\n", "      ASSISTANT_API_KEY: ${{ secrets.ASSISTANT_API_KEY }}\n"),
                        "keep secrets in the deploy job only"),
     "no_push": (swap(W, "on:\n  push:\n    branches: [main]\n    paths:\n      - \"work/llm-deployment/**\"\n"
@@ -602,7 +641,7 @@ def test_smoke_mistake_gets_its_own_message(task_modules, workspace, name):
 
 
 def test_evals_left_out_of_the_workflow_fail_task_6_only(task_modules, workspace):
-    put(workspace, task=6, workflow=sol.DEPLOY_YML)
+    put(workspace, task=6, workflow=sol.DEPLOY_YML_REAL)
     results = run_checks(task_modules, (4, 6))
     assert not failures(results, 4)
     assert any("doesn't run the evals" in m for m in failures(results, 6)), results
@@ -613,7 +652,26 @@ def test_a_record_of_a_local_run_fails_task_5(task_modules, workspace):
     sha = git(workspace, "rev-parse", "HEAD").strip()
     sol.write_deploy_run(workspace, sol.deploy_record(sha, url="http://127.0.0.1:8000"))
     messages = failures(run_checks(task_modules, (5,), only={"test_your_deployment"}), 5)
-    assert any("needs your deployed service's https:// address" in m for m in messages), messages
+    assert any("Your committed work/llm-deployment/deploy_run.json is from a run against "
+               "http://127.0.0.1:8000" in m for m in messages), messages
+
+
+def test_an_uncommitted_local_record_is_refused_before_commit(task_modules, workspace):
+    """The blind learner ran smoke.py locally, then was told to commit that record."""
+    put(workspace, task=5, record=False)
+    sha = git(workspace, "rev-parse", "HEAD").strip()
+    sol.write_deploy_run(workspace, sol.deploy_record(sha, url="http://127.0.0.1:8000"), commit=False)
+    messages = failures(run_checks(task_modules, (5,), only={"test_your_deployment"}), 5)
+    assert any("so don't commit it" in m for m in messages), messages
+    assert not any("git commit" in m for m in messages), messages
+
+
+def test_a_local_run_after_a_committed_render_record_says_how_to_get_it_back(task_modules, workspace):
+    put(workspace, task=5)
+    sha = git(workspace, "rev-parse", "HEAD").strip()
+    sol.write_deploy_run(workspace, sol.deploy_record(sha, url="http://127.0.0.1:8000"), commit=False)
+    messages = failures(run_checks(task_modules, (5,), only={"test_your_deployment"}), 5)
+    assert any("git restore work/llm-deployment/deploy_run.json" in m for m in messages), messages
 
 
 def test_the_smoke_test_never_writes_the_key(checks, workspace, monkeypatch):
@@ -758,5 +816,94 @@ def test_lesson_python_i_examples_start_with_their_setup():
 def test_lesson_reading_an_error_covers_the_likely_ones():
     section = LESSON.split("## Reading an error", 1)[1].split("\n## ", 1)[0]
     for words in ("vector <=> double precision[]", "8100", "Connection refused", "401", "402", "429",
-                  "2000", "SQLSTATE 53000", "exec format error"):
+                  "2000", "SQLSTATE 53000", "exec format error",
+                  "HTTP 403: Resource not accessible by integration", "is from a run against",
+                  "Re-run failed jobs"):
         assert words in section, words
+
+
+def section_of(heading):
+    return LESSON.split(heading, 1)[1].split("\n#", 1)[0]
+
+
+def test_lesson_rollback_stops_the_pipeline_first():
+    """Render's rollback only turns off automatic deploys; this service deploys through the hook,
+    so the next push (or a re-run) would deploy the bad code again unless the workflow is off."""
+    bad = LESSON.split("**A bad version is live.**", 1)[1].split("\n## ", 1)[0]
+    assert "so a push\ndoesn't undo your rollback" not in LESSON
+    assert bad.index("Disable\n     workflow") < bad.index("**Roll back.**") < bad.index("**Fix, then")
+    for words in ("gh workflow disable deploy.yml", "the hook still works", "git revert",
+                  "gh\n     workflow enable deploy.yml", "render.com/docs/rollbacks",
+                  "doesn't undo anything"):
+        assert words in bad, words
+
+
+def test_lesson_closes_the_blind_learners_gaps():
+    task2 = section_of("### Task 2:")
+    assert 'settings["embed_dimensions"])`' in task2 and "4th argument" in task2
+    task5 = section_of("### Task 5:")
+    assert "The record to commit is this one" in task5 and "http://127.0.0.1:8000" in task5
+    assert 'conn.execute("CREATE INDEX IF NOT EXISTS chunks_embedding_idx "' in LESSON
+    assert "id        text PRIMARY KEY," in LESSON
+    assert "**no rate limit and no spend\ncap**" in LESSON
+    assert '-H "Authorization: Bearer change-me-too"' in section_of("## Try your functions")
+    assert "stop it with Ctrl+C and start it\nagain" in LESSON
+    assert "docker image inspect course-assistant --format '{{.Size}}'" in section_of("### Task 1:")
+    assert "you make that one in Task 2" in section_of("### Task 1:")
+    assert "New\nrepository secret" in LESSON and "New repository secret" in task_text(4)
+    assert "up to 60\n  times" in LESSON and "$(seq 60)" in sol.DEPLOY_YML
+    assert "`<your service>` with your service's name" in LESSON
+    for words in ("0.25 CU-hours", "`ARG NAME`", "Each `-e NAME` with no", "Using CPython",
+                  "GET /v1/models"):
+        assert words in LESSON, words
+
+
+def task_text(n):
+    return " ".join(section_of(f"### Task {n}:").split())
+
+
+# ---------------------------------------------------------------------------------------------
+# Failure output never shows the environment (or .env values)
+
+
+def run_pytest_directly(env, *paths):
+    return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                           "--tb=long", *map(str, paths)], env=env, cwd=MODULE / "tests",
+                          capture_output=True, text=True, timeout=300)
+
+
+def test_failure_output_never_shows_the_environment(tmp_path):
+    """pytest's tracebacks print each frame's arguments, and os.environ's own frame is
+    `self = environ({...})`: every variable, a Codespace's GITHUB_TOKEN and the learner's keys
+    included. Checks run by hand (no COURSE_WORK_DIR), and learner files that crash on
+    os.environ["MISSING"], must never print it."""
+    secret = "planted-" + uuid.uuid4().hex
+    # First, so it would be inside the part of environ({...}) pytest shows before truncating.
+    base = {"AAA_PLANTED_TOKEN": secret, **{k: v for k, v in os.environ.items()
+                                            if not k.startswith(("COURSE_", "PYTEST_"))}}
+    base["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), base.get("PYTHONPATH", "")])
+    by_hand = run_pytest_directly(base, MODULE / "tests" / "test_task1_a_production_image.py")
+    assert "KeyError: 'COURSE_WORK_DIR'" in by_hand.stdout, redacted(by_hand, secret)
+
+    work = tmp_path / "work" / SLUG
+    shutil.copytree(MODULE / "starter", work)
+    git(tmp_path, "init", "-q", "-b", "main")
+    commit_all(tmp_path, "start")
+    (work / ".env").write_text(f"LLM_API_KEY={secret}\nASSISTANT_API_KEYS={secret}\n"
+                               f"DATABASE_URL=postgresql://postgres:{secret}@127.0.0.1:5433/postgres\n")
+    (work / "app.py").write_text('import os\nMISSING = os.environ["COURSE_NOT_SET_ANYWHERE"]\n'
+                                 + (work / "app.py").read_text())
+    graded = {**base, "COURSE_ROOT": str(ROOT), "COURSE_WORK_ROOT": str(tmp_path),
+              "COURSE_WORK_DIR": str(work), "COURSE_MODULE_DIR": str(MODULE)}
+    crashed = run_pytest_directly(graded, *sorted((MODULE / "tests").glob("test_task*.py")))
+    assert "crashed while loading: KeyError" in crashed.stdout, redacted(crashed, secret)
+    for r in (by_hand, crashed):
+        out = r.stdout + r.stderr
+        assert "environ({" not in out and secret not in out, "the environment leaked (not shown)"
+
+
+def redacted(result, secret):
+    """The end of a run's output for an assertion message, never the environment itself."""
+    lines = (result.stdout + result.stderr).splitlines()[-40:]
+    return "\n".join("<line with the environment, hidden>" if "environ(" in line or secret in line
+                     else line for line in lines)

@@ -96,6 +96,21 @@ def test_test_job():
     expect(fake < smoke and build < smoke,
            f"The {name} job's steps are in the wrong order: build the image and start the fake "
            "model before the smoke test.", see=WORKFLOW)
+    db = find_step(steps, lambda s: re.search(r"docker compose\b.*\bup\b", step_text(s)))
+    expect(db is not None or job.get("services"),
+           f"The {name} job never starts the database, so the service has nothing to answer "
+           "from. Add a step: docker compose up -d --wait db, with working-directory: "
+           f"work/{SLUG}.", see=WORKFLOW)
+    index = find_step(steps, lambda s: "index.py" in step_text(s))
+    expect(index is not None and index < smoke,
+           f"The {name} job never runs index.py before the smoke test, so the database has no "
+           f"chunks and /ask can't cite any. Add a step: uv run --no-sync python work/{SLUG}/"
+           "index.py, after the database and the fake model start.", see=WORKFLOW)
+    serve = find_step(steps, lambda s: re.search(r"docker run\b|uvicorn", step_text(s)))
+    expect(serve is not None and serve < smoke,
+           f"The {name} job never starts the service before the smoke test, so smoke.py has "
+           "nothing to call. Start it from the image you built: docker run -d --name api "
+           "--network host -e PORT=8000 ... course-assistant (the lesson's step).", see=WORKFLOW)
     used = sorted(set(SECRET_USE.findall(str(job))))
     expect(not used,
            f"The {name} job uses secrets ({', '.join(used)}). It runs on the fake model, which "

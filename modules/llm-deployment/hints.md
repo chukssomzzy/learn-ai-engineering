@@ -38,8 +38,8 @@
 
 ## Task 4: A deploy workflow
 
-<details><summary>Hint 1: the shape</summary>Two jobs under <code>jobs:</code>, <code>test</code> and <code>deploy</code>, and <code>needs: test</code> on <code>deploy</code>. The whole file is in <em>The workflow</em>; put your own service's address in <code>SERVICE_URL</code>.</details>
-<details><summary>Hint 2: secrets</summary>Only in the deploy job, only as <code>${{ secrets.RENDER_DEPLOY_HOOK_URL }}</code> and <code>${{ secrets.ASSISTANT_API_KEY }}</code>, in a step's <code>env:</code>. Store them with <code>gh secret set RENDER_DEPLOY_HOOK_URL</code> and <code>gh secret set ASSISTANT_API_KEY</code>.</details>
+<details><summary>Hint 1: the shape</summary>Two jobs under <code>jobs:</code>, <code>test</code> and <code>deploy</code>, and <code>needs: test</code> on <code>deploy</code>. The whole file is in <em>The workflow</em>; replace <code>&lt;your service&gt;</code> in <code>SERVICE_URL</code> with your own service's name. The <code>test</code> job starts the database, the fake model, <code>index.py</code> and the service, in that order, before its smoke test.</details>
+<details><summary>Hint 2: secrets</summary>Only in the deploy job, only as <code>${{ secrets.RENDER_DEPLOY_HOOK_URL }}</code> and <code>${{ secrets.ASSISTANT_API_KEY }}</code>, in a step's <code>env:</code>. Store them on GitHub: your repository's <strong>Settings → Secrets and variables → Actions → New repository secret</strong>. (<code>gh secret set</code> works on your own computer; in a Codespace it says <code>HTTP 403: Resource not accessible by integration</code>.)</details>
 <details><summary>Hint 3: the smoke test is red and deploy was skipped</summary>Until Task 5, it is: <code>smoke.py</code> isn't written yet, so <code>test</code> fails at its <strong>Smoke test</strong> step, and <code>deploy</code> (which <code>needs: test</code>) is skipped. Check that every step before the smoke test is green.</details>
 
 ## Task 5: The real deployment and its smoke test
@@ -48,7 +48,8 @@
 <details><summary>Hint 2: check_refused</summary><code>response = service.call("POST", "/ask", body={"question": QUESTION})</code>, with no <code>auth=True</code>. If it's <code>None</code> or its status isn't <code>401</code>, raise <code>SmokeError</code>. Else <code>return {"status": 401, "detail": response.json().get("detail")}</code>.</details>
 <details><summary>Hint 3: check_answer</summary><code>service.call("POST", "/ask", auth=True, body={"question": question})</code>. Raise <code>SmokeError</code> unless it's <code>200</code> with citations. Return the six keys; <code>"answer_preview"</code> is <code>reply["answer"][:200]</code>.</details>
 <details><summary>Hint 4: "There's no work/llm-deployment/deploy_run.json yet"</summary>Run your smoke test against your Render address (not 127.0.0.1): <code>uv run python work/llm-deployment/smoke.py https://&lt;your service&gt;.onrender.com</code>. It writes the file only when every check passes. Commit it straight away, then check.</details>
-<details><summary>Hint 5: the version isn't a commit in your history</summary>The service runs a commit you haven't pulled, or an older deploy. Let your workflow deploy your latest push, wait for it to be green, then run the smoke test again.</details>
+<details><summary>Hint 5: "deploy_run.json is from a run against http://127.0.0.1:8000"</summary>Your last run was against your own computer, and each run replaces the file. Don't commit that one: run <code>uv run python work/llm-deployment/smoke.py https://&lt;your service&gt;.onrender.com</code>, check that the file's <code>"url"</code> is that address, then commit it. If you already committed a Render record, <code>git restore work/llm-deployment/deploy_run.json</code> brings it back.</details>
+<details><summary>Hint 6: the version isn't a commit in your history</summary>The service runs a commit you haven't pulled, or an older deploy. Let your workflow deploy your latest push, wait for it to be green, then run the smoke test again.</details>
 
 ## Task 6: Run your evals after a deploy
 

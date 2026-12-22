@@ -4,12 +4,13 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from _checks import (COLD, COMMIT, GOOD_ANSWER, READING, RENDER, SLUG, SMOKE, TASK5, FakeClock,
-                     StandIn, call_learner, first_line, get_function, instant_time, load,
-                     settings_env)
+from _checks import (COLD, COMMIT, GOOD_ANSWER, READING, RENDER, SLUG, SMOKE, TASK5, WORK,
+                     FakeClock, StandIn, call_learner, first_line, get_function, instant_time,
+                     load, settings_env)
 
-from course.testing import expect, expect_deploy_run, fail
+from course.testing import expect, expect_deploy_run, fail, git, git_ok, work_dir
 
 KEY = "smoke-key"
 DOWN = (503, {"detail": "Service Unavailable"})
@@ -238,8 +239,34 @@ def test_the_smoke_test_writes_its_record():
                "gives back the seconds it took, and the health /health sent.", see=COLD)
 
 
+def local_record_problem() -> str | None:
+    """A deploy_run.json on disk from a run against this computer, not Render."""
+    record = work_dir() / "deploy_run.json"
+    try:
+        url = str(json.loads(record.read_text()).get("url", ""))
+    except (OSError, ValueError, AttributeError):
+        return None
+    parts = urlsplit(url)
+    if parts.scheme == "https" and (parts.hostname or "").endswith(".onrender.com"):
+        return None
+    committed = git_ok("cat-file", "-e", f"HEAD:{WORK}/deploy_run.json") and \
+        git("show", f"HEAD:{WORK}/deploy_run.json").strip() == record.read_text().strip()
+    run = f"uv run python {WORK}/smoke.py https://<your service>.onrender.com"
+    if committed:
+        return (f"Your committed {WORK}/deploy_run.json is from a run against {url}, not your "
+                "service on Render. Run the smoke test against Render (`" + run + "`), then "
+                "commit the deploy_run.json it writes.")
+    return (f"{WORK}/deploy_run.json is from a run against {url}, so don't commit it: Task 5 "
+            "needs the record of a run against your service on Render. Run `" + run + "`: it "
+            "replaces the file. Commit that one. (If you already committed a Render record, "
+            f"git restore {WORK}/deploy_run.json brings it back.)")
+
+
 def test_your_deployment():
     """your service runs on Render, and your committed deploy_run.json proves it"""
+    problem = local_record_problem()
+    if problem:
+        fail(problem, see=TASK5)
     expect_deploy_run(SLUG, see={
         "files": TASK5, "record": TASK5, "url": TASK5, "health": RENDER, "auth": SMOKE,
         "ask": SMOKE, "version": COMMIT, "time": TASK5, "header": RENDER})

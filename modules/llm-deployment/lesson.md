@@ -117,6 +117,11 @@ because it keeps running until you stop it.
 
 3. Leave it running, and go back to your **first** terminal.
 
+Its log shows a line for each request. A `GET /v1/models` answered with
+`401` that you didn't send comes from another program on your computer
+trying that port without a key (the fake answers anyone who asks). The
+assistant never sends one, and it does no harm.
+
 If it says `Port 8100 is already in use`, a fake model is already running in
 another terminal, maybe one from an earlier module. The message says which
 module it serves, and so does the first line in that terminal:
@@ -436,6 +441,10 @@ cd ../..
 Resolved 22 packages in 3.61s
 ```
 
+If uv first prints `Using CPython 3.14.2` (or another version), that's just
+the Python it found to work with. The lock is for any Python the
+`requires-python` line allows, and the image uses 3.12.
+
 `uv.lock` pins every package the five need, down to the version and the hash,
 for every system: the image installs exactly what you tested. Commit both
 files. Run `uv lock` again each time you change the dependencies; the
@@ -483,6 +492,14 @@ A service on the internet without a key is a model anyone can spend for you:
 OWASP's Top 10 for LLM Applications (2026 edition) calls that
 **LLM06 Unbounded Consumption**. Your service refuses any `/ask` without one
 of its keys, with `401`.
+
+That's the only guard it has. `app.py` has **no rate limit and no spend
+cap**: anyone holding a key can ask as often as they like, and each question
+is an embedding request and a model call on your Gemini quota. What keeps
+that small here is that you hold the only keys, and Gemini's free tier stops
+at its own limits (a `429`) instead of billing you. Before you give a key to
+anyone else, add the per-key rate limit and quota from *Serving with FastAPI*
+(*Rate limits and quotas*), and set a budget alert at your provider.
 
 In *Evals 2: judges and regression gates*, the workflow used **no secrets**
 at all, on purpose: the fake model needs no key. This module changes that
@@ -586,11 +603,21 @@ def create_table(conn, dimensions):
     conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
     conn.execute(f"""
         CREATE TABLE IF NOT EXISTS chunks (
-            ...
+            id        text PRIMARY KEY,
+            lesson    text NOT NULL,
+            title     text NOT NULL,
+            track     text NOT NULL,
+            text      text NOT NULL,
             embedding vector({int(dimensions)}) NOT NULL
         )
     """)
+    conn.execute("CREATE INDEX IF NOT EXISTS chunks_embedding_idx "
+                 "ON chunks USING hnsw (embedding vector_cosine_ops)")
 ```
+
+The last line makes an **HNSW** index, which finds the nearest vectors
+without comparing the question with every row; `vector_cosine_ops` builds it
+for `<=>`, the distance the search ranks by.
 
 A `%s` placeholder can't do that: placeholders are for **values**, and
 `vector(384)` is part of the table's shape. So it's an f-string, with
@@ -683,7 +710,9 @@ after that waits for it to wake, usually under a second
 
 Neon's free plan, from its [plans page](https://neon.com/docs/introduction/plans)
 (December 2026): no card, 100 projects, **1 GB** of storage per project, 100
-**compute-unit hours** per project a month, 5 GB of data out, and
+**compute-unit hours** per project a month (a compute unit, CU, is about 1
+CPU and 4 GB of memory; the smallest compute, 0.25 CU, awake for an hour
+uses 0.25 CU-hours), 5 GB of data out, and
 scale-to-zero after 5 minutes, which can't be turned off. When the hours run
 out, the compute stops until next month, and connections fail with
 `SQLSTATE 53000`. Your table is under 2 MB.
@@ -775,8 +804,10 @@ The fields are in [Render's Blueprint reference](https://render.com/docs/bluepri
   never in Git. It asks only that first time; to change one later, use the
   service's **Environment** page.
 
-The service's settings are passed to the build too (as build arguments).
-Your `Dockerfile` declares no `ARG`, so none of them ends up in the image.
+The service's settings are passed to the build too, as **build arguments**.
+A `Dockerfile` reads one only if it declares it with an `ARG NAME` line, and
+a declared one can end up in the image's layers. Yours declares no `ARG`, so
+none of them does.
 
 ### Which commit is running
 
@@ -811,14 +842,21 @@ would be deployed while its tests were still running.
 ### Secrets on GitHub
 
 The deploy job needs two secrets: Render's **deploy hook** URL and one of
-your service's keys. They go in your repository's **secrets**
-(**Settings → Secrets and variables → Actions**), or with the GitHub CLI,
-which asks for the value without showing it:
+your service's keys. They go in your repository's **secrets**: on GitHub,
+your repository's **Settings → Secrets and variables → Actions → New
+repository secret**, with the name and the value.
+
+On your own computer, the GitHub CLI can do it too, and asks for the value
+without showing it:
 
 ```bash
 gh secret set RENDER_DEPLOY_HOOK_URL
 gh secret set ASSISTANT_API_KEY
 ```
+
+In a Codespace that fails with `HTTP 403: Resource not accessible by
+integration`: the Codespace's own token may push code, but not set secrets.
+Use the web form.
 
 A workflow reads one as `${{ secrets.NAME }}`; GitHub hides its value in the
 logs. Put it in a step's `env:` and use the variable in the command, as the
@@ -956,7 +994,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SERVICE_URL: https://course-assistant-x1y2.onrender.com
+      SERVICE_URL: https://<your service>.onrender.com
     steps:
       - uses: actions/checkout@v7
 
@@ -975,7 +1013,7 @@ jobs:
 
       - name: Wait until Render serves this commit
         run: |
-          for attempt in $(seq 30); do
+          for attempt in $(seq 60); do
             version=$(curl -s --max-time 60 "$SERVICE_URL/health" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null || true)
             if [ "$version" = "$GITHUB_SHA" ]; then echo "Render serves $version"; exit 0; fi
             echo "Not yet (version: ${version:-no answer}). Trying again in 10 s."
@@ -1002,12 +1040,15 @@ Read it from the top:
   `docker image inspect` gives the size in bytes, and `test` fails the step
   if it isn't under 300,000,000. Then it starts `db` only (`docker compose up
   -d --wait db`), the fake model, `index.py`, and the service **from the
-  image** with `--network host`, so it reaches both. The last step prints the
+  image** with `--network host`, so it reaches both. Each `-e NAME` with no
+  `=value` hands the container that variable from the job's `env:`. The last
+  step prints the
   service's logs, even when an earlier one failed (`if: always()`).
-- **`deploy`**: `SERVICE_URL` is your service's address (put yours: it's in
-  the Render dashboard, and it isn't a secret). It POSTs the hook with this
-  commit (`$GITHUB_SHA`), then asks `/health` every 10 seconds, up to 30
-  times, until its `version` is this commit. A deploy on the free plan takes
+- **`deploy`**: `SERVICE_URL` is your service's address: replace
+  `<your service>` with your service's name, from the Render dashboard (it
+  isn't a secret; the check refuses the placeholder). It POSTs the hook with
+  this commit (`$GITHUB_SHA`), then asks `/health` every 10 seconds, up to 60
+  times (10 minutes or more), until its `version` is this commit. A deploy on the free plan takes
   a few minutes: build, start, health check. Then the smoke test, with the
   key from the secrets.
 
@@ -1053,12 +1094,25 @@ says the last answer it got.
   line `app.py` prints for each request, with its `request_id`, which is
   also in the `x-request-id` header of the response. That's the same idea as
   *Observability and tracing*: find one request, then follow it.
-- **A bad version is live.** **Roll back**: in the service's list of
-  deploys, pick an earlier one and **Rollback**. It redeploys that build
-  without rebuilding. Render then turns automatic deploys off, so a push
-  doesn't undo your rollback ([rollbacks](https://render.com/docs/rollbacks)).
-  On the free plan, builds older than 7 days can't be rolled back to. Then
-  fix the code, push, and let the pipeline deploy the fix.
+- **A bad version is live.** A failed smoke test or eval run in the
+  `deploy` job turns it red, but doesn't undo anything: the new version is
+  already serving. Three steps, in this order:
+  1. **Stop the pipeline.** On GitHub, **Actions → Deploy → ⋯ → Disable
+     workflow** (or `gh workflow disable deploy.yml`). Render's rollback
+     turns off **automatic** deploys, but yours were off already: your
+     workflow deploys through the hook, and the hook still works. Until you
+     disable the workflow, the next push, or a **Re-run** of the bad run,
+     deploys the bad code again.
+  2. **Roll back.** On the service's **Deploys** page, find an earlier
+     deploy that worked and press its **Rollback** button, then confirm. It
+     serves that build again without rebuilding
+     ([Render's rollbacks](https://render.com/docs/rollbacks)). On the free
+     plan a build is kept for 7 days, so an older one can't be rolled back to.
+  3. **Fix, then turn it back on.** Fix the code (or `git revert` the bad
+     commit) and push. Re-enable the workflow (**Enable workflow**, or `gh
+     workflow enable deploy.yml`), then **Run workflow** on `main`: it tests
+     and deploys the fix. The `autoDeployTrigger: "off"` in your Blueprint
+     stays as it is.
 
 ## When you outgrow free
 
@@ -1148,8 +1202,18 @@ uv run uvicorn --app-dir work/llm-deployment app:app --port 8000
 ```
 
 The first command prints the `Added 256 chunks ...` line from *Loading once:
-idempotent*. The second keeps running: use a third terminal for the rest. To
-try `store.py` on its own:
+idempotent*. The second keeps running: use a third terminal for the rest.
+Ask it a question, with one of the keys from `ASSISTANT_API_KEYS` in your
+`work/llm-deployment/.env`:
+
+```bash
+curl -s http://127.0.0.1:8000/ask -H "Authorization: Bearer change-me-too" \
+  -H "Content-Type: application/json" -d '{"question": "How do I undo my last commit?"}'
+```
+
+The service reads its keys when it starts: after you change
+`ASSISTANT_API_KEYS` (Task 3 adds one), stop it with Ctrl+C and start it
+again. To try `store.py` on its own:
 
 ```bash
 uv run python -i work/llm-deployment/store.py
@@ -1239,7 +1303,9 @@ Read a traceback from the bottom up: the last line says **what** went wrong.
 | `... "status": 429` in its logs | Gemini's free-tier limit on requests per minute (or per day). Wait a minute and try again. |
 | `503` from your service | The database didn't answer: the `DATABASE_URL` on Render is wrong, or Neon's hours ran out. |
 | `FAILED: GET /health didn't answer 200 within 180 seconds` | The service didn't wake: read its logs on Render. A first deploy can take longer than a wake-up; run the smoke test again once the dashboard says **Live**. |
-| `Render didn't serve <commit> in time` (the workflow) | The deploy failed or is still building: open it on Render. Or the hook URL is wrong: copy it again into the secret. |
+| `HTTP 403: Resource not accessible by integration` (`gh secret set`) | A Codespace's token can't set secrets. Add them on GitHub: **Settings → Secrets and variables → Actions → New repository secret**. |
+| `Your committed work/llm-deployment/deploy_run.json is from a run against http://127.0.0.1:8000` (the check) | A local run replaced the record. Run `smoke.py` against your `https://...onrender.com` address and commit the file it writes (or `git restore work/llm-deployment/deploy_run.json` if the Render one was the last you committed). |
+| `Render didn't serve <commit> in time` (the workflow) | The deploy failed or is still building: open it on Render. If it's **Live** now, a slow build outlasted the wait: open the run on GitHub and press **Re-run failed jobs**. Or the hook URL is wrong: copy it again into the secret. |
 
 ## Your project
 
@@ -1292,15 +1358,18 @@ a password they make up, and delete it when they finish.
 
    ```bash
    docker build -t course-assistant work/llm-deployment
-   docker images course-assistant
+   docker image inspect course-assistant --format '{{.Size}}'
    docker run --rm course-assistant id
    ```
 
-   `docker images` should show it under 300 MB; `id` should say
+   The size is in bytes and should be under 300000000 (300 MB; `docker
+   images` shows a rounded size in its `SIZE` column, and Docker Desktop may
+   show a larger one that counts layers twice); `id` should say
    `uid=10001(app)`. (On an Apple silicon Mac, add `--platform linux/amd64`
    to the build to try Render's platform; see *Building for linux/amd64*.)
 4. Commit, check, then push. `git status -uall` should list `.env.example`
-   and the others, but **not** `.env`:
+   and the others, but **not** `.env` (you make that one in Task 2; if it's
+   not there yet, there's nothing to leave out):
 
    ```bash
    git status -uall
@@ -1324,8 +1393,12 @@ a password they make up, and delete it when they finish.
 3. In `index.py`, write `index(conn, client, settings)`:
    `store.create_table(conn, settings["embed_dimensions"])`; every chunk of
    `assistant.load_lessons()` (with `assistant.chunk_lesson`); the ids already
-   in the table; `assistant.embed(...)` on the texts of the missing chunks
-   only; `store.add_chunks(...)`; and `return` how many it added.
+   in the table; the texts of the missing chunks only, embedded with
+   `assistant.embed(client, settings["embed_model"], texts,
+   settings["embed_dimensions"])`; `store.add_chunks(...)`; and `return` how
+   many it added. That 4th argument matters: without it Gemini sends 3072
+   numbers per text, not 768, and the table refuses them (see *Why 768
+   numbers*).
 4. Start the database, index with the fake, run the service on your computer
    and ask it something (see *Try your functions*). Run `index.py` twice: the
    second time it adds 0.
@@ -1413,13 +1486,11 @@ a password they make up, and delete it when they finish.
 ### Task 4: A deploy workflow
 
 1. On Render, copy the service's deploy hook (**Settings → Deploy Hook**).
-   Store it, and the key you gave Render, as GitHub secrets (see *Secrets on
-   GitHub*):
-
-   ```bash
-   gh secret set RENDER_DEPLOY_HOOK_URL
-   gh secret set ASSISTANT_API_KEY
-   ```
+   Store it as the GitHub secret `RENDER_DEPLOY_HOOK_URL`, and the key you
+   gave Render as `ASSISTANT_API_KEY`: your repository's **Settings →
+   Secrets and variables → Actions → New repository secret** (see *Secrets
+   on GitHub*; `gh secret set` works on your own computer, not in a
+   Codespace).
 
 2. Write `.github/workflows/deploy.yml` (see *The workflow*), with **your**
    service's address in `SERVICE_URL`.
@@ -1461,6 +1532,13 @@ a password they make up, and delete it when they finish.
 
    That's 1 question: 1 embedding request and 1 model call. If the service was asleep, the first line shows how long it
    took to wake.
+
+   **The record to commit is this one.** Every run that passes replaces
+   `work/llm-deployment/deploy_run.json`, the local runs from *Try your
+   functions* too. Check its first lines before you commit:
+   `"url"` must be your `https://...onrender.com` address, not
+   `http://127.0.0.1:8000`. If it's the local one, run the command above
+   again. (The check refuses a local record, and says so.)
 4. Commit the record **right away** (the check wants it within an hour of
    the run), check, then push:
 

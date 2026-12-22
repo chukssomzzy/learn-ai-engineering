@@ -357,7 +357,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      SERVICE_URL: https://course-assistant-x1y2.onrender.com
+      SERVICE_URL: https://<your service>.onrender.com
     steps:
       - uses: actions/checkout@v7
 
@@ -376,7 +376,7 @@ jobs:
 
       - name: Wait until Render serves this commit
         run: |
-          for attempt in $(seq 30); do
+          for attempt in $(seq 60); do
             version=$(curl -s --max-time 60 "$SERVICE_URL/health" | python3 -c 'import json, sys; print(json.load(sys.stdin).get("version", ""))' 2>/dev/null || true)
             if [ "$version" = "$GITHUB_SHA" ]; then echo "Render serves $version"; exit 0; fi
             echo "Not yet (version: ${version:-no answer}). Trying again in 10 s."
@@ -394,7 +394,11 @@ jobs:
 # Task 6: both smoke tests run the evals too.
 SMOKE_LOCAL = "work/llm-deployment/smoke.py http://127.0.0.1:8000"
 SMOKE_RENDER = 'work/llm-deployment/smoke.py "$SERVICE_URL"'
-DEPLOY_YML_EVALS = (DEPLOY_YML.replace(SMOKE_LOCAL, SMOKE_LOCAL + " --evals")
+# The lesson's workflow says <your service>; the learner's (and the reference's) has a real name.
+EXAMPLE_URL = "https://<your service>.onrender.com"
+DEPLOY_YML_REAL = DEPLOY_YML.replace(EXAMPLE_URL, URL)
+
+DEPLOY_YML_EVALS = (DEPLOY_YML_REAL.replace(SMOKE_LOCAL, SMOKE_LOCAL + " --evals")
                     .replace(SMOKE_RENDER, SMOKE_RENDER + " --evals"))
 
 # ---------------------------------------------------------------------------------------------
@@ -498,7 +502,7 @@ def files(task: int, **changes) -> dict:
     if task >= 3:
         out.update(render=RENDER_YAML, app=build_app())
     if task >= 4:
-        out["workflow"] = DEPLOY_YML
+        out["workflow"] = DEPLOY_YML_REAL
     if task >= 5:
         out["smoke"] = build_smoke(**SMOKE_TASK5)
     if task >= 6:

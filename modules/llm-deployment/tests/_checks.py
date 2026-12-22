@@ -36,6 +36,11 @@ import yaml
 from course.testing import (FriendlyFailure, compose_project, expect, fail, fake_llm, git, git_ok,
                             work_dir, work_root)
 
+# pytest prints each traceback frame's arguments, and os.environ's own frame (a KeyError on
+# os.environ["MISSING"], in a check or in learner code) would show `self = environ({...})`: every
+# variable, a Codespace's GITHUB_TOKEN and the learner's keys included. Never show the values.
+os._Environ.__repr__ = lambda self: f"environ(<{len(self)} variables, values hidden>)"
+
 SLUG = "llm-deployment"
 WORK = f"work/{SLUG}"
 KEY = "course-test-key"
@@ -328,15 +333,22 @@ def check_dockerfile() -> None:
              "versions during the build, so the image isn't what you tested. Write uv sync "
              "--locked --no-dev --no-install-project.", see=STAGES)
     copies = [a for i, a in final if i == "COPY"]
-    from_build = [a for a in copies if a.startswith("--from=") and "astral-sh" not in a]
-    if not any(".venv" in a for a in from_build):
+    def copy_from(args):  # ("build", ["/app/.venv", "/app/.venv"]) for COPY --chown=x --from=build ...
+        words = args.split()
+        flags = [w for w in words if w.startswith("--")]
+        source = next((f.split("=", 1)[1] for f in flags if f.startswith("--from=")), None)
+        return source, [w for w in words if not w.startswith("--")]
+    from_build = [paths for source, paths in map(copy_from, copies)
+                  if source and "astral-sh" not in source]
+    if not any(any(".venv" in p or p.rstrip("/") == "/app" for p in paths[:-1])
+               for paths in from_build):
         fail("The last stage doesn't copy the installed packages from the build stage. Add: "
              "COPY --from=build /app/.venv /app/.venv", see=STAGES)
     if any(i == "RUN" and "uv sync" in a for i, a in final):
         fail("The last stage runs `uv sync` again, so uv and its downloads end up in the image "
              "that runs. Install in the build stage only, then COPY --from=build /app/.venv.",
              see=STAGES)
-    code = " ".join(a for a in copies if not a.startswith("--from="))
+    code = " ".join(a for a in copies if copy_from(a)[0] is None)
     if not code:
         fail("The last stage never copies your code. Add: COPY app.py assistant.py store.py ./",
              see=STAGES)
@@ -429,7 +441,7 @@ def check_dockerignore() -> None:
     patterns = [line.strip().lstrip("/") for line in text.splitlines()
                 if line.strip() and not line.strip().startswith("#")]
     def covers(name: str) -> bool:
-        return any(p.rstrip("/") in (name, f"**/{name}", f"{name}*", f"{name}.*") or
+        return any(p.rstrip("/") in (name, f"**/{name}", f"{name}*") or
                    (p.endswith("*") and name.startswith(p.rstrip("*").lstrip("*/")))
                    for p in patterns if not p.startswith("!"))
     if not covers(".env"):
@@ -506,6 +518,25 @@ def function_source(func) -> str:
         return inspect.getsource(func)
     except (OSError, TypeError):
         return ""
+
+
+def function_code(func) -> str:
+    """The function's code without its docstring and comments: what it runs. (The starter's
+    docstring for search() mentions <=>, which proves nothing.)"""
+    import ast
+    import textwrap
+
+    try:
+        tree = ast.parse(textwrap.dedent(function_source(func)))
+    except SyntaxError:
+        return function_source(func)
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and body
+                and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant)
+                and isinstance(body[0].value.value, str)):
+            node.body = body[1:] or [ast.Pass()]
+    return ast.unparse(tree)
 
 
 def raised_in(exc) -> str | None:
@@ -716,6 +747,20 @@ def check_api_service(api: dict, dockerfile_port: str = "10000") -> None:
         fail("api's environment has no LLM_EMBED_DIMENSIONS. The service must embed questions at "
              "the size the table was made with: add LLM_EMBED_DIMENSIONS: \"768\".",
              see=WHICH_MODEL)
+    if str(env["LLM_EMBED_DIMENSIONS"]).strip() != str(REAL_DIMENSIONS):
+        fail(f"api's LLM_EMBED_DIMENSIONS is {env['LLM_EMBED_DIMENSIONS']}. The container talks "
+             f"to your real provider, so it reads a table index.py --real made, at "
+             f"{REAL_DIMENSIONS} numbers: write LLM_EMBED_DIMENSIONS: \"{REAL_DIMENSIONS}\".",
+             see=WHICH_MODEL)
+    files = api.get("env_file") or []
+    files = [files] if isinstance(files, (str, dict)) else files
+    paths = [str(f.get("path", "")) if isinstance(f, dict) else str(f) for f in files]
+    if not any(p.rstrip("/").endswith("../../.env") for p in paths) and not (
+            env.get("LLM_BASE_URL") and env.get("LLM_API_KEY")):
+        fail("api never gets your real provider's settings, so it can't reach a model: the fake "
+             "on your computer only answers on 127.0.0.1, which inside the container is the "
+             "container. Add env_file: with - path: ../../.env and required: false (the .env "
+             "at the top of the course folder).", see=WHICH_MODEL)
 
 
 def check_compose() -> dict:

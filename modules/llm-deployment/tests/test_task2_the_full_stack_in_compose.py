@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from _checks import (CAST, COMPOSE, DIMENSIONS, IDEMPOTENT, PGVECTOR, READING, TASK2, bge,
                      call_learner, check_compose, checks_conn, close, column_type, corpus_chunks,
-                     fake, first_line, fresh_database, function_source, get_function, load,
-                     settings_env, small_corpus, vector_text)
+                     fake, first_line, fresh_database, function_code, function_source,
+                     get_function, load, settings_env, small_corpus, vector_text)
 
 from course.testing import expect, fail
 
@@ -51,8 +51,10 @@ def explain(err, what):
     m = re.search(r"expected (\d+) dimensions, not (\d+)", text)
     if m:
         fail(f"{what} failed: the table holds vectors of {m.group(1)} numbers, and it was given "
-             f"{m.group(2)}. The size comes from the settings: make the table with "
-             "settings[\"embed_dimensions\"].", see=DIMENSIONS)
+             f"{m.group(2)}. The size comes from the settings, in two places: make the table with "
+             "store.create_table(conn, settings[\"embed_dimensions\"]), and pass "
+             "settings[\"embed_dimensions\"] as assistant.embed()'s 4th argument (embed() asks "
+             "the model for that size only when you pass it).", see=DIMENSIONS)
     fail(f"{what} crashed with {first_line(err)}", see=READING)
 
 
@@ -141,9 +143,9 @@ def test_search():
     """search() ranks the chunks by cosine distance, in SQL, best first"""
     store = load("store.py")
     search = get_function(store, "search", "store.py")
-    source = function_source(search)
-    if "raise NotImplementedError" in source:
+    if "raise NotImplementedError" in function_source(search):
         call_learner("search(conn, vector)", search, None, [0.0])  # explains it isn't written
+    source = function_code(search)
     if "<=>" not in source:
         if "<->" in source:
             fail("search() ranks with <->, the straight-line (Euclidean) distance. Rank with <=>, "
