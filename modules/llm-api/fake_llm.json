@@ -1,0 +1,49 @@
+{
+  "description": "Serving with FastAPI (llm-api): the shared course assistant's fragment (tests/assistant_base/fake_llm.json), plus four rules of this module's own. The undo answer streams slowly enough to watch. The merge-conflict question is slow: 2 seconds before a whole answer (to show how an async def endpoint with a blocking call freezes the server), and a long streamed answer, a word every 0.1 seconds (to stop it halfway). The exception question always fails with a 503, as an overloaded provider does: its message has a request id and a project name, which your API must never pass on to its own clients.",
+  "model": "course-model",
+  "embedding_models": ["course-embed"],
+  "rules": [
+    {"name": "model-down",
+     "when": {"last_user": "How do I catch an exception?"},
+     "reply": {"error": {"status": 503, "message": "The model is overloaded. Please try again later. (request req_7f3a9c, project course-demo-project)"}}},
+
+    {"name": "conflict-stream",
+     "when": {"last_user": "How do I resolve a merge conflict?", "stream": true},
+     "reply": {"text": "Open each file Git lists under Unmerged paths and find the conflict markers [git-conflicts#6]. For each conflict, keep one side, keep both, or write something new, then delete the marker lines [git-conflicts#6]. Save the file, check it has no markers left, and mark it as solved with git add [git-conflicts#25]. When every file is solved, finish the merge with git commit. If it all goes wrong, git merge --abort takes you back to where you started, with no merge and no markers [git-conflicts#25].",
+               "chunk_delay": 0.1, "usage": {"prompt_tokens": 1240, "completion_tokens": 104}}},
+    {"name": "conflict-slow",
+     "when": {"last_user": "How do I resolve a merge conflict?"},
+     "reply": {"text": "Edit each file until it says what you want, delete the marker lines, then mark it as solved with git add [git-conflicts#6]. git merge --abort backs out of the whole merge [git-conflicts#25].",
+               "delay": 2, "usage": {"prompt_tokens": 1240, "completion_tokens": 44}}},
+
+    {"name": "undo-stream",
+     "when": {"last_user": "How do I undo my last commit?", "any_message": "Undo the last commit but keep its changes staged", "stream": true},
+     "reply": {"text": "Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes staged [git-undo#8]. If you've already pushed it, use `git revert <hash>` instead, which adds a new commit that reverses it [git-undo#8, git-undo#9].",
+               "chunk_delay": 0.03, "usage": {"prompt_tokens": 1180, "completion_tokens": 62}}},
+
+    {"name": "undo-grounded",
+     "when": {"last_user": "How do I undo my last commit?", "any_message": "Undo the last commit but keep its changes staged"},
+     "reply": {"text": "Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes staged [git-undo#8]. If you've already pushed it, use `git revert <hash>` instead, which adds a new commit that reverses it [git-undo#8, git-undo#9].",
+               "usage": {"prompt_tokens": 1180, "completion_tokens": 62}}},
+    {"name": "undo-memory",
+     "when": {"last_user": "How do I undo my last commit?"},
+     "reply": {"text": "Run `git reset --soft HEAD~1` to undo the last commit and keep your changes."}},
+
+    {"name": "keyerror-grounded",
+     "when": {"last_user": "What does a KeyError mean?", "any_message": "That key isn't in the dictionary"},
+     "reply": {"text": "A KeyError means the key isn't in the dictionary, like `{\"a\": 1}[\"b\"]` [python-errors#6]. To avoid it, check with `in` first, or use `.get()` [python-errors#5].",
+               "usage": {"prompt_tokens": 1105, "completion_tokens": 48}}},
+    {"name": "keyerror-memory",
+     "when": {"last_user": "What does a KeyError mean?"},
+     "reply": {"text": "A KeyError is raised when you look up a key that isn't in a dictionary."}},
+
+    {"name": "one-test-grounded",
+     "when": {"last_user": "How do I run one test file with pytest?", "any_message": "To run a single file, name it"},
+     "reply": {"text": "Name the file after pytest: `uv run pytest work/python-testing/test_grades.py`. Add `-v` to see each test's name with PASSED or FAILED [python-testing#7].",
+               "usage": {"prompt_tokens": 987, "completion_tokens": 41}}},
+    {"name": "one-test-memory",
+     "when": {"last_user": "How do I run one test file with pytest?"},
+     "reply": {"text": "Run `pytest path/to/test_file.py`."}}
+  ],
+  "default": {"text": "I'm the course's fake model. I only know the questions in the lesson, like \"How do I undo my last commit?\"."}
+}

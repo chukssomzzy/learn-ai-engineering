@@ -332,3 +332,13 @@ optional = true
 needs_models = ["whisper-tiny", "kitten-tts"]
 check_timeout = 300
 live = "uv run python work/llm-multimodal/assistant.py"
+
+[[module]]
+slug = "llm-api"
+title = "Serving with FastAPI"
+track = "LLM application engineering"
+requires = ["llm-safety"]
+needs_models = true
+live_needs = ["LLM_EMBED_MODEL"]
+check_timeout = 300
+live = "uv run python work/llm-api/live.py"
