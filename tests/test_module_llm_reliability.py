@@ -473,6 +473,14 @@ def test_lesson_fixes_from_the_evaluation():
     assert "Docker" in ollama
 
 
+def test_hints_and_starter_name_the_dropped_connection():
+    """Task 5's hint and the stub's docstring say what the dropped-connection check wants."""
+    hints = (MODULE / "hints.md").read_text()
+    task5 = hints[hints.index("## Task 5"):hints.index("## Task 6")]
+    assert "except httpx.TransportError as err:" in task5
+    assert "httpx.TransportError" in sol.STUBS["stream_chat"]
+
+
 def test_main_runs_every_command_on_the_fake(tmp_path):
     """reliable.py's commands, as the lesson runs them, against a fake model."""
     folder = tmp_path / "work" / SLUG
@@ -657,6 +665,11 @@ MISTAKES = {
                           "statuses", ["Never retry them"]),
     "statuses_missing_408": (1, dict(T1, RETRY_STATUSES="RETRY_STATUSES = {429, 500, 502, 503, 504}\n"),
                              "statuses", ["missing 408"]),
+    "statuses_missing_links_the_table": (1, dict(T1, RETRY_STATUSES="RETRY_STATUSES = {429, 500, 502, 503, 504}\n"),
+                                         "statuses", ["own trouble). (see lesson.md#how-model-apis-fail)"]),
+    "statuses_extra_links_the_table": (1, dict(T1, RETRY_STATUSES="RETRY_STATUSES = {408, 409, 429, 500, 502, 503, 504}\n"),
+                                       "statuses", ["also has 409. Keep to 408, 429, 500, 502, 503 and 504. "
+                                                    "(see lesson.md#how-model-apis-fail)"]),
     "statuses_strings": (1, dict(T1, RETRY_STATUSES='RETRY_STATUSES = {"408", "429", "500", "502", "503", "504"}\n'),
                          "statuses", ["write 429, not \"429\""]),
     "retry_after_text": (1, dict(T1, retry_after_seconds="def retry_after_seconds(value, now=None):\n    return value or None\n\n\n"),
