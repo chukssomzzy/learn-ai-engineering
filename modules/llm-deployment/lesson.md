@@ -187,15 +187,16 @@ LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_API_KEY=<your Gemini key>
 LLM_MODEL=gemini-3.5-flash-lite
 LLM_EMBED_MODEL=gemini-embedding-001
-ASSISTANT_MIN_SCORE=<Gemini's threshold>
+ASSISTANT_MIN_SCORE=0.65
 ```
 
 `ASSISTANT_MIN_SCORE` is the lowest similarity at which the assistant still
 answers; below it, it says "I don't know" without asking the model. Each
 embedding model scores differently, so Gemini's isn't the fake's 0.70: use
-the value you found for Gemini in the earlier production modules. If you
-have none yet, leave the line out (the assistant then uses 0.70), and let
-Task 6's evals tell you whether it answers when it should. It never goes in a
+0.65, Gemini's threshold at 768 dimensions, measured on this course's
+lessons (questions they answer scored 0.654 to 0.762, others mostly under
+0.65). It's a starting point: Task 6's evals tell you whether it answers
+when it should. It never goes in a
 module's `.env.example`.
 
 **Neither `.env` is ever committed.** The `.gitignore` at the top of the
