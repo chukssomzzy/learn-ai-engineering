@@ -334,6 +334,15 @@ check_timeout = 300
 live = "uv run python work/llm-multimodal/assistant.py"
 
 [[module]]
+slug = "llm-observability"
+title = "Observability and tracing"
+track = "LLM application engineering"
+requires = ["llm-finetune"]
+needs_models = true
+check_timeout = 300
+live = "uv run python work/llm-observability/observe.py --live"
+
+[[module]]
 slug = "llm-reliability"
 title = "Reliability, latency and cost"
 track = "LLM application engineering"
