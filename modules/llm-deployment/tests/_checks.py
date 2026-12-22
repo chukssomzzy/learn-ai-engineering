@@ -36,11 +36,6 @@ import yaml
 from course.testing import (FriendlyFailure, compose_project, expect, fail, fake_llm, git, git_ok,
                             work_dir, work_root)
 
-# pytest prints each traceback frame's arguments, and os.environ's own frame (a KeyError on
-# os.environ["MISSING"], in a check or in learner code) would show `self = environ({...})`: every
-# variable, a Codespace's GITHUB_TOKEN and the learner's keys included. Never show the values.
-os._Environ.__repr__ = lambda self: f"environ(<{len(self)} variables, values hidden>)"
-
 SLUG = "llm-deployment"
 WORK = f"work/{SLUG}"
 KEY = "course-test-key"

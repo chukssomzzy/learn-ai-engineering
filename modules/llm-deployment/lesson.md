@@ -117,10 +117,8 @@ because it keeps running until you stop it.
 
 3. Leave it running, and go back to your **first** terminal.
 
-Its log shows a line for each request. A `GET /v1/models` answered with
-`401` that you didn't send comes from another program on your computer
-trying that port without a key (the fake answers anyone who asks). The
-assistant never sends one, and it does no harm.
+Its log shows a line for each request. If you see `GET /v1/models` lines
+you didn't send, they're harmless: the assistant never sends that request.
 
 If it says `Port 8100 is already in use`, a fake model is already running in
 another terminal, maybe one from an earlier module. The message says which
@@ -710,9 +708,9 @@ after that waits for it to wake, usually under a second
 
 Neon's free plan, from its [plans page](https://neon.com/docs/introduction/plans)
 (December 2026): no card, 100 projects, **1 GB** of storage per project, 100
-**compute-unit hours** per project a month (a compute unit, CU, is about 1
-CPU and 4 GB of memory; the smallest compute, 0.25 CU, awake for an hour
-uses 0.25 CU-hours), 5 GB of data out, and
+**compute-unit hours** per project a month (a compute unit, CU, is about 4 GB
+of memory with its share of CPU; the smallest compute, 0.25 CU, awake for an
+hour uses 0.25 CU-hours, so 100 keep it awake for 400 hours), 5 GB of data out, and
 scale-to-zero after 5 minutes, which can't be turned off. When the hours run
 out, the compute stops until next month, and connections fail with
 `SQLSTATE 53000`. Your table is under 2 MB.
@@ -1363,8 +1361,7 @@ a password they make up, and delete it when they finish.
    ```
 
    The size is in bytes and should be under 300000000 (300 MB; `docker
-   images` shows a rounded size in its `SIZE` column, and Docker Desktop may
-   show a larger one that counts layers twice); `id` should say
+   images` shows a rounded size in its `SIZE` column); `id` should say
    `uid=10001(app)`. (On an Apple silicon Mac, add `--platform linux/amd64`
    to the build to try Render's platform; see *Building for linux/amd64*.)
 4. Commit, check, then push. `git status -uall` should list `.env.example`

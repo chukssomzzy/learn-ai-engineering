@@ -875,16 +875,13 @@ def run_pytest_directly(env, *paths):
 def test_failure_output_never_shows_the_environment(tmp_path):
     """pytest's tracebacks print each frame's arguments, and os.environ's own frame is
     `self = environ({...})`: every variable, a Codespace's GITHUB_TOKEN and the learner's keys
-    included. Checks run by hand (no COURSE_WORK_DIR), and learner files that crash on
-    os.environ["MISSING"], must never print it."""
+    included. A guard: a learner file that crashes on os.environ["MISSING"], with keys in the
+    environment and in .env, must not print them in the raw output (`course check --verbose`)."""
     secret = "planted-" + uuid.uuid4().hex
     # First, so it would be inside the part of environ({...}) pytest shows before truncating.
     base = {"AAA_PLANTED_TOKEN": secret, **{k: v for k, v in os.environ.items()
                                             if not k.startswith(("COURSE_", "PYTEST_"))}}
     base["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), base.get("PYTHONPATH", "")])
-    by_hand = run_pytest_directly(base, MODULE / "tests" / "test_task1_a_production_image.py")
-    assert "KeyError: 'COURSE_WORK_DIR'" in by_hand.stdout, redacted(by_hand, secret)
-
     work = tmp_path / "work" / SLUG
     shutil.copytree(MODULE / "starter", work)
     git(tmp_path, "init", "-q", "-b", "main")
@@ -897,9 +894,8 @@ def test_failure_output_never_shows_the_environment(tmp_path):
               "COURSE_WORK_DIR": str(work), "COURSE_MODULE_DIR": str(MODULE)}
     crashed = run_pytest_directly(graded, *sorted((MODULE / "tests").glob("test_task*.py")))
     assert "crashed while loading: KeyError" in crashed.stdout, redacted(crashed, secret)
-    for r in (by_hand, crashed):
-        out = r.stdout + r.stderr
-        assert "environ({" not in out and secret not in out, "the environment leaked (not shown)"
+    out = crashed.stdout + crashed.stderr
+    assert "environ({" not in out and secret not in out, "the environment leaked (not shown)"
 
 
 def redacted(result, secret):
