@@ -607,7 +607,16 @@ def test_lesson_and_quiz_facts_from_the_evaluation():
                   "only on the chat span: the embedding's cost is left out",
                   "smollm2:360m-instruct-q4_K_M", "OTEL_EXPORTER_OTLP_TIMEOUT"):
         assert fixed in flat, fixed
+    # Gemini's quota counts every embedded text (the real-model run of 2026-12-22)
+    assert "13 requests the first time" not in flat and "within any free tier's limits" not in flat
+    assert "that's 256 of its 100 a minute and 1,000 a day" in flat
+    assert "For Gemini, that's these six:" in flat
+    gemini = LESSON[LESSON.index("For Gemini, that's these six:"):]
+    gemini = gemini[gemini.index("```\n") + 4:]
+    assert len(gemini[:gemini.index("```")].strip().splitlines()) == 6
+    assert flat.count("If the message says **per day**") + flat.count('If the message says "per day"') == 2
     hints = " ".join((MODULE / "hints.md").read_text().split())
+    assert "LLM_EMBED_DIMENSIONS=768" in hints and 'If the message says "per day"' in hints
     assert "httpx.ReadTimeout on Ollama" in hints and "ASSISTANT_EMBED_BATCH=10" in hints
     assert "LLM_TIMEOUT=600" in hints and "nothing is saved" not in hints
     assert "git restore work/llm-observability/traces.jsonl" in hints

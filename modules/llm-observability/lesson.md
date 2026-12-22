@@ -842,9 +842,13 @@ A few things differ from the fake:
 
 - **The first run embeds the whole course.** The index is about 200 chunks of
   lessons (256, to be exact), sent in 3 embedding requests (100, 100 and 56).
-  The vectors are kept in `.cache/assistant/` in the course folder, one file
-  per embedding model, so later runs (and other modules with the same model)
-  embed only the questions.
+  Gemini's free tier counts each **text**, not each request: that's 256 of
+  its 100 a minute and 1,000 a day. So the first index on Gemini takes two or
+  three minutes, with 429s that the assistant waits out by itself (`(embeddings:
+  429, trying again in 30 s)`). The vectors are kept in `.cache/assistant/` in
+  the course folder, one file per embedding model and size, shared by every
+  module, so you pay the 256 once: later runs (and other modules with the same
+  model and `LLM_EMBED_DIMENSIONS`) embed only the questions.
 - **Scores differ.** Each embedding model scores similarity on its own scale.
   The assistant says "I don't know" when the best chunk scores under
   `ASSISTANT_MIN_SCORE`, 0.70 unless you set it, which is right for the fake's
@@ -955,7 +959,7 @@ after it. These are the ones you'll meet:
 | `httpx.ReadTimeout: timed out` | No answer within the assistant's 60 seconds (`LLM_TIMEOUT`). With Ollama on a CPU it's usually embedding the lessons, 100 chunks a request, which can take minutes per request: add `ASSISTANT_EMBED_BATCH=10` to the `.env` at the top of the course folder and run it again, which carries on where it stopped (see Task 6's Ollama steps). If it's a chat call, add `LLM_TIMEOUT=600` there. |
 | `AssistantError: the model API answered 401: ...` | No key, or a wrong one: check `LLM_API_KEY` in the `.env` your run uses. |
 | `AssistantError: the model API answered 402: ...` | The key's project has billing turned on but no credit. Make a key in a new project, on the free tier. |
-| `AssistantError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and `ask_patiently()` already waited and tried again. Wait a minute (or until tomorrow, for a daily limit), then run it again. |
+| `AssistantError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and `ask_patiently()` already waited and tried again. Wait a minute, then run it again. If the message says "per day", it's the daily limit (on Gemini, 1,000 embedded texts): run it again tomorrow, and it carries on from the cache, since the vectors made so far are saved. |
 | `AssistantError: the model API answered 404: ...` | The model's name is wrong, or the model is gone: see *Real models* for how to list the names. |
 
 A warning about `HF_TOKEN` or unauthenticated requests when the fake model
@@ -1323,9 +1327,11 @@ and the same tokens.
 
 It runs `uv run python work/llm-observability/observe.py --live`: the first
 five `QUESTIONS`, so **5 chat requests** and **5 embedding requests**, plus, the
-first time you use an embedding model, **3 requests** that embed the lessons
-(see *Real models*). That's 13 requests the first time and 10 after: within any
-free tier's limits.
+first time you use an embedding model, the 256 lesson chunks (see *Real
+models*). On Gemini, which counts each embedded text, that's 256 the first
+time, which means two or three minutes of 429s the assistant waits out, then
+one per question: 5 embeddings and 5 chat requests a run after that, well
+within the free tier. With Ollama there's no limit to count.
 
 1. **Get a free key.** Pick one:
    - **Google Gemini** (the default): go to
@@ -1357,8 +1363,8 @@ free tier's limits.
    (The line number may differ.) If it prints nothing, put the line `.env`
    back in the `.gitignore` at the top of the course folder, and run it again.
    Now open the new `.env` in the editor and replace its four `LLM_` lines
-   with your provider's, with your own key in place of `paste-your-key-here`.
-   For Gemini:
+   with your provider's lines, all of them, with your own key in place of
+   `paste-your-key-here`. For Gemini, that's these six:
 
    ```
    LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
@@ -1408,8 +1414,9 @@ free tier's limits.
    again before you commit.
 
 If the run stops with 429 even after `ask_patiently()`'s retries, the free
-tier's limit was hit: wait a minute (or until tomorrow, for a daily limit) and
-run it again. 401 or 403 means the key is wrong. Any other status: read the
+tier's limit was hit: wait a minute and run it again. If the message says
+**per day**, it's the daily limit: run it again tomorrow. The vectors made so
+far are saved, so the next run carries on from the cache. 401 or 403 means the key is wrong. Any other status: read the
 message the provider sent, which the run prints.
 
 **No key? Run the models with Ollama.** Ollama runs small open models, with an

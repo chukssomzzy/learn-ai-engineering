@@ -566,6 +566,18 @@ def test_status_hints_cover_400_and_502():
     assert "free tier" in live._status_hint([402])
 
 
+def test_a_daily_429_says_tomorrow_and_a_minute_one_says_wait():
+    """Gemini's 429 for its daily embedding quota reads "...per day limit exceeded on Free
+    Tier...": waiting a minute can't help, so the hint must say so (seen 2026-12-22)."""
+    daily = [{"status": 429, "reply_preview": "error: You exceeded your current quota ... "
+              "Embed content requests per day limit exceeded on Free Tier. Please retry in 18h34m"}]
+    minute = [{"status": 429, "reply_preview": "error: ... requests per minute limit exceeded"}]
+    assert "tomorrow" in live._status_hint([429], daily) and "DAILY" in live._status_hint([429], daily)
+    assert "Wait a minute" in live._status_hint([429], minute)
+    assert "DAILY" not in live._status_hint([429], minute) and "DAILY" not in live._status_hint([429])
+    assert live.PREVIEW >= 600  # Gemini's message names the limit after its first 300 characters
+
+
 def test_a_trailing_slash_in_the_base_url_still_reaches_the_provider(tmp_path, provider):
     repo = make_repo(tmp_path)
     write_env(repo, provider.base_url + "/")
