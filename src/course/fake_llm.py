@@ -1516,6 +1516,8 @@ class FakeLLMServer(ThreadingHTTPServer):
         "bytes"}]), status.
     """
 
+    request_queue_size = 64  # the default, 5, resets a burst of new connections (a benchmark's)
+
     daemon_threads = True
     allow_reuse_address = True
 

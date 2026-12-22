@@ -1853,8 +1853,9 @@ Compressed size is the sum of the platform manifest's layers.
 
 - Phoenix's OTLP/HTTP and UI share port 6006; gRPC is 4317.
 - llama.cpp's image listens on 8080: its config sets `LLAMA_ARG_HOST=0.0.0.0` and
-  `LLAMA_ARG_PORT=8080` (entrypoint `/app/llama-server`, no `HEALTHCHECK`; read from the
-  manifest's config), while the binary's own default port is now 9931. `course live` accepts
+  `LLAMA_ARG_PORT=8080` (entrypoint `/app/llama-server`; read from the manifest's config). The
+  image does have a `HEALTHCHECK` (curl on `/health`): `docker compose ps` shows "(healthy)"
+  (seen by module 49's builder, 2026-12-22), while the binary's own default port is now 9931. `course live` accepts
   `LLM_BASE_URL=http://localhost:8080/v1` (tested). `--parallel N` (`-np`) sets the slots.
 - **The GGUF** module 49 serves: `bartowski/SmolLM2-360M-Instruct-GGUF`, file
   `SmolLM2-360M-Instruct-Q4_K_M.gguf`, 270,590,880 bytes, SHA-256
