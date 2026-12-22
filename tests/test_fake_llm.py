@@ -1580,3 +1580,10 @@ def test_llama_cpp_script_mistakes_are_named(script, words):
     with pytest.raises(fl.ScriptError) as caught:
         fl.load_script({"default": {"text": "x"}, **script})
     assert words in str(caught.value)
+
+
+def test_a_burst_of_new_connections_isnt_reset():
+    """Eight clients connecting at once overflowed the default listen backlog of 5 on a Mac
+    (module 49's benchmark, 15 resets in 60 rounds), so the server asks for more."""
+    from course import fake_llm
+    assert fake_llm.FakeLLMServer.request_queue_size >= 64

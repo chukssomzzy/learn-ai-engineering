@@ -1,0 +1,55 @@
+{
+ "description": "Serve an open model: module llm-model-serving. The fake answers like llama.cpp's own server (llama-server) started with --parallel 4 and --ctx-size 8192: GET /health says 503 'Loading model' twice, then ok; GET /props describes 4 slots of 2048 tokens; every chat reply carries llama.cpp's timings, and at most 4 requests generate at once. The replies' texts and token counts are SmolLM2-360M-Instruct's real ones (Q4_K_M, temperature 0), recorded from ghcr.io/ggml-org/llama.cpp:server-v1.2.0 on 2026-12-22; the times are the fake's own, far shorter. Never list a real model in \"model\" or \"models\": a live run would count as fake.",
+ "server": "llama.cpp",
+ "slots": 4,
+ "model": "course-llama",
+ "model_path": "/models/SmolLM2-360M-Instruct-Q4_K_M.gguf",
+ "ctx_size": 8192,
+ "loading": 2,
+ "rules": [
+  {
+   "name": "benchmark",
+   "when": {
+    "last_user": "Now write a short summary of these notes"
+   },
+   "reply": {
+    "text": "In a beginner's programming course, a commit is like a snapshot of your project at a specific moment. It's a way to remember what you did and why. A branch is a name that points to a specific commit. When you commit on a branch, it moves forward to the new commit. Merging is like",
+    "model": "course-llama",
+    "finish_reason": "length",
+    "usage": {
+     "prompt_tokens": 217,
+     "completion_tokens": 64
+    },
+    "delay": 0.06,
+    "chunk_delay": 0.004
+   }
+  },
+  {
+   "name": "git-branch",
+   "when": {
+    "last_user": "What is a Git branch"
+   },
+   "reply": {
+    "text": "A Git branch is a way to break up a large project into smaller, more manageable parts. It's like creating a new folder or workspace for each feature or task you want to work on. When you create a new branch, you can start working on a new feature without affecting the main project.\n\nThink of it like a tree with branches. You can have multiple branches that are all connected to the main tree, but each branch has its own unique characteristics. This allows you to work on different features or tasks independently, without affecting the main project.\n\nFor example, let's say you're working on a project to build a website. You might create a new branch for the frontend, another for the backend, and another for the database. Each of these branches would have its own set of files, configurations, and dependencies, but they would all be connected to the main project.\n\nWhen you're done with a feature, you can switch to a new branch, and",
+    "model": "course-llama",
+    "finish_reason": "length",
+    "usage": {
+     "prompt_tokens": 36,
+     "completion_tokens": 200
+    },
+    "delay": 0.02,
+    "chunk_delay": 0.002
+   }
+  }
+ ],
+ "default": {
+  "text": "I'm the course's fake model for llm-model-serving, answering like llama.cpp's server. I only know the lesson's prompts: try \"What is a Git branch?\".",
+  "model": "course-llama",
+  "usage": {
+   "prompt_tokens": 30,
+   "completion_tokens": 33
+  },
+  "delay": 0.02,
+  "chunk_delay": 0.002
+ }
+}

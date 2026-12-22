@@ -1,0 +1,110 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Why does the lesson's compose.yaml download the model with `--model-url` and an address
+    holding `/resolve/7be6f65.../`, and not with `-hf bartowski/SmolLM2-360M-Instruct-GGUF:Q4_K_M`?
+  options:
+    a: '`-hf` only works with models that have an account and a token on the Hub'
+    b: '`-hf` can''t name a revision, so it gets whatever the repo holds today; the address pins
+      one commit'
+    c: '`--model-url` downloads the file faster, because it skips the Hub''s own checks'
+    d: '`-hf` downloads every quantisation in the repo, about 2 GB, not only the Q4_K_M file'
+  see: lesson.md#llamacpp-and-gguf
+  salt: 7043eba7
+  answers:
+  - 79b94169fd1f8ca415733faefeda8d458932570b79dc67765201c05fb80c27d3
+- id: q2
+  type: token
+  prompt: 'llama.cpp''s server is started with `--parallel 4 --ctx-size 8192`. How many tokens of
+    context does each slot get, for its prompt and its reply? Answer with a number.'
+  see: lesson.md#llamacpp-in-a-container
+  salt: 8375be88
+  answers:
+  - 1660960521231c68c9e1fb702f1f5b9b7000ee0eb72018688bc6552a0803ac8a
+  - 17034ec04b5ac8ff9c0796972c653b960943f1f70c05b78f79398091712c38ae
+  - 4c7f88862805ba53828d501c10628c27b23ffad94060873b79343dee8cfdb8c4
+  - 7df44fe7e2e6fb1bd65d6aa2d80711ab840ce6e80b82b830a73726175853678e
+  - a34040e9f026725505ac9e6066c45adec7ab7e4883691c20c5cdda7993918472
+  - ca7c95123c7e999baccc84da59e690b596b519ad644932253027ebdc336c1c6d
+  - de42235f871ca1e427fe4f04d61a08e80ee123e41e7a87cc4fada0d57ae3e87b
+- id: q3
+  type: choice
+  prompt: Your server has 4 slots, and 8 requests of the same size arrive at the same moment. What
+    happens?
+  options:
+    a: 4 are worked on at once; the other 4 wait in a queue, and each takes a slot as one frees
+    b: All 8 are worked on at once, each with half a slot's context, so nothing waits
+    c: The server answers the last 4 with 503 "Loading model", and the client must send them
+      again
+    d: The server works on them one at a time, in the order they came, and the slots are unused
+  see: lesson.md#slots-and-continuous-batching
+  salt: 29d6f91b
+  answers:
+  - 993f9afd4b1c4759f6f84eb42563931b5fb23261817743fbfef99b8d3fb397ce
+- id: q4
+  type: choice
+  prompt: 'Why does every benchmark request send `"cache_prompt": false`?'
+  options:
+    a: Without it, llama.cpp refuses requests that arrive at the same moment as another
+    b: It makes every reply exactly `max_tokens` tokens long, so their speeds compare
+    c: Gemini refuses any request without it, so the same code works on both
+    d: Otherwise the server reuses the prompt it has already read, and the benchmark measures its
+      cache, not the prefill
+  see: lesson.md#a-fair-benchmark
+  salt: 2d7c9015
+  answers:
+  - fccf1dec6e14de30b977e42de0bd607d622aefe9b546a62f84982b304410113d
+- id: q5
+  type: choice
+  prompt: 'run_batch() sent 4 requests at once. Each wrote 64 tokens; they took 1.6, 2.4, 3.0 and
+    3.2 seconds, and the whole batch 3.2 seconds. What is its throughput?'
+  options:
+    a: About 25 tokens a second (64 tokens over the mean latency, 2.55 seconds)
+    b: 20 tokens a second (64 tokens over the batch's 3.2 seconds, as for one request)
+    c: 80 tokens a second (all 256 tokens over the batch's 3.2 seconds)
+    d: About 108 tokens a second (each request's own speed, 64 over its seconds, added up)
+  see: lesson.md#throughput-and-latency
+  salt: ed56a91f
+  answers:
+  - 882041a2eb43ab3519a7ef1a36a5f8eb57b0bcf3afd20cc9fcb4574c569df979
+- id: q6
+  type: multi
+  prompt: 'Which of these are true about prefill and decode? Give every letter that is true, like
+    `a, c`.'
+  options:
+    a: In prefill, all the prompt's tokens are known, so they go through the model together
+    b: In decode, one request's next 10 tokens are worked out together in one pass
+    c: llama.cpp reports the decode speed as `prompt_per_second` in the reply's `timings`
+    d: Each decoded token reads every weight once, so memory bandwidth sets most of its speed
+  see: lesson.md#prefill-and-decode
+  salt: f3d8e10d
+  answers:
+  - fe986f1d9b60ff9b399dd6e5d5f93d91d3cb1f00ebde8475d3bb0cb6b6e811df
+- id: q7
+  type: choice
+  prompt: 'A benchmark measured 10, 19, 30 and 31 tokens a second for 1, 2, 4 and 8 requests at once.
+    With KNEE_GAIN 1.25, what does find_knee() give back?'
+  options:
+    a: 4, because going from 4 to 8 is the first doubling that adds less than 25%
+    b: 1, because 2 at once didn't make exactly twice the throughput of 1
+    c: 8, because 8 at once made the most tokens a second of all four rows
+    d: 2, because 2 to 4 added less than twice the throughput, the slots' number
+  see: lesson.md#finding-the-knee
+  salt: 7f29c724
+  answers:
+  - 7f31863524f92014cbab27bf88b57e0c7a5f0a09b6dd3320d57a17d0e900fa97
+- id: q8
+  type: choice
+  prompt: A T4 at $0.35 an hour, writing 1,871 tokens a second, works out at about $0.05 per million
+    tokens. Why is that figure too good to plan with?
+  options:
+    a: Google charges per token for GPUs too, on top of the hourly price
+    b: It assumes the GPU is busy with 32 requests every second of the hour, and you pay for
+      the idle hours too
+    c: vLLM only reaches that speed with bfloat16, which the T4 doesn't have
+    d: The tokens a second fall by half after the first hour, as the GPU's memory fills
+  see: lesson.md#self-hosting-or-an-api-the-arithmetic
+  salt: 2763b9c0
+  answers:
+  - c9f23e1a2c876114997d7a637e6a34e0b9b1f1c74c544bb7290e0f98f571be62
