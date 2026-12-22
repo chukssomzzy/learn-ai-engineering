@@ -382,6 +382,9 @@ def test_lesson_examples(given, checks, tmp_path):
                         env["client"] = client
                         continue
                     if code.startswith("index = build_index("):
+                        # The real one embeds or reads the cache: the counts vary, the line doesn't.
+                        print(f"Indexed {len(index['chunks'])} chunks: 0 embedded, "
+                              f"{len(index['chunks'])} from the cache.", file=sys.stderr)
                         continue
                     try:
                         value = eval(compile(code, "<lesson>", "eval"), env)  # noqa: S307 - our lesson
@@ -417,8 +420,10 @@ def test_fake_llm_banner_in_the_lesson():
 
 
 def test_lesson_shows_the_reference_files():
-    assert sol.GITIGNORE in LESSON
-    assert sol.BUDGET_TEST in LESSON
+    """Word for word, inside the numbered step that gives each one."""
+    import textwrap
+    assert textwrap.indent(sol.GITIGNORE, "   ") in LESSON
+    assert textwrap.indent(sol.BUDGET_TEST, "   ") in LESSON
 
 
 def test_main_runs_every_command_on_the_fake(tmp_path):
@@ -527,8 +532,7 @@ def test_unwritten_starter_is_explained(learner):
 
 def test_reference_solution_passes_every_task(learner):
     start(learner, SLUG)
-    sol.solve(learner)
-    commit_all(learner, "work")
+    sol.solve(learner)  # it commits its own work, live run included
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "✗" not in r.stdout, r.stdout
@@ -538,8 +542,7 @@ def test_reference_solution_passes_every_task(learner):
 
 def test_optional_task_does_not_block_completion(learner):
     start(learner, SLUG)
-    sol.solve_required(learner)
-    commit_all(learner, "work")
+    sol.solve_required(learner)  # it commits its own work, live run included
     r = check(learner)
     assert r.returncode == 0, r.stdout
     assert "6/6 tasks done" in r.stdout, r.stdout
