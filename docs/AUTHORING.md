@@ -1492,7 +1492,7 @@ service has 512 MB of RAM and 0.1 CPU).
 | `connect(settings)` | One `httpx.Client` with the base URL, `Authorization: Bearer <key>` and `settings.get("timeout", TIMEOUT)` seconds of timeout (`.get`, because checks build settings by hand). `course live`'s recording proxy waits up to 900 s, above any sensible `LLM_TIMEOUT`. httpx joins a base URL with or without a trailing `/` and `"/chat/completions"` cleanly (tested). |
 | `load_lessons(path=None)` | `data/course-lessons.jsonl` from the course root, or `ASSISTANT_CORPUS`. Module 50's image carries no corpus: its chunks live in Postgres, indexed once by the learner's `index.py`, so the service never calls `load_lessons`. |
 | `chunk_lesson(lesson)` | Module 33's chunker, unchanged. |
-| `embed(client, model, texts, dimensions=None)` | `POST /embeddings` in batches of `embed_batch()`: `EMBED_BATCH` = 100 (Gemini refuses 101 or more), or `ASSISTANT_EMBED_BATCH` (10 suits a CPU Ollama, so each request ends within the timeout), vectors in input order (sorted by `index`). `dimensions` is sent only when set. A 429 is the one retry in the base: `Retry-After` in seconds (at most 60), else 10 s then 20 s, up to 3 tries, embeddings only, commented as "the minimum to get the index through a free tier". Any other non-2xx raises `AssistantError(status, message)` with the provider's own message. Embedding `usage` is never read (Gemini sends none). |
+| `embed(client, model, texts, dimensions=None)` | `POST /embeddings` in batches of `embed_batch()`: `EMBED_BATCH` = 100 (Gemini refuses 101 or more), or `ASSISTANT_EMBED_BATCH` (10 suits a CPU Ollama, so each request ends within the timeout), vectors in input order (sorted by `index`). `dimensions` is sent only when set. A 429 is the one retry in the base: `Retry-After` in seconds (at most 60), else 30 s then 60 s (Gemini sends no `Retry-After`, and its free tier allows 100 embedded texts a minute, counting each text as a request), up to 3 tries, embeddings only, commented as "the minimum to get the index through a free tier". Any other non-2xx raises `AssistantError(status, message)` with the provider's own message. Embedding `usage` is never read (Gemini sends none). |
 | `build_index(client, settings)` | Chunks and embeds every lesson, and keeps the vectors in `<course root>/.cache/assistant/<model>[-<dimensions>].json` (git ignores `.cache/`; `ASSISTANT_CACHE` moves it), keyed on the SHA-256 of each chunk's text. The cache is saved after every batch, so a run that stops halfway (a timeout) carries on where it stopped. Prints "Indexed 256 chunks: N embedded, M from the cache." to stderr; returns `{"chunks", "vectors", "embedded", "cached"}`. A cache it can't write is a warning, not an error. |
 | `search(index, query_vector, k=4)` | True cosine (every vector normalised: Gemini's shortened vectors aren't), best first, as `(score, chunk)` pairs. Pure Python: about 256 × 768 multiplications a question. |
 | `chat(client, model, messages)` | ONE `POST /chat/completions`, the parsed JSON. `AssistantError` with the status and the provider's message on a non-2xx. **No retries, no streaming, no cache**: modules 46 and 48 add those. |
@@ -1544,8 +1544,19 @@ provider serves them (Gemini's `gemini-embedding-001`, or Ollama's `nomic-embed-
   - bge on the fake, measured through the assistant (2026-12-20): on-topic top scores 0.76 to
     0.83 (12 questions), off-topic 0.45 to 0.63 (8 questions), so module 33's **0.70** holds
     with a margin of at least 0.06 on each side. It's `MIN_SCORE` in the code.
-  - Gemini (`gemini-embedding-001`): **TODO(owner): measure in the live runs and write the
-    value here.** The lesson gives it.
+  - Gemini (`gemini-embedding-001`, 768 dimensions), measured through the assistant
+    (2026-12-22): on-topic top scores 0.654 to 0.762 (12 questions), off-topic 0.462 to 0.643
+    (11 questions), plus "How do I rebase my branch onto main?", which no lesson covers, at 0.701.
+    **0.65** answers all 12 on-topic questions and refuses 11 of the 12 others with no model call;
+    the rebase question passes, and the prompt's "I don't know" rule has to catch it. The margin
+    is thin (0.004 above the best off-topic score, 0.011 below the worst on-topic one), so the
+    lessons say 0.65 is a starting point to check against your own questions.
+  - At Gemini's default 3072 dimensions the scores move (on-topic 0.673 to 0.768, off-topic up
+    to 0.659 for "squash"), so 0.65 would let a question through. Every Gemini setup in modules
+    45–50 therefore sets `LLM_EMBED_DIMENSIONS=768`: one threshold, the size module 50's pgvector
+    column needs, and one shared vector cache (`gemini-embedding-001-768.json`).
+  - Gemini quirks the assistant handles: the first vector has no `"index"` (a zero is left out),
+    and the 429 for the free tier's 100 embedded texts a minute has no `Retry-After`.
   - Learners put `ASSISTANT_MIN_SCORE` for their real provider in the **course root's** `.env`.
     Never in a module's `.env.example`: that file loads first, so its value would shadow the
     root one in a live run (`course live` forwards only `LLM_*` variables).

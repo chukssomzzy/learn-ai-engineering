@@ -848,9 +848,9 @@ A few things differ from the fake:
 - **Scores differ.** Each embedding model scores similarity on its own scale.
   The assistant says "I don't know" when the best chunk scores under
   `ASSISTANT_MIN_SCORE`, 0.70 unless you set it, which is right for the fake's
-  model. If a real model says "I don't know" to questions the lessons answer,
-  look at the `(top score ...)` that `observe.py` prints after each question:
-  the answerable ones score higher than pasta and Kubernetes. Pick a value
+  model (Gemini's is 0.65, set in Task 6). If a real model says "I don't
+  know" to questions the lessons answer, look at the `(top score ...)` that
+  `observe.py` prints after each question: the answerable ones score higher than pasta and Kubernetes. Pick a value
   between the two groups, and put it in the `.env` at the top of the course
   folder, as `ASSISTANT_MIN_SCORE=` and your value. Never in the one in your module
   folder: that one is read first, and would replace it in live runs too.
@@ -1365,7 +1365,14 @@ free tier's limits.
    LLM_API_KEY=paste-your-key-here
    LLM_MODEL=gemini-3.5-flash-lite
    LLM_EMBED_MODEL=gemini-embedding-001
+   LLM_EMBED_DIMENSIONS=768
+   ASSISTANT_MIN_SCORE=0.65
    ```
+
+   `LLM_EMBED_DIMENSIONS=768` asks Gemini for shorter vectors (768 numbers, not 3072), the
+   size the deployment module needs too. `ASSISTANT_MIN_SCORE=0.65` is Gemini's "I don't
+   know" threshold at that size, measured on this course's lessons: questions they answer
+   scored 0.654 to 0.762, others mostly under 0.65. Check it against your own questions.
 
    For OpenRouter, `LLM_BASE_URL=https://openrouter.ai/api/v1` and free
    models as `LLM_MODEL` and `LLM_EMBED_MODEL`.
