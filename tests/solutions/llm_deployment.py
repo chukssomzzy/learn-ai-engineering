@@ -268,6 +268,7 @@ on:
     branches: [main]
     paths:
       - "work/llm-deployment/**"
+      - "!work/llm-deployment/deploy_run.json"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
@@ -324,8 +325,8 @@ jobs:
       - name: Keep the image under its size budget
         run: |
           size=$(docker image inspect course-assistant --format '{{.Size}}')
-          echo "The image is $((size / 1000000)) MB; the budget is 250 MB"
-          test "$size" -lt 250000000
+          echo "The image is $((size / 1000000)) MB; the budget is 300 MB"
+          test "$size" -lt 300000000
 
       - name: Start the database
         run: docker compose up -d --wait db

@@ -754,9 +754,15 @@ _DB = _Database()
 
 
 def close() -> None:
+    """Remove the database (down -v) and its folder. Safe to call again; a later check starts a
+    new one."""
     _DB.stack.close()
+    _DB.stack = contextlib.ExitStack()
+    _DB.project = None
+    _DB.failure = None
     if _DB.folder:
         shutil.rmtree(_DB.folder, ignore_errors=True)
+        _DB.folder = None
 
 
 atexit.register(close)

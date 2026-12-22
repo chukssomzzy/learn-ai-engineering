@@ -1,0 +1,105 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Your Dockerfile ends with `CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "${PORT:-10000}"]`.
+    What happens when Render starts it?
+  options:
+    a: uvicorn listens on port 10000, Render's default, and the service works
+    b: 'uvicorn gets the text ${PORT:-10000} as its port: the JSON form runs no shell'
+    c: uvicorn listens on 127.0.0.1 only, because JSON form ignores --host
+    d: Render fills in its own PORT before the command runs, so it works
+  see: lesson.md#the-port-render-gives-you
+  salt: c9dd6bb6
+  answers:
+  - 517eaec33fa36662be81feff1635f1407ae95fec926f9fd8d9ee5f32e1789371
+- id: q2
+  type: token
+  prompt: A service on Render's free plan spins down after how many minutes without a request? (A number.)
+  see: lesson.md#renders-free-tier
+  salt: cc4f321b
+  answers:
+  - 16173fa4e3b2427f08647df5fc3784a0cb5ed7012006d69db78fce18a3652deb
+  - 511a3705358a52802d547639dcb06beec6768eeb18516017aa077a5b0a4adcb4
+  - b1033b09bd046b73cad6304deae5974c1c7a1b96d4ea64df2d8908ff167cb908
+- id: q3
+  type: choice
+  prompt: Why does the service's `/health` never run a query on the database?
+  options:
+    a: Postgres refuses queries from a health check, which sends no API key
+    b: A query would take longer than the 5 seconds Render allows a health check
+    c: Render asks it every few seconds, so Neon's database would never get to sleep
+    d: The database URL is a secret, and /health has to work without any secrets
+  see: lesson.md#health-checks-that-let-the-database-sleep
+  salt: fca37f52
+  answers:
+  - b8689efab37db364198e0624211eab556569dabc7475a3257153b3784bb403a1
+- id: q4
+  type: token
+  prompt: Gemini's embeddings have 3072 numbers unless you ask for fewer. Up to how many dimensions can
+    an HNSW index on a pgvector `vector` column have? (A number.)
+  see: lesson.md#why-768-numbers
+  salt: c115a628
+  answers:
+  - 41e3c4987a6fd41eaef3cf5f2cea40d0204b2f46806bb827056f496f6d30d1d0
+  - bdb9bc998e87de1b57e17ca0ad4b540d34566960f88b3dfcfd715909949423a9
+  - eec28bcbeb3a079afad86a256d4585629869a2459d1eb9890faccfed7b55aad8
+- id: q5
+  type: multi
+  prompt: Which of these must never have a `value:` written in `render.yaml`? (Pick every one, e.g. `a,b`.)
+  options:
+    a: LLM_API_KEY, the key for Gemini
+    b: LLM_EMBED_DIMENSIONS, the size of a vector
+    c: DATABASE_URL, the address of the Neon database
+    d: LLM_BASE_URL, the address of Gemini's API
+  see: lesson.md#secrets
+  salt: 0bac4441
+  answers:
+  - 23f1fa18d9fe521f288d03d15d918f7fd5c5236bd2a255ebebd038a07ea9f541
+- id: q6
+  type: choice
+  prompt: In `compose.yaml`, why does `api`'s `DATABASE_URL` say `@db:5432` and not `@127.0.0.1:5433`,
+    like the one in `.env`?
+  options:
+    a: Inside the api container, 127.0.0.1 is that container; db is reached by name, on its own port
+    b: Port 5433 is only open when the database runs on Neon, not when it runs in Compose
+    c: Compose refuses 127.0.0.1 in environment variables, so that no service talks to itself
+    d: db is a shorter name for 127.0.0.1 that Compose writes into every container it starts
+  see: lesson.md#inside-a-container-localhost-is-the-container
+  salt: bbd6a031
+  answers:
+  - b47f6b09b3324404b5d1fc7dcd4509612e929e909b2a8609514fc4e7c1162402
+- id: q7
+  type: choice
+  prompt: 'In your workflow, what does `needs: test` on the `deploy` job do?'
+  options:
+    a: It runs deploy first, and runs test afterwards only if the deploy worked
+    b: It hands the test job's secrets over to the deploy job, which has none
+    c: It runs both jobs on one machine, so deploy can reuse the image test built
+    d: It runs deploy only once test has finished, and only if every step passed
+  see: lesson.md#cicd
+  salt: 79e172d4
+  answers:
+  - 93501348f0c2f81dd6e4ceb63a0c45444bd5ef7a4bd6b69302ab2a660ff596f8
+- id: q8
+  type: token
+  prompt: '`index.py` added 256 chunks. You run it again, with nothing changed. How many texts does the
+    second run send to be embedded? (A number.)'
+  see: lesson.md#loading-once-idempotent
+  salt: af77887d
+  answers:
+  - 4bb16f7493a6d5f625d21de630ddf88dc8e82601702838dff0c32abbd50068c7
+  - a7ebd57e1c67247fae3ddd561db8b5c543a9c736c65b52071beb8bccc24899c4
+  - e5c9dda5fea629001131783698c8bdb072fe5391493c526cccafd7f70a02f7d7
+- id: q9
+  type: choice
+  prompt: Why does the `CMD` start the server with `exec uvicorn ...` inside `sh -c`?
+  options:
+    a: exec gives uvicorn root rights, which it needs to open a port in the container
+    b: uvicorn replaces the shell, so it gets the stop signal itself and shuts down cleanly
+    c: exec makes the shell fill in ${PORT:-10000}, which it wouldn't do without it
+    d: exec restarts uvicorn by itself whenever it crashes, as Render expects it to
+  see: lesson.md#stopping-cleanly
+  salt: 54520f80
+  answers:
+  - 51d86dc9c3c939349248b43658a58e6df6982fce5c7c89e6608f5ef7ed20f4e5
