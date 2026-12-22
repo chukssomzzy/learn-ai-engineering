@@ -34,7 +34,8 @@
 <details><summary>Hint 2: the secrets</summary>Each of <code>LLM_API_KEY</code>, <code>DATABASE_URL</code>, <code>ASSISTANT_API_KEYS</code> (and <code>ASSISTANT_MIN_SCORE</code>) is <code>- key: NAME</code> with <code>sync: false</code> under it, and no <code>value:</code>. Render asks you for them when you create the Blueprint.</details>
 <details><summary>Hint 3: "deploys every push itself"</summary>Add <code>autoDeployTrigger: "off"</code> to the service, in quotes. Your workflow deploys, through the deploy hook, once the tests pass.</details>
 <details><summary>Hint 4: the version</summary>In <code>app.py</code>'s <code>version()</code>: <code>return os.environ.get("APP_VERSION") or os.environ.get("RENDER_GIT_COMMIT") or "dev"</code>.</details>
-<details><summary>Hint 5: Render can't find render.yaml</summary>It looks at the top of the repository by default. When you create the Blueprint, set <strong>Blueprint Path</strong> to <code>work/llm-deployment/render.yaml</code>.</details>
+<details><summary>Hint 5: "429" while index.py --real runs</summary>Gemini's free tier counts each embedded text as one request: 100 a minute and 1,000 a day, and the index is 256 texts. <code>(embeddings: 429, trying again in 30 s)</code> is the per-minute limit, and <code>assistant.embed()</code> waits it out: the run takes two or three minutes. If the message says "per day", the day's quota is used up: run it again tomorrow (the stopped run kept nothing, so it embeds all 256 again).</details>
+<details><summary>Hint 6: Render can't find render.yaml</summary>It looks at the top of the repository by default. When you create the Blueprint, set <strong>Blueprint Path</strong> to <code>work/llm-deployment/render.yaml</code>.</details>
 
 ## Task 4: A deploy workflow
 

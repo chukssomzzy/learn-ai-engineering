@@ -858,6 +858,22 @@ def test_lesson_closes_the_blind_learners_gaps():
         assert words in LESSON, words
 
 
+def test_lesson_counts_geminis_quota_per_text():
+    """Gemini's free tier counts each embedded text (100 a minute, 1,000 a day): the index is
+    256 of them, not "3 requests", and a 429 that says "per day" means tomorrow."""
+    assert "3 embedding requests" not in LESSON
+    for n in (2, 3):
+        text = task_text(n)
+        assert "counts **each text** as one request: 256 of its 100 a minute and 1,000 a day" in text, n
+        assert "(embeddings: 429, trying again in 30 s)" in text and "two or three minutes" in text, n
+        assert '"per day", the day\'s 1,000 are used up: run it again tomorrow' in text, n
+    assert "doesn't use the vectors the assistant cached in `.cache/assistant/`" in task_text(2)
+    errors = section_of("## Reading an error")
+    assert '1,000 a day (each text counts' in errors and 'says "per day"' in errors
+    hints = (MODULE / "hints.md").read_text()
+    assert "100 a minute and 1,000 a day" in hints and '"per day"' in hints
+
+
 def task_text(n):
     return " ".join(section_of(f"### Task {n}:").split())
 

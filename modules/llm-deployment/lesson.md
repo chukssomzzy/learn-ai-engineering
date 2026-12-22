@@ -1299,7 +1299,7 @@ Read a traceback from the bottom up: the last line says **what** went wrong.
 | `401` from your service | No key, or not one of `ASSISTANT_API_KEYS`. On Render, check the service's **Environment** page, and that `ASSISTANT_API_KEY` (GitHub's secret, or your `.env`) is one of them. |
 | `502` from your service, `{"error": "model", "status": 401, ...}` in its logs | Gemini refused the key: check `LLM_API_KEY` on Render. |
 | `... "status": 402` in its logs | Your Gemini project has billing turned on but no credit. Make a key in a new project, on the free tier. |
-| `... "status": 429` in its logs | Gemini's free-tier limit on requests per minute (or per day). Wait a minute and try again. |
+| `... "status": 429` in its logs, or `(embeddings: 429, trying again in 30 s)` | Gemini's free-tier limit: 100 embedded texts a minute and 1,000 a day (each text counts, not each request). A per-minute 429 passes in a minute: `assistant.embed()` waits and tries again. If the message says "per day", it's the daily limit: try again tomorrow. |
 | `503` from your service | The database didn't answer: the `DATABASE_URL` on Render is wrong, or Neon's hours ran out. |
 | `FAILED: GET /health didn't answer 200 within 180 seconds` | The service didn't wake: read its logs on Render. A first deploy can take longer than a wake-up; run the smoke test again once the dashboard says **Live**. |
 | `HTTP 403: Resource not accessible by integration` (`gh secret set`) | A Codespace's token can't set secrets. Add them on GitHub: **Settings → Secrets and variables → Actions → New repository secret**. |
@@ -1411,7 +1411,19 @@ a password they make up, and delete it when they finish.
    docker compose -f work/llm-deployment/compose.yaml down
    ```
 
-   That sends 3 embedding requests to Gemini (256 chunks, 100 at a time).
+   With Gemini that's 3 HTTP requests (256 chunks, 100 at a time), but
+   Gemini's free tier counts **each text** as one request: 256 of its 100 a
+   minute and 1,000 a day. So expect a few lines like `(embeddings: 429,
+   trying again in 30 s)`: `assistant.embed()` waits them out by itself, and
+   the run takes two or three minutes in all. If a 429's message says "per
+   day", the day's 1,000 are used up: run it again tomorrow. `index.py`
+   keeps nothing from a stopped run (it stores the chunks once all their
+   vectors have arrived), so tomorrow's run embeds them all again.
+
+   `index.py` doesn't use the vectors the assistant cached in
+   `.cache/assistant/` in earlier modules: it embeds whatever isn't in **this
+   database** yet. This step's 256 and Task 3's 256 come to about half a
+   day's quota, so if you're short, skip this step: it's optional.
    Afterwards run `index.py` without `--real` to go back to the fake's 384.
 6. Commit, check, then push:
 
@@ -1440,7 +1452,15 @@ a password they make up, and delete it when they finish.
    Added 256 chunks to <your project>.<region>.aws.neon.tech with gemini-embedding-001 (768 numbers each): 256 in the table, ...
    ```
 
-   That's 3 embedding requests. Run it again and it adds 0, for no requests.
+   That's 3 HTTP requests (256 chunks, 100 at a time), but
+   Gemini's free tier counts **each text** as one request: 256 of its 100 a
+   minute and 1,000 a day. So expect a few lines like `(embeddings: 429,
+   trying again in 30 s)`: `assistant.embed()` waits them out by itself, and
+   the run takes two or three minutes in all. If a 429's message says "per
+   day", the day's 1,000 are used up: run it again tomorrow. `index.py`
+   keeps nothing from a stopped run (it stores the chunks once all their
+   vectors have arrived), so tomorrow's run embeds them all again.
+   Run it again and it adds 0, for no requests: the chunks are in Neon.
 3. **`/health` reports the commit.** In `app.py`, change the one line in
    `version()` (see *Which commit is running*).
 4. **The Blueprint.** Write `work/llm-deployment/render.yaml` (see
