@@ -15,6 +15,7 @@ import json
 import logging
 import math
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -254,7 +255,10 @@ def main(argv):
         spans = read_traces(TRACES)
         show_summary(summary(spans))
         print()
-        report(spans)
+        try:
+            report(spans)
+        except NotImplementedError:  # step_times() and the rest are Task 5
+            print("(The step table comes in Task 5.)")
         return
     questions = {"--all": QUESTIONS, "--live": LIVE_QUESTIONS}.get(" ".join(argv), [" ".join(argv)])
     settings = assistant.load_settings()  # also loads .env, so LOG_LEVEL and the rest are there
@@ -285,7 +289,14 @@ def main(argv):
         pass  # Task 3: replace `pass` with provider.shutdown()
 
 
+def stop_on_sigterm(signum, frame):
+    """Given code: turn SIGTERM (how Docker and servers stop a program) into an ordinary exit, so
+    `finally` blocks still run and main() can flush its spans. Without it, nothing runs."""
+    raise SystemExit(128 + signum)  # 143: the usual exit code after SIGTERM
+
+
 if __name__ == "__main__" and not sys.flags.interactive:  # `python -i` just loads the file
+    signal.signal(signal.SIGTERM, stop_on_sigterm)
     if not sys.argv[1:]:
         sys.exit("Ask a question, in quotes: "
                  "uv run python work/llm-observability/observe.py \"How do I undo my last commit?\"")

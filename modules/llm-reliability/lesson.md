@@ -1615,7 +1615,10 @@ GB of disk, and runs slower than a hosted model. `localhost` in
      But on a Mac, use the app
      instead: Docker on a Mac runs Ollama with no GPU, and building the index
      (256 chunks, 100 at a time) can take longer than the 60-second read
-     timeout, so the run stops with `httpx.ReadTimeout`.
+     timeout, so the run stops with `httpx.ReadTimeout`. If it does anyway,
+     add `ASSISTANT_EMBED_BATCH=10` (10 chunks a request) to the `.env` at the
+     top of the course folder and run it again: the index carries on where it
+     stopped.
 2. Pull a small chat model and an embedding model:
    `ollama pull llama3.2:3b` (about 2.0 GB), then
    `ollama pull nomic-embed-text`.

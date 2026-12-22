@@ -13,6 +13,7 @@ import shutil
 import uuid
 from pathlib import Path
 
+import httpx
 import pytest
 
 from course.testing import fake_llm
@@ -23,7 +24,8 @@ CANONICAL = BASE / "assistant.py"
 SCRIPT = BASE / "fake_llm.json"
 MARKER = '"""Given code: the course assistant.'
 SETTINGS = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "LLM_EMBED_MODEL", "LLM_EMBED_DIMENSIONS",
-            "ASSISTANT_MIN_SCORE", "ASSISTANT_CORPUS", "ASSISTANT_CACHE")
+            "ASSISTANT_MIN_SCORE", "ASSISTANT_CORPUS", "ASSISTANT_CACHE", "LLM_TIMEOUT",
+            "ASSISTANT_EMBED_BATCH")
 
 
 @pytest.fixture
@@ -130,6 +132,49 @@ def test_the_cache_makes_a_second_build_embed_nothing(assistant, monkeypatch, ca
     assert short["embedded"] == 256 and dims_sent == 128 and len(short["vectors"][0]) == 128
     assert sorted(p.name for p in (tmp_path / "cache").iterdir()) == [
         "course-embed-128.json", "course-embed.json"]
+
+
+def test_a_slow_model_gets_a_longer_timeout_and_smaller_batches(assistant, monkeypatch):
+    """A model on a CPU (Ollama) can take minutes per 100 texts: LLM_TIMEOUT and
+    ASSISTANT_EMBED_BATCH let the learner give it longer and send it less at a time."""
+    with fake_llm(SCRIPT) as llm:
+        point_at(monkeypatch, llm)
+        with assistant.connect(assistant.load_settings()) as client:
+            assert client.timeout == httpx.Timeout(60)
+        monkeypatch.setenv("LLM_TIMEOUT", "600")
+        monkeypatch.setenv("ASSISTANT_EMBED_BATCH", "40")
+        settings = assistant.load_settings()
+        with assistant.connect(settings) as client:
+            assert settings["timeout"] == 600 and client.timeout == httpx.Timeout(600)
+            assistant.embed(client, "course-embed", [f"text {n}" for n in range(90)])
+        assert [len(r["body"]["input"]) for r in llm.embedding_requests] == [40, 40, 10]
+        # A settings dict made by hand, with no "timeout", still connects.
+        with assistant.connect({k: v for k, v in settings.items() if k != "timeout"}) as client:
+            assert client.timeout == httpx.Timeout(60)
+    for name, value in (("LLM_TIMEOUT", "ten minutes"), ("ASSISTANT_EMBED_BATCH", "ten")):
+        monkeypatch.setenv(name, value)
+        with pytest.raises(assistant.AssistantError) as caught:
+            assistant.embed_batch() if name == "ASSISTANT_EMBED_BATCH" else assistant.load_settings()
+        assert name in str(caught.value)
+        monkeypatch.delenv(name)
+
+
+def test_an_index_that_stops_halfway_carries_on_next_time(assistant, monkeypatch, capsys):
+    """The cache is saved after every batch: a timeout on the third batch keeps the first two."""
+    script = json.loads(SCRIPT.read_text())
+    script["rules"] = [
+        {"name": "stops", "when": {"api": "embeddings", "call": 3},
+         "reply": {"error": {"status": 504, "message": "Timed out."}}},
+    ] + script["rules"]
+    with fake_llm(script) as llm:
+        point_at(monkeypatch, llm)
+        settings = assistant.load_settings()
+        with assistant.connect(settings) as client:
+            with pytest.raises(assistant.AssistantError):
+                assistant.build_index(client, settings)
+            again = assistant.build_index(client, settings)
+    assert (again["embedded"], again["cached"]) == (56, 200)
+    assert "Indexed 256 chunks: 56 embedded, 200 from the cache." in capsys.readouterr().err
 
 
 def test_a_missing_setting_names_itself_kindly(assistant, monkeypatch):

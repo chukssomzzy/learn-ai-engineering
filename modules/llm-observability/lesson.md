@@ -65,7 +65,7 @@ them the three **signals**:
   much it matters. "Asked 'How do I undo my last commit?' in 0.42 s." Good for
   "what happened, in what order".
 - **Metrics**: numbers counted or measured over time, like requests a minute,
-  or the 95th-percentile response time. Cheap to keep for years, good for
+  or the 95th-percentile response time (see *p50 and p95*). Cheap to keep for years, good for
   graphs and alarms, but a metric can't tell you about one request.
 - **Traces**: the story of one request, step by step: it took 1.6 s, of which
   0.3 s embedding the question, 0.04 s searching, and 1.2 s waiting for the
@@ -112,7 +112,8 @@ rule is the recorded reply it chose.
 
 If it says `Port 8100 is already in use`, a fake model is already running in
 another terminal, maybe one you started for an earlier module. The message
-says which module it serves, and so does the first line in that terminal:
+says which module it serves when it can tell; the first line in that terminal
+always does:
 
 - **`llm-observability`**: it's this module's. Use that one.
 - **Another module** (like `llm-rag`): its recorded replies are for that
@@ -249,7 +250,10 @@ usually writes each log line as **one JSON object** instead, like
 "question": "...", "seconds": 0.15, "trace_id": "..."}`, so a log store can
 search and filter by field ("every ERROR with status 503 in the last hour")
 instead of by matching text. Putting the trace's id in each line links a log
-line to its trace. You'd do it with a `logging.Formatter` subclass that
+line to its trace: inside a span, `format(trace.get_current_span().get_span_context().trace_id, "032x")`
+is the same 32 hex digits your trace shows (see *Spans and traces*), so you
+could log `log.info("Asked %r (trace %s)", question, trace_id)` and search
+Phoenix for that id. You'd do it with a `logging.Formatter` subclass that
 `json.dumps` the record, or a library such as `python-json-logger`. This
 module keeps the text format, which is easier to read while you learn.
 
@@ -279,7 +283,8 @@ Each span also carries:
 - **A kind**: `CLIENT` for a call to another service (the two model calls),
   `SERVER` for handling a call from outside, `INTERNAL` (the default) for work
   inside your program.
-- **Ids**: every trace has a 128-bit **trace id** (32 hex digits), and every
+- **Ids**: every trace has a 128-bit **trace id** (32 hex digits: the digits 0
+  to 9 and the letters a to f, as in Git's commit ids), and every
   span a 64-bit **span id** (16 hex digits). A child stores its parent's span
   id. That's how a tool rebuilds the tree from spans that arrive in any order.
 
@@ -361,6 +366,9 @@ conventions**. A model call's span:
   which can differ: a provider may answer `models/gemini-3.5-flash-lite`, or a
   dated version), `gen_ai.usage.input_tokens` and
   `gen_ai.usage.output_tokens`;
+- `gen_ai.response.finish_reasons`: why the model stopped, like `["stop"]`
+  or `["length"]` (out of tokens), worth recording when you want to spot
+  answers cut short (your code doesn't have to);
 - on an error, `error.type` (see *Errors on a span*).
 
 `gen_ai.provider.name` has well-known values, such as `openai`, `gcp.gemini`
@@ -402,7 +410,8 @@ add something, then `raise` it again. Swallow it, and the trace says
 everything went fine.
 
 The GenAI conventions add one attribute: **`error.type`**, a short,
-low-cardinality name for what went wrong, so a tool can count errors by kind.
+low-cardinality name for what went wrong (one of a few possible values, not a
+whole message), so a tool can count errors by kind.
 For a failed HTTP call it's the status code, as text:
 
 ```python
@@ -459,8 +468,9 @@ services:
   give you a different Phoenix next month. The download is about 330 MB, and
   it takes about 1.5 GB on disk once unpacked.
 - **Port 6006** serves the web page **and** receives OTLP over HTTP, at
-  `http://localhost:6006/v1/traces`. Port 4317 receives OTLP over gRPC, another
-  way to send the same spans; your code uses HTTP, but it's standard to publish
+  `http://localhost:6006/v1/traces`. Port 4317 receives OTLP over gRPC (a
+  binary protocol programs use to call each other), another way to send the
+  same spans; your code uses HTTP, but it's standard to publish
   both.
 - **`PHOENIX_ENABLE_AUTH: "false"`.** Since Phoenix 21.0 (November 2026), the
   Docker image asks for a login by default, and refuses spans that don't
@@ -517,11 +527,13 @@ processor to its **exporter**. Two processors come with the SDK:
   list in memory. Over the network, every span would make your code wait for a
   round trip.
 - **`BatchSpanProcessor`** puts ended spans in a queue, and a background
-  thread sends them in batches: every 5 seconds by default, or as soon as 512
+  thread (a second line of work inside your program, running alongside your
+  code) sends them in batches: every 5 seconds by default, or as soon as 512
   are waiting. Your code never waits. It's the one to use for OTLP. Its
   defaults: a 5,000 ms delay (`OTEL_BSP_SCHEDULE_DELAY`), batches of 512, a
-  queue of 2,048 spans (more than that, and new spans are dropped), and 30 s
-  to send a batch before giving up.
+  queue of 2,048 spans (more than that, and new spans are dropped). The OTLP
+  exporter gives each request 10 seconds (`OTEL_EXPORTER_OTLP_TIMEOUT`)
+  before it gives up.
 
 **The OTLP exporter** sends spans over HTTP:
 
@@ -592,6 +604,30 @@ also `provider.force_flush()`, which sends without shutting down, for a
 server that keeps running; the OpenTelemetry spec says to call it only when
 you need to, since the batch processor sends on its own.
 
+**`finally` isn't enough on its own for SIGTERM.** A signal that Python has
+no handler for ends the program on the spot: no `finally` block runs, and no
+`atexit` function either. So a program that should flush when it's stopped
+**handles SIGTERM**, by turning it into an ordinary exit. Then the exit
+unwinds through every `with` and `finally` on its way out, like an error
+would:
+
+```python
+import signal
+
+def stop_on_sigterm(signum, frame):
+    raise SystemExit(128 + signum)  # 143: the usual exit code after SIGTERM
+
+signal.signal(signal.SIGTERM, stop_on_sigterm)
+```
+
+Your starter does exactly this, at the bottom of `observe.py`, before it
+calls `main()`. (Ctrl+C sends a different signal, SIGINT, which Python
+already turns into a `KeyboardInterrupt` error, so `finally` runs then too.)
+`SIGKILL` (`docker kill`, or a container that ignores SIGTERM for 10
+seconds) can't be handled at all: nothing saves those spans. A web framework
+usually has a shutdown hook of its own (FastAPI's `lifespan`, for example),
+and that's where `provider.shutdown()` goes in a server.
+
 ## Tokens and cost
 
 Model APIs charge by the **token**, with different prices for **input**
@@ -656,17 +692,17 @@ to without reading the file first, read a line at a time, and commit.
 A finished span (a `ReadableSpan`) has what you need, but not in a shape
 `json.dumps()` can write:
 
-| You want | From the span | Note |
+| Key | From the span | Note |
 |---|---|---|
-| the name | `span.name` | |
-| the trace id | `format(span.context.trace_id, "032x")` | a big integer; as 32 hex digits it matches what tools show |
-| the span id | `format(span.context.span_id, "016x")` | 16 hex digits |
-| the parent's id | `format(span.parent.span_id, "016x")` | `span.parent` is `None` for the root |
-| the kind | `span.kind.name` | `"CLIENT"` or `"INTERNAL"` |
-| the start | `span.start_time` | nanoseconds since 1970 |
-| how long it took | `(span.end_time - span.start_time) / 1_000_000` | nanoseconds to milliseconds |
-| the status | `span.status.status_code.name` | `"UNSET"`, `"OK"` or `"ERROR"` |
-| the attributes | `dict(span.attributes)` | a list attribute comes back as a tuple; JSON writes it as a list |
+| `"name"` | `span.name` | |
+| `"trace_id"` | `format(span.context.trace_id, "032x")` | a big integer; as 32 hex digits it matches what tools show |
+| `"span_id"` | `format(span.context.span_id, "016x")` | 16 hex digits |
+| `"parent_id"` | `format(span.parent.span_id, "016x")` | `span.parent` is `None` for the root: then `None` |
+| `"kind"` | `span.kind.name` | `"CLIENT"` or `"INTERNAL"` |
+| `"start"` | `span.start_time` | nanoseconds since 1970 |
+| `"ms"` | `(span.end_time - span.start_time) / 1_000_000` | how long it took: nanoseconds to milliseconds |
+| `"status"` | `span.status.status_code.name` | `"UNSET"`, `"OK"` or `"ERROR"` |
+| `"attributes"` | `dict(span.attributes)` | a list attribute comes back as a tuple; JSON writes it as a list |
 
 A JSON line from your file, for the `retrieve` step:
 
@@ -715,10 +751,14 @@ values, and give slightly different numbers. Nearest-rank always gives one of
 your real values.)
 
 Your report gives each **step** its p50 and p95, and names the slowest step:
-the one with the highest p50. On the fake, that's the embedding of the
-question: the fake runs a real embedding model on your CPU, while its chat
-replies are recorded and come back at once. On a real model it's usually the
-other way round: in Task 6, compare.
+the one with the highest p50. On the fake, the chat replies are recorded and
+come back at once. The embedding is real (a small model on your CPU), but the
+fake remembers each text's vector: the first `--all` after you start the fake
+embeds the ten questions, and embedding is the slowest step; run it again and
+the vectors come from memory, and `retrieve` (Python comparing the question
+with 256 vectors) is often the slowest. Both are right: your report says
+what really happened. On a real model it's usually the chat call: in Task 6,
+compare.
 
 ## From a bad trace to an eval case
 
@@ -775,8 +815,10 @@ phrase, the answer says `must_say` (ignoring capitals), and a citation is from
 that lesson. Then the loop is: the case **fails** with the code as it was,
 you make a fix, the case **passes**, and it stays in the test set so the bug
 can't come back unnoticed. The fix here is to retrieve more chunks, `K = 6`.
-That fix has a price, and your traces show it: two more chunks in every
-prompt, so more input tokens on every question. Run your other eval cases too
+That fix has a price: two more chunks in every prompt, so on a real model
+more input tokens on every question. (On the fake, only the stash question's
+tokens change, because its replies, tokens and all, are recorded in advance,
+and only the stash question gets a different reply.) Run your other eval cases too
 before you keep a fix: a change that saves one question can break another.
 
 ## Real models
@@ -834,8 +876,8 @@ for this module:
 
 - **Keep the `def` lines as the starter has them.** `ask(client, index,
   settings, question, tracer, k=K)` has a parameter with a **default**: `main()`
-  calls it without `k`, and the checks pass `k=4` or `k=6`. Use the parameter
-  in your code, not the constant `K`.
+  calls it without `k`, and the checks pass `k=2`, `k=4` or `k=6`. Use the
+  parameter in your code, not the constant `K`.
 - **Use the `tracer` you're given.** Every step function gets one: start its
   spans with `tracer.start_as_current_span(...)`. A tracer from anywhere else
   (`trace.get_tracer(...)`, or a provider of your own) sends spans somewhere
@@ -910,7 +952,7 @@ after it. These are the ones you'll meet:
 | An export error that mentions `401` or `Unauthorized` | Phoenix's login is on: `PHOENIX_ENABLE_AUTH: "false"` is missing from `compose.yaml`. Add it, then `docker compose ... up -d` again. |
 | `Bind for 127.0.0.1:6006 failed: port is already allocated` | Another Phoenix (or another program) already uses port 6006. `docker ps` lists the running containers; stop the other one. |
 | `json.decoder.JSONDecodeError` reading `traces.jsonl` | A line isn't one JSON object: each span must be `json.dumps(...)` then `"\n"`. Delete the file and run `--all` again. |
-| `httpx.ReadTimeout: timed out` | No answer within the assistant's 60 seconds. With Ollama on a CPU, the first request loads the model into memory first: run it again once it's loaded (Ollama keeps it for 5 minutes after its last request). |
+| `httpx.ReadTimeout: timed out` | No answer within the assistant's 60 seconds (`LLM_TIMEOUT`). With Ollama on a CPU it's usually embedding the lessons, 100 chunks a request, which can take minutes per request: add `ASSISTANT_EMBED_BATCH=10` to the `.env` at the top of the course folder and run it again, which carries on where it stopped (see Task 6's Ollama steps). If it's a chat call, add `LLM_TIMEOUT=600` there. |
 | `AssistantError: the model API answered 401: ...` | No key, or a wrong one: check `LLM_API_KEY` in the `.env` your run uses. |
 | `AssistantError: the model API answered 402: ...` | The key's project has billing turned on but no credit. Make a key in a new project, on the free tier. |
 | `AssistantError: the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and `ask_patiently()` already waited and tried again. Wait a minute (or until tomorrow, for a daily limit), then run it again. |
@@ -942,7 +984,10 @@ module isn't complete without it. For that you need either a free API key
 (Google Gemini or OpenRouter: a sign-up in the browser, no card) or Ollama,
 which runs small models on the machine your code runs on, with no key (a
 download of about 2 GB). Task 6 walks you through both. Task 3 also needs
-Docker, as in *Multi-service apps with Docker Compose*.
+Docker, as in *Multi-service apps with Docker Compose*. Phoenix's image takes
+about 1.5 GB and can take several minutes to download, so start the download
+now, in another terminal, and it'll be ready by Task 3: `docker pull
+arizephoenix/phoenix:23.2.0`.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start llm-observability` now.)
@@ -1028,7 +1073,8 @@ beats the one in `.env`. The first time, the index line says `256 embedded,
    cache.", ...)` with the same three numbers. Don't call `basicConfig()` in
    it: `observe.py` configures logging for both.
 5. Run the example above, then the same with `LOG_LEVEL=WARNING` and the
-   pasta question: only the WARNING line should come out. Then commit, check
+   pasta question: the only log line should be the WARNING (the question and
+   "I don't know" are still printed, as always). Then commit, check
    and push. The first time, `git status` lists only the new folder,
    `work/llm-observability/`. To see the files in it, run `git status -uall`
    (`-u` for untracked, `all` for every file): it should list `observe.py`,
@@ -1093,7 +1139,10 @@ three steps, then `ask`.
    - In both model calls, catch `assistant.AssistantError as err`, set
      `error.type` to `str(err.status)`, and `raise` (see *Errors on a span*).
 4. In `ask()`, put everything in `with tracer.start_as_current_span("ask") as
-   span:`, so the three steps become its children. Add `assistant.question`
+   span:`, so the three steps become its children. Task 1's `try:` goes
+   **inside** the `with`, so an error is logged, then passes through the
+   `ask` span, which records it; the INFO line and `return result` stay at the
+   end of the function, after the `with`. Add `assistant.question`
    only `if capture_content():` (see *Privacy*), and, once the answer is in,
    `assistant.no_answer` (`True` for "I don't know") and
    `assistant.citations`. Keep Task 1's logging.
@@ -1172,7 +1221,9 @@ three steps, then `ask`.
    have, and otherwise the cost in dollars.
 2. In `call_model()`, after the tokens, add `assistant.cost_usd` to the span:
    the `cost()` of the model that answered (the reply's `"model"`, or `model`
-   if it has none), with the reply's tokens. Only when it isn't `None`.
+   if it has none), with the reply's tokens. Only when it isn't `None`, and
+   only on the chat span: the embedding's cost is left out (see *Tokens and
+   cost*).
 3. In your `assistant.py`, record the embedding's tokens: add `from
    opentelemetry import trace` with the imports, and in `embed()`, after the
    line `data = sorted(...)`, read `usage = response.json().get("usage") or
@@ -1188,11 +1239,14 @@ three steps, then `ask`.
    `assistant.question`, or `None`), `"ms"` (the root span's), `"embed_tokens"`
    (the embedding span's input tokens), `"input_tokens"` and `"output_tokens"`
    (the chat span's), and `"cost"` (the sum of the spans' `assistant.cost_usd`,
+   which only the chat span has,
    or `None` if none has one). The root span is the one whose `parent_id` is
-   `None`; an attribute that's missing counts as 0 tokens. A dictionary keyed
+   `None`; the others tell you what they are by `attributes["gen_ai.operation.name"]`:
+   `"embeddings"` or `"chat"` (`retrieve` has none). An attribute that's
+   missing counts as 0 tokens. A dictionary keyed
    by `trace_id` keeps the order the traces first appear.
 6. Run `--all`, then `--report`. The summary should look like the one at the
-   top of this lesson (the `step` table comes in Task 5). Check your costs by
+   top of this lesson; under it, `(The step table comes in Task 5.)`. Check your costs by
    hand for one question. Then commit, check and push (Git doesn't ignore
    `traces.jsonl`; commit it or not, as you like, until Task 6):
 
@@ -1220,7 +1274,11 @@ three steps, then `ask`.
    p95*). Sort with `sorted(values)`, which makes a new list: `values.sort()`
    would reorder the caller's list.
 3. Write `slowest_step(spans)`: the name in `step_times(spans)` with the
-   highest p50, worked out from the data, with `max(times, key=...)`.
+   highest p50, worked out from the data. `max()` with a `key=` function
+   compares the names by what the function gives back for each:
+   `max(times, key=lambda name: percentile(times[name], 50))`. (A `lambda` is
+   a one-line function with no name, as in *Dictionaries and sets*, where
+   `sorted(..., key=...)` works the same way.)
 4. Run `--all`, then `--report`:
 
    ```
@@ -1232,8 +1290,9 @@ three steps, then `ask`.
    ```
 
    That's from the course's test computer, a Mac with Apple silicon that was
-   busy with other work; yours will differ, but the embedding should be the
-   slowest, for the reason in *p50 and p95*. The `chat` step has 8 calls: the
+   busy with other work, on the first `--all` after starting the fake. Yours
+   will differ, and on a second run `retrieve` is often the slowest instead:
+   *p50 and p95* says why, and both are right. The `chat` step has 8 calls: the
    two "I don't know" questions never reach the model. The check makes each
    step slow in turn, and your `slowest_step()` must find whichever it is.
 5. Commit, check and push:
@@ -1365,7 +1424,9 @@ machine your code runs on, so Ollama must run **there**:
    front.
 2. Pull a chat model and an embedding model: `ollama pull llama3.2:3b` (about
    2 GB) and `ollama pull nomic-embed-text` (about 270 MB). `ollama list`
-   shows them once the pulls have finished.
+   shows them once the pulls have finished. A chat model you pulled for an
+   earlier module, like `smollm2:360m-instruct-q4_K_M`, works too: put its name in
+   `LLM_MODEL`. Its answers will be worse; the traces will be just as good.
 3. In the `.env` at the top of the course folder (make it and check Git
    ignores it as in step 2, if you haven't yet):
 
@@ -1374,14 +1435,23 @@ machine your code runs on, so Ollama must run **there**:
    LLM_API_KEY=ollama
    LLM_MODEL=llama3.2:3b
    LLM_EMBED_MODEL=nomic-embed-text
+   ASSISTANT_EMBED_BATCH=10
    ```
 
-   Ollama ignores the key, but it can't be empty.
+   Ollama ignores the key, but it can't be empty. `ASSISTANT_EMBED_BATCH`
+   is for a CPU: step 4 says why.
 4. Run `uv run course live llm-observability`, and carry on from step 4 above.
-   On a CPU, the first answer can be slow, because Ollama loads the model into
-   memory first: your trace's `chat` span shows exactly how long. If it stops
-   with `httpx.ReadTimeout`, run the same command again: the model is loaded
-   by then (see *Reading an error*). If the run says it `couldn't reach localhost:11434` (`Connection
+   On a CPU, the first run is slow: it embeds all 256 lesson chunks, and
+   one request of 100 chunks took 241 s on a computer with 2 CPU cores. The
+   assistant waits 60 s for each reply (`LLM_TIMEOUT`), then stops with
+   `httpx.ReadTimeout`. `ASSISTANT_EMBED_BATCH=10` sends 10 chunks a request
+   instead of 100: a tenth of the work each, so roughly 25 s on that
+   computer. The first run still takes several minutes. The assistant saves
+   the vectors after every request, so if a run stops partway, running it
+   again carries on where it stopped; after that, they all come from the
+   cache. If a `chat` call times out instead, add `LLM_TIMEOUT=600` to the
+   same `.env` (600 seconds). Your trace's `chat` spans show how long each
+   answer took. If the run says it `couldn't reach localhost:11434` (`Connection
    refused`), Ollama isn't running on this machine: go back to step 1.
 
 ### Task 7: Turn a bad trace into an eval case
@@ -1410,7 +1480,7 @@ True
    answered question with `"assistant.citations": []`. Look at its `retrieve`
    span's chunk ids (see *From a bad trace to an eval case*).
 2. Make `work/llm-observability/eval_cases.jsonl` with one line: the case for
-   that question, with `"lesson"`, a `"phrase"` copied exactly from one line
+   that question, with `"lesson"`, a `"phrase"` of 3 to 10 words copied exactly from one line
    of the `git-branches` lesson's sentence about `git stash` (in
    `data/course-lessons.jsonl`, or retrieve with `k=6` and read the chunk's
    `"text"`), and `"must_say"`.
@@ -1422,15 +1492,23 @@ True
 4. Make the fix: change `K = 4` to `K = 6` at the top of `observe.py`, with a
    comment saying why. Run `--all` again: the stash question now answers with
    `git stash`, and cites `git-branches#5`. Compare its input tokens in the
-   summary with before.
-5. Commit, check and push:
+   summary with before. (`--all` rewrites `traces.jsonl` with the fake's
+   traces: step 5 keeps them out of your commit.)
+5. Commit, check and push. Add just the two files you changed: your `--all`
+   runs replaced `traces.jsonl` with the fake model's traces, and Task 6 checks
+   that the committed one comes from your real-model run. Then `git restore`
+   puts the committed one back on your disk too:
 
    ```bash
-   git add work/llm-observability
+   git add work/llm-observability/observe.py work/llm-observability/eval_cases.jsonl
    git commit -m "llm-observability: turn a bad trace into an eval case"
+   git restore work/llm-observability/traces.jsonl
    uv run course check llm-observability
    git push
    ```
+
+   (If you haven't done Task 6 yet, `git restore` says the file isn't known
+   to Git: that's fine, Task 6's run writes a new one.)
 
    The check runs your case against your `ask()` with `k=4`, where it must
    fail, and with your `K`, where it must pass.

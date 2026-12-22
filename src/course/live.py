@@ -40,6 +40,8 @@ from course.fake_llm import FAKE_HEADER, PORT as FAKE_PORT, TEST_KEY
 VARIABLES = ("LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL")
 RECORD_NAME = "live_run.json"
 PREVIEW = 300
+# How long the proxy waits for the real model. Above LLM_TIMEOUT=600, the most a CPU model needs.
+UPSTREAM_TIMEOUT = 900
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
 # Hop-by-hop headers belong to one connection, so a proxy doesn't forward them.
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer",
@@ -294,7 +296,7 @@ class StreamReader:
 
 class _ProxyHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    timeout = 300
+    timeout = UPSTREAM_TIMEOUT
     server: "LiveProxy"
 
     def do_GET(self):
@@ -435,8 +437,8 @@ class LiveProxy(ThreadingHTTPServer):
     def connect(self) -> http.client.HTTPConnection:
         if self.scheme == "https":
             return http.client.HTTPSConnection(self.hostname, self.port,
-                                               context=ssl.create_default_context(), timeout=300)
-        return http.client.HTTPConnection(self.hostname, self.port, timeout=300)
+                                               context=ssl.create_default_context(), timeout=UPSTREAM_TIMEOUT)
+        return http.client.HTTPConnection(self.hostname, self.port, timeout=UPSTREAM_TIMEOUT)
 
     def add(self, call: dict) -> None:
         with self.lock:
