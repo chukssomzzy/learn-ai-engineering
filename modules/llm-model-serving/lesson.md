@@ -486,15 +486,15 @@ level sent at once from a thread pool:
 
 That's continuous batching made visible: 8.6 times the throughput at 32, for
 3.6 times the latency. One request alone was already 8 to 17 times faster
-than on this Mac's CPU, and at 32 at once the T4 wrote 67 times as many
-tokens a second as the CPU's best run (27.8).
+than on this Mac's CPU, and at 32 at once the T4 wrote about 65 times as many
+tokens a second as the CPU's best (29.0, in one run at 2 at once).
 
 If Colab has no GPU for you, Kaggle's T4 is the fallback (see *GPU notebooks:
 Colab and Kaggle* in *Fine-tune an open model*).
 
 **Other servers.** [SGLang](https://docs.sglang.io) is vLLM's main rival, with
-the same OpenAI-compatible API; it needs an NVIDIA GPU and CUDA 13, and
-works on a T4 with some care (its docs suggest its Triton attention there).
+the same OpenAI-compatible API; it needs Linux, an NVIDIA GPU and CUDA 13,
+and its install guide lists the T4 among the GPUs it runs on.
 Hugging Face's TGI (Text Generation Inference), once common, is archived:
 its GitHub repository is read-only, so it gets no more fixes. Pick vLLM or
 SGLang for a GPU, and llama.cpp for a CPU or a laptop.
@@ -781,7 +781,6 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | `ServeError: ... answered 404` on `/v1/health` or `/v1/props`, or `404 Not Found` for `.../v1/props` | Those are at the root: use `server_root(base_url)`. |
 | `KeyError: 'timings'` | The server isn't llama.cpp (Ollama and hosted models don't send timings). Point `LLM_BASE_URL` at your llama.cpp server. |
 | `KeyError: 'LLM_BASE_URL'`, or `ServeError: LLM_BASE_URL ... isn't set` | There's no `.env` in `work/llm-model-serving/`: copy `.env.example` to `.env`. |
-| `httpx.ConnectError: [Errno 54] Connection reset by peer` during `bench` | 8 requests opened 8 new connections at once, and the fake model's server, on a busy computer, didn't take them all in time (the course saw it on a Mac). It's a timing accident: run it again. |
 | `httpx.ReadTimeout` | No reply within the client's timeout (600 s). Is the computer short of memory or busy (`docker stats` shows the container)? |
 | An answer like `I'm the course's fake model for llm-api...` | The fake model on port 8100 is another module's. Stop it and start this one (see *Start the fake model*). |
 | `yaml... found character '\t'`, or `docker compose` says the file is invalid | `compose.yaml` has a tab: YAML only allows spaces. |
@@ -844,8 +843,8 @@ uv run course check llm-model-serving
 
 The checks don't use your fake model, your `.env` or your server: they start
 their own fake model, which answers like llama.cpp's server, and read your
-committed files. They never start Docker. A check of every task takes about
-a minute. Each task gets a ✓ when its checks pass.
+committed files. They never start Docker. A check of every task took about
+12 seconds on this Mac. Each task gets a ✓ when its checks pass.
 
 ### Task 1: Serve a quantised model with llama.cpp on the CPU
 
@@ -949,7 +948,7 @@ and *Prefill and decode*).
    >>> server_info("http://127.0.0.1:8100")
    {'model': 'course-llama', 'model_path': '/models/SmolLM2-360M-Instruct-Q4_K_M.gguf', 'slots': 4, 'context_per_slot': 2048}
    >>> client, model, base_url = connect()
-   >>> reply = complete(client, model, "What is a Git branch?")
+   >>> reply = complete(client, model, "What is a Git branch?", max_tokens=200)
    >>> reply["prompt_tokens"], reply["completion_tokens"], reply["text"][:40]
    (36, 200, 'A Git branch is a way to break up a larg')
    ```

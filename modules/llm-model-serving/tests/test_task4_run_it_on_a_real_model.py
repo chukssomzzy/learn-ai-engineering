@@ -77,8 +77,8 @@ def test_results_are_committed():
     server = data["server"]
     if str(server.get("model", "")).startswith("course-"):
         fail(f"The committed {rel} is from the fake model (its server is "
-             f"{server.get('model')}): you ran the benchmark on the fake after your live run, "
-             f"and it wrote over the file. {again}", see=TASK4)
+             f"{server.get('model')}), not your llama.cpp server: `serve.py bench` on the fake "
+             f"writes the same file. {again}", see=TASK4)
     path = str(server.get("model_path") or "")
     if not _is_smollm2(path) or "q4_k_m" not in path.lower():
         fail(f"The committed {rel} says your server loaded {path or 'nothing'}, but it should "

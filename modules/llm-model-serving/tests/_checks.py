@@ -431,6 +431,16 @@ def committed_text(rel: str) -> str | None:
     return r.stdout if r.returncode == 0 else None
 
 
+def changed_since_commit(rel: str) -> bool:
+    """True when rel isn't committed, or differs from what's committed (as Git sees it, so line
+    endings converted by core.autocrlf don't count)."""
+    if committed_text(rel) is None:
+        return True
+    r = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", rel], cwd=work_root(),
+                       capture_output=True, text=True)
+    return r.returncode != 0
+
+
 def committed_json(rel: str):
     text = committed_text(rel)
     if text is None:

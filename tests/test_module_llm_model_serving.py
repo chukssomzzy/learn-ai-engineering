@@ -878,3 +878,67 @@ def test_a_kaggle_gpu_name_passes(task_modules, workspace, monkeypatch):
     sol.write_gpu_run(workspace, record=record)
     results = run_checks(task_modules, workspace, monkeypatch, sol.SOLUTION, tasks=(5,))
     assert failures(results, 5) == [], failures(results, 5)
+
+
+def test_notebook_cells_run_against_a_fake(tmp_path, monkeypatch):
+    """The solved notebook's cells 4-6 (wait, benchmark, record) run against the fake, with a
+    stand-in for the vLLM process and nvidia-smi: the given code has no typo a learner can't fix.
+    The notebook's client gets at most 4 connections here: the fake's accept queue is short."""
+    import importlib.metadata
+    import time
+    import types
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "vllm.log").write_text("INFO GPU KV cache size: 191,680 tokens\n"
+                                       "INFO Maximum concurrency for 2,048 tokens per request: 93.59x\n")
+    monkeypatch.setattr(importlib.metadata, "version", lambda name: "0.0-test")
+    nb = sol.notebook_solved()
+    cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    waits, bench, record = cells[3], cells[4], cells[5]
+    assert "def wait_until_ready" in waits and "def run_batch" in bench and "gpu_serving_run" in record
+    bench = swap(bench, "timeout=300)", "timeout=300, limits=httpx.Limits(max_connections=4))")
+
+    class Process:
+        def poll(self):
+            return None
+
+        def terminate(self):
+            pass
+
+    def nvidia_smi(*args, **kwargs):
+        return types.SimpleNamespace(stdout="Tesla T4, 7.5\n")
+
+    with fake_llm(SCRIPT) as server:
+        env = {"time": time, "server": Process(), "launched": time.perf_counter(), "ROOT": server.url,
+               "MODEL": "HuggingFaceTB/SmolLM2-360M-Instruct",
+               "subprocess": types.SimpleNamespace(run=nvidia_smi)}
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            for cell in (waits, bench, record):
+                exec(compile(cell, "<notebook>", "exec"), env)  # noqa: S102 - our notebook
+    shown = out.getvalue()
+    assert "vLLM is ready after" in shown and "Maximum concurrency" in shown
+    data = json.loads((tmp_path / "gpu_serving_run.json").read_text())
+    assert [r["requests"] for r in data["rows"]] == [1, 2, 4, 8, 16, 32]
+    assert data["gpu"] == "Tesla T4" and data["model"] == "HuggingFaceTB/SmolLM2-360M-Instruct"
+    assert data["rows"][-1]["tokens_per_second"] > 2 * data["rows"][0]["tokens_per_second"]
+
+
+def test_fake_results_committed_after_task_3(task_modules, workspace, monkeypatch, ref):
+    """The lesson's Task 3 commits the results.json bench wrote on the fake. Task 4 then asks
+    for the live run and says the results are the fake's, without blaming a run never made."""
+    with fake_llm(SCRIPT) as server, client_for(server) as client:
+        data = quiet(ref.measure, client, server.base_url, MODEL, path=workspace / sol.RESULTS)
+    assert data["server"]["model"] == "course-llama"
+    results = run_checks(task_modules, workspace, monkeypatch, sol.SOLUTION, tasks=(4,))
+    found = flat("\n".join(failures(results, 4)))
+    assert f"There's no work/{SLUG}/live_run.json yet" in found, found
+    assert "is from the fake model (its server is course-llama), not your llama.cpp server" in found
+    assert "after your live run" not in found
+
+
+def test_compose_committed_with_windows_line_endings_passes(task_modules, workspace, monkeypatch):
+    """With core.autocrlf, the file on disk has CRLF and the commit LF: it's still committed."""
+    git(workspace, "config", "core.autocrlf", "true")
+    results = run_checks(task_modules, workspace, monkeypatch, sol.STARTER, tasks=(1,),
+                         compose=sol.COMPOSE.replace("\n", "\r\n"))
+    assert failures(results, 1) == [], failures(results, 1)

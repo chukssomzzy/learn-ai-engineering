@@ -6,7 +6,7 @@ import re
 import yaml
 from _checks import (
     COMPOSE, FLAGS, GGUF, GGUF_SECTION, IMAGE, MODEL_URL, REPO, REVISION, SLOTS, SLOTS_SECTION,
-    SLUG, TASK1, command_args, committed_text, flag_value, work_path,
+    SLUG, TASK1, changed_since_commit, command_args, flag_value, work_path,
 )
 
 from course.testing import fail
@@ -26,8 +26,7 @@ def load_compose():
         fail(f"I can't find work/{SLUG}/compose.yaml. Did you run `uv run course start {SLUG}`? "
              "If you deleted it, make it again and write the llama service in it.", see=COMPOSE)
     text = path.read_text()
-    committed = committed_text(f"work/{SLUG}/compose.yaml")
-    if committed is None or committed != text:
+    if changed_since_commit(f"work/{SLUG}/compose.yaml"):
         fail(f"Your work/{SLUG}/compose.yaml has changes that aren't committed, and the check reads "
              f"what Git has. Commit it: git add work/{SLUG} && git commit -m \"{SLUG}: llama.cpp "
              "in Compose\"", see=TASK1)
