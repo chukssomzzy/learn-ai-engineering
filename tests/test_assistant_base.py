@@ -177,6 +177,36 @@ def test_an_index_that_stops_halfway_carries_on_next_time(assistant, monkeypatch
     assert "Indexed 256 chunks: 56 embedded, 200 from the cache." in capsys.readouterr().err
 
 
+def test_embed_reads_geminis_replies_which_leave_out_index_0(assistant):
+    """Gemini's OpenAI-compatible endpoint sends {"object", "embedding"} for the first vector, with
+    no "index" (protobuf skips a zero), and "index": 1, 2, ... for the rest. Seen 2026-12-22."""
+    def gemini(request):
+        texts = json.loads(request.content)["input"]
+        data = [{"object": "embedding", "embedding": [float(n), 1.0], **({"index": n} if n else {})}
+                for n in range(len(texts))]
+        return httpx.Response(200, json={"object": "list", "model": "gemini-embedding-001",
+                                         "data": list(reversed(data))})
+    with httpx.Client(base_url="https://gemini.test/v1", transport=httpx.MockTransport(gemini)) as c:
+        vectors = assistant.embed(c, "gemini-embedding-001", ["a", "b", "c"])
+    assert vectors == [[0.0, 1.0], [1.0, 1.0], [2.0, 1.0]]
+
+
+def test_a_429_with_no_retry_after_outlasts_a_one_minute_window(assistant, monkeypatch):
+    """Gemini's free tier allows 100 embedded texts a minute and its 429 has no Retry-After: the
+    waits must add up to more than a minute, or the third try is refused too."""
+    waits, replies = [], iter([429, 429, 200])
+
+    def gemini(request):
+        status = next(replies)
+        if status == 429:
+            return httpx.Response(429, json={"error": {"code": 429, "message": "Quota exceeded."}})
+        return httpx.Response(200, json={"data": [{"object": "embedding", "embedding": [1.0]}]})
+    monkeypatch.setattr(assistant.time, "sleep", waits.append)
+    with httpx.Client(base_url="https://gemini.test/v1", transport=httpx.MockTransport(gemini)) as c:
+        assert assistant.embed(c, "gemini-embedding-001", ["a"]) == [[1.0]]
+    assert waits == [30, 60] and sum(waits) > 60
+
+
 def test_a_missing_setting_names_itself_kindly(assistant, monkeypatch):
     monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:8100/v1")
     monkeypatch.setenv("LLM_API_KEY", "course-test-key")
