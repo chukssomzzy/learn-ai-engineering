@@ -17,6 +17,8 @@ from _checks import (  # noqa: E402 - OPTIONAL comes first, as in every module
 
 from course.testing import fail  # noqa: E402
 
+UNDO_USAGE = {"prompt_tokens": 1180, "completion_tokens": 62, "total_tokens": 1242}
+
 
 def ready(s):
     for name in ("limit", "spend"):
@@ -106,3 +108,61 @@ def test_limits_come_after_the_key():
     if mine.status_code != 200:
         fail(f"After three refused requests with a wrong key, a request with a good key answered "
              f"{mine.status_code}, but it should answer 200.", see=LIMITS)
+
+
+def refused(limit, key):
+    """limit(key) called directly: its 429, or None if it let the key through."""
+    from fastapi import HTTPException
+    try:
+        limit(key)
+    except HTTPException as exc:
+        if exc.status_code == 429:
+            return exc
+        raise
+    return None
+
+
+def test_the_bucket_refills():
+    """a key that used up its requests can send again a moment later"""
+    import time
+    with server(ASSISTANT_RATE_PER_MINUTE="600") as s:
+        ready(s)
+        limit = s.loaded.module.limit
+        if not any(refused(limit, API_KEY) for _ in range(2000)):
+            fail("With ASSISTANT_RATE_PER_MINUTE=600, limit() let 2000 requests through at once, "
+                 "but it should refuse the 601st or so with a 429.", see=LIMITS)
+        time.sleep(0.5)  # at 600 a minute, room for 5 more requests
+        later = refused(limit, API_KEY)
+    if later is not None:
+        fail("With ASSISTANT_RATE_PER_MINUTE=600, a key that used up its requests was still "
+             "refused half a second later, when it had earned 5 more. The bucket should refill "
+             "with time: tokens + (now - last) * state.per_minute / 60, up to per_minute.",
+             see=LIMITS)
+
+
+def test_the_quota_starts_again_each_day():
+    """a key that used its tokens for today can ask again tomorrow (UTC)"""
+    from datetime import datetime, timedelta
+    with server(ASSISTANT_DAILY_TOKENS="1000") as s:
+        ready(s)
+        module = s.loaded.module
+        module.spend(API_KEY, dict(UNDO_USAGE))
+        if refused(module.limit, API_KEY) is None:
+            fail("After spend() counted 1242 tokens, with ASSISTANT_DAILY_TOKENS=1000, limit() still "
+                 "let the key through, but it should refuse it with a 429.", see=LIMITS)
+
+        class Tomorrow(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.now(tz) + timedelta(days=1)
+
+        given = getattr(module, "datetime", None)
+        module.datetime = Tomorrow
+        try:
+            tomorrow = refused(module.limit, API_KEY)
+        finally:
+            module.datetime = given
+    if tomorrow is not None:
+        fail("A key that used its tokens today was still refused tomorrow. Count each key's "
+             "tokens per day: in limit() and spend(), the counter's key is "
+             "(key, datetime.now(timezone.utc).date()), so a new day starts at 0.", see=LIMITS)

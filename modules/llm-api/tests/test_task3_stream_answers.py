@@ -146,9 +146,57 @@ def test_a_broken_stream_ends_with_an_error_event():
              f"with {type(error).__name__}: {str(error)[:200]}, after {len(events)} event(s). "
              "Catch httpx.HTTPError too, and yield an \"error\" event: the client is still "
              "waiting for the end of the stream.", see=ERRORS)
+    if names(events) == ["error"]:
+        fail("When the model's stream broke halfway, stream_answer() sent only an \"error\" "
+             "event: none of the tokens that had already arrived. Was the whole reply read before "
+             "the first token went out? Read it with `async with state.stream_client.stream("
+             "\"POST\", \"/chat/completions\", json=body) as response:`, and yield each piece "
+             "inside `async for line in response.aiter_lines():`, as it arrives.", see=ASYNC_GEN)
     if not events or events[-1][0] != "error" or "token" not in names(events):
         fail(f"When the model's stream broke halfway, stream_answer() sent {names(events)}, but it "
              "should send the tokens it had, then an \"error\" event.", see=ERRORS)
+
+
+def test_each_piece_goes_out_as_it_arrives():
+    """each token event goes out as soon as its piece arrives, not after the whole answer"""
+    with server(fake=script(**{"undo-stream": {"chunk_delay": 0.01}})) as s:
+        ready(s)
+        recorder = instrument(s)
+        events, request, error = drive(s, UNDO, recorder=recorder)
+    explain(events, error, "Streaming the answer")
+    first = next((i for i, (name, _) in enumerate(events) if name == "token"), None)
+    if first is not None and recorder.chunks and request.chunks_at[first] >= recorder.chunks:
+        fail("stream_answer() sent its first token only after the model's whole reply had been "
+             "read, so the client waits as long as without streaming. Read the reply with "
+             "`async with state.stream_client.stream(\"POST\", \"/chat/completions\", json=body) "
+             "as response:`, and yield each piece inside `async for line in "
+             "response.aiter_lines():`, as it arrives, not after the loop.", see=ASYNC_GEN)
+
+
+def test_retrieval_errors_end_with_an_error_event():
+    """when the question's embedding fails, the stream sends one safe error event"""
+    with server() as s:
+        ready(s)
+        instrument(s)
+        module = s.loaded.module
+        given = module.retrieve
+
+        def broken(question):
+            raise module.assistant.AssistantError(503, f"The model is overloaded. ({PROVIDER_MESSAGE})")
+
+        module.retrieve = broken
+        try:
+            events, _, error = drive(s, UNDO)
+        finally:
+            module.retrieve = given
+    if error is not None:
+        fail(f"When the question's embedding failed (retrieve() raised AssistantError), "
+             f"stream_answer() crashed with {type(error).__name__}: {str(error)[:200]}. Catch it "
+             "too: `except (assistant.AssistantError, httpx.HTTPError) as err:`, around the whole "
+             "body, and yield an \"error\" event.", see=ASYNC_GEN)
+    if names(events) != ["error"] or PROVIDER_MESSAGE in str(events):
+        fail(f"When the question's embedding failed, stream_answer() sent {events[:4]}, but it "
+             "should send one \"error\" event, with {\"detail\": SAFE_ERROR}.", see=ERRORS)
 
 
 def test_stream_stops_when_the_client_goes_away():

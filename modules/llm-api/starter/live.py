@@ -26,8 +26,21 @@ import httpx
 HERE = Path(__file__).resolve().parent
 QUESTIONS = ["How do I undo my last commit?", "What does a KeyError mean?"]
 STREAMED = "How do I run one test file with pytest?"
-WAIT_FOR_START = 300  # seconds: the first run embeds every chunk of the lessons before it serves
 RETRY_WAIT = 20  # seconds before trying a refused call again (most often a free tier's 429)
+
+
+def waits():
+    """(how long to wait for your API to start, how long to wait for one answer), in seconds.
+    Both follow LLM_TIMEOUT, how long the assistant waits for one model request (60 s if it isn't
+    set): a local model on a CPU may need more. Starting, the first run embeds every chunk of the
+    lessons (3 requests); an answer is 2 requests (the question's embedding, then the answer)."""
+    value = os.environ.get("LLM_TIMEOUT") or "60"
+    try:
+        timeout = float(value)
+    except ValueError:
+        sys.exit(f"LLM_TIMEOUT is {value!r}, but it should be a number of seconds, like 600: "
+                 "check the .env at the top of the course folder.")
+    return max(300, 4 * timeout), 2 * timeout + 30
 
 
 def free_port():
@@ -48,10 +61,10 @@ def start_server(port, key):
     return subprocess.Popen(command, cwd=HERE, env=env)
 
 
-def wait_until_ready(server, base_url):
+def wait_until_ready(server, base_url, wait):
     """Ask /health until it answers: the server builds its index first."""
-    started = time.monotonic()
-    while time.monotonic() - started < WAIT_FOR_START:
+    started = told = time.monotonic()
+    while time.monotonic() - started < wait:
         if server.poll() is not None:
             sys.exit("Your API stopped before it was ready: read its error above.")
         try:
@@ -60,8 +73,12 @@ def wait_until_ready(server, base_url):
                 return
         except httpx.HTTPError:
             pass
+        if time.monotonic() - told >= 60:
+            told = time.monotonic()
+            print(f"(still starting after {told - started:.0f} s: the first run embeds every chunk "
+                  "of the lessons, which takes minutes on a CPU)", flush=True)
         time.sleep(1)
-    sys.exit(f"Your API wasn't ready after {WAIT_FOR_START} seconds.")
+    sys.exit(f"Your API wasn't ready after {wait:.0f} seconds.")
 
 
 def ask(client, question):
@@ -98,15 +115,16 @@ def ask_streamed(client, question):
 
 
 def main():
+    wait_for_start, wait_for_answer = waits()
     port, key = free_port(), secrets.token_urlsafe(16)
     base_url = f"http://127.0.0.1:{port}"
     server = start_server(port, key)
     try:
-        wait_until_ready(server, base_url)
+        wait_until_ready(server, base_url, wait_for_start)
         refused = httpx.post(f"{base_url}/ask", json={"question": QUESTIONS[0]})
         print(f"Without a key: POST /ask -> {refused.status_code} {refused.text}\n")
         retries = 1  # in all, so a run makes at most 4 model calls
-        with httpx.Client(base_url=base_url, timeout=120,
+        with httpx.Client(base_url=base_url, timeout=wait_for_answer,
                           headers={"Authorization": f"Bearer {key}"}) as client:
             for n, run in enumerate([*[(ask, q) for q in QUESTIONS], (ask_streamed, STREAMED)]):
                 if n:
