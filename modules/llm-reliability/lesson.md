@@ -1057,7 +1057,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | An answer about another module, like `I'm the course's fake model. I only know...` with another module's name | The fake model on port 8100 is another module's. Stop it and start this one (see *Start the fake model*). |
 | `AssistantError: LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, LLM_EMBED_MODEL isn't set...` | There's no `.env` in `work/llm-reliability/`: copy `.env.example` to `.env`. |
 | `the model API answered 401: ...` | No key, or a wrong one: check `LLM_API_KEY` in `.env`. Your retries rightly don't try again. |
-| `the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and your retries tried 4 times. Wait a minute, then try again. If it says your quota is used up, wait for the next day (Gemini's resets at midnight Pacific time). |
+| `the model API answered 429: ...` | A real model's free tier allows only so many requests a minute, and your retries tried 4 times. Wait a minute, then try again. If the message says **per day**, it's the daily limit (on Gemini, each embedded text counts): run it again tomorrow (Gemini's day resets at midnight Pacific time), and it picks up from the cache. |
 | `the model API answered 402: ...` | The key's project has billing turned on, with no credit. Make a new key in a new project on the free tier. |
 | `the model API answered 503: The model is overloaded...` | Your retries gave up. On the fake, that's the model `course-down`: is `LLM_MODEL` right in `.env`? |
 | `TypeError: argument of type 'NoneType' is not iterable` (or `...not a container or iterable`), on `in RETRY_STATUSES` | `RETRY_STATUSES` is still `None`: replace it with a set of numbers. |
@@ -1482,11 +1482,18 @@ index, then:
 3. **Pass 2** asks the same four questions again: every answer should come
    from the cache, with **no** model call.
 
-That's **five** chat calls, plus small embedding calls for the questions:
-gentle on a free tier. The first time you use an embedding model, building
-the index also embeds all 256 chunks: 3 more requests (of 100, 100 and 56
-chunks). They're kept in `.cache/assistant/`, so later runs, in this module or
-another, embed only the questions. The recorder writes
+That's **five** chat calls, plus one embedded text per question. The first
+time you use an embedding model, building the index also embeds all 256
+chunks: 3 more HTTP requests (of 100, 100 and 56 chunks). But Gemini's free
+tier counts **every text** as a request, with a limit of 100 a minute and
+1,000 a day for `gemini-embedding-001`, so those 3 requests count as 256: a
+quarter of the day's quota. The first index takes two or three minutes,
+with 429s the assistant waits out by itself (you'll see
+`(embeddings: 429, trying again in 30 s)`). The vectors are kept in
+`.cache/assistant/`, shared by every module, so you pay the 256 only once
+(again only if you change the embedding model or `LLM_EMBED_DIMENSIONS`);
+later runs embed only the questions. On Ollama there's no quota. The
+recorder writes
 `work/llm-reliability/live_run.json`: for each request, the status, the
 model, the tokens used and the first 300 characters of the reply. It never
 records your key, or the prompts you sent. `live()` writes
@@ -1576,7 +1583,12 @@ stream's timings.
    0 and the stream's total time.
 
 If the run stops with 429 even after your retries, the free tier's limit was
-hit: wait a minute and run it again. 401 or 403 means the key is wrong. Any
+hit. Read the message: if it says **per day**, that's the daily limit, and
+the run stops at once with
+`(A daily limit: run it again tomorrow. The vectors made so far are saved.)`:
+run it again tomorrow (Gemini's day resets at midnight Pacific time), and it
+picks up from the cache. Otherwise it's the per-minute limit: wait a minute
+and run it again. 401 or 403 means the key is wrong. Any
 other status: read the message the provider sent, which the run prints.
 
 If it stops on an embedding or on the stream, with a 503 or a timeout, that
