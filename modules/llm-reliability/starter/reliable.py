@@ -191,8 +191,8 @@ def stream_chat(client, model, messages, on_text=None, clock=time.perf_counter):
     read with client.stream(). Call on_text(piece) for each piece of text as it arrives (if
     on_text isn't None). Give back {"text", "ttft", "seconds", "usage"}: the whole text, the
     seconds to the first piece of text, the seconds to the end, and the usage chunk's "usage".
-    Raise AssistantError for an error status, and AssistantError(None, ...) if the stream ends
-    without data: [DONE]."""
+    Raise AssistantError for an error status, and AssistantError(None, ...) if the connection
+    fails or drops (httpx.TransportError) or the stream ends without data: [DONE]."""
     raise NotImplementedError
 
 
