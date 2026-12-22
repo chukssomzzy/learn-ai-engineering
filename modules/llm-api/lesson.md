@@ -706,8 +706,9 @@ curl -N -H "Authorization: Bearer course-api-key" -H "Content-Type: application/
     -d '{"question": "How do I resolve a merge conflict?"}' http://127.0.0.1:8000/ask/stream
 ```
 
-(`-N` shows each event as it arrives.) In the fake model's terminal, its
-request ends as soon as you stop curl, not 9 seconds later.
+(`-N` shows each event as it arrives.) When you stop curl, your server stops
+reading the model's stream and closes it, so the model stops writing, and a real
+provider stops billing for it.
 
 ## API keys
 
@@ -1237,9 +1238,10 @@ server's log, in the run's output, says what the provider answered.
 
 - **The refused request never reached the model**: no call for it in
   `live_run.json`. Your key check runs before any work.
-- **The streamed answer's usage.** Look at the third call's `usage`: Gemini
-  sent it in the stream because your request asked for it
-  (`include_usage`).
+- **The streamed answer's usage.** Look at the third call's `usage`: if your
+  provider sent one, it came at the end of the stream, because your request
+  asked for it (`include_usage`). Without it, a stream's tokens can't be
+  counted against a quota (Task 6).
 - **`live.py` turns the "I don't know" threshold off** for this run
   (`ASSISTANT_MIN_SCORE=0`): 0.70 is right for the fake's embedding model, and
   each embedding model scores differently, so a real one might score these
