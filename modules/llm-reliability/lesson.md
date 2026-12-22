@@ -1526,7 +1526,14 @@ stream's timings.
    LLM_API_KEY=paste-your-key-here
    LLM_MODEL=gemini-3.5-flash-lite
    LLM_EMBED_MODEL=gemini-embedding-001
+   LLM_EMBED_DIMENSIONS=768
+   ASSISTANT_MIN_SCORE=0.65
    ```
+
+   `LLM_EMBED_DIMENSIONS=768` asks Gemini for shorter vectors (768 numbers, not 3072), the
+   size the deployment module needs too. `ASSISTANT_MIN_SCORE=0.65` is Gemini's "I don't
+   know" threshold at that size, measured on this course's lessons: questions they answer
+   scored 0.654 to 0.762, others mostly under 0.65. Check it against your own questions.
 
 3. **Run it**, in the course folder:
 
@@ -1547,7 +1554,8 @@ stream's timings.
    `bge-small-en-v1.5`. `live()` prints each question's best score. All four
    questions are answered in the lessons, so put a value a little under the
    lowest of those scores (0.05 under is plenty) in the `.env` **at the top
-   of the course folder**, like `ASSISTANT_MIN_SCORE=0.55`, and run it again.
+   of the course folder**, and run it again. (For Gemini, step 2's
+   `ASSISTANT_MIN_SCORE=0.65` is already the measured value.)
    (Not in the module's `.env`: that one loads first, so a value there would
    shadow yours.)
 5. **Read the results.** Open `work/llm-reliability/live_results.json` and

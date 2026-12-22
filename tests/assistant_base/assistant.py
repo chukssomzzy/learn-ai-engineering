@@ -179,12 +179,15 @@ def embed(client, model, texts, dimensions=None):
             if response.status_code != 429 or attempt == 2:
                 break
             retry_after = response.headers.get("retry-after", "")
-            seconds = min(int(retry_after), 60) if retry_after.isdigit() else 10 * (attempt + 1)
+            # No Retry-After (Gemini sends none): 30 s, then 60 s, so the third try comes after
+            # a per-minute limit's window. Gemini's free tier counts each text as one request.
+            seconds = min(int(retry_after), 60) if retry_after.isdigit() else 30 * (attempt + 1)
             print(f"(embeddings: 429, trying again in {seconds} s)", file=sys.stderr)
             time.sleep(seconds)
         if response.is_error:
             raise AssistantError(response.status_code, _error_message(response))
-        data = sorted(response.json()["data"], key=lambda item: item["index"])
+        # Gemini leaves out "index": 0 (it skips fields whose value is zero), so default to 0.
+        data = sorted(response.json()["data"], key=lambda item: item.get("index", 0))
         vectors.extend(item["embedding"] for item in data)
     return vectors
 
