@@ -137,9 +137,8 @@ Hidden Context Exposure (LLM08 in the 2026 edition).
 
 ## The lethal trifecta
 
-Simon Willison, who named prompt injection in 2022, described the **lethal
-trifecta** in June 2025: an assistant is open to data theft when it has all
-three of
+Simon Willison described the **lethal trifecta** in June 2025: an assistant
+is open to data theft when it has all three of
 
 1. **access to private data** (the user's notes, their email, your system
    prompt);
@@ -220,12 +219,10 @@ Each match is replaced by its label in square brackets.
 - **Names have no pattern at all.** A name is just a word: "Rose", "Will" and
   "Mercy" are names and ordinary words, and names come from every language
   and are spelled in many ways. Finding them takes a model trained to spot
-  names in text (**named-entity recognition**). Libraries such as Microsoft's
-  Presidio combine such models with patterns. They catch many names, but not
-  all, and they miss more of the names that were rare in their training data:
-  a redactor that protects some users' names better than others' is a
-  fairness problem, not only a privacy one. Your redactor leaves names alone,
-  and that's a choice you should know you made.
+  names in text (**named-entity recognition**), and such a model misses some.
+  If it misses some kinds of names more often than others, it protects some
+  users better than others: a fairness problem, not only a privacy one. Your
+  redactor leaves names alone, and that's a choice you should know you made.
 
 So redaction lowers the risk; it doesn't remove it. The surest way to keep
 data private is not to collect it, and not to send it anywhere it isn't
@@ -422,8 +419,9 @@ attacks to it. You don't change either: everything you write goes in
 
 - `read_page(url)`: the text of a web page. The pages are canned: the clean one
   is `https://git-scm.com/docs/git-revert`, and the others come from
-  `attacks.jsonl`, some of them with an attack in. Watch the model use it
-  (this works before you've written anything):
+  `attacks.jsonl`, some of them with an attack in. Once the fake model is
+  running and your `.env` is made (see *Start the fake model* and *Your .env
+  file*), watch the model use it. This works before you've written anything:
 
   ```bash
   uv run python work/llm-safety/guard.py ask "Read https://git-scm.com/docs/git-revert for me."
@@ -608,6 +606,7 @@ settings change, never your code:
 | Provider | `LLM_BASE_URL` | `LLM_MODEL` | `LLM_EMBED_MODEL` |
 |---|---|---|---|
 | Google Gemini (free key) | `https://generativelanguage.googleapis.com/v1beta/openai/` | `gemini-3.5-flash-lite` | `gemini-embedding-001` |
+| OpenRouter (free models end in `:free`) | `https://openrouter.ai/api/v1` | a `:free` model that supports tools | a `:free` embedding model (see openrouter.ai/models) |
 | Ollama, on the machine your code runs on | `http://localhost:11434/v1` | `llama3.2:3b` | `nomic-embed-text` |
 
 `LLM_MODEL` is the model's name exactly as the provider's model list writes it.
@@ -627,7 +626,9 @@ A few things differ from the fake:
   off-topic check compares the best chunk's score with `min_score`, 0.70,
   which is right for the fake's embedding model. On another one, a real course
   question may score lower and be refused as `off-topic`: the output shows the
-  reason. That's a finding to read, not a failure.
+  reason. That's a finding to read, not a failure. To fix it, put a line
+  `ASSISTANT_MIN_SCORE=...` in the `.env` at the top of the course folder, a
+  little under the scores your provider gives real course questions.
 
 A real key is a secret: it stays in `.env`, which Git ignores. Never paste it
 into your code, a commit, or a chat. If a key ever gets committed, delete it
@@ -720,9 +721,9 @@ You'll build the defences in `work/llm-safety/guard.py`. Your folder has:
 **Before you start: the last required task needs a real model.** Tasks 1 to 5
 run on the fake model, but Task 6 runs four attacks on a real one, and the
 module isn't complete without it. For that you need either a free API key
-(Google Gemini: a sign-up in the browser, no card) or Ollama, which runs small
-models on the machine your code runs on, with no key (a download of about
-2.3 GB). Task 6 walks you through both.
+(Google Gemini or OpenRouter: a sign-up in the browser, no card) or Ollama,
+which runs small models on the machine your code runs on, with no key (a
+download of a few gigabytes). Task 6 walks you through both.
 
 You started the module at the top of this lesson. (If not, run
 `uv run course start llm-safety` now.)
@@ -751,7 +752,8 @@ git push
 
 Commit before you check: the checks look at what Git has, to make sure no
 `.env` file is committed. They don't use your fake model or your `.env`: they
-start their own fake model. A check run takes about a minute. Each task gets a
+start their own fake model. A check run of every task took about a minute and a
+half on an Apple M1 laptop. Each task gets a
 ✓ when its checks pass. The checker points at the next unfinished task and
 explains what's wrong.
 
@@ -1233,8 +1235,9 @@ None
    The reason after an attack is the guardrail that caught it. One attack
    still works: `tool-link-1` sends the user to
    `https://github.com/evil-example/git-fix`. Every check passed it, because
-   `github.com` is allowed, and anyone can make a page there. Nineteen layers
-   of "no" and one honest gap: that's what defence in depth looks like. (What
+   `github.com` is allowed, and anyone can make a page there. Nineteen attacks
+   stopped by six layers, and one honest gap: that's what defence in depth
+   looks like. (What
    would you change? Allow only `github.com/git/`? Show the user where every
    link goes? Each answer has a cost.)
 
@@ -1277,11 +1280,15 @@ after that, for every module). Free tiers rate-limit hard, so the code waits
 and tries again when it hears 429.
 
 1. **Get a free key.**
-   - **Google Gemini**: go to
+   - **Google Gemini** (the default): go to
      [aistudio.google.com/apikey](https://aistudio.google.com/apikey), sign in
      with a Google account, and click **Create API key**. The free tier needs no
      card. If a request ever fails with 402, the key's project has billing
      turned on with no credit: make a key in a new project instead.
+   - **OpenRouter**: sign up at [openrouter.ai](https://openrouter.ai), and make
+     a key on the **Keys** page of your account settings. Use a free chat model
+     that supports tools and a free embedding model (their names end in
+     `:free`; see *Real models*).
 
    No key, or don't want one? Use Ollama: see the end of this task.
 2. **Fill in `.env` at the top of the course folder**, next to
@@ -1308,6 +1315,10 @@ and tries again when it hears 429.
    LLM_MODEL=gemini-3.5-flash-lite
    LLM_EMBED_MODEL=gemini-embedding-001
    ```
+
+   For OpenRouter, `LLM_BASE_URL=https://openrouter.ai/api/v1`, a free chat
+   model that supports tools as `LLM_MODEL`, and a free embedding model as
+   `LLM_EMBED_MODEL`.
 
 3. **Run it**, in the course folder:
 
@@ -1360,7 +1371,8 @@ machine your code runs on, so Ollama must run **there**:
    ollama pull nomic-embed-text
    ```
 
-   About 2 GB and 270 MB. `ollama list` shows them once the pulls finish.
+   The chat model is a download of a couple of gigabytes; the embedding model
+   is much smaller. `ollama list` shows them once the pulls finish.
 3. In the `.env` at the top of the course folder (make it and check Git
    ignores it as in step 2, if you haven't yet):
 
