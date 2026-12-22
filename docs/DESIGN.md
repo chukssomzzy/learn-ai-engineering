@@ -32,7 +32,7 @@ Change it when a decision changes.
 | `modules/<slug>/` (lesson, hints, quiz questions, tests, starter, setup) | course | replaced |
 | `src/course/`, `curriculum.toml`, `pyproject.toml`, `uv.lock`, the course's own workflows (`.github/workflows/check.yml`, `platform.yml`, `release-please.yml`), `.devcontainer/`, `docs/` | course | replaced |
 | Learners' own workflow files in `.github/workflows/` (module Tags, releases and CI) | learner | never touched |
-| `work/<slug>/` (starter copy, `quiz.yaml` answers, solutions) | learner | never touched |
+| `work/<slug>/` (starter copy, `quiz.yaml` answers, solutions) | learner | never touched, except that a quiz's new questions are added to the end of `quiz.yaml` (answers never change; `course check` does the same for a sheet an older upgrade left behind) |
 | `course.toml` | learner (`version` is bumped by upgrade) | `version` updated |
 | `.scenarios/` (generated practice repos; gitignored) | learner, local only | untouched |
 
