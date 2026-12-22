@@ -55,7 +55,8 @@
 <details><summary>Hint 1: which .env?</summary>Your real settings go in the <code>.env</code> at the top of the course folder, next to <code>curriculum.toml</code>, with <code>LLM_EMBED_MODEL</code> too: <code>gemini-embedding-001</code> on Gemini, <code>nomic-embed-text</code> on Ollama.</details>
 <details><summary>Hint 2: every answer is "I don't know"</summary>Your embedding model scores lower than the fake's. Put <code>ASSISTANT_MIN_SCORE</code> a little under the lowest top score the run printed in the <code>.env</code> at the top of the course folder, and run it again.</details>
 <details><summary>Hint 3: the second pass asked the model</summary>Is <code>cacheable()</code> True for a whole answer (<code>finish_reason</code> <code>"stop"</code>, with text)? Do <code>get</code> and <code>put</code> use the same key? Try Task 2's example again on the fake.</details>
-<details><summary>Hint 4: commit both files</summary><code>git add work/llm-reliability</code> adds <code>live_run.json</code> and <code>live_results.json</code> (your <code>.gitignore</code> keeps <code>cache.db</code> and <code>.env</code> out). Commit, then check.</details>
+<details><summary>Hint 4: a 429 that doesn't go away</summary>Gemini's free tier counts every embedded text as a request: 100 a minute and 1,000 a day. The first index is 256 of them, so you'll see <code>(embeddings: 429, trying again in 30 s)</code> while it waits: let it. If the message says <b>per day</b>, it's the daily limit: run it again tomorrow, and it picks up from the cache, where the vectors made so far are saved.</details>
+<details><summary>Hint 5: commit both files</summary><code>git add work/llm-reliability</code> adds <code>live_run.json</code> and <code>live_results.json</code> (your <code>.gitignore</code> keeps <code>cache.db</code> and <code>.env</code> out). Commit, then check.</details>
 
 ## Task 7: A latency and cost budget test (optional)
 

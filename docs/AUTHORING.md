@@ -1557,6 +1557,13 @@ provider serves them (Gemini's `gemini-embedding-001`, or Ollama's `nomic-embed-
     column needs, and one shared vector cache (`gemini-embedding-001-768.json`).
   - Gemini quirks the assistant handles: the first vector has no `"index"` (a zero is left out),
     and the 429 for the free tier's 100 embedded texts a minute has no `Retry-After`.
+  - **Gemini's free tier counts every embedded text as a request: 100 a minute, 1,000 a day**
+    (seen 2026-12-22). Indexing the 256 chunks is 256 of them, so the first index takes two or
+    three minutes of 429s the assistant waits out, and uses a quarter of the day. The cache in
+    `.cache/assistant/` is shared by every module in one course folder, so a learner pays it
+    once; a new `LLM_EMBED_DIMENSIONS` is a new cache and pays it again. On a 429 whose message
+    says "per day", `embed()` stops at once and says to try tomorrow, and `course live`'s hint
+    says the same. Lessons must never call the index "3 requests" for Gemini.
   - Learners put `ASSISTANT_MIN_SCORE` for their real provider in the **course root's** `.env`.
     Never in a module's `.env.example`: that file loads first, so its value would shadow the
     root one in a live run (`course live` forwards only `LLM_*` variables).
@@ -1846,8 +1853,9 @@ Compressed size is the sum of the platform manifest's layers.
 
 - Phoenix's OTLP/HTTP and UI share port 6006; gRPC is 4317.
 - llama.cpp's image listens on 8080: its config sets `LLAMA_ARG_HOST=0.0.0.0` and
-  `LLAMA_ARG_PORT=8080` (entrypoint `/app/llama-server`, no `HEALTHCHECK`; read from the
-  manifest's config), while the binary's own default port is now 9931. `course live` accepts
+  `LLAMA_ARG_PORT=8080` (entrypoint `/app/llama-server`; read from the manifest's config). The
+  image does have a `HEALTHCHECK` (curl on `/health`): `docker compose ps` shows "(healthy)"
+  (seen by module 49's builder, 2026-12-22), while the binary's own default port is now 9931. `course live` accepts
   `LLM_BASE_URL=http://localhost:8080/v1` (tested). `--parallel N` (`-np`) sets the slots.
 - **The GGUF** module 49 serves: `bartowski/SmolLM2-360M-Instruct-GGUF`, file
   `SmolLM2-360M-Instruct-Q4_K_M.gguf`, 270,590,880 bytes, SHA-256
