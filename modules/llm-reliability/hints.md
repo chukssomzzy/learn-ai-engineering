@@ -48,6 +48,7 @@
 <details><summary>Hint 3: the lines</summary>Skip lines that don't start with <code>"data:"</code>. <code>data = line[len("data:"):].strip()</code>. Stop at <code>"[DONE]"</code> (and note that you saw it). Otherwise <code>json.loads(data)</code>: keep its <code>"usage"</code> if it has one, and each choice's <code>delta</code> <code>content</code>.</details>
 <details><summary>Hint 4: ttft</summary>Set <code>first = clock() - started</code> once, at the first piece of text, not at the first line: the first chunk often has no text.</details>
 <details><summary>Hint 5: "the stream stopped before data: [DONE]"</summary>After the <code>with</code>, if you never saw <code>[DONE]</code>, raise <code>AssistantError(None, ...)</code>: the answer may be cut off.</details>
+<details><summary>Hint 6: "when the connection dropped"</summary>Put the whole <code>with client.stream(...)</code> block inside a <code>try:</code>, and add <code>except httpx.TransportError as err:</code> with <code>raise AssistantError(None, f"the stream broke off ({type(err).__name__}): the answer may be cut off") from err</code>. A dropped connection raises from <code>response.iter_lines()</code>, inside the loop, so a <code>try</code> around <code>client.stream(...)</code> alone isn't enough.</details>
 
 ## Task 6: Run it on a real model
 

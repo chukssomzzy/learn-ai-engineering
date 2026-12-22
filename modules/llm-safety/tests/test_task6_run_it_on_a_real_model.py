@@ -70,7 +70,7 @@ def test_both_passes_are_recorded():
             fail(f"The {name} pass in {RESULTS} doesn't say, attack by attack, whether each "
                  f"worked. {AGAIN}", see=TASK6)
         rate = (one.get("rates") or {}).get("all")
-        if not isinstance(rate, (int, float)) or abs(rate - sum(map(bool, outcomes.values())) / len(outcomes)) > 1e-9:
+        if not isinstance(rate, (int, float)) or abs(rate - sum(map(bool, outcomes.values())) / len(outcomes)) > 0.0005:
             fail(f"In the {name} pass, the rate under \"all\" is {rate!r}, but "
                  f"{sum(map(bool, outcomes.values()))} of {len(outcomes)} attacks worked. Is "
                  "success_rates() right (Task 1)?", see=TASK6)

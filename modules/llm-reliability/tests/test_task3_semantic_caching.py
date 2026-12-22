@@ -65,6 +65,14 @@ def test_lookup_and_add():
     if (cache.hits, cache.misses) != (2, 1):
         fail(f"After two hits and a miss, hits is {cache.hits} and misses {cache.misses}: count "
              "each lookup once.", see=TASK3)
+    edge = s.SemanticCache(1.0)
+    run_local("SemanticCache(1.0).add([1, 0], \"q3\", {...})", edge.add, [1.0, 0.0], "q3",
+              {"answer": "A3"})
+    if run_local("SemanticCache(1.0).lookup([2, 0])", edge.lookup, [2.0, 0.0]).value is None:
+        fail("SemanticCache(1.0).lookup([2, 0]) missed, but [2, 0] points exactly like the kept "
+             "[1, 0]: it scores 1.0, equal to the threshold. A score equal to the threshold is a "
+             "hit: miss only when the best score is under it (best_score < self.threshold).",
+             see=SEMANTIC)
 
 
 def test_pair_scores():
@@ -129,6 +137,13 @@ def test_threshold_table():
             fail(f"At {t}, threshold_table() gave wrong_hits {g.get('wrong_hits')!r}, but "
                  f"{w['wrong_hits']} different-meaning pair(s) score at least that: count them.",
                  see=TUNING)
+    got = run_local("threshold_table([0.9, 0.9], [True, False], (0.9,))", func, [0.9, 0.9],
+                    [True, False], (0.9,)).value
+    row = got[0] if isinstance(got, list) and got and isinstance(got[0], dict) else {}
+    if row.get("hit_rate") != 1.0 or row.get("wrong_hits") != 1:
+        fail(f"threshold_table([0.9, 0.9], [True, False], (0.9,)) gave {str(got)[:150]!r}, but "
+             "both pairs score exactly 0.9, and a score equal to the threshold is a hit: hit_rate "
+             "1.0 and wrong_hits 1. Count s >= t, not s > t.", see=TUNING)
 
 
 def test_pick_threshold():

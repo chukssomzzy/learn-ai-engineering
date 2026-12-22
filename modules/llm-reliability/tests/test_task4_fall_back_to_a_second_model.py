@@ -1,8 +1,11 @@
 """Fall back to a second model"""
 
+import json
+
 from _checks import (
-    BACKUP, DOWN, FALLBACKS, KEY, KEYERROR, MODEL, TASK4, Rng, Sleeps, client_for, explain_crash,
-    get_function, messages_for, model, run_with, solution, status_of,
+    BACKUP, CLIENT_ERRORS, DOWN, FALLBACKS, KEY, KEYERROR, MODEL, TASK4, Rng, Run, Sleeps,
+    call_learner, client_for, explain_crash, get_function, messages_for, model, run_with,
+    solution, status_of,
 )
 
 from course.testing import fail, fake_llm
@@ -68,24 +71,71 @@ def test_no_fallback_when_the_main_model_answers():
 
 
 def test_never_falls_back_on_a_client_error():
-    """chat_with_fallback() never asks the fallback after a 400 or a 401"""
+    """chat_with_fallback() never asks the fallback after a client error, like 400, 401 or 404"""
     s = solution()
     func = get_function(s, "chat_with_fallback")
-    for what, key, messages, status in (("an empty list of messages", KEY, [], 400),
-                                        ("a wrong key", "wrong-key", [{"role": "user", "content": "Hi"}], 401)):
-        with fake_llm(api_key=KEY) as llm, client_for(llm, key=key) as client:
+    for what, key, messages, status, script in (
+            ("an empty list of messages", KEY, [], 400, None),
+            ("a wrong key", "wrong-key", [{"role": "user", "content": "Hi"}], 401, None),
+            ("a model name that doesn't exist", KEY, [{"role": "user", "content": "Not found"}], 404,
+             CLIENT_ERRORS)):
+        with fake_llm(script, api_key=KEY) as llm, client_for(llm, key=key) as client:
             run = run_with(llm, f"chat_with_fallback() with {what}", func, client, MODEL, BACKUP,
                            messages, explain=False, **options())
         asked = [r["body"].get("model") if r["body"] else None for r in run.chats]
         if BACKUP in asked:
             fail(f"chat_with_fallback() asked {BACKUP} after a {status} ({what}). A {status} means "
                  "the request is wrong (your bug): the second model gets the same request and "
-                 f"fails the same way. Raise the error when its status isn't in RETRY_STATUSES.",
+                 "fails the same way. Raise the error when it has a status (not None) that isn't "
+                 "in RETRY_STATUSES.",
                  see=FALLBACKS)
         if run.error is None or status_of(run.error) != status:
             fail(f"chat_with_fallback() with {what} should raise the AssistantError({status}, ...) "
                  f"that chat_with_retries() raised; it gave {run.error or run.value!r}.",
                  see=TASK4)
+
+
+def _no_answer_from(main):
+    """A client whose model API never answers for `main` (a refused connection), and answers
+    for any other model. It writes down the models asked, in order."""
+    import httpx
+
+    asked = []
+
+    def handler(request):
+        name = json.loads(request.content).get("model")
+        asked.append(name)
+        if name == main:
+            raise httpx.ConnectError("connection refused", request=request)
+        return httpx.Response(200, json={
+            "id": "chatcmpl-fallback", "object": "chat.completion", "model": name,
+            "choices": [{"index": 0, "finish_reason": "stop",
+                         "message": {"role": "assistant", "content": "The fallback answered."}}],
+            "usage": {"prompt_tokens": 9, "completion_tokens": 4, "total_tokens": 13}})
+    client = httpx.Client(base_url="http://model.test/v1", transport=httpx.MockTransport(handler))
+    return client, asked
+
+
+def test_falls_back_when_no_answer_comes():
+    """chat_with_fallback() asks the fallback model when the main one gives no answer at all"""
+    s = solution()
+    func = get_function(s, "chat_with_fallback")
+    client, asked = _no_answer_from(MODEL)
+    with client:
+        run = call_learner(Run(what=f"chat_with_fallback(client, \"{MODEL}\", \"{BACKUP}\", ...) "
+                                    f"when {MODEL} never answers"),
+                           func, client, MODEL, BACKUP, [{"role": "user", "content": "Hi"}],
+                           **options())
+    if BACKUP not in asked:
+        fail(f"chat_with_fallback() never asked {BACKUP} when the main model gave no answer at all "
+             "(a refused connection, so chat_with_retries() raised AssistantError with status "
+             "None). No answer is worth a fallback too: re-raise only when err.status is not None "
+             "and isn't in RETRY_STATUSES.", see=FALLBACKS)
+    if run.error is not None:
+        explain_crash(run)
+    if not (isinstance(run.value, tuple) and len(run.value) == 2) or run.value[1] != BACKUP:
+        fail(f"chat_with_fallback() gave back {str(run.value)[:120]!r} when {BACKUP} answered: "
+             f"give back (reply, \"{BACKUP}\").", see=TASK4)
 
 
 def test_no_fallback_model_means_the_error_goes_on():

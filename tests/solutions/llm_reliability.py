@@ -205,28 +205,31 @@ STREAM_CHAT = '''def stream_chat(client, model, messages, on_text=None, clock=ti
             "stream_options": {"include_usage": True}}
     started = clock()
     first, pieces, usage, done = None, [], None, False
-    with client.stream("POST", "/chat/completions", json=body) as response:
-        if response.is_error:
-            response.read()
-            raise AssistantError(response.status_code, assistant._error_message(response))
-        for line in response.iter_lines():
-            if not line.startswith("data:"):
-                continue  # blank lines between events, and comments
-            data = line[len("data:"):].strip()
-            if data == "[DONE]":
-                done = True
-                break
-            chunk = json.loads(data)
-            if chunk.get("usage"):
-                usage = chunk["usage"]
-            for choice in chunk.get("choices") or []:
-                piece = (choice.get("delta") or {}).get("content")
-                if piece:
-                    if first is None:
-                        first = clock() - started
-                    pieces.append(piece)
-                    if on_text is not None:
-                        on_text(piece)
+    try:
+        with client.stream("POST", "/chat/completions", json=body) as response:
+            if response.is_error:
+                response.read()
+                raise AssistantError(response.status_code, assistant._error_message(response))
+            for line in response.iter_lines():
+                if not line.startswith("data:"):
+                    continue  # blank lines between events, and comments
+                data = line[len("data:"):].strip()
+                if data == "[DONE]":
+                    done = True
+                    break
+                chunk = json.loads(data)
+                if chunk.get("usage"):
+                    usage = chunk["usage"]
+                for choice in chunk.get("choices") or []:
+                    piece = (choice.get("delta") or {}).get("content")
+                    if piece:
+                        if first is None:
+                            first = clock() - started
+                        pieces.append(piece)
+                        if on_text is not None:
+                            on_text(piece)
+    except httpx.TransportError as err:  # no answer, or the connection dropped halfway
+        raise AssistantError(None, f"the stream broke off ({type(err).__name__}): the answer may be cut off") from err
     if not done:
         raise AssistantError(None, "the stream stopped before data: [DONE]: the answer may be cut off")
     return {"text": "".join(pieces), "ttft": first, "seconds": clock() - started, "usage": usage}
