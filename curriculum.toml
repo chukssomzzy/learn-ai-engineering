@@ -341,6 +341,7 @@ requires = ["llm-finetune"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-observability/observe.py --live"
+live_needs = ["LLM_EMBED_MODEL"]
 
 [[module]]
 slug = "llm-reliability"
@@ -350,6 +351,7 @@ requires = ["llm-observability"]
 needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-reliability/reliable.py live"
+live_needs = ["LLM_EMBED_MODEL"]
 
 [[module]]
 slug = "llm-safety"
