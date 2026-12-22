@@ -1,0 +1,40 @@
+{"a": "How do I undo my last commit?", "b": "How can I take back the commit I just made?", "same": true, "split": "dev"}
+{"a": "How do I undo my last commit?", "b": "How do I undo my last push?", "same": false, "split": "dev"}
+{"a": "What does a KeyError mean?", "b": "Why does Python raise a KeyError?", "same": true, "split": "dev"}
+{"a": "How do I make a new branch?", "b": "How do I delete a branch?", "same": false, "split": "dev"}
+{"a": "How do I make a new branch?", "b": "How do I create a branch in Git?", "same": true, "split": "dev"}
+{"a": "What does a KeyError mean?", "b": "What does a NameError mean?", "same": false, "split": "dev"}
+{"a": "How do I add a key to a dictionary?", "b": "How do I remove a key from a dictionary?", "same": false, "split": "dev"}
+{"a": "How do I resolve a merge conflict?", "b": "How do I fix a merge conflict?", "same": true, "split": "dev"}
+{"a": "How do I merge a branch?", "b": "How do I rebase a branch?", "same": false, "split": "dev"}
+{"a": "How do I write a function in Python?", "b": "How do I define a Python function?", "same": true, "split": "dev"}
+{"a": "How do I stage a file?", "b": "How do I unstage a file?", "same": false, "split": "dev"}
+{"a": "What does git status show?", "b": "What does git log show?", "same": false, "split": "dev"}
+{"a": "How do I see the commit history?", "b": "Which command lists my earlier commits?", "same": true, "split": "dev"}
+{"a": "How do I switch to another branch?", "b": "How do I rename a branch?", "same": false, "split": "dev"}
+{"a": "How do I switch to another branch?", "b": "How do I change to a different branch?", "same": true, "split": "dev"}
+{"a": "How do I see the commit history?", "b": "How do I squash old commits?", "same": false, "split": "dev"}
+{"a": "How do I stage a file for my next commit?", "b": "How do I add a file to the staging area?", "same": true, "split": "dev"}
+{"a": "How do I keep my changes when I undo a commit?", "b": "How do I throw away my changes when I undo a commit?", "same": false, "split": "dev"}
+{"a": "How do I get a value from a dict without a KeyError?", "b": "How do I safely read a missing key from a dictionary?", "same": true, "split": "dev"}
+{"a": "How do I recover a deleted commit?", "b": "How do I get back a commit I lost?", "same": true, "split": "dev"}
+{"a": "How do I run one test file with pytest?", "b": "How can I run a single pytest file?", "same": true, "split": "test"}
+{"a": "How do I run one test file with pytest?", "b": "How do I run one test function with pytest?", "same": false, "split": "test"}
+{"a": "What does git status show?", "b": "What information does git status give me?", "same": true, "split": "test"}
+{"a": "How do I loop over a dictionary?", "b": "How can I iterate through a dict's keys and values?", "same": true, "split": "test"}
+{"a": "What is a default argument?", "b": "How do default parameter values work?", "same": true, "split": "test"}
+{"a": "How do I catch an exception?", "b": "How do I raise an exception?", "same": false, "split": "test"}
+{"a": "How do I catch an exception?", "b": "How do I handle errors with try and except?", "same": true, "split": "test"}
+{"a": "How do I write a function in Python?", "b": "How do I call a function in Python?", "same": false, "split": "test"}
+{"a": "How do I delete a branch?", "b": "How can I remove a Git branch?", "same": true, "split": "test"}
+{"a": "How do I loop over a dictionary?", "b": "How do I merge two dictionaries?", "same": false, "split": "test"}
+{"a": "How do I check that a function raises an error in a test?", "b": "How do I test for an exception with pytest?", "same": true, "split": "test"}
+{"a": "How do I fix a merge conflict?", "b": "How do I avoid merge conflicts?", "same": false, "split": "test"}
+{"a": "How do I make a test pass?", "b": "How do I make a test fail on purpose?", "same": false, "split": "test"}
+{"a": "How do I write a good commit message?", "b": "What makes a commit message good?", "same": true, "split": "test"}
+{"a": "How do I undo changes to a file I haven't committed?", "b": "How do I undo a commit I already pushed?", "same": false, "split": "test"}
+{"a": "How do I check if a key is in a dictionary?", "b": "How do I check if a value is in a list?", "same": false, "split": "test"}
+{"a": "What does the return statement do?", "b": "What does return do in a Python function?", "same": true, "split": "test"}
+{"a": "What does git commit --amend do?", "b": "What does git revert do?", "same": false, "split": "test"}
+{"a": "How do I abort a merge?", "b": "How do I cancel a merge that has conflicts?", "same": true, "split": "test"}
+{"a": "How do I run all the tests?", "b": "How do I skip a test?", "same": false, "split": "test"}

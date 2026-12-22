@@ -1,0 +1,113 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: A model API answers your request with an error. Which status should your code NOT try
+    again?
+  options:
+    a: 503 Service Unavailable, because the model is overloaded for a moment
+    b: 429 Too Many Requests, because you sent too many requests too fast
+    c: 401 Unauthorized, because the key you sent is missing or wrong
+    d: 504 Gateway Timeout, because a server in front gave up waiting
+  see: lesson.md#how-model-apis-fail
+  salt: 47c0c9b7
+  answers:
+  - 867f20146154c5225f10f23c81cffaf1379f0dabfbd1a46ac672cd6fd668102d
+- id: q2
+  type: choice
+  prompt: Why does the backoff wait get a random part (jitter)?
+  options:
+    a: So that many clients that failed together don't all retry at the same moment
+    b: So that each retry waits exactly twice as long as the retry before it did
+    c: So that the server never needs to send a Retry-After header to its clients
+    d: So that a client error like 400 has a chance to work after a few more tries
+  see: lesson.md#retries-backoff-and-jitter
+  salt: fbd67063
+  answers:
+  - 3e0f23bb455e65738868b947cd32539dae92a334d9af1c5494fa9721ece5a328
+- id: q3
+  type: token
+  prompt: With BASE_DELAY = 0.5 and MAX_DELAY = 8, what is the longest wait, in seconds, that
+    backoff_delay can give for attempt 5? (A number.)
+  see: lesson.md#retries-backoff-and-jitter
+  salt: 67d861bf
+  answers:
+  - 5c64d2d6173973b770f463ca22ca449f0a2c45259f588ce0024c4bdeddff1355
+  - aa521e42bab2547d477da54805846710a3d0823c8cc22ce22e5b0d756615ee4b
+  - d69257f4569be408afbf43fa10950be71a0bbe2a5928cc44784fba97a7faf594
+  - e48bcee1e0283219492eb841453b2f74ed8c9312bfb255747248fcc4f1bb7c82
+  - 3dca45a5e8700f9f08a3050b47ef4e2509d432b0018834d5a8956ddb43706336
+  - d75696dc8246de1f55a2e989897616ff45dc638e54e23c4d82f839628268a170
+- id: q4
+  type: choice
+  prompt: Which of these requests is NOT safe to try again automatically?
+  options:
+    a: A chat completion that asks the model what a KeyError means
+    b: An embeddings request that turns four questions into vectors
+    c: A GET on /models that lists the models your key may use
+    d: A tool call that sends a student an email about a deadline
+  see: lesson.md#idempotency-is-it-safe-to-try-again
+  salt: 774635cd
+  answers:
+  - 91f70e92dc6c31061d67b9659ebb2318fef679af3184b26d6b25f79b99c43a06
+- id: q5
+  type: choice
+  prompt: You edit the assistant's system prompt. What happens to the answers already in your exact
+    cache?
+  options:
+    a: They're still served until their TTL runs out, a day after they were saved
+    b: They're never found again, because the prompt is part of every cache key
+    c: They're deleted from cache.db the next time the program starts and loads
+    d: They're served only to questions that the semantic cache says are similar
+  see: lesson.md#keeping-a-cache-fresh
+  salt: 9db2c6b2
+  answers:
+  - 1bcda938a67ed7623dad07c812f4032c0910e6a3b7b5137afdf2aafd7f901cb4
+- id: q6
+  type: choice
+  prompt: Which threshold does the lesson's rule pick for the semantic cache?
+  options:
+    a: The one with the highest hit rate, counting every pair in the file at once
+    b: The highest one that still lets at least one same-meaning pair hit
+    c: The lowest one that gives no wrong hits at all on the dev set of pairs
+    d: The one with the fewest wrong hits on the held-out set of pairs
+  see: lesson.md#tuning-the-threshold
+  salt: 207136f7
+  answers:
+  - 35ca49b119125772febc58c71d5e2ee017085e0c5330305f33c4d576171cfef4
+- id: q7
+  type: choice
+  prompt: What makes a wrong semantic-cache hit worse than a model's wrong answer?
+  options:
+    a: It costs more, because the cached answer goes back to the model to be checked
+    b: It's slower, because the cache compares the vector with every kept question
+    c: It's never seen, because a cache hit is the one request the app doesn't log
+    d: It answers a different question, quickly and confidently, with real citations
+  see: lesson.md#when-a-semantic-cache-is-wrong
+  salt: 8f34d713
+  answers:
+  - 7849d0202dbec55dc6f7c5cd9f50d124b6df9223fcab8a3d601d9746363960b1
+- id: q8
+  type: choice
+  prompt: The main model answers 401. What should chat_with_fallback do?
+  options:
+    a: Ask the fallback model, because the main one may be down for a while
+    b: Raise the error at once, because the fallback would fail the same way
+    c: Retry the main model four times, then ask the fallback model instead
+    d: Wait as long as Retry-After says, then try the main model once more
+  see: lesson.md#fallbacks
+  salt: 2a9f17d9
+  answers:
+  - 326c029d9958b904d8d0b2b4f95f1c52b26f1881e2bd0a262ffd42c8e649afa9
+- id: q9
+  type: choice
+  prompt: How does stream_chat know that a streamed answer wasn't cut off halfway?
+  options:
+    a: 'The last event is "data: [DONE]", which a dropped connection never sends'
+    b: A usage chunk arrives, which every provider sends at the end of a stream
+    c: The finish_reason is "length", which marks the end of a whole answer
+    d: The connection closes, which only happens once the answer is complete
+  see: lesson.md#streaming-and-time-to-first-token
+  salt: 20ad17c9
+  answers:
+  - 34ea30243452454a8bd439eb17d1c8d1fa22c700918571cc26c9894e3f0b8e04
