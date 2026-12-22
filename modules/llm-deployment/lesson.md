@@ -67,10 +67,12 @@ complete without it. You need three accounts, all free. Make them now, so a
 slow sign-up doesn't stop you later:
 
 - **Render** ([render.com](https://render.com)), which runs the service. You
-  sign in with GitHub. Render's own help says the free plan needs no card,
-  but some people report being asked for one when they sign up. If you're
-  asked, you can stop there: this module can't be finished without a Render
-  service, so ask whoever runs your course what to do.
+  sign in with GitHub. The free plan costs nothing, but Render may ask for a
+  card to verify who you are. In December 2026 a new account was asked for one
+  at **New → Blueprint** (a temporary $1 authorization, not a charge), while
+  **New → Web Service** opened without asking. If you're asked and can't add
+  a card, make the service by hand instead: Task 3 shows how, and the checks
+  don't mind which way you made it.
 - **Neon** ([neon.com](https://neon.com)), which runs the database: Postgres
   with pgvector. The free plan is permanent and needs no card.
 - **Google Gemini** ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)),
@@ -1436,7 +1438,8 @@ a password they make up, and delete it when they finish.
 
 ### Task 3: Deploy to Render
 
-1. **The database.** On Neon, create a project: Postgres 17, in AWS's
+1. **The database.** On Neon, create a project: Postgres 17 (Neon's default
+   is now 18, which works too; the version is under **Postgres settings**), in AWS's
    **US West 2 (Oregon)** region, next to Render's default region, Oregon
    (a database far from its service adds a round trip to every question). On its
    dashboard, **Connect** shows the connection string. Copy the **direct** one
@@ -1487,8 +1490,19 @@ a password they make up, and delete it when they finish.
    - `ASSISTANT_MIN_SCORE`: the same value as in your top `.env` (or leave it
      empty for 0.70).
 
-   Then **Apply**. The first build and deploy take a few minutes. When the
-   dashboard says **Live**, try the address it shows:
+   Then **Apply**. The first build and deploy take a few minutes.
+
+   **If Render asks for a card** and you can't add one, close that and make
+   the same service by hand: **New → Web Service**, your course repository,
+   then what `render.yaml` says: **Language** Docker, **Root Directory**
+   `work/llm-deployment`, **Instance Type** Free, every `envVars` entry under
+   **Environment Variables** (the four `sync: false` ones with the values
+   above), and under **Advanced**, **Health Check Path** `/health` and
+   **Auto-Deploy** Off. Your `render.yaml` stays in the repository as the
+   written record of the setup, so keep the two the same: a change made on
+   one page isn't made in the other.
+
+   When the dashboard says **Live**, try the address it shows:
 
    ```bash
    curl -s https://<your service>.onrender.com/health

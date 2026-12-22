@@ -36,6 +36,7 @@
 <details><summary>Hint 4: the version</summary>In <code>app.py</code>'s <code>version()</code>: <code>return os.environ.get("APP_VERSION") or os.environ.get("RENDER_GIT_COMMIT") or "dev"</code>.</details>
 <details><summary>Hint 5: "429" while index.py --real runs</summary>Gemini's free tier counts each embedded text as one request: 100 a minute and 1,000 a day, and the index is 256 texts. <code>(embeddings: 429, trying again in 30 s)</code> is the per-minute limit, and <code>assistant.embed()</code> waits it out: the run takes two or three minutes. If the message says "per day", the day's quota is used up: run it again tomorrow (the stopped run kept nothing, so it embeds all 256 again).</details>
 <details><summary>Hint 6: Render can't find render.yaml</summary>It looks at the top of the repository by default. When you create the Blueprint, set <strong>Blueprint Path</strong> to <code>work/llm-deployment/render.yaml</code>.</details>
+<details><summary>Hint 7: Render asks for a card</summary>Render sometimes asks for a card to verify who you are when you create a Blueprint (a temporary $1 authorization, not a charge). If you can't add one, make the service by hand with <strong>New → Web Service</strong>, as step 5 of Task 3 describes: Docker, Root Directory <code>work/llm-deployment</code>, the Free instance type, your environment variables, Health Check Path <code>/health</code> and Auto-Deploy Off. The checks read your <code>render.yaml</code> and your smoke test's record, not how the service was made.</details>
 
 ## Task 4: A deploy workflow
 
