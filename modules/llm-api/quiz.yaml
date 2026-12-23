@@ -1,0 +1,110 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: '`assistant.answer()` waits for the model with `httpx.Client`, the synchronous client. Which
+    endpoint keeps the server answering other requests while one question waits?'
+  options:
+    a: '`async def ask(...)`, because async endpoints are always the faster ones'
+    b: '`async def ask(...)` that calls `time.sleep(0)` before calling the assistant'
+    c: '`def ask(...)`, because FastAPI runs it in a thread from its thread pool'
+    d: Either one, because uvicorn starts a new process for every request
+  see: lesson.md#def-or-async-def
+  salt: 217912be
+  answers:
+  - 83dd700b5ac107373f4b0ce5abf6ce3e392e31c09ffcd0996cf6602db38e4d4b
+- id: q2
+  type: choice
+  prompt: A client hangs up halfway through a streamed answer. In `stream_answer`, which part makes
+    sure the connection to the model is closed, however the generator ends?
+  options:
+    a: The `async with` around `stream_client.stream(...)`
+    b: The `try` / `except` around the whole function
+    c: The `-> Answer` after the endpoint's `def` line
+    d: The keep-alive ping FastAPI sends every 15 seconds
+  see: lesson.md#when-the-client-goes-away
+  salt: b02ec471
+  answers:
+  - f9a7283d6d1437e89c4a5e7f2cc29ddf2c1f8f4e81c794390898400b2dd46cf8
+- id: q3
+  type: choice
+  prompt: The model API answers 503 ("overloaded") to your server. What should your API send its
+    own client?
+  options:
+    a: 500, with the provider's message, so the client knows exactly what happened
+    b: 503, with the provider's message, because that's the status the model sent
+    c: 422, because the question couldn't be processed by the model this time
+    d: 502, with a fixed safe sentence; the provider's message goes to your log
+  see: lesson.md#status-codes-for-errors
+  salt: 719b1c68
+  answers:
+  - 0c3980a0331cc944dd9403d01f50ce2cb5cb826974e58ddcfa0f5b9cfb021bf8
+- id: q4
+  type: token
+  prompt: A request to `/ask` comes with no `Authorization` header at all. Which status code does
+    your API answer? (A number.)
+  see: lesson.md#api-keys
+  salt: 9a116af7
+  answers:
+  - 5289f25e202d7c3690aa2420b7ad2fcf14d128eb90ceeb98f503cb027b381f3e
+- id: q5
+  type: choice
+  prompt: Why does `require_key` compare keys with `secrets.compare_digest` and not with `==`?
+  options:
+    a: '`==` can''t compare two strings that hold letters outside ASCII'
+    b: '`==` takes longer the more a wrong key matches, which leaks the key'
+    c: '`compare_digest` also strips the spaces left by `.split(",")`'
+    d: '`compare_digest` stores a hash of the key instead of the key itself'
+  see: lesson.md#api-keys
+  salt: 9adbe16c
+  answers:
+  - 5e7c87ed591cddd2c3bcf29d27da1fb8e4cfbcab60324c6ce02e618d52ce49e8
+- id: q6
+  type: choice
+  prompt: Why does `/ask/stream` use server-sent events rather than a WebSocket?
+  options:
+    a: WebSockets can't carry JSON, and every event here is JSON
+    b: Server-sent events are faster, because they skip TCP entirely
+    c: Browsers can read server-sent events but can't open WebSockets
+    d: Only the server talks, and SSE is a normal HTTP request to it
+  see: lesson.md#streaming-with-server-sent-events
+  salt: 723994eb
+  answers:
+  - c4e3b94872981e74856367d3daeaeec08f404289eb96c7f54d07c880f54d6825
+- id: q7
+  type: choice
+  prompt: Your rate limit keeps its buckets in `app.state`, and you start the server with
+    `--workers 4`. What happens?
+  options:
+    a: Each worker has its own buckets, so a key can send up to 4 times its limit
+    b: The four workers share `app.state`, so the limit works exactly as before
+    c: uvicorn refuses to start, because `app.state` can't be used with workers
+    d: Each worker allows a quarter of the limit, so the total stays the same
+  see: lesson.md#rate-limits-and-quotas
+  salt: 8a971500
+  answers:
+  - a197afd04a145dfda0dc5300679deb3637615853f199f45e0e19bf7490545acc
+- id: q8
+  type: token
+  prompt: A key is allowed 10 requests a minute, with a token bucket. It has just used up its
+    bucket. About how many seconds until it can send one more request? (A number.)
+  see: lesson.md#rate-limits-and-quotas
+  salt: 0812a939
+  answers:
+  - 3d1e1779f75385b07f3f450bd332c646aeb74c4d665e379875f2d76377283ab9
+  - c60c7c555762e1fdb615025f4301ec8f07416d27b33edbfc655e2541dcc4205f
+  - 017be2db847d253f417671e94e119f89c2f6cf3e2dc15fb3fa038aea7921c918
+  - b7eb28173457747435aacf7331d54f8fa673d7e927728f32c7407a7ae5e8df9b
+- id: q9
+  type: choice
+  prompt: In a stream, the model fails after the first few words. Why does your API send an
+    `error` event instead of answering 502?
+  options:
+    a: Server-sent events have no way to carry a status code at all
+    b: FastAPI turns every 502 inside a generator into a 500 instead
+    c: The 200 status and headers already went out with the first event
+    d: A 502 would close the connection to the model before the error
+  see: lesson.md#streaming-with-server-sent-events
+  salt: 3133567b
+  answers:
+  - 5a825b1cf983bc87d5c1d99815d32485125656f9733d7f67b44a7e1be0a992cb

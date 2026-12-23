@@ -362,3 +362,13 @@ needs_models = true
 check_timeout = 300
 live = "uv run python work/llm-safety/guard.py live"
 live_needs = ["LLM_EMBED_MODEL"]
+
+[[module]]
+slug = "llm-api"
+title = "Serving with FastAPI"
+track = "LLM application engineering"
+requires = ["llm-safety"]
+needs_models = true
+live_needs = ["LLM_EMBED_MODEL"]
+check_timeout = 300
+live = "uv run python work/llm-api/live.py"
