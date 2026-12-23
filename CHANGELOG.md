@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.18.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.17.2...v0.18.0) (2026-12-23)
+
+
+### Features
+
+* course upgrade refreshes starter files a learner never edited ([#104](https://github.com/chukssomzzy/learn-ai-engineering/issues/104)) ([a484915](https://github.com/chukssomzzy/learn-ai-engineering/commit/a484915b4f2090a043c2bb03eb7bcfaae54b89ae))
+* **llm-api:** module 48, Serving with FastAPI: health, ask, streaming, API keys and rate limits ([#96](https://github.com/chukssomzzy/learn-ai-engineering/issues/96)) ([3064a91](https://github.com/chukssomzzy/learn-ai-engineering/commit/3064a91c4413356ec550a8d2b4a4f08061f011a3))
+* **llm-deployment:** module 50, Deployment: ship the course assistant to Render and Neon ([#97](https://github.com/chukssomzzy/learn-ai-engineering/issues/97)) ([10438bd](https://github.com/chukssomzzy/learn-ai-engineering/commit/10438bde5058605533e49f5792316fddf32a62ad))
+* **llm-model-serving:** module 49, Serving open models fast: llama.cpp on the CPU, batching, and vLLM on a free GPU ([#102](https://github.com/chukssomzzy/learn-ai-engineering/issues/102)) ([d264239](https://github.com/chukssomzzy/learn-ai-engineering/commit/d264239363b5df32e9984b5de7689346994ef868))
+* **llm-observability:** module 45, Observability and tracing: logs, GenAI spans, Phoenix, cost and the slow step ([#93](https://github.com/chukssomzzy/learn-ai-engineering/issues/93)) ([060e89b](https://github.com/chukssomzzy/learn-ai-engineering/commit/060e89b6fe6457f54591c2371c649d2efddbc5d9))
+* **llm-reliability:** module 46, Reliability, latency and cost: retries, caches, fallback and streaming ([#94](https://github.com/chukssomzzy/learn-ai-engineering/issues/94)) ([7d6e852](https://github.com/chukssomzzy/learn-ai-engineering/commit/7d6e8521653b234fb384ccef67a6e08506f5d2ea))
+* **llm-safety:** module 47, Safety, security and guardrails: measure attacks, add layers, measure again ([#95](https://github.com/chukssomzzy/learn-ai-engineering/issues/95)) ([1ff29ee](https://github.com/chukssomzzy/learn-ai-engineering/commit/1ff29eeb725c52fa9b1c908af76170f47fa0f7a7))
+* shared infrastructure for modules 45-50 (course assistant, FastAPI and OpenTelemetry, llama.cpp fake, deploy-run check) ([#89](https://github.com/chukssomzzy/learn-ai-engineering/issues/89)) ([4f34b49](https://github.com/chukssomzzy/learn-ai-engineering/commit/4f34b498cfb837a764a3b39ac56901b1de3b638a))
+
 ## [0.17.2](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.17.1...v0.17.2) (2026-12-22)
 
 
