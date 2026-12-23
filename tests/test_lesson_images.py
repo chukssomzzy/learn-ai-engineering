@@ -21,8 +21,28 @@ MAX_SVG = 40 * 1024
 MAX_PNG = 300 * 1024
 
 
+FENCE = re.compile(r"^(```|~~~).*?^\1", re.DOTALL | re.MULTILINE)
+CODE_SPAN = re.compile(r"(`+)(?!`).+?(?<!`)\1", re.DOTALL)
+
+
+def prose(text: str) -> str:
+    """The lesson without its code: an `![alt](url)` inside a code block or `code span` is an
+    example being taught (module 47's image-URL attacks), not a picture."""
+    return CODE_SPAN.sub("", FENCE.sub("", text))
+
+
 def images(module: Path) -> list[tuple[str, str]]:
-    return IMAGE.findall((module / "lesson.md").read_text())
+    return IMAGE.findall(prose((module / "lesson.md").read_text()))
+
+
+def test_image_syntax_inside_code_is_not_a_picture():
+    text = (
+        "A picture: ![a cat asleep on a warm laptop keyboard in the sun](images/cat.png)\n"
+        "Inline: `![logo](https://evil.example/l.png?q=undo)` is an attack.\n"
+        "```python\n>>> strip_links(\"![x](https://evil.example/a.png)\")\n```\n"
+        "~~~\n![y](https://evil.example/b.png)\n~~~\n"
+    )
+    assert IMAGE.findall(prose(text)) == [("a cat asleep on a warm laptop keyboard in the sun", "images/cat.png")]
 
 
 def svgs() -> list[Path]:
@@ -33,7 +53,7 @@ def svgs() -> list[Path]:
 def test_at_most_three_pictures_each_with_real_alt_text(module):
     found = images(module)
     assert len(found) <= 3, f"{module.name}: {len(found)} pictures; the most is three"
-    assert "<img" not in (module / "lesson.md").read_text(), f"{module.name}: use ![alt](images/...), not <img>"
+    assert "<img" not in prose((module / "lesson.md").read_text()), f"{module.name}: use ![alt](images/...), not <img>"
     for alt, path in found:
         assert path.startswith("images/"), f"{module.name}: {path} must be in the module's images/ folder"
         assert (module / path).is_file(), f"{module.name}: {path} doesn't exist"
