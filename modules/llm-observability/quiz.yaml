@@ -1,0 +1,119 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Your setup_logging() calls logging.basicConfig(level="DEBUG"), but under pytest (or in a
+    web server) no DEBUG line ever appears. Why?
+  options:
+    a: Logging levels are read only once, when Python starts, so LOG_LEVEL must be set before the
+      first import
+    b: DEBUG lines go to a separate file by default, and basicConfig only sends INFO and above to
+      the terminal
+    c: basicConfig() does nothing when logging is already set up, as it is there; force=True
+      replaces that setup
+    d: pytest and web servers turn DEBUG off for every program, and nothing your own code does can
+      turn it back on
+  see: lesson.md#logging-with-levels
+  salt: 8608e62e
+  answers:
+  - b18797842fc73b0d39f99ad6c87f404cbc72ea73d2e5778b50fa5557e4543a0d
+- id: q2
+  type: choice
+  prompt: 'A request carries the header `traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`.
+    What is `00f067aa0ba902b7`?'
+  options:
+    a: The id of the span that made the call, which becomes the parent of the spans on the other
+      side
+    b: The id of the whole trace, which every span of the request shares on both sides of the call
+    c: A checksum of the request's body, so the receiving side can tell whether it was changed
+    d: The time the trace started, in nanoseconds since 1970, written as sixteen hex digits
+  see: lesson.md#spans-and-traces
+  salt: ad724bd6
+  answers:
+  - d3d0a7d1d04782130c348b4a4e893c302a7606c0f29a4f70cc44d6e3def3f90a
+- id: q3
+  type: choice
+  prompt: Why does the lesson use BatchSpanProcessor, not SimpleSpanProcessor, for the OTLP
+    exporter that sends spans to Phoenix?
+  options:
+    a: SimpleSpanProcessor can't send spans over the network at all; it only writes to files and to
+      memory
+    b: Phoenix refuses spans that arrive one at a time, and answers 400 unless they come in a batch
+      of 512
+    c: BatchSpanProcessor sends every span twice, so none is lost when the network drops a request
+    d: SimpleSpanProcessor makes your code wait for a network round trip each time a span ends;
+      batching doesn't
+  see: lesson.md#sending-spans-processors-and-exporters
+  salt: d2ea7091
+  answers:
+  - 99b29835fc6c90265c0ed5c5b6382d2053c56adf79e326a33c2620a80706bd91
+- id: q4
+  type: choice
+  prompt: Your service runs in a container. When Docker stops it (with SIGTERM), the spans of its
+    last few requests never reach Phoenix. What explains it?
+  options:
+    a: Phoenix drops spans that arrive after the container that sent them has stopped, so it never
+      keeps the last ones
+    b: The batch processor still held them, and an unhandled SIGTERM skips finally and atexit;
+      handle SIGTERM, then shut down
+    c: SIGTERM deletes the container's network first, so spans can only be sent before the signal
+      arrives, never after it
+    d: Spans are sent only when a trace has 512 of them, and the last few requests didn't make
+      that many, so none went
+  see: lesson.md#flush-before-you-exit
+  salt: f70c2e04
+  answers:
+  - 992bd465eb98a4822849efa788a59eb13541c001fa6d3f9d4b789fdd75727116
+- id: q5
+  type: token
+  prompt: A model costs $0.30 per million input tokens and $2.50 per million output tokens. What
+    does one call with 2,000 input tokens and 400 output tokens cost, in dollars? (A number.)
+  see: lesson.md#tokens-and-cost
+  salt: 34cabac7
+  answers:
+  - 6313bb0e7ec6e76bf0a468abc8ae21a4aa9640dda996016006fab05485120fe6
+  - b30d513bf9c8067f1cd2f3ab09fc58b74ff39918a5986078eb6a4862c62ee6bc
+  - 99f4a3915f078311033e548642f1814c8536c422fef6d499182e6aa0e01dc48d
+  - c6a9ebc616a916168cddc900a0671b59765ad74dcc7d4ffd16be8e1c5c646cbf
+  - 26d8754023ef28e97d0b8dbc700ff3a38757bb897b49e4584ac455df87cbe72b
+- id: q6
+  type: choice
+  prompt: You have 20 timings of the chat step. By the nearest-rank method, which one is its p95?
+  options:
+    a: The 19th, counting from the fastest, since 0.95 times 20 is 19
+    b: The slowest of the 20, since p95 always means the largest value
+    c: The average of the 19th and 20th, halfway between the two slowest
+    d: The 10th, counting from the fastest, since that's the middle one
+  see: lesson.md#p50-and-p95
+  salt: 8db82fc0
+  answers:
+  - 7eead11c8d09fd1737a342f9656df205f10e16acf1c6ba4cb3b62db3ea376f11
+- id: q7
+  type: choice
+  prompt: OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT isn't set at all. What do
+    OpenTelemetry's GenAI instrumentations record of the prompts and replies?
+  options:
+    a: The whole prompt and reply, on each span, since content is the most useful part of a trace
+    b: The first 300 characters of each prompt and reply, so a trace stays small but readable
+    c: 'No content: NO_CONTENT is the default, because prompts can hold what users typed'
+    d: Only the reply, never the prompt, since the reply came from the model and holds no user data
+  see: lesson.md#privacy
+  salt: 22cdac2e
+  answers:
+  - 90a7eb3781a7e61edccafe667620c336cd40d9c087b7a12d2b6e43be4a42bb0b
+- id: q8
+  type: choice
+  prompt: The compose file sets PHOENIX_ENABLE_AUTH to "false". Why do its ports start with
+    127.0.0.1?
+  options:
+    a: Phoenix only accepts spans from the address 127.0.0.1, so any other address would be refused
+    b: With the login off, publishing on 127.0.0.1 keeps others on your network from reading the
+      traces
+    c: Docker needs an address in front of every published port, and 127.0.0.1 is the only one it
+      knows
+    d: It makes Phoenix faster, since spans sent to 127.0.0.1 skip the network and go straight to
+      disk
+  see: lesson.md#phoenix-in-docker
+  salt: 0267cf6e
+  answers:
+  - 8b816962124feb74513a42c1904495dbaaac4a162e1c75e9f131b3b725e501f8
