@@ -88,49 +88,47 @@ what the learner carries away, so write it for every module, even one with no pi
 ```markdown
 ## What you built
 
-![Alt text that says what the picture shows, as a sentence.](images/what-you-built.svg)
+![Alt text that says what the picture shows, as a sentence.](images/what-you-built.webp)
 
 One short paragraph: what the picture shows, in the learner's own project's terms.
 
 **Something to think about:** one question, with no right answer given.
 ```
 
-**How to draw them.** Hand-written SVG, so a picture is sharp at any size, small, and readable
-in a diff. No AI-generated art: a picture must be exactly right, not just pretty. Every SVG:
+**How to make them.** Illustrations, not diagrams: a picture is there to spark the learner's
+imagination and give the idea a place to live in their memory, the way a good book cover does.
+A branch is a lantern-lit path splitting off a great tree and rejoining it; retrieval is a
+librarian's owl fetching the three right books from a tower of thousands. A diagram that only
+repeats what the text says is not worth a picture. The lesson's words, code and ASCII diagrams
+carry the exact facts; the picture carries the feeling and the shape.
 
-- Is 720 wide (`width="720"` and a `viewBox` starting `0 0 720`), and draws a white rounded
-  card as its first shape (`<rect ... fill="#ffffff" stroke="#d0d7de"/>`), so it reads the
-  same on GitHub's light and dark themes. Text is at least 12 px at that width.
-- Has a `<title>` naming it, and no scripts, external links, embedded images or fonts:
-  GitHub shows SVGs as images, so none of that would work anyway.
-- Uses the course palette, and never colour alone to mean something (add a label or a shape
-  too, for colour-blind readers):
-
-  | Use | Colour | Fill |
-  |---|---|---|
-  | Text, lines | `#1f2328` | |
-  | Secondary text | `#59636e` | |
-  | Main thing (a branch, a step) | `#0969da` | `#ddf4ff` |
-  | Good, passes, kept | `#1a7f37` | `#dafbe1` |
-  | Second thing, a warning | `#bc4c00` | `#fff1e5` |
-  | A third thing | `#8250df` | `#fbefff` |
-  | Optional (a ⭐ task) | `#9a6700` | `#fff8c5` |
-
-- Uses `font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"` for words and
-  `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` for code, branch names and ids.
-- Is at most 40 KB.
+- **One house style, the whole course:** *a painterly storybook editorial illustration, gouache
+  and watercolour texture, a warm dusk palette of amber, teal and coral against deep blue-violet,
+  soft light, calm, with room to breathe.* Small lantern-carrying explorers are the course's
+  recurring figures: the learner, travelling. Use them where a person fits.
+- **A metaphor, true to the idea.** It must not say something wrong: a merge shows paths
+  rejoining, never one path deleting another. Pick a metaphor a beginner can read in a second.
+- **No words in the picture** (generators garble text), no logos, no real people, no screens.
+- **How:** Figma's `generate_image` (MCP), file *Course lesson art*, model `gpt-image-2.5-flare`,
+  1536 x 1024. End every prompt with the house style and *"no text, no letters, no numbers, no
+  logos"*. Each call spends Figma AI credits: at most two tries per picture. Download the PNG
+  from `image.url` (it expires in 7 days), then `cwebp -q 80 -resize 1200 800 in.png -o
+  images/<name>.webp`; if it's over 250 KB, lower `-q`.
+- **Record it.** `modules/<slug>/images/PROMPTS.md` lists each file, in backticks, with its
+  model, date and full prompt, so a later picture (or a redo) can match it.
 
 A screenshot (PNG, at most 300 KB) only when the thing itself is a screen the learner will
-see, like GitHub's **Merge pull request** page. Screens change, so they go stale: prefer a
-drawing.
+see, like GitHub's **Merge pull request** page. Screens change, so they go stale.
 
-**Alt text** is a sentence that gives the picture's point to someone who can't see it ("A branch
-is a label that points at one commit: main points at C, add-about points at D, which comes
-after C"), not a caption ("Diagram of branches"). Keep the ASCII diagrams lessons already have:
+**Alt text** is a sentence that gives the scene and its point to someone who can't see it ("A
+great tree whose glowing trunk is main; explorers with lanterns walk branches that split off it
+and later weave back in, the way a branch leaves main and merges back"), not a caption
+("Illustration of branches"). Keep the ASCII diagrams lessons already have:
 they work in a terminal, and the picture adds to them, never replaces them.
 
 `tests/test_lesson_images.py` checks every rule above that a test can: the count, the alt
-text, that each file is used and exists, the SVG's size, card, title and safety.
+text, that each file is used and exists, each illustration's size (1200 x 800, at most 250 KB)
+and its entry in `PROMPTS.md`.
 
 ## Quiz questions
 
