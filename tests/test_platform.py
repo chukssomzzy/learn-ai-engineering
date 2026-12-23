@@ -82,6 +82,64 @@ def test_upgrade_replaces_course_files_only(learner, upstream):
     assert 'version = "v0.2.0"' in settings and 'repo = "ada/my-course"' in settings
     assert 'upstream = "' + str(upstream) in settings  # learner's own settings kept
     assert "ada/my-course/progress" in (learner / "README.md").read_text()
+    assert "work/ folder was not touched" in r.stdout  # no starter changed, so nothing to refresh
+
+
+def release(upstream, version="v0.2.0"):
+    set_setting(upstream, "version", version)
+    commit_all(upstream, f"Course {version}")
+    git(upstream, "tag", version)
+
+
+def test_upgrade_refreshes_given_files_the_learner_never_changed(learner, upstream):
+    """A fixed starter file (like the shared assistant.py) reaches a module already started."""
+    start(learner, "python-functions")
+    commit_all(learner, "Started")
+    starter = upstream / "modules/python-functions/starter"
+    fixed = (starter / "solution.py").read_text() + "\n# Fixed in v0.2.0.\n"
+    (starter / "solution.py").write_text(fixed)
+    (starter / "data.txt").write_text("new in v0.2.0\n")
+    other = upstream / "modules/docker/starter"  # a module the learner hasn't started
+    (other / "new.txt").write_text("x\n")
+    release(upstream)
+
+    r = course(learner, "upgrade")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (learner / "work/python-functions/solution.py").read_text() == fixed
+    assert (learner / "work/python-functions/data.txt").read_text() == "new in v0.2.0\n"
+    assert "work/python-functions/solution.py" in r.stdout
+    assert "work/python-functions/data.txt" in r.stdout
+    assert "work/ folder was not touched" not in r.stdout
+    assert not (learner / "work/docker").exists()  # never starts a module
+
+
+def test_upgrade_keeps_a_given_file_the_learner_edited(learner, upstream):
+    start(learner, "python-functions")
+    python_functions.solve(learner)
+    commit_all(learner, "My work")
+    mine = (learner / "work/python-functions/solution.py").read_bytes()
+    starter = upstream / "modules/python-functions/starter"
+    (starter / "solution.py").write_text((starter / "solution.py").read_text() + "\n# Fixed.\n")
+    release(upstream)
+
+    r = course(learner, "upgrade")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (learner / "work/python-functions/solution.py").read_bytes() == mine
+    assert "yours was kept" in r.stdout
+    assert "git diff -- modules/python-functions/starter/solution.py" in r.stdout
+
+
+def test_a_starter_file_the_learner_deleted_stays_deleted(tmp_path):
+    from course.cli import _starter_files, refresh_starters
+
+    starter = tmp_path / "modules/demo/starter"
+    starter.mkdir(parents=True)
+    (starter / "a.py").write_text("old\n")
+    (tmp_path / "work/demo").mkdir(parents=True)  # started, then a.py deleted by the learner
+    old = _starter_files(tmp_path)
+    (starter / "a.py").write_text("new\n")
+    assert refresh_starters(tmp_path, old) == {"updated": [], "added": [], "kept": []}
+    assert not (tmp_path / "work/demo/a.py").exists()
 
 
 def add_quiz_question(module_dir, qid="q2"):
