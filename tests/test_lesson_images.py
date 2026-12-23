@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import re
 import struct
-import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -18,8 +17,6 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = sorted(p for p in (ROOT / "modules").iterdir() if (p / "lesson.md").is_file())
 IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
-SVG_NS = "{http://www.w3.org/2000/svg}"  # the old diagrams, until the pilot replaces them all
-MAX_SVG = 40 * 1024
 MAX_WEBP = 250 * 1024
 MAX_PNG = 300 * 1024
 WEBP_SIZE = (1200, 800)
@@ -47,10 +44,6 @@ def test_image_syntax_inside_code_is_not_a_picture():
         "~~~\n![y](https://evil.example/b.png)\n~~~\n"
     )
     assert IMAGE.findall(prose(text)) == [("a cat asleep on a warm laptop keyboard in the sun", "images/cat.png")]
-
-
-def svgs() -> list[Path]:
-    return sorted(ROOT.glob("modules/*/images/*.svg"))
 
 
 def webps() -> list[Path]:
@@ -94,7 +87,7 @@ def test_every_picture_file_is_used(module):
     for f in sorted(folder.iterdir()):
         if f == prompts:
             continue
-        assert f.suffix in (".webp", ".png", ".svg"), f"{module.name}: {f.name}: pictures are WebP (or a PNG screenshot)"
+        assert f.suffix in (".webp", ".png"), f"{module.name}: {f.name}: pictures are WebP (or a PNG screenshot)"
         assert f"images/{f.name}" in used, f"{module.name}: images/{f.name} isn't used in lesson.md"
         if f.suffix == ".png":
             assert f.stat().st_size <= MAX_PNG, f"{module.name}: {f.name} is over 300 KB"
@@ -118,27 +111,3 @@ def test_what_you_built_comes_last_and_asks_something(module):
 def test_an_illustration_is_1200_by_800_and_small(webp):
     assert webp_size(webp) == WEBP_SIZE, f"{webp.name} must be 1200 x 800 (3:2)"
     assert webp.stat().st_size <= MAX_WEBP, f"{webp.name} is over 250 KB: compress it (cwebp -q 78)"
-
-
-@pytest.mark.parametrize("svg", svgs(), ids=lambda p: f"{p.parent.parent.name}/{p.name}")
-def test_svg_is_small_safe_and_on_a_white_card(svg):
-    assert svg.stat().st_size <= MAX_SVG, f"{svg.name} is over 40 KB"
-    text = svg.read_text()
-    root = ET.fromstring(text)
-    assert root.tag == f"{SVG_NS}svg", "the root element must be <svg> in the SVG namespace"
-    assert root.get("width") == "720", "720 wide"
-    assert (root.get("viewBox") or "").startswith("0 0 720 "), "viewBox starts 0 0 720"
-    assert root.find(f"{SVG_NS}title") is not None and root.find(f"{SVG_NS}title").text.strip(), "needs a <title>"
-
-    shapes = [e for e in root if e.tag not in (f"{SVG_NS}title", f"{SVG_NS}desc", f"{SVG_NS}defs", f"{SVG_NS}style")]
-    card = shapes[0]
-    assert card.tag == f"{SVG_NS}rect" and card.get("fill", "").lower() in ("#ffffff", "#fff", "white"), (
-        "the first shape must be the white card, so the picture reads on a dark theme too")
-
-    for e in root.iter():
-        name = e.tag.removeprefix(SVG_NS)
-        assert name not in ("script", "foreignObject", "image", "iframe"), f"no <{name}>"
-        for key, value in e.attrib.items():
-            assert not key.endswith("href") or value.startswith("#"), f"no external link: {key}={value}"
-            assert not key.startswith("on"), f"no event handler: {key}"
-    assert "@import" not in text and "@font-face" not in text and "url(http" not in text, "no external fonts or styles"

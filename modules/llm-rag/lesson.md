@@ -63,8 +63,9 @@ RAG is three steps, one after the other, for every question:
 1. **Retrieve.** Search your documents for the pieces closest in meaning to
    the question. Here the documents are eight of the course's lessons, cut
    into 256 **chunks** of about 800 characters (a longer paragraph stays
-   whole), and the search compares embeddings (lists of numbers that capture meaning) with cosine similarity.
-   You keep the best few: the **top k** (here k is 4).
+   whole). The search compares embeddings (lists of numbers that capture
+   meaning) with cosine similarity, and you keep the best few: the **top k**
+   (here k is 4).
 2. **Augment.** Build a prompt that holds those chunks, clearly marked off,
    and the question, with an instruction: answer only from the chunks.
 3. **Generate.** Send it to the model. It answers from the chunks, and cites
@@ -72,9 +73,9 @@ RAG is three steps, one after the other, for every question:
 
 The model is the same as before. What changes is what you send it: not just
 the question, but the evidence to answer it with. And because your code chose
-the evidence, your code can check the answer's citations against it.
+that evidence, it can check the answer's citations against it.
 
-![RAG in three steps for the question "How do I undo my last commit?". Retrieve: search the 256 chunks of the lessons by meaning and keep the top 4, such as git-undo#8 and git-undo#9. Augment: build a prompt with the rules, the chunks in tags, then the question. Generate: the model answers from the chunks and cites them, and the sources are git-undo#8 and git-undo#9.](images/rag-in-three-steps.svg)
+![An owl librarian glides down a tower of thousands of books carrying just four, and an old storyteller reads from those four, open on his desk, to answer a small explorer with a lantern: retrieve the few chunks that fit the question, put them in the prompt, and the model answers from them.](images/owl-and-storyteller.webp)
 
 ## RAG or a long context?
 
@@ -95,8 +96,9 @@ a million tokens. All eight lessons are about 172,000 characters, roughly
   prompt, and much worse when it sat in the middle. Four good chunks are
   easier to use than one good page among hundreds.
 - **Freshness.** When a lesson changes, RAG re-chunks and re-embeds that one
-  lesson, and the next question sees it. Either way beats the model's memory,
-  which stops at its cut-off date and never sees your own documents.
+  lesson, and the next question sees it. (A long context sees it too, if you
+  resend everything. Both beat the model's own memory, which stops at its
+  cut-off date and never saw your documents.)
 - **Citations.** RAG knows which chunks it sent, with ids, so the model can
   cite them, and your code can check every citation against what it really
   sent. With the whole corpus in one prompt, "it's in there somewhere" is
@@ -364,15 +366,20 @@ def answer(client, model, question, chunks):
     return chat(client, model, build_messages(question, chunks))
 ```
 
-`chat` gives back the model's answer as text. It also handles a model API
-that's busy: a **429** ("too many requests", a free tier's rate limit) or a
-**503** ("overloaded") is tried again, up to 4 tries in all. Between tries it
-waits as long as the API's `Retry-After` header says, in seconds, when the
-API sends one (HTTP allows a date there too; `chat` then falls back), and
-otherwise 1, then 2, then 4 seconds, plus a little randomness so that many
-programs don't all retry at the same moment. That's **exponential backoff
-with jitter**, what OpenAI's rate-limit guide recommends. Read it in
-`bot.py`: you'll want it in every program that calls a model.
+`chat` gives back the model's answer as text. It also copes with a busy model
+API: after a **429** ("too many requests", a free tier's rate limit) or a
+**503** ("overloaded") it tries again, up to 4 tries in all. Between tries it
+waits:
+
+- **As long as the API asks.** If it sends a `Retry-After` header, `chat`
+  waits that many seconds. (HTTP allows a date there too; `chat` then uses
+  the next rule.)
+- **Otherwise, longer each time.** 1, then 2, then 4 seconds, plus a little
+  randomness, so that many programs don't all retry at the same moment.
+
+That's **exponential backoff with jitter**, which OpenAI's rate-limit guide
+recommends. Read it in `bot.py`: you'll want it in every program that calls a
+model.
 
 ## Citing sources
 
@@ -450,6 +457,8 @@ So pick a **threshold** between the two groups, like 0.70. When even the best
 chunk scores below it, your bot answers "I don't know" **without calling the
 model**: no tokens spent, no chance for the model to make something up.
 
+![A small explorer in a dark library holds up a lantern whose circle of light falls on a few glowing books, while many more lie dim but still visible beyond its edge: the threshold is where the light ends, and when no chunk lands inside it, the bot says it doesn't know.](images/lantern-threshold.webp)
+
 A threshold isn't enough on its own. "How do I rebase my branch onto main?"
 scores 0.78, because the lessons mention rebasing in passing, but none of them
 explains it. That one passes the threshold, and the model's instruction does
@@ -463,10 +472,8 @@ the rest:
 (You'll be able to run this after Task 3.) The two work together: the
 threshold catches what's plainly off-topic, cheaply, and the "I don't know"
 instruction catches what's close but not covered. Eight examples are few to
-tune on: with more, from real users' questions, you'd pick it better, and the
-evals module after this one measures exactly that.
-
-![The best chunk's score for the eight example questions, on a line from 0.40 to 0.80. The four questions the lessons answer score 0.76 to 0.80; the four they don't score 0.62 or 0.63, and 0.45 for the capital of France. A threshold at 0.70 splits them: below it the bot says "I don't know" without calling the model. "How do I rebase my branch onto main?" scores 0.78 and passes, though no lesson explains it, so the prompt's "I don't know" rule has to catch it.](images/scores-and-a-threshold.svg)
+tune a threshold on: with more, from real users' questions, you'd pick a
+better one, and the evals module after this one measures exactly that.
 
 ## Prompt injection through retrieved text
 
@@ -514,9 +521,9 @@ shows today's. If you get a 404, ask the provider for its list, `GET` on
 `/models` under your `LLM_BASE_URL` with your key, and copy a name from it.
 
 A real model words its answers differently from the fake, and differently
-each time. It may cite in another format, cite too little, or cite an id you
-never sent. That's normal, and it's why your code checks the citations and
-the course grades your code with recorded replies.
+each time, and it cites less tidily (Task 4's *What to notice* shows how).
+That's normal, and it's why your code checks the citations and the course
+grades your code with recorded replies.
 
 A real key is a secret: it stays in `.env`, which Git ignores. Never paste it
 into `bot.py`, a commit, or a chat. If a key ever gets committed, delete it
@@ -922,11 +929,15 @@ Watch the fake model's terminal: no request.
 
 ## What you built
 
-![Your bot, end to end. A question goes to retrieve, which finds the top 4 chunks. If the best score is under 0.70 (the optional Task 5), the bot says "I don't know" with no model call. Otherwise it builds the prompt, with the rules, the chunks as data and the question; the model answers and cites; and cite() keeps only the ids you sent, giving the answer and its sources.](images/what-you-built.svg)
+![The storyteller's answer floats up as glowing paper lanterns, each tied by a shining thread to one of the four open books it came from, while one pale lantern tied to no book drifts off into sparks: your bot answers from the chunks it sent and keeps only the citations it can tie back to them.](images/what-you-built.webp)
 
 A course Q&A bot that answers from the lessons, not from the model's memory.
-Your code chooses what the model sees, decides when to ask it at all, and
-checks every citation it gives back.
+The four open books are what `retrieve` found and `build_messages` put in the
+prompt; the threads are `cite`, keeping only the ids your code really sent and
+letting the rest drift away. And if you did Task 5, the explorer's circle of
+lantern light from the threshold picture decides whether the model is asked
+at all: when the best chunk scores under `MIN_SCORE`, the bot says "I don't
+know" with no model call.
 
 **Something to think about:** a learner asks a question whose answer is split
 across two lessons, and only one of them makes your top 4. The bot answers
