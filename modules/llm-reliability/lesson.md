@@ -1558,7 +1558,8 @@ stream's timings.
    `0 model call(s)`: your embedding model scores lower than the fake's. The
    assistant says "I don't know" when the best chunk scores under
    `ASSISTANT_MIN_SCORE`, which is 0.70 unless you set it, measured for
-   `bge-small-en-v1.5`. `live()` prints each question's best score. All four
+   `bge-small-en-v1.5`. `live()` prints the best score of each question it
+   didn't answer, and `live_results.json` keeps every one in `top_scores`. All four
    questions are answered in the lessons, so put a value a little under the
    lowest of those scores (0.05 under is plenty) in the `.env` **at the top
    of the course folder**, and run it again. (For Gemini, step 2's
