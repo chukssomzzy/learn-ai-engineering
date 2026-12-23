@@ -41,19 +41,32 @@ def fail(message: str, see: str | None = None) -> None:
     raise FriendlyFailure(message, see)
 
 
+def _course_path(name: str) -> Path:
+    """A path the checker sets for the checks. Read with .get(), never os.environ[name]: a
+    KeyError raised inside os.environ makes pytest's long traceback print the whole
+    environment, API keys and all."""
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(
+            f"{name} isn't set: module checks run through the checker. "
+            "Run them with:  uv run course check <module>"
+        )
+    return Path(value)
+
+
 def work_root() -> Path:
     """The learner's repository root."""
-    return Path(os.environ["COURSE_WORK_ROOT"])
+    return _course_path("COURSE_WORK_ROOT")
 
 
 def work_dir() -> Path:
     """The learner's folder for the module under test: work/<slug>/."""
-    return Path(os.environ["COURSE_WORK_DIR"])
+    return _course_path("COURSE_WORK_DIR")
 
 
 def module_dir() -> Path:
     """The course folder for the module under test: modules/<slug>/."""
-    return Path(os.environ["COURSE_MODULE_DIR"])
+    return _course_path("COURSE_MODULE_DIR")
 
 
 def slug() -> str:

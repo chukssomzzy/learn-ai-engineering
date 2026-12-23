@@ -147,6 +147,10 @@ def run_tests(
             "-p", "no:cacheprovider",
             "--rootdir", str(tests_dir),
             "-q", "--no-header", "-rN",
+            # Short tracebacks name the failing lines but never print a frame's arguments: a long
+            # one prints os.environ in full (every API key) when code reads a variable that's
+            # missing with os.environ[...], and a learner's `--verbose` output would show it.
+            "--tb=short",
         ]
         try:
             proc = subprocess.run(
