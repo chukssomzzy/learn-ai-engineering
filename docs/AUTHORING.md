@@ -296,6 +296,7 @@ Top-level keys (all optional):
 | `default` | The reply when no rule matches. Without it, no match is a 400 `no_matching_rule`. |
 | `embedding_models` | The model names `/v1/embeddings` accepts, e.g. `["course-embed"]`; any other gets a 404 `model_not_found`. Leave it out to accept any name. Listing them also loads the embedding model when the server starts, and adds them to `GET /v1/models`. |
 | `prompt_cache` | Simulated prompt caching, e.g. `{"min_tokens": 1024, "block": 128}` (those are the defaults of each). See [Prompt caching](#prompt-caching-prompt_cache). |
+| `server`, `slots`, `model_path`, `ctx_size`, `loading` | `"server": "llama.cpp"` answers like llama.cpp's own server too (module 49); the others need it. See [The fake: llama.cpp mode](#the-fake-llamacpp-mode-and-slots-module-49). |
 | `description` | A note for authors. Ignored. |
 
 A rule is `{"name": ..., "when": {...}, "reply": {...}}`, or `"replies": [...]` instead of
@@ -307,7 +308,7 @@ request log and in `requests[i]["rule"]` (the rule's index if it has no name).
 
 | Condition | Holds when |
 |---|---|
-| `api` | `"openai"` (`/v1/chat/completions`) or `"anthropic"` (`/v1/messages`) |
+| `api` | `"openai"` (`/v1/chat/completions`) or `"anthropic"` (`/v1/messages`), or `"embeddings"` for a rule that delays or fails `/v1/embeddings` (see [Embedding rules](#the-fake-embedding-rules-modules-45-and-46)) |
 | `model` | the request's `model` equals this |
 | `last_user` | the last user message contains this text (ignoring case) |
 | `last_user_regex` | `re.search` finds this in the last user message (add `(?i)` to ignore case) |
@@ -477,7 +478,9 @@ checked 2026-12-12), which Gemini's and Ollama's OpenAI-compatible endpoints sha
   `gemini-embedding-2` normalises them for you. A `dimensions` of 384 or more is ignored here.
 - **Keys and errors**: the same `Authorization: Bearer` check as chat, and OpenAI's error shape.
   `model` missing is a 400; a model not in `embedding_models` is a 404.
-- **Rules don't apply** to embeddings: a script can't make them fail or delay.
+- **Chat rules don't apply** to embeddings. A rule with `"when": {"api": "embeddings"}` can
+  delay them or make them fail (modules 45 and 46): see
+  [Embedding rules](#the-fake-embedding-rules-modules-45-and-46).
 - Recorded like every request; `llm.embedding_requests` lists only these, and
   `model_requests` still lists only chat and messages.
 
@@ -701,7 +704,9 @@ Every LLM module has one REQUIRED task, the last required one ("Run it on a real
 runs the learner's own code against a real model: a hosted provider with their own free key
 (Gemini's free tier through its OpenAI-compatible endpoint, or OpenRouter's free models), or a
 local Ollama as the fallback. The code itself is still graded on the fake; the live task is
-graded only from the record the run leaves.
+graded only from the record the run leaves. Two modules have no `live` key and grade a different real run instead:
+module 43's GPU notebook ([`expect_gpu_run()`](#grading-the-gpu-run-expect_gpu_run-module-43))
+and module 50's deployment ([`expect_deploy_run()`](#grading-the-deployment-expect_deploy_run-module-50)).
 
 **Declaring it.** The module's entry in `curriculum.toml` gets a `live` key: the command to run,
 from the repo root.
@@ -1003,7 +1008,9 @@ the local model's. The learner adds `LLM_EMBED_MODEL` to the root `.env`; the mo
   free-tier rate limits aren't on the docs pages: they are shown in AI Studio. Use 001, not
   `gemini-embedding-2`: Embedding 2 returns ONE aggregated vector for all the inputs in a
   request, where 001 returns one per string. The compatibility page doesn't mention
-  `dimensions`, so lessons shouldn't rely on it there.
+  `dimensions`, but the owner's real call (2026-12-20) showed the endpoint honours it (768 in,
+  768 numbers out; default 3072) and takes at most 100 inputs per request: see
+  [Production modules](#production-modules-4550-the-shared-contract).
 - **Ollama** ([OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility)):
   `/v1/embeddings` takes `model`, `input` (a string or a list of strings), `encoding_format` and
   `dimensions`. `ollama pull nomic-embed-text` (274 MB), 768 numbers. Nomic's model card
@@ -1525,6 +1532,428 @@ PyPI JSON for peft, faster-whisper, sherpa-onnx and av (`https://pypi.org/pypi/<
 `hub.docker.com/v2/repositories/ollama/ollama/tags`; `huggingface.co/api/models/<repo>` for
 each pinned revision; the sherpa-onnx `tts-models` release
 (<https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models>).
+
+## Production modules (45–50): the shared contract
+
+Module 45 traces the course assistant, 46 makes it reliable, 47 defends it, 48 serves it as an
+API, 49 (optional) serves an open model fast, and 50 deploys the API. Modules 45, 46, 47, 48 and
+50 start from **one shared assistant** and each adds one layer of its own. They never build on
+each other's layers, so a learner never depends on their own earlier code, and the modules can
+be written in parallel. Module 49 has no assistant: a small httpx client and a benchmark. Owner
+decisions (2026-12-20) are in [CURRICULUM.md](CURRICULUM.md)'s open questions.
+
+### The shared assistant: `tests/assistant_base/assistant.py`
+
+One file, about 300 lines, written for beginners like module 33's starter, which it grows from:
+module 33's chunker (paragraphs packed into chunks of at most 800 characters, 256 chunks),
+system prompt, context format (`<chunk id="..." title="...">` blocks, then `Question: ...`) and
+citation format (`[git-undo#8]`). Its docstring starts `"""Given code: the course assistant.`
+It imports only the standard library, `httpx` and `python-dotenv`: never torch,
+sentence-transformers, numpy or `course.*`, so module 50's image stays small (Render's free
+service has 512 MB of RAM and 0.1 CPU).
+
+| Name | What it does |
+|---|---|
+| `load_settings()` | Loads `work/<slug>/.env` (beside the file), then the course root's `.env`; returns `{"base_url", "api_key", "model", "embed_model", "embed_dimensions", "min_score", "timeout"}` from `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_EMBED_MODEL`, the optional `LLM_EMBED_DIMENSIONS`, the optional `ASSISTANT_MIN_SCORE` (default `MIN_SCORE`, 0.70) and the optional `LLM_TIMEOUT` in seconds (default `TIMEOUT`, 60; a CPU Ollama needs about 600). A missing variable raises `AssistantError`: "LLM_EMBED_MODEL isn't set. Copy .env.example to .env in work/<slug>/ (see the lesson)." |
+| `connect(settings)` | One `httpx.Client` with the base URL, `Authorization: Bearer <key>` and `settings.get("timeout", TIMEOUT)` seconds of timeout (`.get`, because checks build settings by hand). `course live`'s recording proxy waits up to 900 s, above any sensible `LLM_TIMEOUT`. httpx joins a base URL with or without a trailing `/` and `"/chat/completions"` cleanly (tested). |
+| `load_lessons(path=None)` | `data/course-lessons.jsonl` from the course root, or `ASSISTANT_CORPUS`. Module 50's image carries no corpus: its chunks live in Postgres, indexed once by the learner's `index.py`, so the service never calls `load_lessons`. |
+| `chunk_lesson(lesson)` | Module 33's chunker, unchanged. |
+| `embed(client, model, texts, dimensions=None)` | `POST /embeddings` in batches of `embed_batch()`: `EMBED_BATCH` = 100 (Gemini refuses 101 or more), or `ASSISTANT_EMBED_BATCH` (10 suits a CPU Ollama, so each request ends within the timeout), vectors in input order (sorted by `index`). `dimensions` is sent only when set. A 429 is the one retry in the base: `Retry-After` in seconds (at most 60), else 30 s then 60 s (Gemini sends no `Retry-After`, and its free tier allows 100 embedded texts a minute, counting each text as a request), up to 3 tries, embeddings only, commented as "the minimum to get the index through a free tier". Any other non-2xx raises `AssistantError(status, message)` with the provider's own message. Embedding `usage` is never read (Gemini sends none). |
+| `build_index(client, settings)` | Chunks and embeds every lesson, and keeps the vectors in `<course root>/.cache/assistant/<model>[-<dimensions>].json` (git ignores `.cache/`; `ASSISTANT_CACHE` moves it), keyed on the SHA-256 of each chunk's text. The cache is saved after every batch, so a run that stops halfway (a timeout) carries on where it stopped. Prints "Indexed 256 chunks: N embedded, M from the cache." to stderr; returns `{"chunks", "vectors", "embedded", "cached"}`. A cache it can't write is a warning, not an error. |
+| `search(index, query_vector, k=4)` | True cosine (every vector normalised: Gemini's shortened vectors aren't), best first, as `(score, chunk)` pairs. Pure Python: about 256 × 768 multiplications a question. |
+| `chat(client, model, messages)` | ONE `POST /chat/completions`, the parsed JSON. `AssistantError` with the status and the provider's message on a non-2xx. **No retries, no streaming, no cache**: modules 46 and 48 add those. |
+| `answer(client, index, settings, question, k=4)` | Embeds the question, retrieves, and returns `NO_ANSWER` ("I don't know: nothing in the lessons matches that question.") with **no model call** when the best score is under `min_score`; otherwise builds the messages (`build_messages`), calls `chat`, and keeps only the citations whose ids were retrieved (`cite`). Returns `{"question", "answer", "citations", "chunks", "model", "usage"}`: `chunks` are the retrieved chunks with their `score`, `model` and `usage` are copied from the reply (`None` for "I don't know"). |
+| `main(question)` | `uv run python work/<slug>/assistant.py "How do I undo my last commit?"` prints the answer and its sources. |
+
+Also public: `AssistantError` (`.status`, `.message`), `SYSTEM`, `NO_ANSWER`, `MIN_SCORE`,
+`EMBED_BATCH`, `TIMEOUT`, `embed_batch`, `build_messages`, `cite`, `normalise`.
+
+- **The identity rule.** Each module copies the file into `starter/assistant.py` **unchanged**.
+  `tests/test_assistant_base.py` fails if any `modules/*/starter/assistant.py` that starts with
+  the marker docstring differs from the canonical copy by one byte, and says how to re-copy it.
+  To change the assistant, change `tests/assistant_base/assistant.py` and copy it over every
+  starter in the same pull request. The learner's own layer goes in new files (`observe.py`,
+  `reliable.py`, `guard.py`, `app.py`, ...); tasks may have learners edit their copy in `work/`.
+  It counts toward each module's 20-file limit.
+- **The fake fragment** is `tests/assistant_base/fake_llm.json`: `model`, `embedding_models:
+  ["course-embed"]` and module 33's grounded and "memory" rules for three questions ("How do I
+  undo my last commit?", "What does a KeyError mean?", "How do I run one test file with
+  pytest?"). A module's `fake_llm.json` starts from a copy of those keys and rules and adds its
+  own (JSON has no includes). The KeyError reply also cites `python-errors#5`, which isn't
+  retrieved, so `cite` drops it: a ready-made example of a made-up citation.
+- **Checks** run a copy of the learner's `work/<slug>/assistant.py` with `LLM_BASE_URL`,
+  `LLM_API_KEY`, `LLM_MODEL` and `LLM_EMBED_MODEL=course-embed` set to the fake, and
+  `ASSISTANT_CACHE` in a temporary folder (or count on the cache: it's keyed on the text, so
+  it's always right). `needs_models = true` for 45, 46, 47, 48 and 50.
+
+### The embedding path
+
+The assistant always embeds over HTTP: OpenAI-compatible `POST {LLM_BASE_URL}/embeddings` with
+`LLM_EMBED_MODEL`, on the same provider as chat. In checks the fake serves real
+`BAAI/bge-small-en-v1.5` vectors (384 numbers); in live runs and production the learner's
+provider serves them (Gemini's `gemini-embedding-001`, or Ollama's `nomic-embed-text`).
+
+- **`live_needs = ["LLM_EMBED_MODEL"]`** for modules 45–48, so `course live` refuses kindly
+  without it and passes it through.
+- **The cache** means a live run embeds each chunk once per model (and size) across modules:
+  the first live run of batch 5 sends 3 embedding requests (100, 100 and 56 chunks), and the
+  record holds one short entry per request ("100 vectors of 3072 numbers"), never the vectors
+  (`tests/test_live.py` runs a 256-chunk index through the proxy). Later runs embed only the
+  questions.
+- **Vector sizes** are whatever the provider returns: 384 on the fake, 3072 for Gemini by
+  default, 768 for nomic-embed-text. Nothing hard-codes 384. Module 50 sets
+  `LLM_EMBED_DIMENSIONS=768` (Gemini honours `dimensions`, measured 2026-12-20; its default 3072
+  is over pgvector's 2,000-dimension limit for an HNSW index on `vector`), and sizes its
+  `vector(N)` column from configuration. The fake accepts `dimensions`: under 384 it shortens
+  and renormalises, 384 or more it ignores, so `LLM_EMBED_DIMENSIONS=768` works against it.
+- **`ASSISTANT_MIN_SCORE` per provider.** Each embedding model scores differently.
+  - bge on the fake, measured through the assistant (2026-12-20): on-topic top scores 0.76 to
+    0.83 (12 questions), off-topic 0.45 to 0.63 (8 questions), so module 33's **0.70** holds
+    with a margin of at least 0.06 on each side. It's `MIN_SCORE` in the code.
+  - Gemini (`gemini-embedding-001`, 768 dimensions), measured through the assistant
+    (2026-12-22): on-topic top scores 0.654 to 0.762 (12 questions), off-topic 0.462 to 0.643
+    (11 questions), plus "How do I rebase my branch onto main?", which no lesson covers, at 0.701.
+    **0.65** answers all 12 on-topic questions and refuses 11 of the 12 others with no model call;
+    the rebase question passes, and the prompt's "I don't know" rule has to catch it. The margin
+    is thin (0.004 above the best off-topic score, 0.011 below the worst on-topic one), so the
+    lessons say 0.65 is a starting point to check against your own questions.
+  - At Gemini's default 3072 dimensions the scores move (on-topic 0.673 to 0.768, off-topic up
+    to 0.659 for "squash"), so 0.65 would let a question through. Every Gemini setup in modules
+    45–50 therefore sets `LLM_EMBED_DIMENSIONS=768`: one threshold, the size module 50's pgvector
+    column needs, and one shared vector cache (`gemini-embedding-001-768.json`).
+  - Gemini quirks the assistant handles: the first vector has no `"index"` (a zero is left out),
+    and the 429 for the free tier's 100 embedded texts a minute has no `Retry-After`.
+  - **Gemini's free tier counts every embedded text as a request: 100 a minute, 1,000 a day**
+    (seen 2026-12-22). Indexing the 256 chunks is 256 of them, so the first index takes two or
+    three minutes of 429s the assistant waits out, and uses a quarter of the day. The cache in
+    `.cache/assistant/` is shared by every module in one course folder, so a learner pays it
+    once; a new `LLM_EMBED_DIMENSIONS` is a new cache and pays it again. On a 429 whose message
+    says "per day", `embed()` stops at once and says to try tomorrow, and `course live`'s hint
+    says the same. Lessons must never call the index "3 requests" for Gemini.
+  - Learners put `ASSISTANT_MIN_SCORE` for their real provider in the **course root's** `.env`.
+    Never in a module's `.env.example`: that file loads first, so its value would shadow the
+    root one in a live run (`course live` forwards only `LLM_*` variables).
+
+### The API contract (modules 48 and 50)
+
+Module 48's learners write this API; module 50 deploys a given `app.py` with the same contract,
+so module 50 doesn't depend on the learner's module 48 code.
+
+- **`GET /health`** → 200 `{"status": "ok", "version": "<commit or 'dev'>"}`, no auth.
+  `version` comes from `APP_VERSION` (default `dev`); on Render, from `RENDER_GIT_COMMIT`.
+- **`POST /ask`** with `{"question": "<1 to 500 characters>"}` → 200 `{"answer", "citations",
+  "model", "usage"}`. Bad bodies get 422 (FastAPI's default). `AssistantError` maps to 502 with
+  a safe `detail`: never the provider's raw message or the key.
+- **`POST /ask/stream`**, the same body → `text/event-stream` through
+  `fastapi.sse.EventSourceResponse` (FastAPI's own SSE, added in 0.135.0; `EventSourceResponse`
+  and `ServerSentEvent` import from 0.168.3, checked; no `sse-starlette` in learner code):
+  - `event: token` events with `{"text": "..."}`;
+  - then one `event: done` with `{"citations": [...], "usage": {...}}`;
+  - `event: error` with `{"detail": "..."}` if the model fails mid-stream.
+- **Auth**: `Authorization: Bearer <key>`, the keys from `ASSISTANT_API_KEYS`
+  (comma-separated), compared with `secrets.compare_digest`. A missing or wrong key gets 401
+  `{"detail": ...}` with `WWW-Authenticate: Bearer`. Keys never appear in logs.
+- **Rate limits** get 429 `{"detail": ...}` with an integer `Retry-After`.
+- **One JSON log line per request** to stdout: method, path, status, milliseconds, a request id.
+- **Endpoints are `def`, not `async def`**, where they call the assistant's sync client
+  (FastAPI runs `def` endpoints in a threadpool); the stream uses `httpx.AsyncClient`.
+- It runs with `uv run uvicorn app:app --port 8000` from `work/<slug>/`; in module 50's image,
+  `uvicorn app:app --host 0.0.0.0 --port ${PORT:-10000}` (Render sets `PORT`; its default is
+  10000).
+
+### The fake: embedding rules (modules 45 and 46)
+
+A rule whose `when` has `"api": "embeddings"` applies to `POST /v1/embeddings` only (chat rules
+never do). It matches on `model` (the embedding model asked for) and `call` (the Nth embeddings
+request since the server started, counted **apart from chat**, so embeddings never shift a chat
+rule's `call`), nothing else. Each reply is `{"delay": seconds}` (the vectors come back late),
+`{"error": {...}}` (any status, with `retry_after` and the rest, as for chat), both, or `{}`
+(normal). `replies` sequences work, so "429, then success" retries embeddings too; `variants`
+don't apply. The rule's name is in `requests[i]["rule"]`.
+
+```json
+{"name": "slow-embeddings", "when": {"api": "embeddings", "model": "course-embed"},
+ "reply": {"delay": 0.5}},
+{"name": "embed-down", "when": {"api": "embeddings", "model": "course-embed-backup"},
+ "reply": {"error": {"status": 503, "message": "Embeddings are down."}}}
+```
+
+The other scripts batch 5 needs already worked and are now tested
+(`tests/test_fake_llm.py`, "modules 45-49"): two 503s (or 429s with `Retry-After: 1`) then a
+success (`replies`); one model always failing and a second answering (`when.model`); a `delay`
+longer than the client's timeout; a slow model call with fast embeddings (a chat rule's `delay`
+never touches embeddings); a reply that follows an instruction planted in a chunk
+(`any_message`, which reads the retrieved context too).
+
+### The fake: llama.cpp mode and slots (module 49)
+
+`"server": "llama.cpp"` in a script makes the fake answer like llama.cpp's own server
+(`llama-server`) as well as an OpenAI-compatible one. Field names come from llama.cpp v1.2.0
+(tag commit `7b923e60af99239b876f33c192b736623ab573cf`): `tools/server/README.md`,
+`server-common.cpp` (`server_slot_stats::to_json`), `server-task.cpp`, `server-context.cpp`.
+
+```json
+{"server": "llama.cpp", "slots": 4, "model": "course-llama",
+ "model_path": "/models/SmolLM2-360M-Instruct-Q4_K_M.gguf", "ctx_size": 8192, "loading": 2,
+ "rules": [{"name": "answer", "reply": {"text": "Use git reflog.", "delay": 0.2, "chunk_delay": 0.03}}]}
+```
+
+- **`timings`** on every chat completion, and on the last streamed chunk (the usage chunk when
+  `include_usage` is set), as llama.cpp does: `cache_n`, `prompt_n`, `prompt_ms`,
+  `prompt_per_token_ms`, `prompt_per_second`, `predicted_n`, `predicted_ms`,
+  `predicted_per_token_ms`, `predicted_per_second`. `predicted_n` is `usage.completion_tokens`;
+  `prompt_n + cache_n` is `usage.prompt_tokens`. The reply's `delay` is the prompt processing
+  (prefill) and `chunk_delay` the time per word-sized piece of generation, **streamed or not**
+  in this mode, and `prompt_ms` and `predicted_ms` are the times the fake really waited, so
+  `prompt_per_second` and `predicted_per_second` are consistent with them.
+- **`GET /health`** (and `/v1/health`) → 200 `{"status": "ok"}`, no key; the first `loading`
+  checks (default 0) get llama.cpp's 503 `{"error": {"code": 503, "message": "Loading model",
+  "type": "unavailable_error"}}`, for a wait-until-ready loop.
+- **`GET /props`** → `default_generation_settings` (`n_ctx` = `ctx_size` ÷ `slots`, the context
+  split across slots, and a few `params`), `total_slots`, `model_alias` (the script's `model`),
+  `model_path` (default `/models/<model>.gguf`), `modalities`, `build_info`, `is_sleeping`.
+- **No key needed**, like `llama-server` without `--api-key`, unless the script sets `api_keys`
+  (or the check passes `api_key=`).
+- **`slots`** (default 1, like `--parallel 1`): at most N requests generate at once; the rest queue for a
+  free slot (a semaphore around the reply's delay and generation), as `--parallel N` does. Time
+  spent queueing isn't in the timings. Sending 1, 2, 4, 8 requests at once, throughput rises up
+  to N, then flattens. Test it with small delays and margins, never exact times (CI runs four
+  xdist workers): lower bounds are guaranteed, upper bounds must be generous.
+- **Name the model `course-*`, never after the GGUF**, in `model` and in `models`:
+  `fake_model_names()` reads both (not `model_path`), and would treat the learner's real
+  llama.cpp run as fake if a real name were there (the same trap as `ollama_models`; tested).
+- `/health` and `/props` exist only in this mode; other scripts answer them 404.
+
+### Grading the deployment: `expect_deploy_run()` (module 50)
+
+Module 50's real run is the deployment. `course live` can't record it (the model is called from
+Render, not through the local proxy), and Ollama can't be the model (Render can't reach a
+laptop). The learner's own `smoke.py <url>` writes `work/llm-deployment/deploy_run.json`, which
+they commit:
+
+```json
+{
+  "url": "https://course-assistant-x1y2.onrender.com",
+  "when": "2026-12-21T10:04:12Z",
+  "cold_start_seconds": 51.7,
+  "version": "<the full SHA /health reported>",
+  "health": {"status": "ok", "version": "<the same SHA>"},
+  "unauthenticated": {"status": 401, "detail": "Missing or invalid API key."},
+  "ask": {"question": "How do I undo my last commit?", "status": 200,
+          "answer_preview": "Run `git reset --soft HEAD~1` [git-undo#8].",
+          "citations": ["git-undo#8", "git-undo#9"], "model": "gemini-3.5-flash-lite",
+          "usage": {"prompt_tokens": 1180, "completion_tokens": 62, "total_tokens": 1242}},
+  "requests": [
+    {"method": "GET", "path": "/health", "status": 200, "seconds": 51.7, "auth": false,
+     "headers": {"content-type": "application/json", "rndr-id": "..."}},
+    {"method": "POST", "path": "/ask", "status": 401, "seconds": 0.08, "auth": false,
+     "headers": {"www-authenticate": "Bearer"}},
+    {"method": "POST", "path": "/ask", "status": 200, "seconds": 2.4, "auth": true, "headers": {}}
+  ]
+}
+```
+
+`when` is UTC with its timezone; `cold_start_seconds` how long the first `/health` 200 took to
+come, counting every attempt and the waits between them (so at least the `/health` requests'
+own seconds up to that 200); each request has `method`, `path`, `status`, `seconds`, `auth` (whether it sent the
+key) and the response `headers` worth keeping, names in lower case (`content-type`,
+`www-authenticate`, `retry-after`, `rndr-id`, `x-render-origin-server`, ...), never the key.
+Extra keys are allowed.
+
+```python
+from course.testing import expect_deploy_run
+
+def test_task5_the_real_deployment():
+    """Your deployed service passes its smoke test"""
+    expect_deploy_run(see={"files": "lesson.md#task-5-the-real-deployment", "auth": "lesson.md#keys"})
+```
+
+`expect_deploy_run(slug=None, *, hosts=("onrender.com",), require_header=None,
+record_file="deploy_run.json", see=None) -> dict` fails kindly, one message each (`see` is one
+anchor, or a dict per check: `files`, `record`, `url`, `health`, `auth`, `ask`, `version`,
+`time`, `header`), when:
+
+- the record isn't committed (or is only on disk), or isn't valid JSON with those keys and types;
+- the URL isn't `https://` on a host in `hosts` (the parsed hostname, so
+  `onrender.com.attacker.example` fails);
+- no `GET /health` got 200 with `{"status": "ok"}`;
+- no `POST /ask` without the key was refused with 401;
+- no `POST /ask` with the key got 200 with citations that are all real chunk ids, rebuilt from
+  the corpus with the chunker (`course.testing.corpus_chunk_ids()`, 256 ids; tested against the
+  assistant's `chunk_lesson`), not trusted from the record;
+- `version` differs from `/health`'s, or isn't a commit in the learner's history at or before
+  HEAD (`git cat-file -e <sha>^{commit}` and `git merge-base --is-ancestor <sha> HEAD`); `dev`
+  gets its own message, pointing to `RENDER_GIT_COMMIT`. Learners' CI checks out with
+  `fetch-depth: 0`, so the history is there;
+- `when` has no timezone, is earlier than that commit's date, or is more than an hour after the
+  commit that saved the record;
+- `cold_start_seconds` is shorter than the `/health` requests up to the first 200 took, or
+  `ask.status` isn't 200 (cross-checks against the request list);
+- `require_header` is given and no response carried it. **Off by default**: Render documents
+  `Rndr-Id` (<https://render.com/docs/logging>) but whether free services send it is
+  unconfirmed, and `x-render-origin-server` is undocumented. The record keeps the headers, so
+  once the owner's real deploy shows what free services send, module 50 can turn it on.
+
+It returns the record. Until a Render header can be required, a careful forgery (a consistent
+record typed by hand, citing real chunks and a real commit) still passes: the checks stop
+careless or copied records, not a determined learner.
+
+**Cold starts.** A free Render service sleeps after 15 minutes without traffic and takes about a
+minute to wake; Neon also scales to zero (after 5 minutes; it wakes in a few hundred
+milliseconds). So the smoke test waits **up to about 3 minutes, with backoff** (say 2 s,
+doubling to 15 s) for the first `/health` 200, and records how long that took.
+
+### Production stack: Render and Neon (as verified, 2026-12-20)
+
+- **Render, free web service** (<https://render.com/docs/free>): 0.1 CPU and 512 MB RAM; spins
+  down after 15 minutes without inbound traffic, and waking "takes about one minute"; 750 free
+  instance hours per workspace per month; an ephemeral filesystem and no persistent disk. Free
+  Render Postgres expires 30 days after creation (then a 14-day grace period), which is why
+  module 50 uses Neon. Images must be `linux/amd64` (<https://render.com/docs/docker>):
+  learners on Apple silicon build with `--platform linux/amd64`, or let Render build from the
+  Dockerfile.
+- **Render's environment** (<https://render.com/docs/environment-variables>): `PORT`, the port
+  the server binds to, **default 10000**; `RENDER_GIT_COMMIT`, "the commit SHA for a service or
+  deploy", all runtimes; `RENDER_EXTERNAL_URL`, the service's `onrender.com` URL.
+- **Deploys**: a `render.yaml` Blueprint (<https://render.com/docs/blueprint-spec>) with
+  `runtime: docker`, `plan: free`, `healthCheckPath: /health` and secrets as `sync: false`
+  (`LLM_API_KEY`, `DATABASE_URL`, `ASSISTANT_API_KEYS`). `autoDeployTrigger` is `commit` by
+  default, or `checksPass` (deploy only when every GitHub check on the commit passes, and not
+  at all for a commit with no checks), or `off`. **Module 50 sets `autoDeployTrigger: off` and
+  deploys through Render's deploy hook** (<https://render.com/docs/deploy-hooks>, a secret URL
+  that triggers a deploy), called from the learner's own `.github/workflows/deploy.yml`:
+  1. On a push to `main`, a `test` job runs the learner's own tests on the fake (`course
+     fake-llm --background`, module 36's pattern).
+  2. A `deploy` job (`needs: test`) POSTs to `${{ secrets.RENDER_DEPLOY_HOOK_URL }}`.
+  3. It polls `/health` until `version` equals `${{ github.sha }}`, for up to about 5 minutes
+     (a build plus a cold start).
+  4. It runs `smoke.py`, with the service key from `${{ secrets.ASSISTANT_API_KEY }}`.
+
+  `checksPass` isn't used because it waits on every check on the commit, including the course's
+  own check workflow, which fails until `deploy_run.json` exists, so Render would never deploy.
+  **Fallback, unconfirmed:** if deploy hooks turn out not to be on the free plan (the owner's
+  real deploy will tell), use `autoDeployTrigger: commit`, and the workflow only waits on
+  `/health` and runs the smoke test.
+- **Accounts**: Render signs in with GitHub. Render's own article says no card is needed; some
+  forum reports say a card prompt appears. Lessons say both.
+- **Neon Free** (<https://neon.com/pricing>, <https://neon.com/docs/introduction/plans>):
+  permanent, not a trial (no deletion or pausing for inactivity; inactive branches are archived
+  automatically); no credit card; 100 projects, 1 GB storage per project, 100 CU-hours per
+  project per month (up to 2 CU), 5 GB egress a month; scale-to-zero after 5 minutes idle,
+  which can't be turned off, waking "within a few hundred milliseconds"; pgvector 0.8.7 on
+  every plan (`CREATE EXTENSION IF NOT EXISTS vector;`). TLS is mandatory: at least
+  `sslmode=require` (Neon's Python guide uses `?sslmode=require&channel_binding=require` with
+  `psycopg.connect`). The pooled endpoint (`-pooler` in the host, PgBouncer in transaction
+  mode) is for the web app; the direct one for migrations, `CREATE INDEX` and session `SET`.
+- **Locally**, the same stack runs in Compose: the API plus `pgvector/pgvector:pg17`. The code
+  is the same; only `DATABASE_URL` differs.
+- **Gemini embeddings**, measured by the owner on a real key (2026-12-20): `POST
+  https://generativelanguage.googleapis.com/v1beta/openai/embeddings` with
+  `gemini-embedding-001` takes a list of inputs (3 in, 3 vectors), **at most 100 per request**
+  (120 gets a 400 "at most 100 requests can be in one batch"); `dimensions` is honoured (768 in,
+  768 out; default 3072); replies carry **no `usage`** (code that reads embedding usage allows
+  it to be missing; module 45's cost table says "not reported"). Free-tier embedding limits
+  aren't published (AI Studio shows them per project; a 2025 forum post says 100 RPM, 30k TPM,
+  1k RPD): the 256-chunk index is 3 requests.
+
+### Secrets on GitHub: a deliberate change from module 36
+
+Module 36's eval gate runs on the fake in the learner's workflow, with no secrets. Deploying
+needs two GitHub secrets:
+
+- `RENDER_DEPLOY_HOOK_URL`, the Render deploy hook the `deploy` job POSTs to (not needed under
+  the `commit` fallback above);
+- `ASSISTANT_API_KEY`, one of the service's `ASSISTANT_API_KEYS`, for the smoke test and the
+  optional eval step after a deploy.
+
+**The LLM key and `DATABASE_URL` live only in Render's environment** (and the learner's own
+`.env`), never in GitHub and never in the image. Lessons say this is a deliberate change from module 36's "no
+secrets" rule, and why. Workflow checks require secrets only through `${{ secrets.X }}`.
+
+### OWASP references
+
+Lessons cite a risk by name and edition, never by bare number, using the **2026 edition** of the
+OWASP Top 10 for LLM Applications (final, published 2026-08-04;
+<https://genai.owasp.org/top-10-for-llm-applications-2026/>, repo
+<https://github.com/GenAI-Security-Project/GenAI-LLM-Top10> under `2026/final/`): e.g. "Prompt
+Injection (LLM01 in OWASP's 2026 Top 10 for LLM Applications)". The 2026 list: LLM01 Prompt
+Injection, LLM02 Sensitive Information Disclosure, LLM03 Excessive Agency, LLM04 Supply Chain,
+LLM05 Data and Model Poisoning, LLM06 Unbounded Consumption, LLM07 Misinformation, LLM08 Hidden
+Context Exposure, LLM09 Vector and Embedding Weaknesses, LLM10 Improper Output Handling.
+OWASP's main page (<https://genai.owasp.org/llm-top-10/>) still shows 2025, where Excessive
+Agency was LLM06 and Unbounded Consumption LLM10: don't copy numbers from it.
+
+### Dependencies
+
+In the default `llm` group (locked 2026-12-20): `fastapi>=0.168.3` (for `fastapi.sse`),
+`uvicorn>=0.58.0`, and `opentelemetry-api`, `opentelemetry-sdk` and
+`opentelemetry-exporter-otlp-proto-http`, each `>=1.46.2`. uvicorn 0.58.0, starlette 1.10.0,
+`opentelemetry-api` and `sse-starlette` 4.0.1 were already in the lock through `mcp` (and
+FastAPI itself now depends on `opentelemetry-api`). Nine packages are new in the lock: fastapi,
+opentelemetry-sdk, opentelemetry-semantic-conventions 0.67b2, the OTLP/HTTP exporter and its
+parts (opentelemetry-proto, -exporter-otlp-proto-common, -exporter-otlp-common,
+-exporter-http-transport) and googleapis-common-protos 1.76.0, about 0.98 MB of wheels;
+protobuf 7.37.1 was already locked but now joins a default install (0.36 MB on Linux x86-64),
+1.3 MB to download in all. Installed: about 5.6 MB (fastapi 1.1 MB, opentelemetry 2.5 MB,
+protobuf and the Google protos 2.1 MB). `opentelemetry-proto`'s classes let module 45's checks run a tiny OTLP receiver
+(stdlib HTTP) with no Docker.
+
+Not added: `arize-phoenix` (Phoenix runs as a container), `arize-phoenix-otel` (plain
+OpenTelemetry is enough: Phoenix takes OTLP/HTTP protobuf on port 6006 at `/v1/traces`),
+`openinference-*`, `sse-starlette` as a direct dependency, any guardrail or classifier library
+(module 47 writes its guardrails from scratch), and `opentelemetry-instrumentation-httpx`
+(0.67b2 exists; module 45 builds its spans by hand and gives the instrumentation one paragraph).
+Module 50's service has its own small `pyproject.toml` with only what it needs.
+
+### Pins (manifests looked up 2026-12-20, nothing pulled)
+
+Compressed size is the sum of the platform manifest's layers.
+
+| Image or file | Tag or revision | Index digest | amd64 | arm64 |
+|---|---|---|---|---|
+| Phoenix (45) | `arizephoenix/phoenix:23.2.0` (also `version-23.2.0`: same digest) | `sha256:1da28a01ffc354d504210ba015c8feed2830691ba3b7d7142c55fd803e13aa21` | 334 MB | 330 MB |
+| llama.cpp CPU server (49) | `ghcr.io/ggml-org/llama.cpp:server-v1.2.0` (release v1.2.0, 2026-12-16; also s390x) | `sha256:e3f7294ef852457f7eaebcd34bf021e26a5d3433d5f8f01183787debd3e109ca` | 316 MB | 309 MB |
+| Python base (50) | `python:3.12.16-slim` (Debian trixie; matches the course's 3.12) | `sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14` | 43.3 MB | 43.6 MB |
+| uv (50, build stage) | `ghcr.io/astral-sh/uv:0.14.0` (2026-12-17) | `sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f` | 19.9 MB | 18.7 MB |
+| pgvector (50, local Compose) | `pgvector/pgvector:pg17` (module 32's tag) | `sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061` | 172 MB | 171 MB |
+
+- Phoenix's OTLP/HTTP and UI share port 6006; gRPC is 4317.
+- llama.cpp's image listens on 8080: its config sets `LLAMA_ARG_HOST=0.0.0.0` and
+  `LLAMA_ARG_PORT=8080` (entrypoint `/app/llama-server`; read from the manifest's config). The
+  image does have a `HEALTHCHECK` (curl on `/health`): `docker compose ps` shows "(healthy)"
+  (seen by module 49's builder, 2026-12-22), while the binary's own default port is now 9931. `course live` accepts
+  `LLM_BASE_URL=http://localhost:8080/v1` (tested). `--parallel N` (`-np`) sets the slots.
+- **The GGUF** module 49 serves: `bartowski/SmolLM2-360M-Instruct-GGUF`, file
+  `SmolLM2-360M-Instruct-Q4_K_M.gguf`, 270,590,880 bytes, SHA-256
+  `2fa3f013dcdd7b99f9b237717fa0b12d75bbb89984cc1274be1471a465bac9c2`, at revision
+  `7be6f65f1db715fe5dc5a4634c0d459b4eed42ec` (2024-10-31); Apache-2.0, not gated. The official
+  `HuggingFaceTB/SmolLM2-360M-Instruct-GGUF` (revision
+  `593b5a2e04c8f3e4ee880263f93e0bd2901ad47f`) has only Q8_0 (386 MB).
+- Module 50's multi-stage build: `FROM ghcr.io/astral-sh/uv:0.14.0` (or `COPY --from=` it) to
+  install, `FROM python:3.12.16-slim` to run, built for `linux/amd64`.
+
+### Test budgets
+
+- FastAPI checks use `fastapi.testclient.TestClient` (no real port). Module 48's live task is
+  the exception: its `live.py` starts uvicorn on a free port for the live run only.
+- Checks never start Docker: they read `compose.yaml`, `Dockerfile`, `.dockerignore`,
+  `render.yaml` and workflows. A module 50 check that builds an image (where Docker exists)
+  sets `check_timeout`, as modules 23, 24 and 32 do.
+- Tracing checks use `InMemorySpanExporter`, or a tiny OTLP receiver the test starts.
+- Timings on the fake use margins, never exact times.
+
+### Docs checked (2026-12-20)
+
+Read for this section: <https://render.com/docs/free>,
+<https://render.com/docs/environment-variables>; llama.cpp's `tools/server/README.md`, `server-common.cpp`, `server-task.cpp` and
+`server-context.cpp` at tag v1.2.0; PyPI JSON for fastapi, uvicorn, the OpenTelemetry packages
+and `opentelemetry-instrumentation-httpx`; `huggingface.co/api/models/<repo>` for both GGUF
+repos; `docker buildx imagetools inspect` for every image. From the owner's separate
+verification (same day, primary sources): <https://render.com/docs/blueprint-spec>,
+<https://render.com/docs/deploy-hooks>, <https://render.com/docs/logging>,
+<https://render.com/docs/docker>, <https://neon.com/pricing>,
+<https://neon.com/docs/introduction/plans>,
+<https://genai.owasp.org/top-10-for-llm-applications-2026/>, and the real Gemini calls.
 
 ## Releasing
 

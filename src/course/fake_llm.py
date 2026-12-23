@@ -15,8 +15,11 @@ section "LLM modules: the fake model server"):
     POST /v1/embeddings         OpenAI-compatible embeddings: real vectors from the course's model
                                 (course.embeddings, BAAI/bge-small-en-v1.5, 384 numbers)
     GET  /api/tags, POST /api/show   Ollama's own API, for module 40: the script's ollama_models
+    GET  /health, GET /props    llama.cpp's own server, for module 49, when the script says
+                                "server": "llama.cpp" (chat replies then carry its `timings`)
 
-Chat messages may carry image and audio content parts (module 44); they are checked as a
+Embeddings can be scripted too: a rule with "when": {"api": "embeddings"} delays them or makes
+them fail (modules 45 and 46). Chat messages may carry image and audio content parts (module 44); they are checked as a
 provider would (check_content_parts) and recorded, and rules can match on them.
 
 Standard library only. Course-owned: modules never copy it into starter/, so it can't go stale.
@@ -98,7 +101,16 @@ class ScriptError(ValueError):
 
 
 TOP_KEYS = {"model", "models", "api_keys", "rules", "default", "description", "embedding_models",
-            "prompt_cache", "ollama_models"}
+            "prompt_cache", "ollama_models", "server", "slots", "model_path", "ctx_size", "loading"}
+# Module 49: "server": "llama.cpp" makes the fake answer like llama.cpp's own server (llama-server)
+# as well: chat completions carry its `timings`, GET /health and GET /props answer, and "slots"
+# (its --parallel) caps how many requests generate at once. These keys need that mode.
+LLAMA_CPP = "llama.cpp"
+LLAMA_ONLY_KEYS = ("slots", "model_path", "ctx_size", "loading")
+# Embedding rules ("when": {"api": "embeddings", ...}) match on these only, and their replies
+# hold only these: an error, a delay, or both (with neither, the vectors come back as usual).
+EMBEDDING_WHEN_KEYS = {"api", "model", "call"}
+EMBEDDING_REPLY_KEYS = {"error", "delay"}
 PROMPT_CACHE_KEYS = {"min_tokens", "block"}
 # Module 40: the models Ollama's own API (GET /api/tags, POST /api/show) lists. Shapes from
 # https://docs.ollama.com/api/tags and https://docs.ollama.com/api-reference/show-model-details.
@@ -179,6 +191,7 @@ def check_script(script: Any, where: str = "script") -> None:
                                  and all(isinstance(k, str) and k for k in keys)):
         raise ScriptError(f"{where}: \"api_keys\" must be a non-empty list of keys")
     check_ollama_models(script.get("ollama_models"), where)
+    check_llama_cpp(script, where)
     rules = script.get("rules", [])
     if not isinstance(rules, list):
         raise ScriptError(f"{where}: \"rules\" must be a list")
@@ -194,8 +207,12 @@ def check_script(script: Any, where: str = "script") -> None:
         if not isinstance(when, dict):
             raise ScriptError(f"{here}: \"when\" must be a JSON object")
         _unknown(when, WHEN_KEYS, f"{here}.when")
-        if "api" in when and when["api"] not in ("openai", "anthropic"):
-            raise ScriptError(f"{here}.when: \"api\" is \"openai\" or \"anthropic\"")
+        if "api" in when and when["api"] not in ("openai", "anthropic", "embeddings"):
+            raise ScriptError(f"{here}.when: \"api\" is \"openai\", \"anthropic\" or "
+                              "\"embeddings\"")
+        if when.get("api") == "embeddings":
+            check_embedding_rule(rule, when, here)
+            continue
         if "last_user_regex" in when:
             try:
                 re.compile(when["last_user_regex"])
@@ -290,6 +307,44 @@ def check_ollama_models(models: Any, where: str) -> None:
         if name in names:
             raise ScriptError(f"{here}: {name!r} is listed twice")
         names.add(name)
+
+
+def check_llama_cpp(script: dict, where: str) -> None:
+    """"server": "llama.cpp" and the keys that only make sense with it (module 49)."""
+    if "server" in script and script["server"] != LLAMA_CPP:
+        raise ScriptError(f"{where}: \"server\" can only be \"{LLAMA_CPP}\" (leave it out for a "
+                          "plain OpenAI-compatible provider)")
+    for key in LLAMA_ONLY_KEYS:
+        if key in script and script.get("server") != LLAMA_CPP:
+            raise ScriptError(f"{where}: \"{key}\" needs \"server\": \"{LLAMA_CPP}\"")
+    for key, low in (("slots", 1), ("ctx_size", 1), ("loading", 0)):
+        value = script.get(key, low)
+        if not (isinstance(value, int) and not isinstance(value, bool) and value >= low):
+            raise ScriptError(f"{where}: \"{key}\" must be a whole number, {low} or more")
+    if "model_path" in script and not (isinstance(script["model_path"], str)
+                                       and script["model_path"]):
+        raise ScriptError(f"{where}: \"model_path\" must be a string")
+
+
+def check_embedding_rule(rule: dict, when: dict, here: str) -> None:
+    """A rule for POST /v1/embeddings: "when" names the model or the embeddings call number,
+    and each reply is {"delay": seconds}, {"error": {...}}, or both."""
+    extra = sorted(set(when) - EMBEDDING_WHEN_KEYS)
+    if extra:
+        raise ScriptError(f"{here}.when: an embeddings rule matches only on "
+                          f"{', '.join(sorted(EMBEDDING_WHEN_KEYS))}, not {', '.join(extra)}")
+    replies = [rule["reply"]] if "reply" in rule else rule["replies"]
+    if not isinstance(replies, list) or not replies:
+        raise ScriptError(f"{here}: \"replies\" must be a non-empty list")
+    for j, reply in enumerate(replies):
+        spot = f"{here}.reply" if "reply" in rule else f"{here}.replies[{j}]"
+        if not isinstance(reply, dict):
+            raise ScriptError(f"{spot}: a reply must be a JSON object")
+        if set(reply) - EMBEDDING_REPLY_KEYS:
+            raise ScriptError(f"{spot}: an embeddings reply holds only \"error\" and \"delay\" "
+                              "(with neither, the vectors come back as usual)")
+        check_reply(reply if "error" in reply else {"text": "", **reply}, spot,
+                    variants_allowed=False)
 
 
 def _unknown(obj: dict, allowed: set, here: str) -> None:
@@ -1048,6 +1103,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise HTTPError(405, f"{path} takes GET requests, not {method}.")
                 self._authenticate(record)
                 self._models(path)
+            elif self.server.llama_cpp and path in ("/health", "/v1/health", "/props"):
+                if method != "GET":
+                    raise HTTPError(405, f"{path} takes GET requests, not {method}.")
+                self._llama_cpp(path, record)
             else:
                 raise HTTPError(404, unknown_url_message(method, path), code="unknown_url")
         except HTTPError as err:
@@ -1067,6 +1126,10 @@ class Handler(BaseHTTPRequestHandler):
             auth = self.headers.get("Authorization")
             key = auth[7:].strip() if auth and auth.startswith("Bearer ") else None
             record["key"] = mask_key(key)
+            if auth is None and self.server.llama_cpp and self.server.api_keys is None:
+                # llama-server started without --api-key takes requests with no key at all.
+                record["auth_ok"] = True
+                return
             if auth is None:
                 raise HTTPError(401, "You didn't provide an API key. You need to provide your API "
                                 "key in an Authorization header using Bearer auth (i.e. "
@@ -1107,11 +1170,12 @@ class Handler(BaseHTTPRequestHandler):
             raise HTTPError(400, no_rule_message(conv), code="no_matching_rule")
         if "error" not in reply:
             conv.prompt_cache = self.server.prompt_cache(conv)
-        if reply.get("delay"):
-            if self.server.stopping.wait(reply["delay"]):
-                return
-        if "error" in reply:
-            raise HTTPError.from_reply(reply["error"])
+        if "error" in reply or not self.server.llama_cpp:
+            if reply.get("delay"):
+                if self.server.stopping.wait(reply["delay"]):
+                    return
+            if "error" in reply:
+                raise HTTPError.from_reply(reply["error"])
         model = reply.get("model") or body["model"]
         if self.api == "anthropic":
             msg = anthropic_message(reply, conv, model, self.server.new_id("msg_fake_"),
@@ -1119,10 +1183,74 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, msg)
         cid = self.server.new_id("chatcmpl-fake")
         calls = _tool_calls(reply, lambda: self.server.new_id("call_fake_"))
+        if self.server.llama_cpp:
+            return self._llama_cpp_reply(reply, conv, model, cid, calls)
         if body.get("stream"):
             return self._send_stream(openai_chunks(reply, conv, model, cid, calls),
                                      reply.get("chunk_delay", 0))
         self._send_json(200, openai_completion(reply, conv, model, cid, calls))
+
+    def _llama_cpp_reply(self, reply: dict, conv: Conversation, model: str, cid: str,
+                         calls: list[dict]) -> None:
+        """A reply as llama-server sends it (module 49): the same JSON or chunks, plus its
+        `timings`. The reply's `delay` is the prompt processing (prefill) and `chunk_delay` the
+        time to generate each word-sized piece, streamed or not, and the timings report what
+        was really waited. With "slots", only that many requests generate at once: the rest
+        queue for a free slot, as on a server started with --parallel N."""
+        slots = self.server.slots
+        while not slots.acquire(timeout=0.1):  # the time spent queueing isn't in the timings
+            if self.server.stopping.is_set():
+                return
+        try:
+            started = time.perf_counter()
+            if reply.get("delay") and self.server.stopping.wait(reply["delay"]):
+                return
+            prompt_s = time.perf_counter() - started
+            numbers = _usage_numbers(reply, conv)
+            per_piece = reply.get("chunk_delay", 0)
+            if conv.body.get("stream"):
+                generating = time.perf_counter()
+                return self._send_stream(
+                    openai_chunks(reply, conv, model, cid, calls), per_piece,
+                    last=lambda: {"timings": llama_timings(
+                        numbers, prompt_s, time.perf_counter() - generating)})
+            generating = time.perf_counter()
+            pieces = len(_pieces(_content_of(reply) or reply.get("refusal", ""))) or 1
+            if per_piece and self.server.stopping.wait(per_piece * pieces):
+                return
+            completion = openai_completion(reply, conv, model, cid, calls)
+            completion["timings"] = llama_timings(numbers, prompt_s,
+                                                  time.perf_counter() - generating)
+            self._send_json(200, completion)
+        finally:
+            slots.release()
+
+    def _llama_cpp(self, path: str, record: dict) -> None:
+        """llama-server's GET /health (and /v1/health) and GET /props, with no key, as there.
+        Shapes from tools/server/README.md and server-context.cpp at llama.cpp v1.2.0."""
+        record["auth_ok"] = True
+        script = self.server.script
+        if path != "/props":
+            with self.server.lock:
+                self.server.health_checks += 1
+                loading = self.server.health_checks <= script.get("loading", 0)
+            if loading:
+                return self._send_json(503, {"error": {"code": 503, "message": "Loading model",
+                                                       "type": "unavailable_error"}})
+            return self._send_json(200, {"status": "ok"})
+        model = script.get("model", DEFAULT_MODEL)
+        slots = script.get("slots", 1)
+        self._send_json(200, {
+            "default_generation_settings": {"n_ctx": script.get("ctx_size", 4096) // slots,
+                                            "params": {"temperature": 0.8, "top_k": 40,
+                                                       "top_p": 0.95, "n_predict": -1}},
+            "total_slots": slots,
+            "model_alias": model,
+            "model_path": script.get("model_path", f"/models/{model}.gguf"),
+            "modalities": {"vision": False, "video": False, "audio": False},
+            "build_info": "b0-course-fake",
+            "is_sleeping": False,
+        })
 
     def _embeddings(self, record: dict) -> None:
         """POST /v1/embeddings, in OpenAI's shape: real vectors from the course's embedding model."""
@@ -1154,6 +1282,11 @@ class Handler(BaseHTTPRequestHandler):
         if dims is not None and (not isinstance(dims, int) or isinstance(dims, bool) or dims < 1):
             raise HTTPError(400, f"Invalid 'dimensions': {dims!r}. It must be a whole number, 1 or "
                             "more.", param="dimensions")
+        reply, record["rule"] = self.server.choose_embedding(model)
+        if reply.get("delay") and self.server.stopping.wait(reply["delay"]):
+            return
+        if "error" in reply:
+            raise HTTPError.from_reply(reply["error"])
         vectors = self.server.embed(texts)
         if dims is not None and dims < vectors.shape[1]:
             vectors = shorten(vectors, dims)
@@ -1235,10 +1368,12 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self.close_connection = True
 
-    def _send_stream(self, chunks: list[dict], delay: float) -> None:
+    def _send_stream(self, chunks: list[dict], delay: float,
+                     last: Callable[[], dict] | None = None) -> None:
+        """Send the chunks as server-sent events, `delay` seconds apart. `last`, if given, adds
+        its fields to the last chunk just before it goes (llama.cpp's timings)."""
         self.record["status"] = 200
         self.server.log_line(self.record)
-        events = [f"data: {json.dumps(c)}\n\n" for c in chunks] + ["data: [DONE]\n\n"]
         try:
             self.send_response_only(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
@@ -1246,7 +1381,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Transfer-Encoding", "chunked")
             self.send_header(FAKE_HEADER, self.server.slug or "1")
             self.end_headers()
-            for event in events:
+            for i, chunk in enumerate([*chunks, None]):
+                if chunk is not None and last is not None and i == len(chunks) - 1:
+                    chunk = {**chunk, **last()}
+                event = "data: [DONE]\n\n" if chunk is None else f"data: {json.dumps(chunk)}\n\n"
                 data = event.encode()
                 self.wfile.write(f"{len(data):x}\r\n".encode() + data + b"\r\n")
                 self.wfile.flush()
@@ -1338,6 +1476,25 @@ def common_prefix(a: list[int], b: list[int]) -> int:
     return i
 
 
+def llama_timings(n: dict, prompt_s: float, predicted_s: float) -> dict:
+    """llama-server's `timings` object (server_slot_stats::to_json at llama.cpp v1.2.0), from the
+    reply's token counts and the seconds the fake really waited for each phase. predicted_n is
+    usage.completion_tokens; prompt_n the prompt tokens not served from the cache (cache_n)."""
+    prompt_n, predicted_n = n["prompt"] - n["cached"], n["completion"]
+    prompt_ms, predicted_ms = max(prompt_s * 1000, 0.001), max(predicted_s * 1000, 0.001)
+    return {
+        "cache_n": n["cached"],
+        "prompt_n": prompt_n,
+        "prompt_ms": round(prompt_ms, 3),
+        "prompt_per_token_ms": prompt_ms / max(prompt_n, 1),
+        "prompt_per_second": 1000 * prompt_n / prompt_ms,
+        "predicted_n": predicted_n,
+        "predicted_ms": round(predicted_ms, 3),
+        "predicted_per_token_ms": predicted_ms / max(predicted_n, 1),
+        "predicted_per_second": 1000 * predicted_n / predicted_ms,
+    }
+
+
 def no_rule_message(conv: Conversation) -> str:
     asked = conv.last_user if len(conv.last_user) <= 80 else conv.last_user[:77] + "..."
     return ("The course's fake model has no reply for this request. It matches requests by what "
@@ -1359,6 +1516,8 @@ class FakeLLMServer(ThreadingHTTPServer):
         "bytes"}]), status.
     """
 
+    request_queue_size = 64  # the default, 5, resets a burst of new connections (a benchmark's)
+
     daemon_threads = True
     allow_reuse_address = True
 
@@ -1373,6 +1532,11 @@ class FakeLLMServer(ThreadingHTTPServer):
         self.stopping = threading.Event()
         self.requests: list[dict] = []
         self.calls = 0
+        self.embedding_calls = 0  # counted apart, so embeddings never shift a chat rule's "call"
+        self.health_checks = 0  # llama.cpp mode: GET /health answers 503 for the first "loading"
+        self.llama_cpp = script.get("server") == LLAMA_CPP
+        # llama.cpp mode: how many requests may generate at once (--parallel); 1 by default
+        self.slots = threading.BoundedSemaphore(script.get("slots", 1))
         self.hits: dict[int, int] = {}
         self._ids = itertools.count(1)
         # "<api>:<model>" -> earlier prompts to that model, as token ids (for prompt_cache)
@@ -1417,6 +1581,8 @@ class FakeLLMServer(ThreadingHTTPServer):
         with self.lock:
             self.requests.clear()
             self.calls = 0
+            self.embedding_calls = 0
+            self.health_checks = 0
             self.hits.clear()
             self.prompts.clear()
             self.starts.clear()
@@ -1541,6 +1707,22 @@ class FakeLLMServer(ThreadingHTTPServer):
             return self.script["default"], "default"
         return None, None
 
+    def choose_embedding(self, model: str) -> tuple[dict, str | int | None]:
+        """The first embeddings rule ("api": "embeddings") that matches this request, as
+        (reply, rule name); ({}, None) when none does, and the vectors come back as usual.
+        `call` counts embeddings requests only."""
+        with self.lock:
+            self.embedding_calls += 1
+            for i, rule in enumerate(self.script.get("rules", [])):
+                when = rule.get("when", {})
+                if (when.get("api") != "embeddings" or when.get("model", model) != model
+                        or when.get("call", self.embedding_calls) != self.embedding_calls):
+                    continue
+                self.hits[i] = self.hits.get(i, 0) + 1
+                replies = [rule["reply"]] if "reply" in rule else rule["replies"]
+                return replies[min(self.hits[i], len(replies)) - 1], rule.get("name", i)
+        return {}, None
+
     def log_line(self, rec: dict) -> None:
         if self.log:
             variant = (f", run {rec['run']}, variant {rec['variant']}"
@@ -1629,6 +1811,9 @@ def serve(script_path: Path, slug: str, port: int = PORT) -> int:
     if script.get("ollama_models") is not None:
         print(f"  Ollama's own API:           {server.url}/api/tags and {server.url}/api/show "
               "(no key)", flush=True)
+    if server.llama_cpp:
+        print(f"  Like llama.cpp's server:    {server.url}/health and {server.url}/props, "
+              f"{script.get('slots', 1)} slot(s)", flush=True)
     print(f"  {key_line}. It never calls a real model.", flush=True)
     print(f"{READY} {server.base_url}  (press Ctrl+C to stop it)", flush=True)
     try:
