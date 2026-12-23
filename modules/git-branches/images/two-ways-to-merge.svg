@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="350" viewBox="0 0 720 350" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Two ways Git merges a branch</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f2328"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#0969da"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="348" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <line x1="360" y1="24" x2="360" y2="326" stroke="#d0d7de" stroke-width="1.5"/>
+
+  <!-- left: fast-forward -->
+  <text x="32" y="44" font-size="18" font-weight="600" fill="#1f2328">Fast-forward</text>
+  <text x="32" y="68" font-size="14" fill="#59636e">main hadn't moved, so Git just</text>
+  <text x="32" y="86" font-size="14" fill="#59636e">slides the label. No new commit.</text>
+
+  <g stroke="#59636e" stroke-width="2.5" fill="none">
+    <line x1="64" y1="200" x2="104" y2="200"/>
+    <line x1="144" y1="200" x2="184" y2="200"/>
+    <line x1="224" y1="200" x2="264" y2="200"/>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" text-anchor="middle">
+    <circle cx="44" cy="200" r="20" fill="#f6f8fa" stroke="#59636e" stroke-width="2"/><text x="44" y="205" fill="#1f2328">A</text>
+    <circle cx="124" cy="200" r="20" fill="#f6f8fa" stroke="#59636e" stroke-width="2"/><text x="124" y="205" fill="#1f2328">B</text>
+    <circle cx="204" cy="200" r="20" fill="#f6f8fa" stroke="#59636e" stroke-width="2"/><text x="204" y="205" fill="#1f2328">C</text>
+    <circle cx="284" cy="200" r="20" fill="#fff1e5" stroke="#bc4c00" stroke-width="2"/><text x="284" y="205" fill="#1f2328">D</text>
+
+    <rect x="168" y="122" width="72" height="28" rx="6" fill="#ffffff" stroke="#0969da" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="204" y="141" fill="#59636e">main</text>
+    <rect x="248" y="122" width="72" height="28" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+    <text x="284" y="141" fill="#0969da" font-weight="600">main</text>
+    <rect x="226" y="250" width="116" height="28" rx="6" fill="#fff1e5" stroke="#bc4c00" stroke-width="2"/>
+    <text x="284" y="269" fill="#bc4c00" font-weight="600">add-about</text>
+  </g>
+  <line x1="284" y1="150" x2="284" y2="176" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="284" y1="250" x2="284" y2="224" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M212,118 C230,100 256,100 272,116" fill="none" stroke="#0969da" stroke-width="1.8" marker-end="url(#arrow-blue)"/>
+  <text x="32" y="326" font-size="14" fill="#1f2328">History looks as if D was made on main.</text>
+
+  <!-- right: merge commit -->
+  <text x="392" y="44" font-size="18" font-weight="600" fill="#1f2328">A merge commit</text>
+  <text x="392" y="68" font-size="14" fill="#59636e">Both moved, so Git makes a new commit</text>
+  <text x="392" y="86" font-size="14" fill="#59636e">with two parents: M.</text>
+
+  <g stroke="#59636e" stroke-width="2.5" fill="none">
+    <line x1="420" y1="170" x2="456" y2="170"/>
+    <line x1="496" y1="170" x2="532" y2="170"/>
+    <line x1="572" y1="170" x2="626" y2="170"/>
+    <path d="M488,184 C500,226 515,236 536,240"/>
+    <path d="M576,240 C610,236 630,222 640,188"/>
+  </g>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" text-anchor="middle">
+    <circle cx="400" cy="170" r="20" fill="#f6f8fa" stroke="#59636e" stroke-width="2"/><text x="400" y="175" fill="#1f2328">B</text>
+    <circle cx="476" cy="170" r="20" fill="#f6f8fa" stroke="#59636e" stroke-width="2"/><text x="476" y="175" fill="#1f2328">C</text>
+    <circle cx="552" cy="170" r="20" fill="#f6f8fa" stroke="#59636e" stroke-width="2"/><text x="552" y="175" fill="#1f2328">E</text>
+    <circle cx="556" cy="240" r="20" fill="#fff1e5" stroke="#bc4c00" stroke-width="2"/><text x="556" y="245" fill="#1f2328">D</text>
+    <circle cx="648" cy="170" r="22" fill="#ddf4ff" stroke="#0969da" stroke-width="2.5"/><text x="648" y="175" fill="#0969da" font-weight="600">M</text>
+
+    <rect x="612" y="104" width="72" height="28" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+    <text x="648" y="123" fill="#0969da" font-weight="600">main</text>
+    <rect x="498" y="276" width="116" height="28" rx="6" fill="#fff1e5" stroke="#bc4c00" stroke-width="2"/>
+    <text x="556" y="295" fill="#bc4c00" font-weight="600">add-about</text>
+  </g>
+  <line x1="648" y1="132" x2="648" y2="144" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="556" y1="276" x2="556" y2="264" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="604" y="156" font-size="12" fill="#59636e" text-anchor="middle">1st parent</text>
+  <text x="626" y="252" font-size="12" fill="#59636e">2nd parent</text>
+  <text x="392" y="326" font-size="14" fill="#1f2328">History shows the branch went out and came back.</text>
+</svg>

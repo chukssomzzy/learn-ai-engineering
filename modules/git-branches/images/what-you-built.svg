@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="384" viewBox="0 0 720 384" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>What you built: three pages, three branches, one main</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f2328"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="718" height="382" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+
+  <text x="32" y="44" font-size="19" font-weight="600" fill="#1f2328">What you built: three pages, three branches, one main</text>
+  <text x="32" y="70" font-size="14" fill="#59636e">You deleted the branch labels, but the merge commits keep the story of each one.</text>
+
+  <!-- main line -->
+  <g stroke="#59636e" stroke-width="2.5" fill="none">
+    <line x1="82" y1="150" x2="228" y2="150"/>
+    <line x1="272" y1="150" x2="418" y2="150"/>
+    <line x1="462" y1="150" x2="608" y2="150"/>
+  </g>
+  <!-- branches: about (orange), contact (purple), links (green) -->
+  <g stroke-width="2.5" fill="none">
+    <path d="M72,168 C90,205 110,215 135,215 L135,215" stroke="#bc4c00"/>
+    <path d="M175,215 C205,215 228,200 240,168" stroke="#bc4c00"/>
+    <path d="M262,168 C280,205 300,215 325,215" stroke="#8250df"/>
+    <path d="M365,215 C395,215 418,200 430,168" stroke="#8250df"/>
+    <path d="M250,172 L250,262 C250,288 268,300 296,300 L505,300" stroke="#1a7f37"/>
+    <path d="M545,300 C592,300 618,262 627,172" stroke="#1a7f37"/>
+  </g>
+
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" text-anchor="middle">
+    <circle cx="60" cy="150" r="22" fill="#f6f8fa" stroke="#59636e" stroke-width="2"/>
+    <text x="60" y="154" font-size="11" fill="#1f2328">start</text>
+    <circle cx="250" cy="150" r="22" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+    <text x="250" y="156" font-size="16" fill="#0969da">M</text>
+    <circle cx="440" cy="150" r="22" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+    <text x="440" y="156" font-size="16" fill="#0969da">M</text>
+    <circle cx="630" cy="150" r="22" fill="#ddf4ff" stroke="#0969da" stroke-width="2.5"/>
+    <text x="630" y="156" font-size="16" fill="#0969da" font-weight="600">M</text>
+
+    <circle cx="155" cy="215" r="20" fill="#fff1e5" stroke="#bc4c00" stroke-width="2"/>
+    <circle cx="345" cy="215" r="20" fill="#fbefff" stroke="#8250df" stroke-width="2"/>
+    <circle cx="525" cy="300" r="20" fill="#dafbe1" stroke="#1a7f37" stroke-width="2"/>
+
+    <text x="155" y="256" font-size="14" fill="#bc4c00">about.md</text>
+    <text x="345" y="256" font-size="14" fill="#8250df">contact.md</text>
+    <text x="525" y="341" font-size="14" fill="#1a7f37">links.md</text>
+    <text x="155" y="274" font-size="12" fill="#59636e">add-about, deleted</text>
+    <text x="345" y="274" font-size="12" fill="#59636e">add-contact, deleted</text>
+    <text x="525" y="359" font-size="12" fill="#59636e">add-links, deleted</text>
+
+    <rect x="594" y="86" width="72" height="28" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="2"/>
+    <text x="630" y="105" font-size="15" fill="#0969da" font-weight="600">main</text>
+    <rect x="506" y="86" width="64" height="28" rx="6" fill="#1f2328"/>
+    <text x="538" y="105" font-size="15" fill="#ffffff" font-weight="600">HEAD</text>
+  </g>
+  <line x1="630" y1="114" x2="630" y2="124" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="570" y1="100" x2="590" y2="100" stroke="#1f2328" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <text x="32" y="350" font-size="14" fill="#1f2328">On main: index.md, about.md,</text>
+  <text x="32" y="368" font-size="14" fill="#1f2328">contact.md and links.md</text>
+</svg>
