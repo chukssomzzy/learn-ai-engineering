@@ -2,8 +2,8 @@
 
 Python is the language you'll use for the rest of this course, all the way to
 building AI applications. In this module you'll build a small report-card
-toolkit, one function at a time, and learn to try your functions out yourself,
-the way programmers do every day.
+toolkit, one function at a time, and learn to try each function yourself, the
+way programmers do every day.
 
 Start the module now, so your files are ready while you read:
 
@@ -26,21 +26,19 @@ to see the result straight away:
 'Ada Lovelace'
 ```
 
-In this lesson, a line starting with `>>>` is what **you type** (don't type the
-`>>>` itself), and the line under it is what Python shows back. Type `exit()` to
-leave the prompt.
-
 This lesson has three kinds of code block:
 
-- Lines starting with `>>>`: type them at the Python prompt.
+- Lines starting with `>>>`: type them at the Python prompt (without the `>>>`
+  itself). The line under each is what Python shows back. Type `exit()` to
+  leave the prompt.
 - Blocks marked `bash` (commands like `cd`, `python`, `uv`, `git`): type them in
   the **terminal**, not at the Python prompt. If you see `>>>`, type `exit()`
   first to get back to the terminal.
 - Other code blocks: Python code for a file.
 
-You can also type file code at the
-prompt too: after a line ending in `:` the prompt changes to `...`, you type the
-4 spaces of indentation yourself, and you press Enter on an empty line to finish:
+You can type file code at the prompt too. After a line ending in `:`, the
+prompt changes to `...`. Type the 4 spaces of indentation yourself, and press
+Enter on an empty line to finish:
 
 ```python
 >>> def add(a, b):
@@ -53,7 +51,7 @@ prompt too: after a line ending in `:` the prompt changes to `...`, you type the
 A function only exists after its `def` has been typed (or loaded from a file).
 Calling `add(2, 3)` on a fresh prompt gives `NameError: name 'add' is not defined`.
 
-**2. Running a file.** For anything longer, you write code in a `.py` file and
+**2. Running a file.** For anything longer, write the code in a `.py` file and
 run it with `python <file>`.
 
 ## Comments
@@ -183,7 +181,11 @@ A **list** holds several values in order, inside square brackets:
 ## Functions
 
 A **function** is a named, reusable piece of code. You give it inputs
-(*parameters*) and it gives back an output (its *return value*):
+(*parameters*) and it gives back an output (its *return value*). Think of it as
+a little machine: things go in, it does its work, and one finished thing comes
+back out.
+
+![A tiny explorer in a coral cloak drops an amber pebble and a teal pebble into the hopper of a glowing brass machine, and one wrapped parcel slides out of its chute: a function takes its inputs in and gives one finished value back.](images/a-function-call.webp)
 
 ```python
 def add(a, b):
@@ -203,7 +205,9 @@ brackets:
 5
 ```
 
-![Calling add(2, 3): the values 2 and 3 go into the function as its parameters a and b, the body runs, and return a + b gives 5 back to the line that called it. The names a and b only exist inside the function while it runs.](images/a-function-call.svg)
+The values `2` and `3` go into the function as its parameters `a` and `b`, the
+body runs, and `return a + b` gives `5` back to the line that called it. The
+names `a` and `b` only exist inside the function, while it runs.
 
 ## Return vs print
 
@@ -233,7 +237,7 @@ TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
 
 `bad_double` printed `10`, then gave back `None`, and Python can't add `None + 1`.
 
-![Two functions side by side. double returns n * 2, so double(5) + 1 gives 11. bad_double prints n * 2: the 10 only appears on the screen, the function gives back None, and bad_double(5) + 1 fails with a TypeError because Python can't add None and 1.](images/return-vs-print.svg)
+![Two brass machines stand side by side: the left one hands a glowing parcel into an explorer's arms, while the right one blows the same parcel into the air as a fading picture of light, leaving its explorer empty-handed, the way return gives a value back and print only shows it.](images/return-vs-print.webp)
 
 Tests (and other code) can only see what you **return**. A function that
 finishes without reaching a `return` line gives back `None`.
@@ -249,6 +253,9 @@ def describe(n):
     else:                # runs when nothing above was True
         return "zero"
 ```
+
+Watch out: without the `else`, `describe(0)` would reach the end of the function
+without a `return`, and give back `None`.
 
 Comparisons give a `bool`: `==` (equal; note *two* `=`), `!=` (not equal), `<`,
 `>`, `<=`, `>=`.
@@ -266,8 +273,8 @@ def needs_help(name, score):
     return "ok"
 ```
 
-So `not (score >= 70)` is `True` for a fail. Watch out:
-each side of `or` must be a whole comparison. `score == 80 or 90` does **not**
+For example, `not (score >= 70)` is `True` for a fail. Watch out: each side
+of `or` must be a whole comparison. `score == 80 or 90` does **not**
 mean "80 or 90": the `90` on its own always counts as `True`, so the
 condition is met for every score. Write `score == 80 or score == 90`.
 
@@ -306,9 +313,6 @@ def size_wrong(n):
 
 `size_wrong(500)` gives `"big"`. Use `if` for the first condition and `elif`
 for every one after it.
-
-Watch out: without the `else`, `describe(0)` would reach the end of the function
-without a `return`, and give back `None`.
 
 A comparison is already `True` or `False`, so you can return it directly:
 
@@ -414,13 +418,12 @@ fix a bug in `double`, `double_message` gets the fix for free.
 ## Try your function
 
 Before you ask the course to check your work, try your function yourself.
-Open the interactive prompt with your file loaded:
+From the course folder (the same place you run `uv run course check`), open
+the interactive prompt with your file loaded:
 
 ```bash
 python -i work/python-functions/solution.py
 ```
-
-Run this from the course folder (the same place you run `uv run course check`).
 
 `-i` means "run the file, then stay at the `>>>` prompt", so your functions are
 ready to call:
@@ -630,11 +633,15 @@ always has at least one score.
 
 ## What you built
 
-![Your report-card toolkit. report_line("Ada Lovelace", 95) asks initials("Ada Lovelace") for 'A.L.' and grade(95) for 'A', and joins them into 'A.L. scored 95: A'. Your toolkit also has greet, count_passes, and the optional best_score.](images/what-you-built.svg)
+![A busy lantern-lit workshop of brass machines joined by copper pipes, where a teal machine and an amber machine each send a parcel into a larger machine that hands one finished parcel to an explorer, the way report_line asks initials and grade for their answers.](images/what-you-built.webp)
 
-A report-card toolkit, built one function at a time. Each function does one
-job, and `report_line` gets its answer by asking the others, so if you ever
-fix a bug in `grade`, every report line gets the fix too.
+A report-card toolkit, built one function at a time. Like the machines on the
+bench, each of your functions does one job: `greet`, `grade`, `initials`,
+`count_passes` and, if you did it, `best_score`. `report_line` is like the big
+one in the middle: `report_line("Ada Lovelace", 95)` asks `initials` for
+`'A.L.'` and `grade` for `'A'`, and hands back `'A.L. scored 95: A'`. Because
+it asks instead of copying their code, if you ever fix a bug in `grade`, every
+report line gets the fix too.
 
 **Something to think about:** `grade(105)` gives `"A"`, and `grade(-3)` gives
 `"F"`. Neither is a real score, just a typo on its way to a report card.
