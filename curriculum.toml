@@ -307,7 +307,6 @@ needs_groups = ["retrieval"]
 check_timeout = 300
 live = "uv run python work/llm-training-basics/train.py --label"
 
-
 [[module]]
 slug = "llm-finetune-data"
 title = "Fine-tuning vs RAG, and the data"
@@ -381,3 +380,11 @@ requires = ["llm-api"]
 optional = true
 check_timeout = 300
 live = "uv run python work/llm-model-serving/serve.py bench"
+
+[[module]]
+slug = "llm-deployment"
+title = "Deployment"
+track = "LLM application engineering"
+requires = ["llm-api"]
+needs_models = true
+check_timeout = 600

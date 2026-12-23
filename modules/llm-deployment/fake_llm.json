@@ -1,0 +1,47 @@
+{
+  "description": "Deployment (module 50): the shared course assistant's fragment (tests/assistant_base/fake_llm.json), plus grounded and 'memory' replies for the two extra questions that smoke.py's EVALS ask (Task 6). The checks use it, and so do learners running the service on their computer and the test job of their deploy workflow. Embeddings are real bge vectors from course-embed (384 numbers; a 'dimensions' under 384 shortens them); off-topic questions score under the assistant's MIN_SCORE (0.70) and never reach chat.",
+  "model": "course-model",
+  "embedding_models": ["course-embed"],
+  "rules": [
+    {"name": "undo-grounded",
+     "when": {"last_user": "How do I undo my last commit?", "any_message": "Undo the last commit but keep its changes staged"},
+     "reply": {"text": "Run `git reset --soft HEAD~1`: it undoes your last commit and keeps its changes staged [git-undo#8]. If you've already pushed it, use `git revert <hash>` instead, which adds a new commit that reverses it [git-undo#8, git-undo#9].",
+               "usage": {"prompt_tokens": 1180, "completion_tokens": 62}}},
+    {"name": "undo-memory",
+     "when": {"last_user": "How do I undo my last commit?"},
+     "reply": {"text": "Run `git reset --soft HEAD~1` to undo the last commit and keep your changes."}},
+
+    {"name": "keyerror-grounded",
+     "when": {"last_user": "What does a KeyError mean?", "any_message": "That key isn't in the dictionary"},
+     "reply": {"text": "A KeyError means the key isn't in the dictionary, like `{\"a\": 1}[\"b\"]` [python-errors#6]. To avoid it, check with `in` first, or use `.get()` [python-errors#5].",
+               "usage": {"prompt_tokens": 1105, "completion_tokens": 48}}},
+    {"name": "keyerror-memory",
+     "when": {"last_user": "What does a KeyError mean?"},
+     "reply": {"text": "A KeyError is raised when you look up a key that isn't in a dictionary."}},
+
+    {"name": "one-test-grounded",
+     "when": {"last_user": "How do I run one test file with pytest?", "any_message": "To run a single file, name it"},
+     "reply": {"text": "Name the file after pytest: `uv run pytest work/python-testing/test_grades.py`. Add `-v` to see each test's name with PASSED or FAILED [python-testing#7].",
+               "usage": {"prompt_tokens": 987, "completion_tokens": 41}}},
+    {"name": "one-test-memory",
+     "when": {"last_user": "How do I run one test file with pytest?"},
+     "reply": {"text": "Run `pytest path/to/test_file.py`."}},
+
+    {"name": "finish-merge-grounded",
+     "when": {"last_user": "How do I finish a merge after fixing a conflict?", "any_message": "finish the merge, and make the bundle again"},
+     "reply": {"text": "Check that no markers are left with `git diff --check`, then `git add` the file and run `git commit --no-edit` to finish the merge [git-conflicts#24].",
+               "usage": {"prompt_tokens": 1143, "completion_tokens": 39}}},
+    {"name": "finish-merge-memory",
+     "when": {"last_user": "How do I finish a merge after fixing a conflict?"},
+     "reply": {"text": "Add the fixed files and commit."}},
+
+    {"name": "dict-loop-grounded",
+     "when": {"last_user": "How do I loop over a dictionary's keys and values?", "any_message": "the **pairs**, each key together with its value"},
+     "reply": {"text": "Loop over `.items()`, which gives each key together with its value: `for name, age in ages.items():` [python-dicts#4].",
+               "usage": {"prompt_tokens": 1098, "completion_tokens": 33}}},
+    {"name": "dict-loop-memory",
+     "when": {"last_user": "How do I loop over a dictionary's keys and values?"},
+     "reply": {"text": "Use a for loop over the dictionary's items."}}
+  ],
+  "default": {"text": "I'm the course's fake model. I only know the questions in the lesson, like \"How do I undo my last commit?\"."}
+}
