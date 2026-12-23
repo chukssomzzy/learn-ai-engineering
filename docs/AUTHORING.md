@@ -25,7 +25,8 @@
 
    | File | Purpose |
    |---|---|
-   | `lesson.md` | The reading. End with a "Your project" section. Quiz questions may only test what's in here. |
+   | `lesson.md` | The reading. End with a "Your project" section, then a short "What you built" (see [Images](#images-and-what-the-learner-leaves-with)). Quiz questions may only test what's in here. |
+   | `images/` | At most three pictures for the lesson (see [Images](#images-and-what-the-learner-leaves-with)). |
    | `quiz.yaml` | Questions (see below). |
    | `starter/` | Copied to `work/<slug>/` by `course start`. Learner-owned from then on. |
    | `tests/test_*.py` | pytest checks for the project. |
@@ -65,6 +66,71 @@ per task, matching the test file docstrings, with the steps for that task.
 Every module needs a reference solution in `tests/solutions/<slug_with_underscores>.py`
 (`solve(learner)` completes all required tasks), and its own end-to-end tests in
 `tests/test_module_<slug_with_underscores>.py`.
+
+## Images, and what the learner leaves with
+
+A few pictures that stay with the learner are worth more than many that decorate. Each lesson
+has **at most three**, in `modules/<slug>/images/`:
+
+1. **The big idea**, near the top, where the lesson first explains its one mental model: the
+   picture the rest of the lesson fills in (a branch is a label on a commit; RAG is retrieve,
+   augment, generate). It shows the shape before any code does.
+2. **At most one more inside**, only where the idea is spatial or happens over time (a merge
+   commit's two parents, scores on either side of a threshold). If words or a code block explain
+   it as well, there's no picture.
+3. **What you built**, in a last section after the project, `## What you built`: the big idea
+   again, now complete with what the learner made.
+
+That last section ends with **Something to think about**: one open question, never graded, that
+points past the module, to a trade-off, a failure in the real world, or the next module. It is
+what the learner carries away, so write it for every module, even one with no pictures:
+
+```markdown
+## What you built
+
+![Alt text that says what the picture shows, as a sentence.](images/what-you-built.svg)
+
+One short paragraph: what the picture shows, in the learner's own project's terms.
+
+**Something to think about:** one question, with no right answer given.
+```
+
+**How to draw them.** Hand-written SVG, so a picture is sharp at any size, small, and readable
+in a diff. No AI-generated art: a picture must be exactly right, not just pretty. Every SVG:
+
+- Is 720 wide (`width="720"` and a `viewBox` starting `0 0 720`), and draws a white rounded
+  card as its first shape (`<rect ... fill="#ffffff" stroke="#d0d7de"/>`), so it reads the
+  same on GitHub's light and dark themes. Text is at least 12 px at that width.
+- Has a `<title>` naming it, and no scripts, external links, embedded images or fonts:
+  GitHub shows SVGs as images, so none of that would work anyway.
+- Uses the course palette, and never colour alone to mean something (add a label or a shape
+  too, for colour-blind readers):
+
+  | Use | Colour | Fill |
+  |---|---|---|
+  | Text, lines | `#1f2328` | |
+  | Secondary text | `#59636e` | |
+  | Main thing (a branch, a step) | `#0969da` | `#ddf4ff` |
+  | Good, passes, kept | `#1a7f37` | `#dafbe1` |
+  | Second thing, a warning | `#bc4c00` | `#fff1e5` |
+  | A third thing | `#8250df` | `#fbefff` |
+  | Optional (a ⭐ task) | `#9a6700` | `#fff8c5` |
+
+- Uses `font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"` for words and
+  `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` for code, branch names and ids.
+- Is at most 40 KB.
+
+A screenshot (PNG, at most 300 KB) only when the thing itself is a screen the learner will
+see, like GitHub's **Merge pull request** page. Screens change, so they go stale: prefer a
+drawing.
+
+**Alt text** is a sentence that gives the picture's point to someone who can't see it ("A branch
+is a label that points at one commit: main points at C, add-about points at D, which comes
+after C"), not a caption ("Diagram of branches"). Keep the ASCII diagrams lessons already have:
+they work in a terminal, and the picture adds to them, never replaces them.
+
+`tests/test_lesson_images.py` checks every rule above that a test can: the count, the alt
+text, that each file is used and exists, the SVG's size, card, title and safety.
 
 ## Quiz questions
 
