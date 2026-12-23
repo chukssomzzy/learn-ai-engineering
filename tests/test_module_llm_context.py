@@ -91,6 +91,8 @@ def test_no_real_looking_keys_in_the_module():
     from course.testing import KEY_PATTERNS
     for f in MODULE.rglob("*"):
         if f.is_file() and "__pycache__" not in f.parts:  # .pyc files aren't text
+            if f.suffix in (".webp", ".png", ".jpg", ".wav"):  # pictures and sound aren't text
+                continue
             text = f.read_text()
             for what, pattern in KEY_PATTERNS:
                 assert not pattern.search(text), f"{f}: looks like {what}"
