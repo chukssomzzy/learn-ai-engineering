@@ -28,7 +28,7 @@
    | `lesson.md` | The reading. End with a "Your project" section, then a short "What you built" (see [Images](#images-and-what-the-learner-leaves-with)). Quiz questions may only test what's in here. |
    | `images/` | At most three pictures for the lesson (see [Images](#images-and-what-the-learner-leaves-with)). |
    | `quiz.yaml` | Questions (see below). |
-   | `starter/` | Copied to `work/<slug>/` by `course start`. Learner-owned from then on. |
+   | `starter/` | Copied to `work/<slug>/` by `course start`. Learner-owned from then on, but see [Changing a starter](#changing-a-starter). |
    | `tests/test_*.py` | pytest checks for the project. |
    | `hints.md` | Tiered hints in `<details>` blocks, gentle to explicit. |
    | `setup.py` (optional) | `setup(scenario_dir, work_dir)` builds a practice repo in `.scenarios/<slug>/`. |
@@ -1975,3 +1975,21 @@ Nobody pushes to `main` or creates tags by hand.
 
 New learners' copies take the bumped `course.toml`, so their CI grades against
 the new tag. Existing learners move to it with `uv run course upgrade`.
+
+### Changing a starter
+
+A learner who already started a module has their own copy of its `starter/` files in
+`work/<slug>/`. `course upgrade` compares, file by file, the module's old starter, its new one,
+and the learner's copy (`refresh_starters()` in `src/course/cli.py`):
+
+| The course... | The learner's copy... | Upgrade does |
+|---|---|---|
+| changed the file | is still the old starter, byte for byte | replaces it, and names it |
+| changed the file | was edited | keeps it, names it, and prints `git diff -- modules/<slug>/starter/<file>` |
+| added a file | doesn't exist | copies it in |
+| removed a file, or didn't change it | anything | nothing |
+
+So a fix to given code, such as the shared `assistant.py`, reaches learners who never edited it.
+Where a lesson has learners edit a given file, they get the diff and make the change themselves:
+say so in the release notes if the change matters to them. Upgrade runs the learner's *installed*
+`course` code, so this needs a version that has it (0.17.2 and earlier don't).

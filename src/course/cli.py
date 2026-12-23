@@ -435,6 +435,56 @@ def _latest_tag(upstream: str) -> str | None:
     return max(tags, key=lambda t: tuple(int(x) for x in t[1:].split("."))) if tags else None
 
 
+def _starter_files(work: Path) -> dict[tuple[str, str], bytes]:
+    """{(slug, path inside starter/): bytes} for every started module, i.e. every module with a
+    work/<slug>/ folder. Read before an upgrade replaces modules/, to know what each learner
+    copy started as."""
+    files = {}
+    for module_dir in sorted((work / "modules").glob("*/")):
+        starter = module_dir / "starter"
+        if not (work / "work" / module_dir.name).is_dir() or not starter.is_dir():
+            continue
+        for f in sorted(starter.rglob("*")):
+            if f.is_file() and "__pycache__" not in f.parts:
+                files[(module_dir.name, f.relative_to(starter).as_posix())] = f.read_bytes()
+    return files
+
+
+def refresh_starters(work: Path, old: dict[tuple[str, str], bytes]) -> dict[str, list[str]]:
+    """After an upgrade, bring started modules' work/ copies up to the new starter files, without
+    ever losing a learner's edit. Per file, in each module's own starter/:
+
+    - the course changed it and the learner's copy is still the old one: replace the copy;
+    - the course changed it and the learner edited their copy: keep theirs, report it;
+    - the starter gained a file the learner doesn't have: copy it in.
+
+    Returns {"updated": [...], "added": [...], "kept": [...]}, as paths like work/<slug>/<file>.
+    `course upgrade` refuses to run with uncommitted changes, so `git` can undo any of it."""
+    result = {"updated": [], "added": [], "kept": []}
+    new = _starter_files(work)
+    for (slug, rel), data in new.items():
+        mine = work / "work" / slug / rel
+        shown = f"work/{slug}/{rel}"
+        before = old.get((slug, rel))
+        if not mine.exists():
+            if before is None:  # a file the starter didn't have when they started: add it
+                mine.parent.mkdir(parents=True, exist_ok=True)
+                mine.write_bytes(data)
+                result["added"].append(shown)
+            continue  # in the old starter too: the learner removed it, so leave it out
+        if before is None or before == data:
+            continue  # the course didn't change this file
+        current = mine.read_bytes()
+        if current == data:
+            continue
+        if current == before:
+            mine.write_bytes(data)
+            result["updated"].append(shown)
+        else:
+            result["kept"].append(shown)
+    return result
+
+
 def cmd_upgrade(args) -> int:
     work = find_repo_root()
     settings = load_settings(work)
@@ -467,6 +517,7 @@ def cmd_upgrade(args) -> int:
         if r.returncode != 0:
             print(f"Couldn't download version {target}: {r.stderr.strip()}")
             return 1
+        old_starters = _starter_files(work)  # before modules/ is replaced
         for rel in COURSE_OWNED:
             new, old = src / rel, work / rel
             if old.is_dir():
@@ -483,13 +534,27 @@ def cmd_upgrade(args) -> int:
     if settings.get("repo"):
         apply_progress_block(work / "README.md", settings["repo"])
     added = add_new_questions(Roots(course=work, work=work))
+    starters = refresh_starters(work, old_starters)
     print(ui.green(f"✓ Upgraded the course from {current} to {target}."))
     if added:
         print("  Your answers weren't changed. These quizzes gained questions, now at the end of")
         print("  their work/<module>/quiz.yaml for you to answer:")
         for slug, ids in added.items():
             print(f"    {slug}: {', '.join(ids)}")
-    else:
+    if starters["updated"] or starters["added"]:
+        print("  The course updated these given files. You hadn't changed them, so nothing of yours")
+        print("  was lost:")
+        for path in starters["updated"] + starters["added"]:
+            print(f"    {path}")
+    if starters["kept"]:
+        print(ui.yellow("  The course changed these files, but you've edited your copy, so yours was kept:"))
+        for path in starters["kept"]:
+            slug, rel = path.split("/", 2)[1:]
+            print(f"    {path}")
+            print(f"      See what the course changed (before you commit):  git diff -- modules/{slug}/starter/{rel}")
+        print("  Make the same change in your copy, or take the new file and lose your edits with")
+        print("  cp modules/<module>/starter/<file> work/<module>/<file>")
+    if not (added or starters["updated"] or starters["added"]):
         print("  Your work/ folder was not touched.")
     print("  Review the changes with `git status`, then commit them:")
     print(f'  git add -A && git commit -m "Upgrade course to {target}"')
