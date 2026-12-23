@@ -386,3 +386,39 @@ def test_model_files_are_ignored_except_module_43s_adapter(tmp_path):
                  "work/llm-open-models/pytorch_model.bin", "work/llm-open-models/.ollama/models/x",
                  "work/llm-finetune/adapter/checkpoint-10/adapter_model.safetensors"):
         assert ignored(path), path
+
+
+def test_a_missing_environment_variable_never_prints_the_environment(tmp_path, monkeypatch):
+    """A check (or the learner's code) that reads a missing variable with os.environ[...] raises a
+    KeyError inside os.environ. pytest's long traceback would print os.environ in full, every API
+    key with it, into `course check --verbose` and CI logs. The checker uses short tracebacks."""
+    from course import grading
+    from course.config import Roots
+
+    secret = "planted-secret-value-6f1c2b"
+    monkeypatch.setenv("LLM_API_KEY", secret)
+    tests_dir = tmp_path / "modules" / "demo" / "tests"
+    tests_dir.mkdir(parents=True)
+    (tests_dir / "test_task1_reads_env.py").write_text(
+        '"""Reads env"""\nimport os\n\ndef test_reads():\n    assert os.environ["DOES_NOT_EXIST_ANYWHERE"]\n'
+    )
+    (tmp_path / "work" / "demo").mkdir(parents=True)
+    tests, raw, error = grading.run_tests(Roots(course=tmp_path, work=tmp_path), "demo", tests_dir)
+    assert tests and not tests[0].passed, raw
+    assert "DOES_NOT_EXIST_ANYWHERE" in raw  # the failure is still explained
+    assert secret not in raw
+    assert all(secret not in (t.raw or "") for t in tests)
+
+
+def test_course_paths_say_how_to_run_the_checks_when_unset(monkeypatch):
+    from course import testing
+
+    secret = "planted-secret-value-9a7d33"
+    monkeypatch.setenv("LLM_API_KEY", secret)
+    monkeypatch.delenv("COURSE_WORK_ROOT", raising=False)
+    try:
+        testing.work_root()
+    except RuntimeError as e:
+        assert "uv run course check" in str(e) and secret not in str(e)
+    else:
+        raise AssertionError("work_root() should refuse when COURSE_WORK_ROOT is unset")

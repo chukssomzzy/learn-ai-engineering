@@ -203,6 +203,8 @@ brackets:
 5
 ```
 
+![Calling add(2, 3): the values 2 and 3 go into the function as its parameters a and b, the body runs, and return a + b gives 5 back to the line that called it. The names a and b only exist inside the function while it runs.](images/a-function-call.svg)
+
 ## Return vs print
 
 This is the #1 beginner mix-up.
@@ -230,6 +232,8 @@ TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
 ```
 
 `bad_double` printed `10`, then gave back `None`, and Python can't add `None + 1`.
+
+![Two functions side by side. double returns n * 2, so double(5) + 1 gives 11. bad_double prints n * 2: the 10 only appears on the screen, the function gives back None, and bad_double(5) + 1 fails with a TypeError because Python can't add None and 1.](images/return-vs-print.svg)
 
 Tests (and other code) can only see what you **return**. A function that
 finishes without reaching a `return` line gives back `None`.
@@ -623,3 +627,16 @@ always has at least one score.
 2. Follow `lowest()` in *Repeating: for loops*, but keep the **biggest** score
    so far instead of the smallest. Start with the first score, `scores[0]`.
 3. Try it, check, then commit and push again.
+
+## What you built
+
+![Your report-card toolkit. report_line("Ada Lovelace", 95) asks initials("Ada Lovelace") for 'A.L.' and grade(95) for 'A', and joins them into 'A.L. scored 95: A'. Your toolkit also has greet, count_passes, and the optional best_score.](images/what-you-built.svg)
+
+A report-card toolkit, built one function at a time. Each function does one
+job, and `report_line` gets its answer by asking the others, so if you ever
+fix a bug in `grade`, every report line gets the fix too.
+
+**Something to think about:** `grade(105)` gives `"A"`, and `grade(-3)` gives
+`"F"`. Neither is a real score, just a typo on its way to a report card.
+Should `grade` refuse them, or should whoever calls it make sure they never
+happen? And if `grade` refuses, how should it tell the caller?

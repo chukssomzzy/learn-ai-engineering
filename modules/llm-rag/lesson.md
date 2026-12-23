@@ -74,6 +74,8 @@ The model is the same as before. What changes is what you send it: not just
 the question, but the evidence to answer it with. And because your code chose
 the evidence, your code can check the answer's citations against it.
 
+![RAG in three steps for the question "How do I undo my last commit?". Retrieve: search the 256 chunks of the lessons by meaning and keep the top 4, such as git-undo#8 and git-undo#9. Augment: build a prompt with the rules, the chunks in tags, then the question. Generate: the model answers from the chunks and cites them, and the sources are git-undo#8 and git-undo#9.](images/rag-in-three-steps.svg)
+
 ## RAG or a long context?
 
 Today's models read long prompts: Gemini's `gemini-3.5-flash-lite` takes about
@@ -463,6 +465,8 @@ threshold catches what's plainly off-topic, cheaply, and the "I don't know"
 instruction catches what's close but not covered. Eight examples are few to
 tune on: with more, from real users' questions, you'd pick it better, and the
 evals module after this one measures exactly that.
+
+![The best chunk's score for the eight example questions, on a line from 0.40 to 0.80. The four questions the lessons answer score 0.76 to 0.80; the four they don't score 0.62 or 0.63, and 0.45 for the capital of France. A threshold at 0.70 splits them: below it the bot says "I don't know" without calling the model. "How do I rebase my branch onto main?" scores 0.78 and passes, though no lesson explains it, so the prompt's "I don't know" rule has to catch it.](images/scores-and-a-threshold.svg)
 
 ## Prompt injection through retrieved text
 
@@ -915,3 +919,16 @@ Watch the fake model's terminal: no request.
    git commit -m "llm-rag: say I don't know when retrieval is weak"
    git push
    ```
+
+## What you built
+
+![Your bot, end to end. A question goes to retrieve, which finds the top 4 chunks. If the best score is under 0.70 (the optional Task 5), the bot says "I don't know" with no model call. Otherwise it builds the prompt, with the rules, the chunks as data and the question; the model answers and cites; and cite() keeps only the ids you sent, giving the answer and its sources.](images/what-you-built.svg)
+
+A course Q&A bot that answers from the lessons, not from the model's memory.
+Your code chooses what the model sees, decides when to ask it at all, and
+checks every citation it gives back.
+
+**Something to think about:** a learner asks a question whose answer is split
+across two lessons, and only one of them makes your top 4. The bot answers
+from half the story, sure of itself, and cites a real chunk. Every check you
+wrote passes. How would you ever find out this happens, and how often?
