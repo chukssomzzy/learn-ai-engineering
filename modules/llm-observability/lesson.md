@@ -1490,6 +1490,12 @@ False
 True
 ```
 
+These replies are the fake model's, and this task is meant for the fake, whose
+retrieval has this gap on purpose. A real model with its own embeddings may not:
+on Gemini (December 2026) the same question is answered well at `k=4`, citing
+`git-branches#5`, so there's no bad trace to find. Run `--all` with the module's
+own `.env`, which points at the fake.
+
 1. Find the bad trace: run `--all`, and in `traces.jsonl` (or Phoenix) find the
    answered question with `"assistant.citations": []`. Look at its `retrieve`
    span's chunk ids (see *From a bad trace to an eval case*).
