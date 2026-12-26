@@ -88,6 +88,8 @@ meaning.
 An embedding model is not a chat model. It writes no text at all: text goes in,
 numbers come out.
 
+![In a domed library observatory, stars gather in amber, teal and coral clusters, and a small explorer sends up a slip of paper that becomes a new star in the amber cluster it belongs with: every text becomes a point, and texts that mean similar things land close together.](images/sky-of-meaning.webp)
+
 ## Dimensions
 
 Each number in the vector is one **dimension**. A model always gives vectors
@@ -252,6 +254,8 @@ how you'll score every chunk against a question at once.
 Picture each vector as an arrow. Two arrows that point the same way mean the
 same thing; arrows at right angles have nothing in common. The **cosine
 similarity** measures exactly that: the angle between them, as a number.
+
+![An owl at the centre of a library observatory sends out three beams of light from one point: a short amber beam and a long coral beam point the same way, while a teal beam points off at a wide angle, the way cosine similarity cares only about the direction two vectors point, not how long they are.](images/pointing-the-same-way.webp)
 
 ```
 cosine(a, b) = (a @ b) / (length of a × length of b)
@@ -427,10 +431,11 @@ On OpenAI's price list on 2026-12-12:
 | `text-embedding-3-large` (embeddings) | 0.13 |
 | `gpt-5.4-mini` (chat) | 0.75 |
 
-Google's `gemini-embedding-001` is free on its free tier, and $0.15 per
-million tokens on the paid one. The eight lessons are about 50,000 tokens. Embedding them all with
-`text-embedding-3-small` costs 50,000 × 0.02 / 1,000,000 = $0.001, a tenth of
-a cent, **once**. After that, each question costs only its own few tokens.
+Google's `gemini-embedding-001` costs nothing on its free tier, and $0.15 per
+million tokens on the paid one. The eight lessons are about 50,000 tokens.
+Embedding them all with `text-embedding-3-small` costs 50,000 × 0.02 /
+1,000,000 = $0.001, a tenth of a cent, **once**. After that, each question
+costs only its own few tokens.
 Sending all eight lessons to a chat model with every question instead would
 cost about $0.04 per question at `gpt-5.4-mini`'s price, every time. Search
 picks the few chunks that matter, so only those need to go to a chat model:
@@ -634,8 +639,9 @@ change, never your code:
 
 - **Gemini**: use `gemini-embedding-001`, not the newer `gemini-embedding-2`.
   Google's docs say Embedding 2 gives ONE combined vector when one request has
-  several inputs, so you'd get one vector for all 21 chunks. Embedding 001
-  gives one per text, and its standard use is free on the free tier.
+  several inputs, so you'd get one vector for all the chunks `compare.py`
+  sends at once. Embedding 001 gives one per text, and its standard use is
+  free on the free tier.
 - **Ollama**: `ollama pull nomic-embed-text` first (274 MB). Its model card
   suggests starting texts with `search_document: ` and questions with
   `search_query: `; `compare.py` sends them plain, which still works.
@@ -1132,3 +1138,23 @@ Three new NumPy pieces:
    git commit -m "llm-embeddings: related lessons"
    git push
    ```
+
+## What you built
+
+![Light rises from every book in the library tower into a sky of amber, teal and coral star clusters, and while a small explorer watches through a brass telescope, three stars shine brightest and the owl flies up to them: your search turns every chunk into a point and gives back the three closest to the question.](images/what-you-built.webp)
+
+A search over the course's own lessons that finds answers by meaning, not by
+matching words. `chunk_lesson` cut each lesson into chunks of a few
+paragraphs, and `embed` turned every chunk into a star in that sky: a vector
+from the pinned model, the same every time. `search` embeds the question with
+the same model, so it lands in the same sky, and `rank` scores every chunk
+against it in one step and keeps the `k` nearest: the bright stars the owl
+flies to. `embed_hosted` asked a real provider for a sky of its own. And if
+you did Task 5, `related_lessons` found the middle of each lesson's cluster,
+and the clusters nearest to it.
+
+**Something to think about:** your `search.py` compares the question with
+every one of its 256 chunks, and embeds them all again each time it runs.
+Picture a company with ten million documents instead. Would you accept a
+search that's much faster but now and then misses the truly nearest chunk,
+and how would you even know when it had?
