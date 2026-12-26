@@ -19,8 +19,11 @@ As before, a line starting with `>>>` is what you type at the Python prompt,
 ## Dictionaries
 
 A **dictionary** (type `dict`) stores **key-value pairs**: each **key** leads to
-one **value**, the way a word in a paper dictionary leads to its meaning. Write
-one with curly braces, a colon between each key and its value, and commas
+one **value**, the way a word in a paper dictionary leads to its meaning.
+
+![In a lantern-lit workshop, a wall of brass drawers each wears a different symbol; an explorer holds up a tag with a teal leaf, and only the one drawer with the matching leaf slides open, glowing, with its pebbles inside: a dictionary uses the key to go straight to its value, without searching the rest.](images/a-key-opens-its-drawer.webp)
+
+Write one with curly braces, a colon between each key and its value, and commas
 between the pairs:
 
 ```python
@@ -724,3 +727,24 @@ Counter({'tea': 2, 'coffee': 1})
 
 A `Counter` works like a dictionary. You'll see it in real code, and now you
 know exactly what it does inside.
+
+## What you built
+
+![Symbol tiles ride a conveyor under a brass brush that cleans them, then each drops into the one drawer with its symbol, piling into stacks of different heights while an explorer sets the three tallest on a tray, the way your counter cleans each word, counts it under its own key and lifts out the top words.](images/what-you-built.webp)
+
+A word-frequency counter, built one function at a time. Like the tiles under
+the brush, every word goes through `clean_words` first, so `"The"` and `"the"`
+become one word and `"cat."` loses its full stop. Then `count_words` drops each
+cleaned word into its own drawer: the word is the key, and the count is kept
+inside. A word that comes round again adds to its pile; it never gets a second
+drawer. `top_words` lifts out the fullest drawers, most common first, and
+`words_by_first_letter` reuses the same drawers to group the words. Each time
+it adds one to a count, your code goes straight to that word's drawer by its
+key, instead of searching a list for it.
+
+**Something to think about:** your counter decides what a word is: split on
+spaces, make it small letters, strip `.,!?` from the ends. So `"don't"` and
+`"well-known"` stay one word each, and `"Paris"` the city and `"paris"` become
+the same word. A language model has to make that choice for every text it will
+ever read, in every language, even ones written without spaces between words.
+Where would you draw the lines, and what would each choice lose?
