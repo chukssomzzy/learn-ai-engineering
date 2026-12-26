@@ -38,7 +38,7 @@ As in earlier modules, there are three kinds of code block:
 
 You've met plenty of errors already: `KeyError` when a key isn't in a
 dictionary, `IndexError` when a list is too short, `AttributeError` when you
-called a string method on a list. Each one stopped your program.
+call a string method on a list. Each one stopped your program.
 
 An error that stops the program is called an **exception**, and Python
 **raises** it. So far you've only fixed your code so the exception didn't
@@ -46,6 +46,8 @@ happen. But some exceptions aren't your code's fault: the user typed `"abc"`,
 or the file really is missing. For those, you'll learn to **catch** the
 exception and decide what happens next, and to **raise** your own exceptions
 with clear messages.
+
+![A three-floor workshop tower where a brass machine on the bottom floor meets a lumpy wrong pebble, stops and rings its bell, and a glass tube with a lamp lit at each floor runs up to a net on the top floor, where an explorer lifts out the one glowing capsule with a note inside: an exception stops the work and travels up until something catches it, and the traceback shows the path it took.](images/an-error-travels-up.webp)
 
 ## Reading an error
 
@@ -379,7 +381,7 @@ except ScoresError as err:
 ```
 
 Why your own? Because code that uses your function can now catch **every**
-problem with the scores file, a missing file, broken JSON, a bad value, with
+problem with the scores file (a missing file, broken JSON, a bad value) with
 one `except ScoresError:`, without also catching unrelated errors (like a bug
 raising `ValueError` somewhere else).
 
@@ -440,8 +442,11 @@ like a second, surprise crash. `from err` says "I raised this on purpose,
 because of that". Writing `from None` instead throws the original error away:
 don't, in this module.
 
-Notice the error is still a `FileNotFoundError` underneath. `load_scores` has
-only changed it into something the caller can understand and catch.
+Notice the original `FileNotFoundError` isn't lost: it travels along with the
+`ScoresError`, as its cause. But the error the caller gets is the
+`ScoresError`, so `except FileNotFoundError:` won't catch it any more.
+`load_scores` has changed it into something the caller can understand and
+catch.
 
 ## Catch it or let it crash?
 
@@ -856,3 +861,25 @@ SettingsError: name must be text, got 42; port must be between 1 and 65535, got 
    git commit -m "python-errors: report every settings problem at once"
    git push
    ```
+
+## What you built
+
+![The same workshop tower, now busy: good scrolls come out of a brass inspection machine as sealed parcels, while three problem stations, a crumpled scroll and an oversized stone among them, each send coral capsules with their original spark still glowing inside up tubes that join into one net, the way your loader turns every kind of bad settings into one SettingsError that keeps its cause.](images/what-you-built.webp)
+
+A safe settings loader, built one function at a time. Good settings come out
+as a clean dictionary, like the parcels on the cart: `load_with_defaults`
+loads the file with `load_settings`, fills in the defaults and hands the
+result to `validate`, which asks `check_port`, which asks `parse_port`. Every
+kind of bad settings, whether a missing file, broken JSON or a port of
+`70000`, stops the work and goes up as the same kind of capsule: a
+`SettingsError` with a clear message, carrying the original error inside it.
+So code that uses your loader needs just one `except SettingsError:` to catch
+them all. And a bug like `parse_port(None)` still crashes loudly, because you
+never caught what you didn't expect.
+
+**Something to think about:** your loader raises and leaves the choice to
+whoever called it. Soon your programs will call a language model over the
+internet, where some failures are a busy server that would answer if you
+asked again a second later, and others are a wrong key that will fail every
+time. Which errors would you catch and try again, which would you let crash,
+and how would your code tell them apart?
