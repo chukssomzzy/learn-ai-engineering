@@ -18,7 +18,7 @@ uv run course start python-lists
 
 ## Reading this lesson
 
-The code blocks work the same way as last module:
+The code blocks work the same way as in the last module:
 
 - Lines starting with `>>>` (or `...` for a continued line): type them at the
   Python prompt, without the `>>>` itself. Open the prompt by typing `python` in
@@ -31,6 +31,8 @@ The code blocks work the same way as last module:
 Try the examples as you read. Typing them yourself is how they stick.
 
 ## Indexing: one item at a time
+
+![A little brass engine pulls a row of wagons through a lantern-lit workshop, each wagon carrying one item in its own place and two of them carrying the same teal crystal, while an explorer couples a new wagon onto the back: a list keeps its items in order, lets them repeat, and grows at the end.](images/a-train-of-wagons.webp)
 
 Every item in a list has a position, called its **index**. Counting starts at
 0, so the first item is at index 0:
@@ -496,6 +498,8 @@ def drop_lowest(numbers):
 [70, 90]
 ```
 
+![A tiny explorer holds a ribbon tied to her little train while a brass machine's arm reaches out and lifts one of its wagons away; there is only one train, so her train loses the wagon too, the way a function that changes a list it was given changes the caller's list.](images/the-same-list.webp)
+
 Whoever called `drop_lowest` just lost a mark from their own list. The methods
 that change a list in place, `.sort()`, `.reverse()`, `.append()`,
 `.insert()`, `.remove()` and `.pop()`, all do this when you use them on a list
@@ -853,3 +857,22 @@ Students who share a place can be in either order (`'2. Ada (91)'` before
    git commit -m "python-lists: share places when scores tie"
    git push
    ```
+
+## What you built
+
+![Two little trains stand side by side in the workshop: the back one parked with its stacks of glowing pebbles in their old jumbled order, and in front a new train whose stacks go from tallest right behind the engine to shortest at the back, the tallest under an arch of lanterns, the way your ranking builds a new sorted list of score-and-name pairs and picks out the top students while the class lists stay untouched.](images/what-you-built.webp)
+
+Gradebook stats, built one function at a time. Like the parked train, the
+teacher's `names` and `scores` stay exactly as they were given, in class order:
+none of your functions sorts them or pops anything off them. `average` and
+`above_average` only read along them. `ranked` builds a new train of
+`[score, name]` pairs, so each name rides with its own score, and sorts that,
+highest first. `top_n` takes the front `n` wagons with `[:n]` and numbers them
+from 1, and `standings`, if you did it, lets tied students share a place.
+
+**Something to think about:** when two students tie, `sorted()` compares the
+next item in each pair, the name, so `ranked(["Ada", "Bo", "Cy"], [91, 98, 91])`
+always puts Cy above Ada, only because of the alphabet. Is that a fair way to
+break a tie in a class ranking? What would you use instead, and what changes
+when the same kind of ranking decides a hiring shortlist or the order of search
+results?
