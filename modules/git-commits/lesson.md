@@ -16,6 +16,12 @@ Git keeps your work in three places:
  edit files  ──git add──►  staging area  ──git commit──►  history
 ```
 
+![At the foot of a great glowing tree, an explorer picks two seedlings off a cluttered workbench into a basket, and another explorer hangs a new lantern holding a whole tiny garden at the top of a column of lanterns tied one to the next up the trunk, the way you choose changes with `git add` and record them as a commit in history.](images/three-places.webp)
+
+The workbench is your working folder, the basket is the staging area, and each
+lantern on the trunk is a commit: the whole project as it was, hung in order
+and tied to the one before.
+
 Why have a staging area at all? It lets you choose. If you fixed a typo *and*
 started a new feature, you can stage and commit them separately, so each commit
 does one thing.
@@ -30,7 +36,7 @@ does one thing.
 
 `git diff` shows the exact lines you changed and haven't staged yet.
 `git diff --staged` shows what's staged, which is what your next commit will
-contain. Here's what it looks like after adding an entry to a journal:
+contain. Here's what either one looks like after adding an entry to a journal:
 
 ```
 diff --git a/work/git-commits/journal.md b/work/git-commits/journal.md
@@ -129,6 +135,7 @@ meant to keep, and discard the rest.
 ### What a commit records
 
 A commit records:
+
 - a snapshot of your whole project as it is in the staging area: every tracked
   file (a file Git already knows about), including the ones you didn't change,
   with your staged changes applied. Changes you didn't stage aren't in it.
@@ -296,7 +303,6 @@ it.** Take the key out of your commits that aren't pushed yet, then push again.
 [Everyday undos](../git-undo/lesson.md#a-secret-or-a-too-big-file-in-unpushed-commits)
 shows how. If the key was ever public (in a pushed commit, a chat or a
 screenshot), treat it as leaked: delete it and make a new one.
-
 
 ## Your project
 
@@ -510,3 +516,20 @@ git push
 
 If `git commit` says "nothing to commit", your answers went in with an earlier
 commit already: just run `git push`.
+
+## What you built
+
+![A column of glass lanterns hangs up the glowing trunk, each holding the same tiny garden with one more flowerbed than the lantern below, each tied to the one beneath by a golden cord and wearing a blank ribbon, while an explorer at the foot reads up the column, the way your journal's history is a chain of whole-project snapshots, one entry per commit.](images/what-you-built.webp)
+
+Your journal's history is that column of lanterns. Every entry went in as its
+own commit, and so did your `.gitignore` rule. Each one holds the whole project
+as it was at that moment, with a message saying what changed and a link to the
+commit before it. `scratch.tmp` is in none of them. `git log --oneline` reads
+the column from the top down, newest first, and `git show` opens any one
+lantern.
+
+**Something to think about:** an AI coding assistant changes twelve files for
+you in one go: a bug fix, a renamed function, and a new feature that is only
+half done. Would you record that as one commit or several, and how would you
+decide where to cut? What would a teammate reading `git log` in six months
+thank you for, and what would it cost you today?
