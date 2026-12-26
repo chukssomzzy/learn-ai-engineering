@@ -32,6 +32,12 @@ Commit C isn't deleted. It's *unreachable*: `git log` no longer shows it.
 Any uncommitted changes in your files, though, are really gone. That's why
 `--hard` is dangerous: commit often.
 
+![Three lanterns hang up a glowing trunk with a blank brass signpost now beside the middle one, while the top lantern still hangs whole but dim in shadow and an explorer's glowing thread loops past all three, the way reset moves the branch back and leaves the newer commit in place where only the reflog still leads to it.](images/nothing-is-lost.webp)
+
+The signpost is `main`. `reset` slides it down; the top lantern still hangs
+where it was, just dark, because nothing points at it any more. The
+explorer's thread, which passes everywhere they've been, is the reflog.
+
 ## The reflog: Git's flight recorder
 
 Every time HEAD moves (commit, reset, checkout, merge), Git writes a line in the
@@ -53,7 +59,7 @@ eaff69c HEAD@{6}: commit (initial): Start the recipe
 
 The newest line is at the top, so read it bottom to top to follow the story:
 the recipe was started, the secret sauce was committed, then `reset` moved back
-one commit (throwing the sauce away), then the dessert was committed. After
+one commit (leaving the sauce behind), then the dessert was committed. After
 that, someone switched to a branch called `garnish`, committed a basil garnish
 there, and switched back to `main` (the two `checkout` lines).
 
@@ -87,6 +93,11 @@ main:  A ── D ── C'        (C' has C's changes and message, but a new ha
 
 This keeps everything on `main` (D) **and** recovers C's work. Compare that with
 `git reset --hard C`, which would bring C back but throw D away.
+
+![An explorer on a ladder hangs a new lantern at the top of the column whose tiny garden keeps the rose arbour from the lantern below and gains a coral flowerbed copied from a dim lost lantern hanging to one side, which keeps its own, the way cherry-pick adds a lost commit's changes as a new commit and leaves the original where it was.](images/a-copy-on-top.webp)
+
+The dim lantern is C, and the new one at the top is C': the same change and
+the same message, in a new lantern with its own hash. D stays where it is.
 
 ### If a cherry-pick hits a conflict
 
@@ -129,7 +140,7 @@ command:
 
 | You want to… | Command |
 |---|---|
-| Throw away unsaved-to-Git edits to a file | `git restore <file>` |
+| Throw away a file's edits you haven't staged | `git restore <file>` |
 | Unstage a file (keep the edits) | `git restore --staged <file>` |
 | Fix the message or add a forgotten file to your **last** commit (not yet pushed) | `git commit --amend` |
 | Undo the last commit but keep its changes staged | `git reset --soft HEAD~1` |
@@ -394,3 +405,21 @@ you'll solve it.
    git commit -m "git-undo: rescue the garnish"
    git push
    ```
+
+## What you built
+
+![At evening a column of three lanterns climbs the glowing trunk, the top one holding a rescued coral flowerbed beside a blank signpost, while two dim but whole lanterns still hang on side cords and an explorer's glowing thread reaches all five, the way you cherry-picked the lost sauce onto main and the reflog still knows where every old commit is.](images/what-you-built.webp)
+
+Your practice repo's `main` is that column: "Start the recipe", "Add dessert",
+and on top the secret sauce, brought back by `git cherry-pick` as a new commit
+with a new hash. The two dim lanterns are the original sauce commit, which the
+reset left behind, and the basil garnish, whose branch was deleted. Nothing
+pointed at them, but they were never gone, and `git reflog` shows the way to
+both. If you did Task 3, a fourth lantern with the garnish hangs at the top
+too. `answer.bundle` packs the column into one file the course can read.
+
+**Something to think about:** an AI coding agent working in your repo runs
+`git reset --hard` to "clean up" before it finishes. Which of its work could
+you still rescue with `git reflog`, and which would be gone for good? What
+would you ask it, or yourself, to do before a risky command, so that you never
+have to find out?
