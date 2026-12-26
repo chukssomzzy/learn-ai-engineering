@@ -77,6 +77,8 @@ several calls to other services, each slow, each billed by the token, and each
 able to fail on its own. You'll write logs in Task 1 and traces from Task 2 on;
 in Task 5 you'll compute metrics (percentiles) from your traces.
 
+![A lighthouse with its near wall cut away: a spark of light climbs from the door through a workshop, a library and the lamp room, and glass tubes light up along its path, one long tube for the whole climb and a shorter one in each room with a gauge beside it, while the keeper writes in a logbook below: one question's journey, step by step, timed and written down.](images/keeper-sees-inside.webp)
+
 ## Start the fake model
 
 The fake model needs a terminal of its own, because it keeps running, waiting
@@ -840,8 +842,8 @@ key, and copy a name from it.
 
 A few things differ from the fake:
 
-- **The first run embeds the whole course.** The index is about 200 chunks of
-  lessons (256, to be exact), sent in 3 embedding requests (100, 100 and 56).
+- **The first run embeds the whole course.** The index is 256 chunks of
+  lessons, sent in 3 embedding requests (100, 100 and 56).
   Gemini's free tier counts each **text**, not each request: that's 256 of
   its 100 a minute and 1,000 a day. So the first index on Gemini takes two or
   three minutes, with 429s that the assistant waits out by itself (`(embeddings:
@@ -854,7 +856,7 @@ A few things differ from the fake:
   `ASSISTANT_MIN_SCORE`, 0.70 unless you set it, which is right for the fake's
   model (Gemini's is 0.65, set in Task 6). If a real model says "I don't
   know" to questions the lessons answer, look at the `(top score ...)` that
-  `observe.py` prints after each question: the answerable ones score higher than pasta and Kubernetes. Pick a value
+  `observe.py` prints after each question: the answerable questions score higher than the pasta and Kubernetes ones. Pick a value
   between the two groups, and put it in the `.env` at the top of the course
   folder, as `ASSISTANT_MIN_SCORE=` and your value. Never in the one in your module
   folder: that one is read first, and would replace it in live runs too.
@@ -1532,3 +1534,24 @@ own `.env`, which points at the fake.
 
    The check runs your case against your `ask()` with `k=4`, where it must
    fail, and with your `K`, where it must pass.
+
+## What you built
+
+![The same cut-away lighthouse at night, its glass tubes glowing with the trails of many questions and one room glowing brighter than the rest, while the keeper lifts a lantern toward it beside an open logbook and a small scale of copper coins: every question leaves a timed, costed trace, and the numbers point to the slow step.](images/what-you-built.webp)
+
+A layer around the course assistant that lets you see inside it. The long
+tube is your `ask` span, and the three shorter ones are its children,
+`embeddings`, `retrieve` and `chat`, each timed, with the chat span carrying
+its model and tokens. The logbook is your two records: the log lines
+`setup_logging()` lets through, and `traces.jsonl`, one JSON line per span
+from your own exporter, the same spans Phoenix draws as trees. The coins are
+`cost()` on every chat span, and the brightest room is whichever step
+`slowest_step()` picks out from the p50s, on the fake or, after Task 6, on a
+real model. And if you did Task 7, one bad trace became an eval case that
+keeps the stash question from going wrong again unnoticed.
+
+**Something to think about:** one morning, a third of the chat calls hit a
+429, and `ask_patiently()` waits and tries again. Every question still gets
+its answer, only later. Which of your records would show it first: the log
+lines, the traces, or the p95 in your report? And how long should the
+assistant keep waiting before it does something else instead?
