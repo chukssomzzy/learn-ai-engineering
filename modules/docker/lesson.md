@@ -71,6 +71,8 @@ and your files can't see its files, unless you say so. The box comes from an
 **image**: everything the program needs, frozen into one bundle. Anyone with
 the same image gets the same box.
 
+![A small glass caravan built of stacked amber, teal and coral layers sits sealed under a bell jar, and three identical wooden caravans made from it stand in a dusk meadow, each with its own explorer busy inside, the way one read-only image gives many containers, each working in its own copy of the files.](images/one-image-many-caravans.webp)
+
 A container isn't a whole virtual computer. It shares the computer's
 operating system **kernel** (the core that runs programs), so it starts in
 about a second and uses little memory. Docker containers run Linux. On a Mac
@@ -229,8 +231,9 @@ Type "help", "copyright", "credits" or "license" for more information.
 >>>
 ```
 
-That's the container's Python (your `3.12.` number and date may differ). Type `print(1 + 1)`, then `exit()` to leave
-(which stops the container). `-it` is two options together:
+That's the container's Python (your `3.12.` number and date may differ).
+Type `print(1 + 1)`, then `exit()` to leave (which stops the container).
+`-it` is two options together:
 
 - `-i` (**interactive**): pass what you type to the container.
 - `-t` (**terminal**): give it a terminal, so you get a prompt and colours.
@@ -558,6 +561,8 @@ word in `hello.py`, save, and build again: `WORKDIR` is still `CACHED`, but
 `COPY hello.py .` runs again, and so does **every step after it**. Once one
 step changes, Docker can't trust any layer built on top of it.
 
+![A tall glass caravan is built as a stack of layers: the lower ones glow steady and untouched while an explorer on a ladder sets one new layer in place, and every layer above it is only an outline waiting to be rebuilt, the way changing one step redoes it and every step after it while the steps before it stay cached.](images/layers-and-the-cache.webp)
+
 So the order of a Dockerfile matters. Put what changes rarely at the top,
 and what you change all the time (your code) as low as you can:
 
@@ -692,8 +697,8 @@ that could have security holes. The usual ways to keep one small:
   multi-stage build.
 
 Deleting a file in a later step doesn't help: the layer that added it is
-still in the image. That's why caches are avoided in the same `RUN` that
-would make them.
+still in the image. That's why `--no-cache-dir` goes in the same `RUN` that
+would make the cache: deleting the cache in a later step is too late.
 
 ## Multi-stage builds
 
@@ -1084,3 +1089,23 @@ build both and compare them.
 
 When you're done with the module, you can remove your images:
 `docker rmi reportcard reportcard:small`.
+
+## What you built
+
+![A caravan parked beside a cottage shares one shelf of scrolls with it through a covered porch, and a brass tag on its door says which scroll to read; the explorer inside takes that scroll and sends out a sheet of light while the glass model in the cottage window stays unchanged, the way your reportcard container reads a CSV from the folder it shares with your computer and prints the report, leaving the image as it was.](images/what-you-built.webp)
+
+A `reportcard` image, built from your own `Dockerfile` in layers, with uv
+installed near the top and your code low down, so a change to your code
+rebuilds only the last few. Every `docker run` makes a fresh container from it,
+like the caravan by the cottage: it reads the class from the folder it shares
+with your computer (`-v`), picks the file by `SCORES_FILE` (the tag on the
+door, with an `ENV` default built in), prints the report, and is gone (`--rm`).
+The image, like the glass model, never changes. If you did Task 5, you also
+have a lighter image that left uv behind in its build stage.
+
+**Something to think about:** your container prints a report and is gone in a
+second, so nothing is lost when its copy of the files goes with it. Now
+picture a database in a container that runs for months, and a web app in a
+second container that needs to talk to it. Where should the database's data
+live so that it outlives any one container, and how would the web app find
+the database at all?
