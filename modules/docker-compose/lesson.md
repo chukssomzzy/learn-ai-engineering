@@ -93,6 +93,8 @@ You could start each container with `docker run`. But you'd have to type long
 commands, in the right order, every time, with the same settings. Compose
 writes all of that down in one file instead.
 
+![Four different caravans, a serving caravan, an archive caravan, a frosty store caravan and a workshop caravan, draw into one ring around a single plan on a camp table, strings of lanterns join them, and an explorer rings one bell that lights them all at once, the way one compose.yaml describes several services that one command starts together on their own private network.](images/one-plan-one-camp.webp)
+
 ## What Compose replaces
 
 In *Containers with Docker*, you'd start Postgres with a command like this
@@ -285,7 +287,7 @@ you. GitHub has no `.env` (it isn't committed), so the checks supply a
 password of their own the same way: as an environment variable.
 
 If `${POSTGRES_PASSWORD}` has no value (no `.env`, or a typo in the name),
-Compose prints a warning that ends like this, and uses an empty text instead:
+Compose prints a warning that ends like this, and uses an empty value instead:
 
 ```
 The "POSTGRES_PASSWORD" variable is not set. Defaulting to a blank string.
@@ -389,8 +391,8 @@ docker compose down
 
 `down` stops and removes the project's containers and its network. Your
 `compose.yaml` stays, so `docker compose up -d` brings it all back. `stop`
-and `start` also exist: they pause and resume containers without removing
-them.
+and `start` also exist: `stop` halts the containers without removing them,
+and `start` runs them again.
 
 ## Images and build
 
@@ -501,6 +503,8 @@ app-1  | Library app error: Postgres at db:5432 isn't accepting connections yet.
 
 Running `docker compose up -d` again starts the app, because by then Postgres
 is ready. But "run it twice" isn't a fix. Two settings make the app wait.
+
+![An archive caravan has arrived but its keeper is still shelving books and its roof lamp is dark, while a warden knocks at its door again and again and the serving caravan beside it stays dark and shut, the way depends_on with condition service_healthy keeps the app from starting until the db health check says Postgres is ready, not just running.](images/waiting-for-healthy.webp)
 
 **A health check** is a command Docker runs inside a container, again and
 again, to see if the program in it is ready. If the command succeeds, the
@@ -699,10 +703,9 @@ errors you're most likely to meet:
   and that `.env` has `POSTGRES_PASSWORD=...`.
 - `port is already allocated` (`Bind for 0.0.0.0:8000 failed`), or
   `address already in use`. Another program already uses that port on your
-  computer: maybe another project
-  that's still up (stop it with `docker compose down` in its folder), or a
-  server from an earlier module. Stop it, or change the left-hand number in
-  `ports:`.
+  computer: maybe another project that's still up (stop it with
+  `docker compose down` in its folder), or a server from an earlier module.
+  Stop it, or change the left-hand number in `ports:`.
 - `password authentication failed for user "postgres"`. The app's password
   doesn't match the database's. Postgres reads `POSTGRES_PASSWORD` **only**
   the first time it sets up its data folder. If you changed the password in
@@ -753,8 +756,9 @@ explains what it finds without starting anything. Then it starts its **own**
 copy of your services, under a different project name and with its own
 password, asks the app some questions, and removes its copy again. It never
 touches your containers or your data. (If you stop a check with Ctrl+C, its
-copy may be left behind: the next check removes it.) The first check downloads and builds
-images, so it can take a few minutes; later ones take under a minute.
+copy may be left behind: the next check removes it.) The first check
+downloads and builds images, so it can take a few minutes; later ones take
+under a minute.
 
 When you've finished for the day, run `docker compose down` in
 `work/docker-compose`, so your containers aren't left running.
@@ -975,3 +979,26 @@ computers.
    git commit -m "docker-compose: seed the database with sample books"
    git push
    ```
+
+## What you built
+
+![A small camp of exactly two caravans inside a hedge: a visitor comes through the only gate to the serving caravan, which hands out a book, while the archive caravan beside it, joined by lanterns, sits over an old stone cellar that other caravans have parked over before, the way your app answers on port 8000, finds the db by its name, and keeps the books in a volume that outlives any one container.](images/what-you-built.webp)
+
+A library app on Postgres, from one `compose.yaml`: two services, like the two
+caravans in the camp. `app`, built from `./app`, is the serving caravan, the
+only one with a gate to the road (`"8000:8000"`). `db`, the official
+`postgres:16-alpine` image, is the archive caravan behind it: the app reaches
+it by its service name, `db`, along the lanterns of the project's own network,
+with a password that comes from `.env`, which git never sees. One `docker
+compose up -d` starts db, waits for its health check to pass, and only then
+starts the app. If you did Task 4, the books live in the `pgdata` volume, the
+cellar under the archive caravan, which outlasts any one db container. If you
+did Task 5 too, a brand-new cellar starts with your sample books on its
+shelves.
+
+**Something to think about:** `depends_on` only matters while things start.
+Picture Postgres restarting an hour later, while the app is busy answering:
+nothing holds the app back now, and its queries fail until the database is
+back. Should the app stop and let something start it again, wait and retry on
+its own, or answer with an error straight away, and what would you want
+someone using the app to see in those few seconds?
