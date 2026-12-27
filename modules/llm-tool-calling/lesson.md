@@ -59,6 +59,8 @@ one whole round, for the question "When is my git exam?":
 5. Now the model knows the date, and it answers: "Your git exam is on Monday 11
    January 2027." Or it asks for another tool, and you go back to step 3.
 
+![The old storyteller stays in his chair, having set out a brass dish with two tiles instead of an answer, one the same teal as the ribbon on a spyglass, while at the tower's open doorway a small explorer raises that spyglass from their own tool cart to a star he cannot see: the model only asks for a tool, by name and with arguments, and your code runs it and brings the result back.](images/the-storyteller-asks.webp)
+
 The model never runs anything itself: it only **asks**. Your code decides
 whether to do what it asks, runs the function, and reports back. That's what
 makes tools safe enough to use, as long as your code checks what it's asked
@@ -1273,3 +1275,26 @@ silly hours, in any mode (see *Safety: allowlist and validate*):
    git commit -m "llm-tool-calling: refuse unsafe tool calls"
    git push
    ```
+
+## What you built
+
+![The storyteller lays the last amber tile of his answer after a line of three brass dishes, each holding a coloured tile and what the small explorer brought back for it, two of those glowing gold and one a cracked grey tile, while outside the doorway a single lantern burns on a rope of dark ones: your planner goes round, one tool call after another, until the model answers.](images/what-you-built.webp)
+
+A study planner in which the model never touches your plan: it asks, and
+your code acts. The cart is `FUNCTIONS`, the two tools your program owns, and
+`TOOLS` is how you described them to the model. Each dish is one tool call:
+`run_tool` takes the named tool off the cart and sets what it found back in
+that same dish. The line of dishes is `ask` going round until the model
+answers, every request and result still on the desk. The cracked tile is
+what `run_tool` hands back when a call goes wrong. The one lit lantern is
+the session in `PLAN`. In Task 6 a real model sat at the desk, and
+`live_run.json` is the record of that evening. If you did Task 7, the cart
+sometimes rolls in with only the spyglass on it.
+
+**Something to think about:** give your planner the question from the top of
+this lesson with a step budget of two model calls. It looks up the exam, adds
+the session, and then `ask` raises `PlannerError`: the person sees an error,
+and the lantern is lit all the same. What should a program do with the work
+it finished before it gave up: undo it, keep it and say so, or not start
+until it knows it can finish? And would you choose the same if the tool had
+sent an email?
