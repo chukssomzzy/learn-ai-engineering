@@ -23,6 +23,8 @@ POST /ask with the key: 200, citing git-undo#8, git-undo#9
 Every check passed. Saved work/llm-deployment/deploy_run.json.
 ```
 
+![Seen from a cliff top at dusk, the striped lighthouse stands deep inside a small cove ringed by cliffs taller than its lamp, so its light fills only the cove, like a candle in a cup; the explorer stays on the quay beside a heavy forge and a scaffold while a small boat with one sea chest slips out through the gap toward a bare rock with an empty jetty on the open sea, where far islands show lit windows: a service that has only ever run on your computer leaves for a place anyone can reach, taking only what it needs to run.](images/out-of-the-cove.webp)
+
 You'll build four things around the assistant:
 
 1. A **production image**: a small Docker image of the service, which runs as
@@ -198,8 +200,8 @@ embedding model scores differently, so Gemini's isn't the fake's 0.70: use
 0.65, Gemini's threshold at 768 dimensions, measured on this course's
 lessons (questions they answer scored 0.654 to 0.762, others mostly under
 0.65). It's a starting point: Task 6's evals tell you whether it answers
-when it should. It never goes in a
-module's `.env.example`.
+when it should. `ASSISTANT_MIN_SCORE` never goes in a module's
+`.env.example`.
 
 **Neither `.env` is ever committed.** The `.gitignore` at the top of the
 course folder has a line `.env`, which covers both. Check:
@@ -315,9 +317,9 @@ virtual machine, December 2026), the `linux/amd64` image was **223 MB** in
 `docker images`, 54 MB compressed, and the same Mac's own `arm64` build was
 251 MB. The installed packages are 33 MB of it; the rest is Debian and
 Python. PyTorch alone would add several hundred megabytes, for code the
-service never runs, and Render's free service has 512 MB of memory. The workflow in Task 4 fails the
-build if the image grows past **300 MB**: a **size budget** catches a heavy
-package the day it sneaks in.
+service never runs, and Render's free service has 512 MB of memory. The
+workflow in Task 4 fails the build if the image grows past **300 MB**: a
+**size budget** catches a heavy package the day it sneaks in.
 
 ### Not as root
 
@@ -713,9 +715,9 @@ Neon's free plan, from its [plans page](https://neon.com/docs/introduction/plans
 (December 2026): no card, 100 projects, **1 GB** of storage per project, 100
 **compute-unit hours** per project a month (a compute unit, CU, is about 4 GB
 of memory with its share of CPU; the smallest compute, 0.25 CU, awake for an
-hour uses 0.25 CU-hours, so 100 keep it awake for 400 hours), 5 GB of data out, and
-scale-to-zero after 5 minutes, which can't be turned off. When the hours run
-out, the compute stops until next month, and connections fail with
+hour uses 0.25 CU-hours, so 100 keep it awake for 400 hours), 5 GB of data
+out, and scale-to-zero after 5 minutes, which can't be turned off. When the
+hours run out, the compute stops until next month, and connections fail with
 `SQLSTATE 53000`. Your table is under 2 MB.
 
 pgvector is there: `CREATE EXTENSION IF NOT EXISTS vector` turns it on, as on
@@ -748,6 +750,8 @@ Render runs your image as a **web service**. The free plan, from
   your free services until next month.
 - No persistent disk: files the service writes vanish at each deploy or
   restart. That's why the chunks live in Neon.
+
+![Far out at sea on a starry night the striped lighthouse is asleep, its great lamp dark and only its lowest window just lit, while the explorer waits in a rowboat at the jetty with a lantern raised, watching the unlit teal lantern over the door; beside it an owl sleeps among the books of a little book house: a free service sleeps when nobody calls, and the first caller waits while it wakes; on the next rock the database sleeps too.](images/asleep-until-someone-calls.webp)
 
 ### Blueprints: infrastructure as code
 
@@ -1043,15 +1047,15 @@ Read it from the top:
   -d --wait db`), the fake model, `index.py`, and the service **from the
   image** with `--network host`, so it reaches both. Each `-e NAME` with no
   `=value` hands the container that variable from the job's `env:`. The last
-  step prints the
-  service's logs, even when an earlier one failed (`if: always()`).
+  step prints the service's logs, even when an earlier one failed
+  (`if: always()`).
 - **`deploy`**: `SERVICE_URL` is your service's address: replace
   `<your service>` with your service's name, from the Render dashboard (it
   isn't a secret; the check refuses the placeholder). It POSTs the hook with
   this commit (`$GITHUB_SHA`), then asks `/health` every 10 seconds, up to 60
-  times (10 minutes or more), until its `version` is this commit. A deploy on the free plan takes
-  a few minutes: build, start, health check. Then the smoke test, with the
-  key from the secrets.
+  times (10 minutes or more), until its `version` is this commit. A deploy on
+  the free plan takes a few minutes: build, start, health check. Then the smoke
+  test, with the key from the secrets.
 
 ## Smoke tests and evals
 
@@ -1612,3 +1616,35 @@ Optional: the module is complete without it.
    uv run course check llm-deployment
    git push
    ```
+
+## What you built
+
+![At night the explorer, seen from behind in a rowboat at the jetty of a rock far out on the open sea, holds up one brass key to the striped lighthouse, which is wide awake with nobody inside: its beam sweeps the sea, the teal lantern over its door is lit, a small lit balloon brings a glowing scroll down to the boat, an owl carries a book across from the little book house on the next rock, and the great library tower glows on the horizon: your assistant, running on the internet without you, and answering you as it would any caller with a key.](images/what-you-built.webp)
+
+The course assistant, on the internet, answering with your laptop closed. The
+cove in the first picture is your computer, where it had always run; the rock
+is Render, as your `render.yaml` describes it. The sea chest is the image
+your `Dockerfile` builds: Python, the five packages of your `pyproject.toml`
+(pinned by `uv.lock`) and three files, with the forge (PyTorch) left on the
+quay and no key inside. The keys were handed over on the rock itself, as the
+`sync: false` values. The book house is Postgres with pgvector, the `db`
+service of your `compose.yaml` at home and Neon out at sea: `create_table`,
+`add_chunks` and `search` in `store.py` are its shelves and its owl, and
+`index` filled them once, with Gemini's vectors. The great tower on the
+horizon is still the model: Gemini, one request away. The pilot's boat is
+`.github/workflows/deploy.yml`: its `test` job tries each push on the fake
+model, and its `deploy` job carries it out to the rock and checks it there.
+And the explorer in the rowboat is `smoke.py`, visiting your own service the
+way a stranger would: `wait_until_up` watched for the teal lantern,
+`/health`, through a cold start; `check_refused` found the door shut to a
+caller with no key; and `check_answer` came back with an answer and its
+citations. `deploy_run.json` is the record of that visit to the real
+address, in Task 5. And if you did Task 6, `run_evals` asks five more
+questions after every deploy, to see that the answers still come from the
+right lessons.
+
+**Something to think about:** tonight your service will answer with nobody
+watching it. Suppose that at 3 a.m. Gemini's quota for the day runs out, or
+Neon's hours for the month do: `/health` goes on saying `ok`, and every
+`/ask` fails. Who finds out first: you, a caller, or something you built in
+this track? And what is the least you could add so that it's never a caller?
