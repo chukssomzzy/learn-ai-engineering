@@ -24,6 +24,8 @@ Every clone has the whole history, so you can commit without being online.
 Nothing syncs on its own: your clone only talks to the remote when you run
 `git fetch`, `git pull` or `git push`.
 
+![A great tree hung with a column of glowing lanterns stands on a bare island across a calm lake, and two twin trees on the near shore each hold their own full column of the same lanterns, while explorers row small boats across the open water carrying copies of lanterns each way, the way every clone has the whole history and commits only travel when someone pushes or fetches.](images/twin-trees.webp)
+
 ## Cloning a repository: git clone
 
 `git clone` copies a repository, with its whole history, into a new folder,
@@ -37,7 +39,7 @@ git clone shared.git me                              # from a folder, into a fol
 On GitHub, you get the address from the green **Code** button. In this
 module, "GitHub" is a folder called `shared.git`, so everything works offline.
 It's a **bare** repository: it has the history but no files to edit, because
-nobody works in it directly, people only push to it and fetch from it. That's
+nobody works in it directly: people only push to it and fetch from it. That's
 what GitHub keeps on its servers too. Bare repositories' names usually end in
 `.git`.
 
@@ -60,7 +62,7 @@ prints only the names. Run it in your course folder and you'll see a
 ## Remote-tracking branches: origin/main
 
 Your clone keeps a note of where each branch was on the remote the last time
-they talked. That note is called a **remote-tracking branch**, and it's named
+the two talked. That note is called a **remote-tracking branch**, and it's named
 after the remote: `origin/main`.
 
 ```bash
@@ -133,7 +135,7 @@ git push:   A ── B ── C ── Y     ◄── main, origin/main
 ```
 
 Plain `git push` and `git pull` know where to go because, when you clone,
-your `main` is set to **track** `origin/main` (Git calls origin/main its
+your `main` is set to **track** `origin/main` (Git calls `origin/main` its
 **upstream**).
 
 ### Pushing a new branch
@@ -201,8 +203,8 @@ You had no `party-games` branch, but `origin/party-games` exists, so Git makes
 your own `party-games`, starting at Sam's commit, and sets it to track
 `origin/party-games`. From then on it works like a branch you pushed yourself:
 commit on it, and plain `git push` and `git pull` work. Don't add `-c` here:
-`git switch -c party-games` makes a brand-new branch from where you are: it
-has none of Sam's commits and doesn't track anything.
+`git switch -c party-games` makes a brand-new branch from where you are, with
+none of Sam's commits, tracking nothing.
 
 ## When a push is rejected
 
@@ -464,7 +466,7 @@ afterwards, make the bundle again.
 
 ## Finding your way between folders
 
-This project uses four folders inside your course folder:
+This project uses these folders inside your course folder:
 
 ```
 learn-ai-engineering/              the course folder: run `uv run course ...` here
@@ -804,3 +806,22 @@ shares with you.
    git commit -m "git-remotes: share a branch"
    git push
    ```
+
+## What you built
+
+![Across a still lake, the bare island tree and your own tree on the near shore hold the same column of glass lanterns, Sam's glowing teal and yours amber, while an explorer rests on the dock beside an empty boat, the way your clone and the shared repository end up holding the same commits once every push and pull is done.](images/what-you-built.webp)
+
+The island tree is `shared.git`, standing in for GitHub, and the tree on your
+shore is `me`: a full copy of the history, not a link to it. Its column holds
+every commit of the project: Sam's first notes, your name in `team.md`, Sam's
+snack rota and meeting schedule, and your idea. Nothing crossed the water by
+itself. A lantern only made the trip when you ran a command: `git push` took
+yours over, and fetching and pulling brought Sam's back. If Git refused a push
+along the way, it was protecting Sam's work, not blocking yours. Now the two
+columns match, and `git status` says you're up to date.
+
+**Something to think about:** your clone holds the same history as
+`shared.git`, so if `shared.git` were lost tomorrow, you could rebuild it from
+`me`. Now picture the real thing: your team's repository on GitHub, and GitHub
+down for a day. What could you and Sam still do, what would have to wait, and
+what lives on GitHub that isn't in anyone's clone at all?

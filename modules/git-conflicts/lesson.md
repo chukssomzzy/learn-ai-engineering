@@ -16,6 +16,8 @@ other branch's version. Then it combines the changes:
 - **The same lines changed on both sides, in different ways?** Git can't know
   which one you want. That's a conflict.
 
+![Two boughs, amber and teal, loop out from a glowing trunk and bring their lanterns back to a new open lantern whose tiny garden already holds everything the two sides agree on and the birdbath the teal side added, all but one flowerbed where both plantings sit side by side between little marker stakes while an explorer kneels to choose, the way Git merges every change it can on its own and stops only where both branches changed the same lines, leaving both versions marked for you to decide.](images/one-bed-to-decide.webp)
+
 Changes on lines **right next to each other** count as the same place, so they
 can conflict too. If you change line 2 and a teammate changes line 3, Git
 stops and shows both lines from each side, including the one you didn't touch.
@@ -141,8 +143,8 @@ left. You have three choices for each conflict:
 
 Whichever you choose, **delete the three marker lines** (`<<<<<<<`, `=======`
 and `>>>>>>>`). Git doesn't remove them for you, and a file with markers in it
-is broken: a recipe with `=======` in it, or a Python file that won't even
-run.
+is broken: a recipe with `=======` in the middle, or a Python file that won't
+even run.
 
 For example, to keep the spicy side, the end result is just:
 
@@ -312,8 +314,8 @@ You can't avoid conflicts completely, but you can make them rare and small:
 
 The course checks your merges by reading your practice repo's history. That
 repo isn't part of your course repo, so you hand it in as a **bundle**: one
-file that packs commits and branches, which anyone can clone like a
-repository in an envelope:
+file that packs commits and branches, like a repository in an envelope, which
+anyone can clone:
 
 ```bash
 git bundle create answer.bundle main   # pack the main branch
@@ -670,3 +672,22 @@ that combines both edits.
    git commit -m "git-conflicts: combine the timings"
    git push
    ```
+
+## What you built
+
+![On a calm evening three closed lanterns climb the glowing trunk, each tied by one cord to the trunk below and one to a short teal bough, their tiny gardens whole with every flowerbed planted, one with a single kind of plant, one with two kinds side by side and the top one with two beds, while an explorer rests beside a bundle of pulled-up marker stakes, the way your three merges brought Bo's branches into main with every conflict decided and no markers left.](images/what-you-built.webp)
+
+Your practice repo's `main` is that column. Each of Bo's branches came back in
+a merge commit with two parents: Ada's work below it and Bo's branch beside it.
+Git joined every change that only one cook had made, and you settled the rest.
+In `spicy` you kept the side you picked, in `sides` you kept both, and in
+`party` each of the two files got its own answer. No marker lines are left,
+because `git diff --check` saw to that. If you did Task 4, a fourth merge sits
+on top, holding the one sentence you wrote yourself from both timings.
+`answer.bundle` packs the whole history into one file the course can read.
+
+**Something to think about:** Git compares lines, not meaning. Suppose one
+cook changed the top of the recipe to `Serves 12.`, and the other, on a line
+far away, halved the beans. Git would merge both without a word. Can a merge
+with no conflicts still be wrong? What could catch it before the party: you,
+a teammate reading the change, or a test?

@@ -85,6 +85,8 @@ needs:
 - **Updates.** When a lesson changes, you replace its chunks, and every
   program sees the new ones straight away.
 
+![Every star in a library observatory's dome is tied by its own thread of light to its own drawer in a great brass cabinet, where a blank page and a coloured ribbon tag wait beside it, while the owl and a few small explorers read at once: a vector database keeps each vector together with its text and metadata, kept safe and shared.](images/star-register.webp)
+
 There are databases made only for vectors, like **Qdrant**, Weaviate, Milvus
 and Pinecone. Qdrant is open source and runs in Docker the same way this
 module runs Postgres; it calls a row a **point** and the extra columns its
@@ -189,8 +191,8 @@ model. The last three are the database's:
   password once. (Both `python-dotenv` and Docker Compose fill in `${NAME}` in
   a `.env` file.)
 
-A `.env` must **never** be committed: it holds your password now, and your
-real key's settings live in the other `.env`, at the top of the course folder
+A `.env` must **never** be committed: this one holds your password now, and
+the other `.env`, at the top of the course folder, will hold your real key
 (Task 4). The `.gitignore` at the top of the course folder has a line `.env`,
 which covers a `.env` in any folder. Check that Git ignores yours:
 
@@ -424,7 +426,7 @@ CREATE TABLE IF NOT EXISTS chunks (
   exactly `Git essentials`, `Git, going deeper` and `Python`.
 
 The later modules *Retrieval-augmented generation (RAG)* and *Evals 1: test
-sets and metrics* use the same columns, so keep them exactly so.
+sets and metrics* use the same columns, so keep them exactly as they are.
 
 ## Indexes: exact and approximate search
 
@@ -439,6 +441,8 @@ vector to a few of its neighbours, in layers, like a road map with motorways
 on top and small streets below. A search starts on the motorways, gets close
 fast, and walks the small streets to the nearest few. "Approximate" means it
 can now and then miss one of the true nearest rows, in exchange for speed.
+
+![Stars in a library observatory are linked by long golden threads high up and short silver threads below, and the owl glides along a high thread, then hops a few short ones to reach the explorer's question, passing by thousands of stars it never visits: an HNSW index gets near fast without measuring every vector.](images/roads-across-the-sky.webp)
 
 ```sql
 CREATE INDEX IF NOT EXISTS chunks_embedding_idx
@@ -1256,3 +1260,26 @@ chunks. Return how many chunks it has now.
    git commit -m "llm-vector-db: update a lesson in place"
    git push
    ```
+
+## What you built
+
+![The explorer hands the owl a blank slip tied with a teal ribbon, only the stars tied to teal-tagged drawers keep glowing, and the three nearest the question shine brightest while their three drawers slide open with their pages: your search takes the model's plan, keeps one track, and gives back the nearest rows with their text.](images/what-you-built.webp)
+
+Your course-lesson search, moved into a real database. Your `compose.yaml`
+starts Postgres with pgvector in Docker, and the `pgdata` volume is the brass
+cabinet: the table outlives the container, so nothing is embedded twice.
+`create_table` gives every chunk one row, its vector right next to its id,
+lesson, title, track and text, and the HNSW index is the web of threads that
+a big table would search along. `search` lets Postgres do all the work:
+`WHERE track` keeps one colour of ribbon, `ORDER BY embedding <=>` ranks by
+distance, and `LIMIT` keeps the nearest. In `ask.py` a real model wrote the
+slip and its ribbon, a `SearchPlan`, and your code ran the search. And if you
+did Task 5, `update_lesson` swaps a lesson's drawers in one transaction, so
+nobody ever sees half a lesson.
+
+**Something to think about:** your filter keeps Python questions in the Python
+lessons. Now picture a table where every row belongs to one customer, and that
+`WHERE` is all that stands between one customer's question and another's
+documents. In `ask.py` a model writes the filter from whatever the person
+typed. Would you let a model write that one, and if not, where would the
+customer's id have to come from?
