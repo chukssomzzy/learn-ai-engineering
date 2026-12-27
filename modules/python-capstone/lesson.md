@@ -18,6 +18,8 @@ Here you get a **brief**: what the program must do, and the names the checks
 look for. How you write it is up to you. The recaps below remind you of each
 piece, with links back to the full lesson.
 
+![On a lantern-lit workbench stands the empty shell of a brass machine, with a funnel on top, three clear glass tubes and a row of small dark lamps on its front, and a tiny explorer in a green hooded cloak holds a lantern into its open side and finds nothing inside yet, the way a brief says what a program must do and leaves how it works to you.](images/the-inside-is-yours.webp)
+
 Start the module now, so your files are ready while you read:
 
 ```bash
@@ -230,8 +232,8 @@ The first time, `uv run` needs the internet, and it makes two things in
   "Not committed yet": that's fine.
 
 You may also see the harmless `VIRTUAL_ENV ... will be ignored` warning
-from [uv.lock](../python-packages/lesson.md#uvlock) in *Modules, packages and
-uv*. The command still runs.
+that [uv.lock](../python-packages/lesson.md#uvlock) in *Modules, packages and
+uv* explains. The command still runs.
 
 Got `ModuleNotFoundError: No module named 'pydantic'`? Plain `python` doesn't
 have Pydantic in your terminal. Put `uv run` in front: `uv run python ...`.
@@ -282,7 +284,6 @@ From *Modules, packages and uv*:
   calls `main` in `studytrack/__main__.py`". The command calls `main()` with
   nothing in the brackets, so `argv` needs the default `None`
   ([Commands: entry points](../python-packages/lesson.md#commands-entry-points)).
-
 - A usage line or an error is a message about the run, so it goes to stderr:
   `print("usage: ...", file=sys.stderr)`, with `import sys` at the top. What
   the program produces goes to stdout, with a plain `print(...)`
@@ -774,9 +775,10 @@ set. `db` is a connection to that same file, so `totals(db)` reads back what
 The first test uses `--day`, so it checks that the day is the one asked for,
 not today. It reads back what was saved with `totals` and `study_days`: the
 functions the brief promises. The second test checks the code, the `error:`
-start (on `.err`, where error lines go) and that nothing was saved. (`connect` makes an empty database, so
-`totals` gives `[]`.) Your tests of `totals`, `study_days` and the week can
-ask for `db` too, and save their sessions with `add_session(db, ...)`.
+start (on `.err`, where error lines go) and that nothing was saved. (`connect`
+makes an empty database, so `totals` gives `[]`.) Your tests of `totals`,
+`study_days` and the week can ask for `db` too, and save their sessions with
+`add_session(db, ...)`.
 
 ### Test only what the brief promises
 
@@ -1350,3 +1352,28 @@ they outlive each container.
 
    `work/python-capstone/data` stays out: `*.db` in `.gitignore` covers the
    database in it.
+
+## What you built
+
+![Seen from outside for the first time, the workshop glows on its hilltop at dusk: through its open doors the explorer's machine stays on the bench, its three glass tubes of sand at three heights and its lamps lit, beside a row of level balances with teal lamps, while the explorer in a green cloak raises a hand on the grass and a courier in a teal cloak wheels a handcart with one ribbon-tied, tagged crate down the lantern-lit path towards the far-off windows of a village, the way studytrack 1.0.0 went out tested and tagged while your own sessions stay with you.](images/what-you-built.webp)
+
+`studytrack`, built from a brief: this time nobody handed you the inside. The
+machine on the bench is the program. The hopper is `study log`, where a
+session is checked by `Session` and saved by `add_session`. The three tubes
+are `study report`, biggest total first, from `totals` and `report_lines`,
+and the row of lamps is `study streak`. The balances are your own tests: they
+tipped on every copy the checks planted a bug in, and GitHub runs them again
+every time you push a change. The crate on the cart is the release: the
+commit you tagged `studytrack-v1.0.0`, built into package files on your
+**Releases** page. It carries your code, not your sessions: those stay on
+your bench, in `study.db`. If you did Task 9, the same `study` runs from a
+Docker image too, with its sessions in a folder you mount.
+
+**Something to think about:** the crate carries your code, and every
+`study.db` stays with whoever made it. Suppose version 1.1.0 should also
+record where you studied: one more column in the `sessions` table. On your
+own computer you can delete `study.db` and start again, as *Trying it out*
+says. Someone who has logged a year of sessions with 1.0.0 can't, and
+`CREATE TABLE IF NOT EXISTS` leaves their old table as it is. What would the
+new `studytrack` have to do the first time it opens an old file? And would
+you call that release 1.1.0, or 2.0.0?
