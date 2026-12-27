@@ -8,6 +8,8 @@ gets an error. If a hundred people ask the same question, you pay for a
 hundred answers. And the user stares at a blank screen until the very last
 word is written.
 
+![The striped lighthouse, cut away like a dollhouse, in a squall at dusk: spray hides its one great lamp so the beam breaks up before it reaches the sea, the keeper climbs the whole stair to it with one more spark, and a dozen rowboats crowd the jetty, all waiting at once, the way one model call with no safety net leaves every user waiting when the provider is busy.](images/one-lamp-in-a-storm.webp)
+
 In this module you put a layer around the assistant that fixes all three.
 You won't change the assistant itself: your code goes in a new file,
 `reliable.py`, that wraps it. By the end, the same question asked twice costs
@@ -117,9 +119,9 @@ Two more failures send no status at all:
 
 Both are worth trying again: a dropped connection is often a blip.
 
-One 429 is special. A **rate limit** resets after a minute, but a **quota**
-(all your free requests for the day, or all your credit) doesn't, and
-providers answer both with 429. OpenAI's guide says not to retry the quota
+One kind of 429 is special. A **rate limit** resets after a minute, but a
+**quota** (all your free requests for the day, or all your credit) doesn't,
+and providers answer both with 429. OpenAI's guide says not to retry the quota
 kind at all. On Gemini's free tier, the requests-per-day limit resets at
 midnight Pacific time
 ([rate limits](https://aistudio.google.com/docs/rate-limits)). That's one
@@ -158,9 +160,9 @@ wait = random number between 0 and min(MAX_DELAY, BASE_DELAY * 2 ** attempt)
 [0.5, 1.0, 2.0, 4.0, 8.0, 8.0]
 ```
 
-and each wait is drawn at random below its limit. Here with a random number
-generator that starts from a fixed **seed**, 1, so it draws the same numbers
-every time:
+and each wait is drawn at random below its limit. Here are six, from a random
+number generator that starts from a fixed **seed**, 1, so it gives the same
+numbers every time:
 
 ```python
 >>> rng = random.Random(1)
@@ -443,9 +445,9 @@ Sources: python-testing#7
 ```
 
 The second question has hardly a word in common with the first, and still
-got its answer, with no model call. (Your `Indexed` line may say some chunks
-were embedded, the first time: it keeps the vectors in `.cache/assistant/`
-after that.)
+got its answer, with no model call. (The first time, your `Indexed` line may
+say some chunks were embedded: the assistant keeps the vectors in
+`.cache/assistant/` after that.)
 
 Everything rests on the **threshold**. Too low, and different questions get
 each other's answers. Too high, and only near-identical questions ever hit,
@@ -1537,10 +1539,12 @@ stream's timings.
    ASSISTANT_MIN_SCORE=0.65
    ```
 
-   `LLM_EMBED_DIMENSIONS=768` asks Gemini for shorter vectors (768 numbers, not 3072), the
-   size the deployment module needs too. `ASSISTANT_MIN_SCORE=0.65` is Gemini's "I don't
-   know" threshold at that size, measured on this course's lessons: questions they answer
-   scored 0.654 to 0.762, others mostly under 0.65. Check it against your own questions.
+   `LLM_EMBED_DIMENSIONS=768` asks Gemini for shorter vectors (768 numbers,
+   not 3072), the size the deployment module needs too.
+   `ASSISTANT_MIN_SCORE=0.65` is Gemini's "I don't know" threshold at that
+   size, measured on this course's lessons: questions they answer scored
+   0.654 to 0.762, others mostly under 0.65. Check it against your own
+   questions.
 
 3. **Run it**, in the course folder:
 
@@ -1589,8 +1593,8 @@ the run stops at once with
 `(A daily limit: run it again tomorrow. The vectors made so far are saved.)`:
 run it again tomorrow (Gemini's day resets at midnight Pacific time), and it
 picks up from the cache. Otherwise it's the per-minute limit: wait a minute
-and run it again. 401 or 403 means the key is wrong. Any
-other status: read the message the provider sent, which the run prints.
+and run it again. 401 or 403 means the key is wrong. Any other status: read
+the message the provider sent, which the run prints.
 
 If it stops on an embedding or on the stream, with a 503 or a timeout, that
 call wasn't behind your retries (see *What these layers don't cover*, in
@@ -1752,3 +1756,29 @@ doesn't check that your caches work (Task 6's second pass shows that).
    uv run course check llm-reliability
    git push
    ```
+
+## What you built
+
+![The same lighthouse in the same squall, its light still reaching the sea: the great lamp is lost in spray, a smaller backup lamp on the gallery shines instead, its light streams out in sparks that have already reached a far boat while more follow, and in the library the keeper takes a kept answer from a cabinet of scrolls without climbing on to the lamp room.](images/what-you-built.webp)
+
+A layer around the course assistant, in `reliable.py`, that keeps its light
+on in bad weather; `assistant.py` didn't change. The squall is a busy
+provider: `chat_with_retries` waits it out, with backoff and jitter or the
+server's own `Retry-After`, and gives up after `MAX_ATTEMPTS` tries rather
+than hang. The small lamp is `chat_with_fallback`, shining while
+`course-down` (or a real model) is out, and its answers never go in the
+cache. The cabinet is your caches: `cache.db` for a request seen before, and
+the semantic cache, tuned on the dev pairs, for the same question in other
+words. Either one answers before the lamp room, with no chat call (the
+question is still embedded first). The sparks are `stream_chat`: the first
+words in a third of a second on the fake, the rest as they're written.
+Task 6 showed it all on a real model, with a second pass that made no chat
+calls. And if you did Task 7, `test_budget.py` fails the day the assistant
+gets too slow or too costly.
+
+**Something to think about:** your caches are shared. One person's question
+fills them, and everyone who later asks the same thing, or something close
+enough, gets that answer. Suppose someone words a question to trick the
+model into a wrong answer, and the model writes it in full, so `cacheable()`
+keeps it. Who else would get it, and for how long? And what would you want
+to check before an answer goes into a cache that everyone reads?
