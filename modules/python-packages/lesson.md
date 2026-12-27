@@ -134,6 +134,8 @@ called `sys.path`, in order, and uses the first one it finds:
 ''
 ```
 
+![In a pool of lantern light at a cluttered bench of their own, an explorer in a green cloak holds a rough spyglass of rolled paper, while the fine brass spyglass they were looking for hangs on the workshop's great tool rack in the dark beyond, and the crates by the door are darker still: Python looks for a module in a list of places in order, the folder of your program first, and uses the first one it finds with that name, so a file of your own can hide the real one.](images/the-first-one-it-finds.webp)
+
 Two things follow from that list:
 
 - **Where you start Python matters.** Start the prompt in the course folder,
@@ -146,9 +148,10 @@ Two things follow from that list:
   packages like `rich`. The error that follows can look odd: for a file
   named `csv.py` you get `AttributeError: partially initialized module 'csv'
   has no attribute 'reader' (most likely due to a circular import)`. It
-  mentions a circular import, but the real cause is the file name. To see which file Python really loaded, look at
-  the module's `__file__`: `import csv`, then `csv.__file__`. If it points at
-  your own folder, rename your file.
+  mentions a circular import, but the real cause is the file name. To see
+  which file Python really loaded, look at the module's `__file__`:
+  `import csv`, then `csv.__file__`. If it points at your own folder, rename
+  your file.
 
 ## Running a file or importing it
 
@@ -280,8 +283,9 @@ before:
 from grades import grade        # ✗ inside reportcard/report.py
 ```
 
-`grades` with no dot and no `reportcard.` means a module called `grades` in a
-folder on `sys.path`, and `reportcard/grades.py` isn't one: it stops with
+`grades` with no dot and no `reportcard.` means a module called `grades`
+directly in a folder on `sys.path`. Yours isn't there: it's one folder
+further in, inside `reportcard`. So the import stops with
 `ModuleNotFoundError: No module named 'grades'`. (Or worse, it quietly finds
 some other `grades.py` left lying around in your folder.)
 
@@ -659,6 +663,8 @@ only. Your course folder has one: uv made `.venv` when your Codespace was
 set up, and installed pytest and the course's own code into it. Nobody edits
 `.venv` by hand, and it's never committed (`.gitignore` leaves it out): it can
 always be made again from `pyproject.toml` and `uv.lock`.
+
+![Two glass-walled workrooms stand side by side, each with its own door, its own bench and its own shelf for deliveries; a single crate glows on the shelf of the empty room on the left, and in the room on the right an explorer in a green cloak rests a hand on the glass and looks across at it, the shelf in that room bare, the way each project gets its own virtual environment, with only its own packages in it.](images/a-room-of-its-own.webp)
 
 ### uv init, uv add, uv run
 
@@ -1400,3 +1406,29 @@ Write pytest tests for your package, as in *Testing with pytest*, in a
    git commit -m "python-packages: test the package"
    git push
    ```
+
+## What you built
+
+![The same workshop with every lantern lit: on the cleared bench an explorer in a green cloak sets the last of three brass tools into its own hollow in an open wooden chest with a blank card tied to its handle, a visitor at the ledge at its front holds a small fan of finished cards, no paper spyglass is left to hide the brass one shining at the top of the tool rack, and the crates by the door stay tied shut, the way your three functions moved into a package with one front, which uses Python's own modules and needs nothing installed.](images/what-you-built.webp)
+
+Your report-card tools, packed into a package. The chest is `reportcard`, and
+its three tools are the modules you made, `grades.py`, `names.py` and
+`report.py`: each function was moved, not copied, so it lives in exactly one
+place. `__init__.py` is the ledge at the front: anyone can write
+`from reportcard import report_line` without knowing which file it's in.
+`__main__.py` makes the whole chest something you can run,
+`python -m reportcard scores.csv`, on any CSV file it's handed, and it tells
+the user what went wrong instead of crashing. The card on the handle is
+`pyproject.toml`: the project's name, its version, its `report` command and
+what it needs, which is nothing, so the crates by the door stay shut. Python's
+own `csv` and `sys` were enough, and with no old `report_tools.py` or
+`names.py` left lying on the bench, every import finds the real thing. If you
+ran `uv run report scores.csv`, uv gave the project a room of its own too: its
+own `.venv`.
+
+**Something to think about:** `reportcard` needs nothing but Python itself.
+Most projects you'll work on need dozens of other people's packages, and each
+of those needs more: code written by people you'll never meet, which runs
+with everything your own code can reach. One day a job will be twenty lines
+to write yourself, or one line of `uv add`. How will you decide? And a year
+later, when it breaks, which would you rather be reading?
