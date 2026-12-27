@@ -7,9 +7,10 @@
 
 In *Classes and dataclasses* you built a small library system: books, members,
 and loans with due dates, kept in Python objects and maybe saved to a JSON
-file. That's fine for a handful of books. In this module you'll move the library into a **database**, and learn
-**SQL**, the language almost every database speaks. You'll build a **library
-database** that answers questions like this:
+file. That's fine for a handful of books. In this module you'll move the
+library into a **database**, and learn **SQL**, the language almost every
+database speaks. You'll build a **library database** that answers questions
+like this:
 
 ```
 >>> overdue(conn, "2026-03-15")
@@ -163,6 +164,8 @@ A database keeps data in **tables**. A table looks like a spreadsheet:
 
 A library database has several tables: `books`, `members` and `loans`. Each
 holds one kind of thing.
+
+![In a lantern-lit workshop room, one tall board holds only small books and another holds only hooded figurines, each on its own ledge, and on the desk between them stands one candle with two glowing cords, one pegged in beside a book and the other, with an explorer's hand still on its peg, beside a figurine: a database keeps each kind of thing in a table of its own, and a loan copies neither the book nor the member, it only points at one of each and keeps its due date.](images/a-loan-is-two-cords.webp)
 
 ## Opening a database from Python
 
@@ -590,8 +593,8 @@ points at her.
 `PRAGMA foreign_keys = ON` is a SQLite quirk: it only checks foreign keys if
 you ask, once per connection, straight after connecting. (A `PRAGMA` is a
 SQLite setting.) Without it, `REFERENCES` is written down but never checked.
-Other databases always check. It does nothing in the middle of a transaction
-(after an `INSERT` that isn't committed yet), so run it first.
+Other databases always check. The `PRAGMA` does nothing in the middle of a
+transaction (after an `INSERT` that isn't committed yet), so run it first.
 
 ## Joining tables: JOIN
 
@@ -912,8 +915,9 @@ opens a fresh database in memory, set up the way the checks set theirs up.
 ```
 
 `sqlite_master` is SQLite's own table of everything in the database, so that
-line lists your tables (after Task 3, `loans` too). Each `connect()` makes a **new**, empty database, so
-start each session with `conn = connect()` and `create_tables(conn)`.
+line lists your tables (after Task 3, `loans` too). Each `connect()` makes a
+**new**, empty database, so start each session with `conn = connect()` and
+`create_tables(conn)`.
 
 The prompt loads your file **once**, when it starts. After you edit and save
 `solution.py`, type `exit()` and run the same `python -i` command again to try
@@ -1197,3 +1201,23 @@ Book 2 was already on loan, so books 1 and 3 weren't lent either.
    git commit -m "python-sql: lend several books at once"
    git push
    ```
+
+## What you built
+
+Your library, moved into a database. `create_tables` put up the two boards,
+`books` and `members`, and gave every row an id of its own: that is what
+tells apart two copies of *Dune*, or two members called Ada. `loans` is the
+desk between them. A loan copies nothing: it points at one book and one
+member and keeps its due date, like a candle with its two cords. `lend` sets
+a candle down and pegs its cords in, and the database itself refuses one for
+a book that isn't there or is already out; `give_back` takes it away again.
+`overdue` finds the candles that burned down before today and follows both
+cords, to a name and a title. `loans_per_member` counts the cords at every
+member, and still lists the member who has none. And if you did it,
+`lend_many` sets down a whole pile of loans, or none of them.
+
+**Something to think about:** `give_back` deletes the loan, so your library
+forgets it ever happened: it can't say which book is borrowed most, or who
+had *Dune* last. Suppose you kept every returned loan in the table instead,
+with the day the book came back. What becomes of the rule that a book can be
+on loan only once? And is there anything a library should forget on purpose?
