@@ -20,12 +20,12 @@ it's right, on 20 tickets whose labels you already know:
 0.9
 ```
 
-Everything runs on your own computer: the course gives you a **fake model** to
-talk to while you build: no sign-up, no key, and it answers the same way every
-time. Then, in Task 5, you run your classifier on a **real** model too, and
-compare what you get. That last required task needs either a free key from a
-model provider or Ollama, a free program that runs a model on the machine
-your code runs on (see *Running on a real model*).
+Everything runs on your own computer. The course gives you a **fake model**
+to talk to while you build: no sign-up, no key, and it answers the same way
+every time. Then, in Task 5, you run your classifier on a **real** model too,
+and compare what you get. That last required task needs either a free key
+from a model provider or Ollama, a free program that runs a model on the
+machine your code runs on (see *Running on a real model*).
 
 Start the module now, so your files are ready while you read:
 
@@ -223,6 +223,8 @@ Then send a ticket, with a vague question:
 A sensible answer, but not one of your four labels. Code can't route
 `'Payment problem'` to a team. The rest of this lesson is about getting
 exactly the answer your code needs.
+
+![Over a small explorer's shoulder, the storyteller's desk holds one neat arrangement: a blank standing card of instructions, four example rows of pale tiles between wooden bookends, each ending in one coloured tile, and a new row in the same bookends, after which the storyteller lays a single teal tile, copying the examples: a prompt is instructions, examples and the ticket marked off, and the model answers in the shape it is shown.](images/the-pattern-on-the-desk.webp)
 
 ## Clear instructions
 
@@ -823,10 +825,10 @@ your code with the fake model running (see *Try your function*), then
 uv run course check llm-prompting
 ```
 
-The checks don't use your fake model or your `.env` files: they start their own fake
-model, so they work even if yours is stopped. Each task gets a ✓ when its
-checks pass. The checker points at the next unfinished task and explains
-what's wrong.
+The checks don't use your fake model or your `.env` files: they start their
+own fake model, so they work even if yours is stopped. Each task gets a ✓
+when its checks pass. The checker points at the next unfinished task and
+explains what's wrong.
 
 ### Task 1: Write a zero-shot prompt
 
@@ -1059,12 +1061,33 @@ prompts*):
 5. `return {"a": accuracy_a, "b": accuracy_b, "fixed": fixed, "broken": broken}`.
 6. Try it, and print the whole result: `{'a': 0.6, 'b': 0.9, ...}`. The
    template fixed 7 tickets and broke 1: the examples helped the tricky
-   tickets, the guard line stopped the orders, and one ticket got worse. The gain
-   comes from many tickets, not one or two, which is what you hope to see.
-   Check, then commit and push:
+   tickets, the guard line stopped the orders, and one ticket got worse. The
+   gain comes from many tickets, not one or two, which is what you hope to
+   see. Check, then commit and push:
 
    ```bash
    git add -A
    git commit -m "llm-prompting: compare two prompts"
    git push
    ```
+
+## What you built
+
+![The storyteller slides each new row of tiles into the one open slot of a board that already holds a blank card and four example rows, while a long row of tile pairs along the desk mostly match in colour and a small explorer studies the two pairs that don't: your template is written once and filled in for every ticket, and scoring it means counting the answers that match and reading the misses.](images/what-you-built.webp)
+
+A ticket classifier, and a way to tell how good it is. The board is your
+`TEMPLATE`: written once, its blank card is your instructions (the job, the
+four labels, the label-only rule and the guard line), its example rows are
+`EXAMPLES` laid out by `format_examples`, and the bookends are your ticket
+tags. `render` slides each new ticket into the slot, and `get_label` takes
+back the one tile. The row of pairs is `score`: each eval ticket's own label
+next to the model's answer, 18 of 20 matching on the fake model, and the two
+set apart are the misses you read, one pulled the wrong way by an example and
+one with a label people would argue about. Task 5 ran the same board on a
+real model and recorded what came back.
+
+**Something to think about:** your classifier must always answer with one of
+four labels. What should happen to a ticket that is really two problems at
+once, or none of them, like a thank-you note? Would you add a fifth label, let
+the model answer "unsure", or send it to a person, and how would your eval set
+show whether that choice was right?
