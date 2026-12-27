@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.19.0...v0.20.0) (2026-12-27)
+
+
+### Features
+
+* **llm-capstone:** lesson, quiz and curriculum entry (3/3) ([#165](https://github.com/chukssomzzy/learn-ai-engineering/issues/165)) ([201c597](https://github.com/chukssomzzy/learn-ai-engineering/commit/201c597be214176ccbd1d64492e27b6615067b57))
+
 ## [0.19.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.18.0...v0.19.0) (2026-12-27)
 
 
