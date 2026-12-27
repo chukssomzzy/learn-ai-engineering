@@ -18,6 +18,8 @@ model writes it, stops the model when the client hangs up, refuses callers
 without a key, and logs one line per request. It's the same API the
 *Deployment* module puts on the internet.
 
+![The striped lighthouse at dusk with a small harbour office at its foot, its one serving window open and lit: small lantern-lit balloons drift in over the sea from far islands with lit cottages, each carrying a rolled slip, a couple carry glowing scrolls back out, and the keeper at the window lifts a slip from one that has just arrived, the way a service keeps running and answers the questions other programs send it over the network.](images/the-window-stays-open.webp)
+
 Everything runs on your own computer, with the course's **fake model**: a small
 server that answers like a real model API, from replies recorded in advance. In
 the last required task you run your API on a real model: you'll need a free key
@@ -287,9 +289,8 @@ A few more uvicorn options you'll meet:
   uses it.
 - `--workers 4` starts four **processes**, each with its own copy of your app.
   More processes use more CPU cores, but each one also has its **own memory**:
-  its own copy of the index and its own counters (see *Rate
-  limits and quotas*). A small free server, like Render's (0.1 CPU, 512 MB), runs
-  one.
+  its own copy of the index and its own counters (see *Rate limits and
+  quotas*). A small free server, like Render's (0.1 CPU, 512 MB), runs one.
 
 To stop the server, click in its terminal and press **Ctrl+C**. After you change
 `app.py`, stop it and start it again (or use `--reload`).
@@ -339,11 +340,11 @@ thousands of characters): with `-> Answer`, they stay on your server.
 ## Doing slow work once: lifespan
 
 Building the index takes time: the first time, 256 chunks are embedded (three
-requests to the model API, though Gemini counts them as 256: see *Real models*);
-after that, they're read from the cache on disk.
-Either way you don't want to do it for **every** request. Nor do you want a new
-HTTP client for each one: a client keeps its connections open and reuses them,
-which saves the time of opening a new one each time.
+requests to the model API, though Gemini counts them as 256: see *Real
+models*); after that, they're read from the cache on disk. Either way you
+don't want to do it for **every** request. Nor do you want a new HTTP client
+for each one: a client keeps its connections open and reuses them, which saves
+the time of opening a new one each time.
 
 FastAPI's **lifespan** runs code once when the server starts, and once when it
 stops:
@@ -573,9 +574,10 @@ sides can send at any time, for as long as it stays open. It's the right tool
 for a chat room or a game. Here only the server talks, once per question, and
 SSE does that with a normal HTTP request: your auth, your logs, proxies (servers
 in between that pass requests on) and load balancers (which share requests out
-among several copies of a server) all work as for any other request. (Browsers' built-in `EventSource`
-only sends `GET`s, with no `Authorization` header, so a web page reads this
-stream with `fetch()` instead. A Python client uses `httpx.stream`.)
+among several copies of a server) all work as for any other request.
+(Browsers' built-in `EventSource` only sends `GET`s, with no `Authorization`
+header, so a web page reads this stream with `fetch()` instead. A Python
+client uses `httpx.stream`.)
 
 FastAPI has SSE built in (since version 0.135): give the endpoint
 `response_class=EventSourceResponse`, and have it **yield** events:
@@ -699,6 +701,8 @@ an attacker who starts long answers and hangs up on purpose, and that's
 **Unbounded Consumption (LLM06 in OWASP's 2026 Top 10 for LLM Applications)**:
 an app that lets requests use resources (tokens, money, CPU) without limit.
 
+![The lighthouse office just after dusk: one far island's cottage has gone dark, yet a procession of small lit balloons, each carrying one glowing page, still floats out toward it and on past it over the empty sea, where some already float dark on the water, while the great lamp burns on and the keeper, head down, lets another go: a server that hasn't noticed its client is gone keeps the model writing, and the bill running, for nobody.](images/pages-for-nobody.webp)
+
 Two things stop it:
 
 1. **`async with` around the model's stream.** However the block is left
@@ -747,9 +751,8 @@ the client and your server can read it. `http://127.0.0.1` is fine, because
 the request never leaves your computer; an API on the internet is always
 `https://`.
 
-FastAPI's
-`HTTPBearer` reads that header for you, and a **dependency** (`Depends`) runs it
-before your endpoint:
+FastAPI's `HTTPBearer` reads that header for you, and a **dependency**
+(`Depends`) runs it before your endpoint:
 
 ```python
 bearer = HTTPBearer(auto_error=False)
@@ -1447,3 +1450,31 @@ git commit -m "llm-api: a per-key rate limit and token quota"
 uv run course check llm-api
 git push
 ```
+
+## What you built
+
+![The same lighthouse at night with its harbour office window open under a lit teal lantern: one large balloon carries a whole scroll toward an island, a procession of small balloons carries an answer page by page from the window to another, where a small figure reaches up for the first, no balloons fly toward a third island whose cottage is almost dark, unlit balloons wait in a crate, and the keeper holds a brass key up to a ring of keys: a service that answers whole or piece by piece, stops when nobody is listening, and knows who is asking.](images/what-you-built.webp)
+
+A web service around the course assistant, in `app.py`; `assistant.py` didn't
+change. The window is your FastAPI app, kept open by uvicorn, and only a small
+scroll ever leaves by it: `-> Answer` keeps the chunks inside, like the books
+on their shelves. The teal lantern is `/health`: anyone may look, with no key,
+and it says the window is open and which version of your code stands behind
+it. The large balloon with one whole scroll is `/ask`. The procession of small
+ones is `/ask/stream`: each page a `token` event, let go while the model is
+still writing, with `done` sent last. The third island, almost dark under an
+empty sky, is a client who hung up halfway: the model's stream was closed
+behind them, and the unlit balloons in the crate are the pages that never had
+to be written. The ring of keys is `ASSISTANT_API_KEYS`, and `require_key`
+turns away a balloon with no match before any work is done. The rooms were
+made ready once, in your lifespan, and every balloon, welcome or not, left one
+line of JSON on stdout. Task 5 ran it all on a real model. And if you did
+Task 6, each key has a bucket of requests and a daily quota of tokens too.
+
+**Something to think about:** the teal lantern says the window is open, not
+that the lamp upstairs is burning. While the model API is failing (the fake
+model has a question that always fails: see *Start the fake model*),
+`/health` goes on saying `ok`. Soon a platform will ask `/health` every few
+seconds, and restart any server that stops answering it. Should `/health` ask
+the model too? What would each of those checks cost you, and what would the
+platform do to your server on a morning when only the provider is down?
