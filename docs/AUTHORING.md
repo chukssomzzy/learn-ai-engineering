@@ -175,17 +175,26 @@ def test_greet():
 ### Platform tests in CI
 
 `.github/workflows/platform.yml` runs the platform's own tests (`tests/`) in
-four shards per Python version, each its own job, so a run takes minutes
-rather than half an hour. [pytest-split](https://jerry-git.github.io/pytest-split/)
+four shards per Python version, each its own job, with one pytest worker per
+vCPU (`-n logical`; `-n auto` counts physical cores and starts only half as
+many). [pytest-split](https://jerry-git.github.io/pytest-split/)
 picks the shards so they take about the same time, using each test's time in
 `.test_durations`. A new test that isn't in the file yet counts as the average
-test, so the file only needs refreshing when one shard gets noticeably slower
-than the others.
+test, so refresh the file after each batch of new modules, and whenever one
+shard gets noticeably slower than the others: in December 2026 the file was
+missing 1,430 tests (about 105 minutes of test time), and the slowest shard
+kept hitting the job's 60-minute limit. A new push to a pull request cancels
+that pull request's older run; runs on `main` are never cancelled.
 
 Which Python versions run depends on why the workflow runs. Learners are on
 3.12 (`.python-version`, the devcontainer, `check.yml`), so:
 
-- a **pull request** runs only 3.12 (4 jobs);
+- a **pull request** runs only 3.12 (4 jobs). If it changes only one module's
+  files (`modules/<slug>/`, `tests/test_module_<slug_>.py`,
+  `tests/solutions/<slug_>.py`), it runs just that module's test file and the
+  platform tests that aren't module tests, in one job of a few minutes. The
+  rules are in `.github/scripts/test_scope.py`; anything shared runs
+  everything;
 - a **push to `main`** runs 3.12 and 3.13 (8 jobs);
 - a **weekly run** on `main` (Mondays, 06:00 UTC) runs both too, so a newer
   Python's changes show up before the course moves to it (3.13 already
