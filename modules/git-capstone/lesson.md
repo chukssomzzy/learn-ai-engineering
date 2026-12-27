@@ -6,6 +6,8 @@ wait for you to finish. In this capstone you join a small team and ship three
 features with them, in one shared repository, while they push their own work
 around you.
 
+![A tiny explorer in a green cloak has rowed up to the dock of the island tree with two new amber lanterns in the boat and looks up to find a fresh teal bough and lantern already at the top of the trunk, while a teammate in a blue cloak rows away with a wave and another in a coral cloak is on their way across, the way teammates push their own work to the shared repository while you are still busy with yours.](images/someone-got-there-first.webp)
+
 There is very little new here. This page is mostly a **briefing** (the team,
 its rules, your practice area) and a **recap** of the commands you'll need,
 with a pointer to the module each one came from. Near the end you use a trick
@@ -160,8 +162,8 @@ In the remotes module you used `git pull --rebase`, and that's still a fine
 choice **when your unpushed commits are plain commits**: it replays them on
 top of your teammate's and keeps history a straight line.
 
-It's the wrong choice here. After rule 2, the commit waiting to be pushed is a
-**merge commit**, and `git pull --rebase` doesn't keep merge commits: it
+It's the wrong choice here. Because of rule 2, the commit waiting to be pushed
+is a **merge commit**, and `git pull --rebase` doesn't keep merge commits: it
 copies your branch's commits one at a time onto main and drops the merge. Your
 feature would land as if you'd committed it straight on main.
 
@@ -673,3 +675,29 @@ That completes the capstone and the Git essentials track. Task 5 is optional.
    git commit -m "git-capstone: release v1.0"
    git push
    ```
+
+## What you built
+
+![On a calm evening three small figures in green, blue and coral cloaks share supper at the foot of a great tree whose trunk carries amber, coral and teal boughs, each hung with lanterns and each joined to the trunk at one more lantern, with lemonade, pancakes, a smoothie and tomato soup on the table, a magnifying glass beside them, their boats pulled up on the shore and the island tree glowing across the lake, the way your work and your teammates' each reached main as a branch joined by a merge commit, with nothing lost.](images/what-you-built.webp)
+
+The tree on your shore is `me`, and its trunk is `main`. Every bough is one
+change that reached `main` the team's way: a branch, and the lantern where it
+meets the trunk is the merge commit that joined it in. Amber is yours, teal
+is Sam's and coral is Priya's, and your real `main` has a few more boughs
+than the picture. Sam's lemonade landed while your pancakes were still on
+their way, and both are in the history, because you took his work in beside
+yours instead of pushing over it. The lemonade and the pancakes stand side by
+side on the table, the way both lines stayed in the recipe list. The top
+bough carries two lanterns, Sam's smoothie and the fix you added when you
+reviewed it, which is why a magnifying glass lies on the table. Across the
+water, the island tree is `shared.git`, and it holds all of it too. If you
+did Task 5, the newest commit on `main` also carries the name `v1.0`, in your
+clone and on the server.
+
+**Something to think about:** the four team rules live in a README, and
+nothing in `shared.git` enforced them: a force-push would have gone through,
+and so would a fast-forward. Sam and Priya never broke a rule, because they
+are a script. On a real team of ten people in a hurry, with an AI coding
+agent pushing too, which of the four rules would you want the server to
+enforce, which can only people keep, and what happens to a rule that is only
+written down?
