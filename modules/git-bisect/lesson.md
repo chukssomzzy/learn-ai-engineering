@@ -26,6 +26,14 @@ good  good  good  good  good  BAD  bad  bad  bad  bad
                               the first bad commit
 ```
 
+![A very tall tree at dusk with a long column of lanterns up its trunk, their glass misted so the gardens inside are hidden; only the bottom one, where the garden blooms, and the top one, where it has withered, are clear, and an explorer hoisted on a rope seat straight to the lantern halfway up wipes a circle in its glass to look in, the way bisect tests the middle commit between one known to be good and one known to be bad.](images/straight-to-the-middle.webp)
+
+Each lantern is a commit. Dew has misted the glass, so you can't tell a good
+one from a bad one without going up to look, and every look costs a test run.
+You only know the two ends: the garden blooms in the bottom lantern and has
+withered in the top one, and a pennant marks each. So the explorer doesn't
+start at the bottom and work up.
+
 Bisect tests the commit in the middle. If it's good, the bug came later, so
 the whole older half is done with. If it's bad, the bug is in that commit or
 an older one, so the newer half is done with. Then it does the same with the
@@ -46,8 +54,9 @@ you get down to 1. Twice the commits costs just one more step.
 
 The game only works if the bug stays once it arrives. If a bug comes and goes
 (a flaky test), or was fixed and then broke again, bisect can name the wrong
-commit. If its answer is a **merge commit**, run `git show` on it: it lists
-the commits it joined, and the bug came in on one of those branches. And if
+commit. If its answer is a **merge commit**, each line of work it joined was
+good on its own, and the bug appeared when they came together. `git show` on
+it lists the two commits it joined: look at what each side changed. And if
 you only want to know who last changed one line, `git blame` (the commits
 module) is quicker.
 
@@ -187,7 +196,7 @@ Switched to branch 'main'
 
 This puts you back on the branch you started from, with its files, and throws
 away bisect's bookmarks. (When bisect prints its answer, you're still on the
-last commit it tested, which is usually not the first bad commit.) Until you
+last commit it tested, which is often not the first bad commit.) Until you
 run it you're still on an old commit (detached HEAD), so:
 
 - your files are old versions: what you edit is the old code, not today's;
@@ -255,10 +264,9 @@ git bisect skip 2b4f8a0...
 Lines starting with `#` say which commit was marked what. (If you start with
 the one-line form, `git bisect start main v1.0`, the log begins with the
 `# bad:` and `# good:` lines instead, and the exact layout can differ a little
-between Git versions.) Use it when you're
-unsure what you typed, or to show someone how you found a bug. To keep it,
-save it to a file **before** `git bisect reset` (after the reset it only says
-"We are not bisecting"):
+between Git versions.) Use it when you're unsure what you typed, or to show
+someone how you found a bug. To keep it, save it to a file **before**
+`git bisect reset` (after the reset it only says "We are not bisecting"):
 
 ```bash
 git bisect log > bisect.txt
@@ -302,10 +310,10 @@ command fails there too, Git stops with
 `bogus exit code 127 for good revision`: your command is broken, not your
 commits. Fix the command, run `git bisect reset`, and start again.
 
-Then it runs on its own and prints each step. Near the end you get the same
-`<hash> is the first bad commit` line as by hand, then the commit's details,
-and last `bisect found first bad commit` (older Git: `bisect run success`).
-You still end it with `git bisect reset`.
+With a working command, bisect runs on its own and prints each step. Near the
+end you get the same `<hash> is the first bad commit` line as by hand, then
+the commit's details, and last `bisect found first bad commit` (older Git:
+`bisect run success`). You still end it with `git bisect reset`.
 
 A few things to know:
 
@@ -393,8 +401,8 @@ test?
 To fix it:
 
 1. Make a branch from `main` for the fix: `git switch -c fix-tip main`.
-2. Change the code back, or better, change it so the old behaviour returns.
-   Run the tests until they pass.
+2. Bring the old behaviour back: put the old lines back or, better, keep the
+   new code and fix only what broke. Run the tests until they pass.
 3. Commit, and **name the bad commit in the message**:
    `git commit -am "Round tips to the penny again (broken in 3c1f0a9)"`.
    Whoever reads the history later sees what this fixes.
@@ -689,3 +697,24 @@ can't even load the code.
    git commit -m "git-bisect: skip the untestable commit"
    git push
    ```
+
+## What you built
+
+![High in the same tree most lanterns up the trunk are still misted, but among the few wiped clear a garden in bloom hangs directly below a withered one marked with a coral pennant, and at the top a short bough with its own blank signpost carries a new lantern in bloom beside a resting explorer, the way you found the first bad commit after testing only a few and fixed it on a branch from main.](images/what-you-built.webp)
+
+That column is the report-card toolkit's `main`. Ten commits could have been
+the one that broke `test_report.py`, and you looked into only four of them,
+like the few lanterns wiped clear; then `git bisect run` did the looking for
+you and stopped at the same place. The pair in the middle is that place: a
+garden in bloom, and right above it the first one that has withered. The
+coral pennant is the hash you saved in `bad_commit.txt` and named in your
+fix's message. Bisect changed nothing: the old lanterns hang as they were.
+Your fix is the new lantern on the `fix-grade` bough, growing from the top of
+`main`, where every test passes again.
+
+**Something to think about:** the test that caught this bug was already in
+the repository on the day the bug was committed. It failed on every commit
+after that, and nobody noticed, because nobody ran it. Bisect finds a bug
+after the fact. What would have had to happen for the team to hear about it
+the same day, and who, or what, should be running the tests? And which bugs
+would still slip past that, so that you'd reach for bisect anyway?
