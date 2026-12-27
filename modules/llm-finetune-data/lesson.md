@@ -111,8 +111,10 @@ small open model (in a spike, a quick experiment before building these
 modules, run on a Mac). Trained to reply with the lesson **and** a one-sentence
 answer, the model learned the shape of the answers, and made the facts
 up. Trained on the lesson alone, it went from 25 % right (with three
-examples in the prompt) to 48 %. A small model learns a format and a narrow
-skill from a few hundred examples. It doesn't learn facts that way.
+examples in the prompt) to 48 %. (*Fine-tune an open model* trains on the
+final dataset with the course's settings, so its numbers differ; the lesson
+is the same.) A small model learns a format and a narrow skill from a few
+hundred examples. It doesn't learn facts that way.
 
 ### When RAG is better
 
