@@ -6,7 +6,8 @@ projects do:
 
 - GitHub runs its tests every time you push, so a mistake can't sneak in
   unnoticed. That's **CI**, short for *continuous integration*.
-- You give each release a **version number** that tells users what changed.
+- You give each release a **version number** that tells users what kind of
+  change to expect.
 - You mark the exact commit of each release with a **tag**.
 - You write down what changed in a **changelog**.
 - And, optionally, GitHub builds the package and publishes a **release** by
@@ -118,6 +119,8 @@ never `"v0.2.0"`. The `v` belongs in a tag's name, as you'll see next.
 A **tag** is a name for one commit. A branch moves forward every time you
 commit; a tag stays on its commit forever. That's what a release needs: "0.2.0
 is *this* commit", today and in a year.
+
+![Low on a great glowing tree trunk, one glass lantern in a long column carries a small coral crystal, with ivy grown around it and a bird nesting beside it, while far above an explorer hangs a new lantern next to the blank brass signpost, the way a tag stays on its commit for good while the branch moves on with every new commit.](images/a-tag-stays-put.webp)
 
 You may have met tags in the capstone: `git tag v1.0` names the commit you're
 on, and `git tag` lists your tags.
@@ -308,6 +311,8 @@ A few words you'll need:
 - A **run** is one time it ran. Each push can start a new run.
 - A **runner** is the computer it runs on: a fresh, empty machine that
   GitHub lends you for that run, then throws away.
+
+![On the bare island tree that stands for GitHub, a bird folded from a fresh sheet of paper peers into the newest lantern to check its garden while a teal lamp glows on the dock, used sheets drift away and the explorer is already rowing home, the way every push starts a run on a fresh runner that tests your code, shows the result and is thrown away.](images/a-fresh-bird-for-every-push.webp)
 
 Workflow files are written in YAML, so that comes first.
 
@@ -866,6 +871,7 @@ Let GitHub build and publish every release for you, when you push its tag.
    mkdir -p .github/workflows
    code .github/workflows/reportcard-release.yml
    ```
+
 2. Your 0.2.0 tag is on a commit from before this workflow, so pushing it
    again wouldn't start it (see the end of *Releases built from a tag*).
    Release a new version, 0.3.0, the same way as before:
@@ -892,3 +898,25 @@ Let GitHub build and publish every release for you, when you push its tag.
    open **Releases**: `reportcard-v0.3.0` is there, with the wheel and the
    `.tar.gz` to download.
 6. Check. Then commit and push anything `git status` still lists.
+
+## What you built
+
+![High on your own tree the newest lantern wears a freshly set coral crystal, with the blank brass signpost still standing beside it, and far across the lake the island tree shows a matching coral light and a teal lamp on its dock, the way your release commit carries its tag, GitHub has the tag too, and your tests ran green there.](images/what-you-built.webp)
+
+The lantern at the top is your release commit, `reportcard: release 0.2.0`.
+Inside it, with the rest of the project, are the new version number and your
+changelog. The coral crystal on it is the annotated tag `reportcard-v0.2.0`,
+and the island tree across the water, which is GitHub, shows the same light
+because you sent the tag there too. The teal lamp on the island's dock is
+*reportcard tests*: when you push a change to the package, GitHub takes a
+fresh runner (the paper bird), runs your tests on it, shows the result and
+throws the runner away. For now the crystal and the `main` signpost share a
+lantern. Your next commit carries the signpost up, and the crystal stays
+where it is. If you did Task 4, a second crystal shines higher up, on the
+0.3.0 commit, and GitHub built and published that release by itself.
+
+**Something to think about:** an AI coding assistant renames `grade()` to
+`letter_grade()` everywhere in reportcard because it reads better, and
+updates the tests to match, so the lamp stays teal. Someone who installed
+0.2.0 last month still calls `grade()`. What should your next version number
+and changelog tell them, and what did the green ✓ never check?
