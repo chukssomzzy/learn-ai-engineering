@@ -72,6 +72,8 @@ A chat model is the same thing, trained on conversations. Your question,
 plus a little formatting that marks who said what, is the text; the reply is
 what it guesses comes next.
 
+![An old storyteller at the foot of a vast library tower continues a row of glowing tiles that a small explorer set on his desk, one tile at a time, while four candidate tiles hover by his hand, the likelier ones glowing brighter: a model reads your tokens and adds the next one, picked at random by probability, again and again.](images/one-tile-at-a-time.webp)
+
 Two words you'll meet all the time:
 
 - the **input** (or **prompt**) is everything you send: instructions,
@@ -81,9 +83,9 @@ Two words you'll meet all the time:
 ## Tokens
 
 A model doesn't read letters or words. It reads **tokens**: chunks of text
-from a fixed list it learned before training, its **vocabulary**. Common words
-are one token each. Rare words are split into pieces. Spaces, punctuation and
-line breaks are tokens or parts of tokens too.
+from a fixed list made before the model was trained, its **vocabulary**.
+Common words are one token each. Rare words are split into pieces. Spaces,
+punctuation and line breaks are tokens or parts of tokens too.
 
 The program that cuts text into tokens is the **tokenizer**. Each model comes
 with its own. The course ships one, from a small open model called
@@ -158,6 +160,8 @@ What happens when you go over:
   the request: `max_tokens` in most chat APIs (OpenAI's newer name for it is
   `max_completion_tokens`). The reply says why it stopped; module 28,
   *Structured output*, shows how to spot it.
+
+![The storyteller sees only what lies on his lamp-lit desk, a long row of glowing tiles with an empty stretch kept clear for his reply, while older tiles that don't fit hang over the far edge into the dark, where a small explorer holds them: the context window is the room on the desk, input and output together, and whatever isn't on it the model never sees.](images/the-desk-it-can-see.webp)
 
 A long chat fills the window turn after turn (see the next section). Keeping
 the history inside it is your program's job: see *Fitting a long chat into
@@ -751,10 +755,10 @@ in *Your first Python functions*:
   them that way.
 - Later functions call earlier ones: `call_cost` uses the prices,
   `conversation_cost` calls `call_cost`, and so on. Write each piece once.
-- `call_model()` and `main()` come written for you, and so do the two lines at the very bottom
-  of the file that call it. They call `main()` when you run the file
-  (`uv run python work/llm-basics/solution.py`), but not when the checks load
-  it, and not with `python -i` (`sys.flags.interactive` is true then), so
+- `call_model()` and `main()` come written for you, and so do the two lines
+  at the very bottom of the file. Those lines call `main()` when you run the
+  file (`uv run python work/llm-basics/solution.py`), but not when the checks
+  load it, and not with `python -i` (`sys.flags.interactive` is true then), so
   trying your functions never calls a model. Leave both as they are.
 
 ## Try your function
@@ -1257,3 +1261,23 @@ git add -A
 git commit -m "llm-basics: trim history"
 git push
 ```
+
+## What you built
+
+![A small explorer weighs tiles on a brass scale beside the storyteller's desk: the question and the visible reply make a small heap, but behind a half-drawn curtain under the desk lies a far bigger heap of tiles he used while thinking, and the scale tips toward them: count the tokens in and out, the hidden ones too, and you know what a call really costs.](images/what-you-built.webp)
+
+A cost estimator, built one function at a time. The glowing tiles are what
+`count` counts. `call_cost` prices the tiles that go to the desk and the
+tiles that come back, and `conversation_cost` adds up a chat in which the
+explorer brings the whole row back every turn: 18, then 54, then 84 tokens
+in. `softmax`, `keep_top_p` and `sample` are the fan of candidates and the
+pick. The curtain is what Task 5 looked behind: `usage` counts the reasoning
+tokens you never see, and on the recorded reasoning call they made the real
+cost 34 times your estimate. `compare` then put a real model's own count next
+to yours.
+
+**Something to think about:** your estimator tells you what a call cost once
+it's made. Say a thousand people each chat for twenty turns with a reasoning
+model, and you can't see how long it will think until it has. How would you
+set a budget before launch, and what should your program do when one
+conversation is about to break it?
