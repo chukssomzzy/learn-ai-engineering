@@ -50,6 +50,8 @@ The old `X` and `Y` aren't deleted straight away. Nothing points at them any
 more, but the reflog remembers them (you met it in the undo module), which is
 how you can undo a rebase. See [Undoing a botched rebase](#undoing-a-botched-rebase).
 
+![Three lanterns climb a glowing trunk while two dim but whole lanterns still hang on an old bough off the middle one, and an explorer on a ladder hangs bright copies of them above the top lantern, one by one in the same order, their same flowerbeds now beside the newest garden's roses, the way a rebase replays your commits as new commits on top of main and leaves the originals behind.](images/replayed-on-top.webp)
+
 You've rebased before without the name: `git pull --rebase` in the remotes
 module fetches your teammates' commits and then replays yours on top of them.
 
@@ -224,8 +226,8 @@ Ada's toastie line **and** your soup line. Read the lines, not the labels.
 `git rebase -i main` (`-i` for interactive) replays your commits onto `main`
 like before, but first it shows you the list of commits and lets you change
 what happens to each one: squash some together, rename them, reorder them, or
-drop them. Your branch can already be on top of `main`: then the commits stay
-where they are and only the changes you ask for happen.
+drop them. If your branch is already on top of `main`, the commits stay where
+they are and only the changes you ask for happen.
 
 ### Choosing an editor
 
@@ -316,8 +318,8 @@ pick 5d6e7f8 wip
 
 Now "fix typo" becomes part of "Add a tomato soup recipe", and the result is
 one commit with that message. Use `fixup` when the fix-up's message is
-worthless ("oops"); use `squash` when you want to merge the two messages into a
-new one (Git opens the editor with both).
+worthless ("oops"); use `squash` when you want to combine the two messages into
+a new one (Git opens the editor with both).
 
 In VS Code, **Alt+Up** / **Alt+Down** (Option on a Mac) moves the line the
 cursor is on. Or cut the line (Ctrl+X with nothing selected cuts the whole
@@ -795,3 +797,23 @@ so the commit is never lost.
    git commit -m "git-rebase: move the wifi commit"
    git push
    ```
+
+## What you built
+
+![On a calm evening the glowing trunk holds one straight column, main's lanterns and then four neat bright lanterns, the first with a pot of soup and a blank signpost beside the top one, while six dim but whole lanterns still hang on an old bough off to the side, the way your soup branch now sits as four tidy commits on top of main and your old Friday commits are left behind.](images/what-you-built.webp)
+
+Your `soup` branch is the top of that column: four commits in a straight line
+on top of `main`, which now has Ada's prices merged in. "fix typo" and "oops"
+are melded into the commits they repaired, "wip" and "menu" have names that
+say what they do, and the clash over the toastie's price was settled while
+your commits were replayed. The six dim lanterns are your Friday commits as
+you first made them: nothing points at them any more, but `git reflog soup`
+still knows the way. If you did Task 5, "Add the wifi details" hangs on its
+own `wifi` branch instead, and `soup` is down to three.
+
+**Something to think about:** an AI coding agent works on a branch for an
+afternoon and leaves thirty small commits, some called "try again" and
+"revert that". Before it goes up for review, would you squash them into one,
+tidy them into a few, or leave them exactly as they happened? What does a
+reviewer gain from the tidy version, and what would you lose if, a month
+later, you needed to find which step broke something?
