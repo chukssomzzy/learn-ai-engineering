@@ -6,6 +6,8 @@ spreadsheets, settings. In this module you'll learn to find files, read them,
 and write new ones, including the two formats programs use most to swap data,
 **CSV** and **JSON**.
 
+![A cut-away workshop at nightfall: upstairs, the brass machine falls quiet as the last lantern goes out and the glowing pebbles on its tray fade away, while below, a ledger it sent down a chute rests on a cellar shelf, its clasp latched shut, the way a program's variables vanish when it stops but a file it wrote and closed stays on the disk.](images/kept-in-the-cellar.webp)
+
 You'll build a **journal analyser**. It reads a Markdown journal like the one
 you kept in *Commits and history*, splits it into entries, and saves a summary:
 
@@ -134,6 +136,8 @@ in this module says to start Python in the course folder: run it from inside
 `work/`, and `Path("work/python-files/journal.md")` would look for
 `work/work/python-files/journal.md`, which doesn't exist. `cd` in the terminal
 changes the folder you're in.
+
+![Two explorers in a cut-away workshop follow trails of footprints with the same shape, down one staircase and through a door: the one who starts in the main hall reaches the glowing ledger in the cellar, while the one who starts a floor lower ends up in an empty room below, the way the same relative path finds a different file, or none, depending on the folder you start Python in.](images/same-path-different-start.webp)
 
 A function shouldn't care where it's run from. That's why the functions in your
 project take the path as a **parameter**: whoever calls the function says which
@@ -551,7 +555,7 @@ cp modules/python-files/starter/journal.md work/python-files/journal.md
 ```
 
 **Letters like é.** By default `json.dump` writes them as a code: `Café`
-becomes `"Café"` in the file. That's still correct JSON, and `json.load`
+becomes `"Caf\u00e9"` in the file. That's still correct JSON, and `json.load`
 turns it back into `Café`. To see the letter itself in the file, add
 `ensure_ascii=False`: `json.dump(data, f, indent=2, ensure_ascii=False)`.
 
@@ -564,9 +568,9 @@ with open(out_path, encoding="utf-8") as f:
 
 `str()` of a dictionary is **not** JSON: `str({"entries": 0, "longest": None})`
 gives `{'entries': 0, 'longest': None}`, with single quotes and `None`, which
-`json.load` can't read. Always let the `json`
-module write JSON. One more difference: JSON keys are always strings, so a
-dictionary like `{1: "a"}` comes back from JSON as `{'1': 'a'}`.
+`json.load` can't read. Always let the `json` module write JSON. One more
+difference: JSON keys are always strings, so a dictionary like `{1: "a"}`
+comes back from JSON as `{'1': 'a'}`.
 
 ## When a file isn't there
 
@@ -962,7 +966,7 @@ give the **same pairs, in the same order**, as `entries(path)`:
 ['Day 2', 'Day 3', 'Day 4']
 ```
 
-The second line shows the generator being used up: the loop only got the
+The last example shows the generator being used up: the loop only got the
 entries after the first, because `next(pairs)` had already taken one.
 
 1. Find `def iter_entries(path):`. Copy the steps of `entries` into it: the
@@ -981,3 +985,25 @@ entries after the first, because `next(pairs)` had already taken one.
    git commit -m "python-files: stream the entries"
    git push
    ```
+
+## What you built
+
+![In the cellar archive, a brass reading machine studies a journal marked by four ribbon bookmarks and sends out two new papers, a sealed summary card and a blank table, which an explorer files on a shelf while a machine from a neighbouring workshop reaches in to read them, the way your analyser splits the journal into entries and saves summary.json and entries.csv for any other program to open.](images/what-you-built.webp)
+
+A journal analyser, built one function at a time. `read_journal` takes the
+journal down from the shelf, `entries` splits it wherever a `## ` line starts
+a new entry, like the ribbons, and `summary` counts the words and finds the
+longest entry. Then `write_summary` and `write_csv` save what you found as
+two new files, `summary.json` and `entries.csv`, each in a `with` block that
+closes the file when the writing is done. When Python exits, everything in
+your variables is gone, but those two files stay on the disk: tomorrow's
+run, a spreadsheet, or a program someone else wrote can open them and read
+them back.
+
+**Something to think about:** `write_summary` opens `summary.json` with
+`"w"`, which empties it at once, and only then writes the new summary. If the
+power went out between those two moments, the next run would find an empty
+or half-written file, and `json.load` would fail on it. Programs that save
+their work all day, like a chat history or a model's training progress,
+can't afford that. How would you save a file so that whoever reads it only
+ever finds the old version or the complete new one, never half of each?
