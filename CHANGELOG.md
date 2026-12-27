@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.18.0...v0.19.0) (2026-12-27)
+
+
+### Features
+
+* **llm-capstone:** starter, fake model and reference solution (1/3) ([#163](https://github.com/chukssomzzy/learn-ai-engineering/issues/163)) ([0b0f6c8](https://github.com/chukssomzzy/learn-ai-engineering/commit/0b0f6c832cd30815a22c2698a6672dd99741caf4))
+* **llm-capstone:** task checks (2/3) ([#164](https://github.com/chukssomzzy/learn-ai-engineering/issues/164)) ([1b35a3a](https://github.com/chukssomzzy/learn-ai-engineering/commit/1b35a3a880c9b9969209acea01ab94217de66013))
+
 ## [0.18.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.17.2...v0.18.0) (2026-12-23)
 
 
