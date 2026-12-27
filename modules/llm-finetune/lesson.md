@@ -1,6 +1,6 @@
 # Fine-tune an open model
 
-In *Fine-tune vs RAG, and the data* you built a training set for the
+In *Fine-tuning vs RAG, and the data* you built a training set for the
 **lesson finder**: a beginner's question goes in, and out comes the lesson of
 the course that answers it, as JSON. In this module you train models on it,
 for real:
@@ -77,12 +77,15 @@ matrices beside some of its layers. Only those train, so the gradients and the
 optimiser's numbers are tiny. The result is an **adapter**: a few megabytes
 that you add to the unchanged model.
 
+![At the table in their hut a tiny explorer paints a coral lantern path on a thin clear leaf laid over one page of the great blue book, whose own painted hills stay dry and untouched, with no path where the leaf ends, while the big paint chest stands shut and the corners of two more leaves peek from between later pages: LoRA leaves the whole model as it was and trains only a few thin additions laid beside its layers.](images/a-leaf-over-the-page.webp)
+
 **QLoRA** is LoRA on a model whose frozen weights are stored in 4 bits instead
 of 16 or 32. The model takes a quarter of the memory or less, so a model with
 billions of parameters fits on a free GPU.
 
-The course's CPU spike measured the difference on SmolLM2-135M, batch 4 of
-128 tokens, on a free 2-core Codespace:
+The course's CPU spike (a quick experiment, run before this module was
+built) measured the difference on SmolLM2-135M, batch 4 of 128 tokens, on a
+free 2-core Codespace:
 
 | | Memory at its peak | Time per step |
 |---|---|---|
@@ -102,9 +105,9 @@ at all.
 
 A **classifier** reads the whole question and gives back one score per lesson
 (eight numbers called **logits**); the highest score wins. You'll build one
-from MiniLM (`sentence-transformers/all-MiniLM-L6-v2`), the 22-million-
-parameter model behind your second embedder in *Retrieval tuning*. MiniLM
-turns text into vectors, one per token; transformers can put a
+from MiniLM (`sentence-transformers/all-MiniLM-L6-v2`), the
+22-million-parameter model behind your second embedder in *Retrieval tuning*.
+MiniLM turns text into vectors, one per token; transformers can put a
 **classification head** on top: one small new layer that turns the vector of
 the first token (`[CLS]`, which training teaches to stand for the whole
 question) into eight logits. Your embedder averaged the vectors instead; the
@@ -197,7 +200,7 @@ file is 3.7 MB, against 540 MB for the whole model.
 A language model trains on **next-token prediction**: at each position, it
 predicts the next token, and the loss measures how much probability it gave
 the right one. Each training example here is the prompt followed by the
-completion, in the training format from *Fine-tune vs RAG, and the data*:
+completion, in the training format from *Fine-tuning vs RAG, and the data*:
 
 ```
 Question: How do I undo my last commit?
@@ -551,6 +554,8 @@ matters about it here: **a T4 has no bfloat16**. Train in **float16**
 (`fp16=True`, and `bnb_4bit_compute_dtype=torch.float16`); asking for bfloat16
 fails or crawls.
 
+![At first light a flat-topped cloud with a small workshop on it, an enormous blue book still open on its bench, lifts off the hillside and drifts away, its mooring rope hanging loose from the post and its ladder swinging clear of the grass, while the tiny explorer stands safely below hugging one logbook: a free GPU notebook is a lent machine, and when its session ends everything left on it goes with it, so you bring your results down first.](images/a-borrowed-cloud.webp)
+
 A notebook's machine is temporary. When the session ends (you close the tab
 for too long, it runs out of time, or it drops), **every file on it is gone**:
 the model, the results, `gpu_run.json`. So:
@@ -572,8 +577,8 @@ practical. It's LoRA, with three tricks for the frozen model:
   weights usually are (they cluster around zero, in a bell curve), so 4 bits
   lose less than you'd think. The weights are stored in blocks of 64, each
   with its own scale.
-- **Double quantisation**: those scales are stored in 8 bits too, saving
-  about another 0.4 bits per weight.
+- **Double quantisation**: those scales are quantised as well, to 8 bits
+  each, saving about another 0.4 bits per weight.
 - **A compute dtype**: for each multiplication, the 4-bit weights are turned
   back into 16-bit numbers (`float16` on a T4), used, and dropped.
 
@@ -761,7 +766,7 @@ the `File` lines above it say **where**. These are the ones you'll meet:
 | Last line | What it usually means |
 |---|---|
 | `NotImplementedError` | You called a function that isn't written yet (maybe one from an earlier task: `evaluate.py` uses `lora.py`'s). |
-| `ModuleNotFoundError: No module named 'lora'` | You ran `evaluate.py` from another folder copy, or renamed `lora.py`. Keep the five files together in `work/llm-finetune/`. |
+| `ModuleNotFoundError: No module named 'lora'` | You ran a copy of `evaluate.py` from another folder, or renamed `lora.py`. Keep the five files together in `work/llm-finetune/`. |
 | `OSError: We couldn't connect to 'https://huggingface.co' ...` | The model isn't downloaded and there's no network. Run `uv run course models` once while you're online. |
 | `ValueError: Expected input batch_size (...) to match target batch_size (...)` | Your labels aren't the same length as your input ids. In `build_example()`, cut and pad all three lists to `max_length`. |
 | `RuntimeError: ... must have the same length` or `ValueError: expected sequence of length 128 at dim 1 (got 35)` | One of your examples isn't padded: every list `build_example()` gives back holds exactly `max_length` numbers. |
@@ -793,7 +798,7 @@ Each script's `main()` is ready-made: it runs your functions and writes the
 results files. Everything trains on `data/finetune-questions.jsonl`, the
 course's 348 train questions, and is scored on its 87 held-out ones, so your
 numbers compare with the lesson's and with everyone else's. (To train on the
-`train.jsonl` you built in *Fine-tune vs RAG, and the data* instead, change
+`train.jsonl` you built in *Fine-tuning vs RAG, and the data* instead, change
 `load_questions()`; keep scoring on the course's held-out questions, which
 your data never touched.)
 
@@ -1248,3 +1253,30 @@ Try `LEARNING_RATE = 5e-5` and run it again: the loss falls further, and the
 held-out score falls with it. Put it back to `1e-5` before you commit. (This
 is an experiment to see DPO overshoot, not a way to pick the learning rate:
 for that, compare on a validation split, never on the held-out questions.)
+
+## What you built
+
+![Inside the hut at dawn the tiny explorer lifts the finished clear leaf, its coral path and little lanterns glowing, off the page of the great blue book, where the hills beneath are as bare as ever, and compares the two, while the opened chest of teal tiles, a small pointer board ringed with eight stones and a logbook lie on the table and the borrowed cloud drifts away in the window: a small trained addition on an unchanged model, measured with it and without it on questions kept aside.](images/what-you-built.webp)
+
+The lesson finder, tuned four ways and measured every time. The great blue
+book is SmolLM2-135M as `load_base` loads it, and the clear leaf is your
+adapter: `add_lora` laid it over the page, `build_example` decided which
+tokens each example is marked on, and `train_lora` painted for 300 steps
+while the book's own paint stayed dry. The chest of teal tiles is the 87
+held-out questions, opened only when the painting was done. Lifting the leaf
+is `evaluate`: the same book, asked the same way, with the leaf and without
+it, and `few_shot_prefix` gave the bare book its three worked examples first.
+The pointer board is your classifier from Task 1: it can only ever point at
+one of its eight stones. `merge` and `compare` are Task 4: the path painted
+into a copy of the book, and checked against the leaf. The cloud in the
+window is the free GPU, which carried a book twelve times bigger; what came
+down the ladder with you is the logbook, `gpu_run.json`, and the notebook
+with its outputs. And if you did Task 6, `dpo_loss` nudged the leaf once
+more, from pairs of a better and a worse answer.
+
+**Something to think about:** next month the course adds a ninth lesson, and
+learners will ask about it from the first day, long before anyone has
+collected forty questions on it. What will each of your finders do with those
+questions, the pointer board and the book with its leaf? And for a list of
+lessons that keeps growing, what would you rather look after: a new leaf
+every month, or something that needs no training at all?
