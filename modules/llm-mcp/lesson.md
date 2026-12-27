@@ -75,6 +75,8 @@ shows the model the tools, and when the model asks for one, the host's client
 asks the server to run it. It's the loop from *Tool calling*, with the tools
 living in another program.
 
+![On a dusk lane of shuttered workshops that all have the same round brass hatch, one has woken where a small explorer hung their lantern on its hook, and its keeper lays one ribbon for each tool on its wall into the explorer's empty dish, while the old storyteller sits far off in the tower and never comes: a host starts an MCP server, asks what it offers and calls it, the same way for any server, and the model never talks to it.](images/the-lane-of-round-hatches.webp)
+
 A server can offer three kinds of thing, and the spec says who decides when
 each is used:
 
@@ -298,7 +300,7 @@ You never write a JSON schema. The SDK reads the function:
 - its **name** becomes the tool's name;
 - its **docstring**, the line in triple quotes, becomes the tool's
   description: what the model reads to decide when to use it;
-- each argument's **type hint** becomes its type in the schema. 
+- each argument's **type hint** becomes its type in the schema.
   `Annotated[str, Field(description=...)]` is a type hint with a note attached:
   the type is `str`, and `Field` (from Pydantic, as in *Structured output*)
   gives the argument its own description. A plain `lesson: str` would work
@@ -309,12 +311,12 @@ An unknown slug gives back an error message, as text, not an exception. As in
 *Tool calling*, a failure goes back to the model as a result, so it can try
 again with a slug from the list.
 
-The SDK calls `search_lessons`'s return type, `-> list[dict]`, its output.
-A tool's result travels in two forms. **`content`** is a list of blocks for
-the model to read: text, or images. **`structured_content`** is the same
-result as JSON data, for code: a list arrives wrapped, as
-`{"result": [...]}`, and so does a string. The SDK makes both from what the
-function returns.
+The SDK reads the return type too: `search_lessons`'s `-> list[dict]`
+describes its output. A tool's result travels in two forms. **`content`** is
+a list of blocks for the model to read: text, or images.
+**`structured_content`** is the same result as JSON data, for code: a list
+arrives wrapped, as `{"result": [...]}`, and so does a string. The SDK makes
+both from what the function returns.
 
 To try a server, you don't need a client program: the SDK's `Client` can
 talk to a server object inside your own Python, without starting a process.
@@ -457,7 +459,7 @@ the result into the text of a tool message:
 Why not just join the text blocks every time? For `search_lessons`, that
 gives three separate JSON objects one after the other, which isn't one JSON
 value: the model can still read it, but nothing else can. `json.dumps` of the
-list is the same result every agent module sends.
+list is one JSON value, and it's the form every agent module sends.
 
 The agent loop doesn't change at all: `run_agent` gets the converted tools,
 and calls your `call_tool(session, name, arguments)` for each tool call. The
@@ -1198,3 +1200,31 @@ Done: your note reflog is saved.
    isn't checked. If you'd rather not commit them, delete the folder before
    you add (`rm -r work/llm-mcp/notes`), or add only your two files:
    `git add work/llm-mcp/server.py work/llm-mcp/agent.py`.
+
+## What you built
+
+![The barn owl leans from the round hatch of its own small lodge, lit by the explorer's lantern on the hook, and sets a glowing open book in the explorer's dish beside the teal tile the storyteller asked with, a scroll and a tray of tiles with one empty place waiting on the sill, while another traveller comes up the lane with a lantern and the same kind of dish: your course search is an MCP server now, and your agent, or any other host, can start it, see what it offers and call it.](images/what-you-built.webp)
+
+A course search that lives in a program of its own, and an agent that
+reaches it over MCP. The lodge is `server.py`, and the owl is the search
+inside it, which your agent never imports. The lantern on the hook is `run`:
+it starts the server over stdio, and the lodge is awake only while the
+lantern hangs there. The two ribbons are `search_lessons` and `read_lesson`,
+which `list_openai_tools` turns into tool definitions you never wrote by
+hand. The teal tile in the dish is the model asking for a search, and the
+glowing pages are the chunks `call_tool` brings back for it. The scroll is
+`lessons://list`, which `answer_all` reads once and puts in the system
+prompt, and the tray with one empty place is `study_plan`, waiting for a
+topic. In Task 4 a real model did the asking, and `live_run.json` is the
+record. If you did Task 5, a coral ribbon hangs there too, for `save_note`,
+and your client asks you before the server runs it. The traveller on the
+lane is any other host, Claude Desktop or your editor: it could hang its own
+lantern on that hook and start the same `server.py` again, unchanged.
+
+**Something to think about:** your agent sends every tool's definition to
+the model with every request: you saw them counted in `usage`. Two tools
+cost little. A host with twenty servers might have two hundred. Should it
+send them all every time, or pick a few for each question? If it picks, who
+or what does the picking: the app, the user, another model call? And what
+happens to the answer when the one tool the question needed wasn't among
+them?
