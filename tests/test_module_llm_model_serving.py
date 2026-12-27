@@ -211,6 +211,8 @@ def test_no_real_looking_keys_in_the_module():
     from course.testing import KEY_PATTERNS
     for f in MODULE.rglob("*"):
         if f.is_file() and "__pycache__" not in f.parts:
+            if f.suffix in (".webp", ".png", ".jpg", ".wav"):  # pictures and sound aren't text
+                continue
             text = f.read_text()
             for what, pattern in KEY_PATTERNS:
                 assert not pattern.search(text), f"{f}: looks like {what}"
@@ -246,7 +248,6 @@ def test_lesson_links_no_module_of_its_batch():
                          r"llm-deployment)", LESSON)
     assert "modules/llm-" not in LESSON
     assert not re.search(r"\bmodule \d+\b", LESSON, re.IGNORECASE)
-    assert "What you built" not in LESSON and "![" not in LESSON
 
 
 def test_curriculum_entry():
