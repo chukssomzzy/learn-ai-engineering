@@ -48,6 +48,8 @@ The rules for those requests and responses are called **HTTP**. Your web
 browser speaks HTTP every time it opens a page. The difference with an API is
 that the answer is data for a program, not a page for a person.
 
+![At dusk the workshop's water-gate stands open on a wide canal, and the small clockwork boat an explorer in a green cloak sent to the weather keeper's island has come back to the jetty, leaving a loop of light on the water, with a teal lantern on its mast and a glass jar holding a little cloud in its hold, while far off the keeper holds up the note it carried: your program, the client, sends a request to a server and gets back a response that says how it went and carries the answer.](images/the-boat-comes-back.webp)
+
 ## Start the fake weather API
 
 Your module folder has a file called `fake_api.py`: a small weather API that
@@ -492,8 +494,8 @@ for the `500`, the body isn't JSON at all, so `response.json()` itself crashes
 with a `JSONDecodeError`. Check the status **before** you read the body.
 
 The easiest way is `response.raise_for_status()`. It does nothing for a `2xx`
-status, and raises `httpx.HTTPStatusError` for any other one (a `4xx`, a `5xx`, or a
-`3xx` redirect):
+status, and raises `httpx.HTTPStatusError` for any other one (a `4xx`, a
+`5xx`, or a `3xx` redirect):
 
 ```python
 >>> response.raise_for_status()
@@ -582,6 +584,8 @@ After 1 second without an answer, httpx gave up and raised
 `httpx.ConnectTimeout`, when even connecting takes too long), so catch
 `httpx.TimeoutException` to catch them all.
 
+![The last sand runs out of a timer on the jetty post while the little boat is still far off in the mist, and the explorer in a green cloak, done waiting, walks back into the lit workshop with a coral tag in one hand: a timeout is how long you choose to wait for an answer, and when it runs out your program stops waiting and says so, even if the answer is still on its way.](images/the-sand-runs-out.webp)
+
 If you don't pass a timeout, httpx waits **5 seconds** and then raises the
 same error. (`requests` waits forever.) 5 seconds may be too long for your
 program, or too short for a slow API, so choose: **every request gets a
@@ -665,8 +669,8 @@ the errors you expect*). A typo in your code, a `None` where a client should
 be, `response.jsno()` with a typo: those are **bugs**, and `except Exception:`
 would turn them into a `WeatherError` that blames the API. (A wrong key isn't
 a bug: it comes back as a `401`, which `httpx.HTTPStatusError` already
-handles.) Catch the httpx errors you know
-what to do with, and let everything else crash, loudly.
+handles.) Catch the httpx errors you know what to do with, and let everything
+else crash, loudly.
 
 ## One client for many requests
 
@@ -814,9 +818,8 @@ but they don't mix (see *Messages, data and logs* in *Modules, packages and
 uv*). The `>` sign sends stdout to a file instead of the screen. Run
 `uv run python work/python-http/log_demo.py > work/python-http/temps.txt`: the
 warning still shows in the terminal, and `temps.txt` holds only the result.
-(If nobody calls
-`basicConfig`, Python still shows warnings and errors on stderr, but as bare
-text, with no level in front.)
+(If nobody calls `basicConfig`, Python still shows warnings and errors on
+stderr, but as bare text, with no level in front.)
 
 httpx logs through the same module. With the level at INFO, you also get a
 line for every request it sends, like
@@ -1317,3 +1320,30 @@ WARNING:__main__:couldn't get the weather for Atlantis: unknown city 'Atlantis'
    git commit -m "python-http: log failed cities"
    git push
    ```
+
+## What you built
+
+![The same jetty, now well used: one boat has left many loops of light between the workshop and the weather island, a brass token hanging on its mast goes along on every trip, and the explorer in a green cloak loads a parcel for the next one beside a sand-timer, while a shelf by the door holds two jars of weather, a cloud and falling snow, two coral tags hang for the trips that brought none back, and another explorer in teal carries a jar inside without going near the water, the way your weather client fetches many cities through one client, notes the ones that fail, sends a report with its key and hands back plain weather.](images/what-you-built.webp)
+
+A weather client, built one function at a time. Every trip of the boat is
+one request. `get_weather` asks for one city, looks at the status before it
+opens the body, and gives back a `Weather`, like a jar on the shelf. When the
+API says no, breaks, takes too long or isn't there at all, it raises a
+`WeatherError` that talks about weather, not HTTP, and keeps httpx's own
+error underneath. `get_many` sends one client on every trip, like the one
+boat, and a city that fails gets its tag in `failed` while the others are
+still asked for. `report_client` ties the key to the client itself, like the
+token on the mast, so `post_report` can send a report without ever handling
+the key. The sand-timer is the timeout every request gets. And whoever calls
+your functions is the explorer at the door: they get weather, or an error
+they can read, and never go near the water. If you did Task 6, a city
+already on the shelf isn't fetched again, and if you did Task 7, every tag
+is logged as it's hung up.
+
+**Something to think about:** when `get_weather` times out, asking again
+costs nothing: the weather is the same either way. Now the request inside
+`post_report` times out. You stopped waiting, but the boat was still out
+there: the report may have arrived, or not, and nothing tells you which.
+Send it again and the API may hold it twice; don't, and it may hold nothing.
+If that request were a payment, or a model call you pay for, what would you
+do?
