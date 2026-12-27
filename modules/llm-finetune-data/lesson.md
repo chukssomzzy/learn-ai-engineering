@@ -169,14 +169,14 @@ learn from. 87 are `"held_out"`: the **test set**. *Fine-tune an open model*
 scores every model on those 87, and they must never be trained on, or the
 scores mean nothing (see *Leakage*).
 
+(The `>>>` examples in this reading show the finished functions at Python's
+prompt. You'll open that prompt with your own `prepare.py` loaded, and try
+each one, as you write it: see *Try your function*.)
+
 Your project doesn't start from this tidy file. It starts from `raw.jsonl`,
 in your module folder: 593 rows built from the 348 train questions with the
 problems real data has. Data collected from a forum, a support inbox or a
 chat log looks like this:
-
-(The `>>>` examples in this reading show the finished functions at Python's
-prompt. You'll open that prompt with your own `prepare.py` loaded, and try
-each one, as you write it: see *Try your function*.)
 
 ```python
 >>> raw = load_jsonl(RAW)
@@ -191,6 +191,8 @@ duplicate counts twice, so the model leans towards it. A wrong label teaches
 the wrong answer. A question with HTML in it teaches the model that questions
 have HTML in them. A test question in the training data teaches the model
 the test.
+
+![At dusk outside the hut a great sack of two-tile pieces, each a teal question joined to an amber answer, lies tipped out on a cloth, many of them muddy, cracked, cobwebbed or stuck together in stacks of copies; the explorer holds one clean piece up to a lantern and keeps only a few neat rows in a small box, while the big blue book waits closed inside the door: the book will learn whatever goes in the box, so most of the work is choosing what does.](images/few-clean-from-many.webp)
 
 So for fine-tuning, a few hundred clean examples beat thousands of messy
 ones. The work in this module is the work that makes those few hundred
@@ -316,6 +318,8 @@ When you score it on the test set, it gets those right from memory, and the
 score is higher than what it will really do on new questions. The model looks
 better than it is, and you only find out once real users ask it things.
 
+![Inside the hut a locked chest sits apart in a niche in the wall, and beside the open box of practice pieces set down in front of it one piece flares coral while the same coral light shines from the chest's keyhole and the seam of its lid; the explorer lifts that piece out and the chest stays shut: a test question had a twin hiding in the training data, and it was caught before the book could learn from it.](images/a-twin-in-the-chest.webp)
+
 `raw.jsonl` has 40 held-out questions in it, some exactly, some with other
 capitals or punctuation. Copies like that happen all the time: the same
 question gets collected twice, from two places, and one copy ends up in each
@@ -339,8 +343,8 @@ ValueError: leakage: 1 question(s) are in both sets, like 'what are the THREE pl
 A check that only printed a warning would scroll past. One that raises can't
 be missed: nothing is saved until the leak is fixed. (Near-duplicates of test
 questions leak too. Papers on large models often search for them with
-word-overlap measures before they report a score. Your check catches exact and normalised
-copies.)
+word-overlap measures before they report a score. Your check catches exact
+and normalised copies.)
 
 ## Splits: train, validation and held-out
 
@@ -1104,8 +1108,8 @@ often do: `parse_questions` removes it.
 Look at what you kept, `[row["question"] for row in generated]`. The first,
 "Is a branch just a pointer to a commit, or a copy of the whole project?",
 asks nearly what a question you already have asks ("Does making a new branch
-copy all my files?"), in other words. Your filters can't see that: it's a near-duplicate
-(see *Duplicates: exact, normalised and near*).
+copy all my files?"), in other words. Your filters can't see that: it's a
+near-duplicate (see *Duplicates: exact, normalised and near*).
 
 Commit and push (`git status` shouldn't list `.env`: Git ignores it):
 
@@ -1404,3 +1408,30 @@ git commit -m "llm-finetune-data: a data card"
 uv run course check llm-finetune-data
 git push
 ```
+
+## What you built
+
+![Inside the hut the work is done: a box stands full of neat rows of two-tile pieces, all turned the same way, with a small tray of a few more beside it, and the explorer ties a blank label to the box; the locked chest sits dark in its niche in the wall, the heap of spoiled pieces lies outside on the grass with the library tower far across the valley beyond it, and the big blue book is still closed on the table: a clean training set, a small validation set, a test set nobody touched, and a record of what was thrown away.](images/what-you-built.webp)
+
+The lesson finder's training set, and the record of how it was made. The heap
+left out on the grass is the 245 rows `clean` dropped from `raw.jsonl`, each
+for one reason, counted. The box is `train.jsonl`, 331 pieces all turned the
+same way: `to_example` gave every row the same prompt and the same shape of
+completion, and `save_jsonl` set them down one to a line. The small tray is
+`validation.jsonl`, the 32 that `split` put aside with its seed. The chest in
+the wall is the course's 87 held-out questions. It was never opened:
+`check_leakage` only compared against it, and it's dark because nothing in the
+box or on the tray has a twin inside. Fifteen of the pieces are ones a model
+wrote and `filter_generated` let through. By looking, you can't tell them from
+the others, and that's what the label is for: if you did Task 7, it's your
+`DATA_CARD.md`. The tower across the valley still holds the facts. A box this
+size teaches the book one knack, and in `decisions` you asked of three plans
+whether they needed a box at all, the tower, or only better words. The book is
+still closed: *Fine-tune an open model* opens it.
+
+**Something to think about:** `check_leakage` only catches a twin: the same
+question, give or take capitals and punctuation. A piece in your box that asks
+what a piece in the chest asks, in other words, sets nothing off, and you've
+already met a pair like that inside your own training data, in Task 4. When a
+model is scored on those 87 questions, how much of its score could be memory of
+a near-twin, and what would you do to find out before you trusted the number?
