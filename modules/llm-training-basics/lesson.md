@@ -75,6 +75,8 @@ correction:
 That's all of it, for your 43,000 weights and for an LLM's billions. The rest
 of this lesson is each step in turn, with code.
 
+![At the table in their hut, a tiny explorer in a green cloak holds a question scroll with a golden leaf tied to it up to a little potted tree and works round its copper-wired twigs with small pliers, bending each a hair, while the tree holds out a few glowing leaves of different shapes, its guesses, and the brightest of them is not yet the scroll's leaf: training shows the model a question whose answer is known, sees how far off its guess is, nudges every weight a little, and does it again.](images/a-twig-at-a-time.webp)
+
 ## Tensors
 
 PyTorch keeps numbers in **tensors**: grids of numbers, all of one type. A
@@ -502,6 +504,8 @@ each one, and gets worse on questions it hasn't seen. A model with many
 weights and few examples overfits easily: your lesson finder has 43,080
 weights for 279 questions.
 
+![The little wired tree holds out the same blazing star-shaped leaf over two scrolls of teal paper: one lies on the heap it has practised on and has a star-shaped leaf tied to it, the other is new and has a fan-shaped leaf, and the explorer holds a fan-shaped leaf like it up beside the tree's leaf to see that they differ: a model that has learned its training questions by heart, down to what happened to be special about each, is perfect on those and just as sure of itself on a new one it gets wrong.](images/the-same-bright-leaf.webp)
+
 ### Seeing it overfit
 
 Make it worse on purpose: a hidden layer of 256 (172,296 weights) and 100
@@ -544,9 +548,9 @@ Saved the loss for every epoch to work/llm-training-basics/loss_log.json
 
 By epoch 15, it gets every training question right (train acc 1.00), and the
 training loss keeps falling towards 0. The validation loss is lowest at epoch
-21, 1.04, then climbs for 80 epochs, to 1.18. That's overfitting: past epoch
-21, every epoch makes the model *more sure* of its answers, including its wrong
-ones, and the loss punishes confident mistakes.
+21, 1.04, then climbs for the other 79 epochs, to 1.18. That's overfitting:
+past epoch 21, every epoch makes the model *more sure* of its answers,
+including its wrong ones, and the loss punishes confident mistakes.
 
 Notice that validation **accuracy** barely moves (0.65, then 0.67): the
 model's top guesses stay about the same, only their confidence grows. Loss sees
@@ -904,9 +908,8 @@ about two decimal places; another computer can differ by a few hundredths, or
 stop early an epoch or two apart (see *Seeds and reproducibility*). Timings
 depend on the computer, and on what else it's doing: the runs printed here
 took 4 to 9 seconds of training while other programs kept that Mac busy, and
-a free 2-core Codespace is about 3 times slower than a Mac, the course's test
-runs found.
-Anything under a minute is fine.
+the course's test runs found a free 2-core Codespace about 3 times slower than
+a Mac. Anything under a minute is fine.
 
 ### Task 1: Tensors
 
@@ -1177,11 +1180,11 @@ It stops at epoch 57, 5 epochs after the best, and keeps epoch 52's weights.
 
 - **Held-out is lower than validation**: 0.57 against 0.70. Part of it is
   luck: on 69 and 87 questions, a few questions either way is several
-  hundredths: the standard error of 0.57 on 87 questions is
-  √(0.57 × 0.43 / 87) ≈ 0.05 (see *Evals 1: test sets and metrics*). Part
-  of it is that you chose the settings, and when to stop, by the validation
-  set, so they fit it a little. The held-out number played no
-  part in any choice, so it's the honest one. That's why it's scored once.
+  hundredths. The standard error of 0.57 on 87 questions is
+  √(0.57 × 0.43 / 87) ≈ 0.05 (see *Evals 1: test sets and metrics*). Part of
+  it is that you chose the settings, and when to stop, by the validation set,
+  so they fit it a little. The held-out number played no part in any choice,
+  so it's the honest one. That's why it's scored once.
 - **For scale**: guessing gets 0.12. In the course's test runs, a classifier on
   top of a small embedding model (MiniLM) reached 74% on held-out questions,
   because embeddings know that "undo" and "revert" are related, and a bag of
@@ -1465,3 +1468,33 @@ git commit -m "llm-training-basics: save and reload a checkpoint"
 uv run course check llm-training-basics
 git push
 ```
+
+## What you built
+
+![Later in the hut the little tree stands neat and well shaped on the table and bends a twig toward the explorer, holding out one softly glowing fan-shaped leaf; the explorer holds up beside it a scroll from a basket sent over from the library tower, with a star-shaped leaf tied on by a blue cord. Further along the table a bundle of scrolls lies with its cord untied, and a cutting of the tree stands in a jar on the windowsill, with the tower far off in the window: a model you trained yourself, scored once on questions it had never seen, and set beside a bigger model's labels.](images/what-you-built.webp)
+
+A lesson finder trained from random weights, on your own computer. The little
+tree is `LessonFinder`: each twig is one of its weights, about 43,000 with the
+starter's settings, and they started out pointing every which way. The scrolls
+are the questions and the leaf tied to each is its label, as in *Evals 1: test
+sets and metrics*; here the kind of leaf says which of the eight lessons.
+`build_vocab`, `bag_of_words` and `encode_labels` turned scrolls and leaves
+into tensors, and `train_epoch` is the pliers from the first picture: a batch
+of scrolls, a small bend to every twig, and on to the next batch.
+`stratified_split` kept 69 scrolls out of the practising, and `evaluate` on
+those is how you saw the tree begin to learn its practice scrolls by heart,
+and how early stopping in `fit` knew when to put the pliers down. The bundle
+with its cord untied is the 87 held-out questions, opened once by `--final`.
+The basket from the tower is Task 5: 20 new scrolls whose leaves a real model
+tied on with blue cord, through `label_with_model`. The two leaves side by
+side, the tree's glowing one and the tower's, are `agreement`. And if you did
+Task 6, the cutting in the jar is your checkpoint: `load_checkpoint` grows
+the same tree from it.
+
+**Something to think about:** your tree can only ever hold out one of its
+eight kinds of leaf. Next year the course adds a ninth lesson, and learners
+start asking about it, in words your vocabulary has never seen. Every one of
+those questions will still get one of the eight leaves, and some of them a
+bright one. Nothing in `train.py` will tell you. How would you find out, when
+nobody is labelling the new questions, and what would you change so the
+lesson finder could say "none of mine"?
