@@ -36,6 +36,8 @@ Tests also tell you **what the code should do**. When you come back to a
 function in a month (or someone else does, or an AI assistant changes it), the
 tests say which answers are right and shout when one stops being right.
 
+![In a lantern-lit workshop an explorer watches a brass balance tip: on one pan sits a neatly wrapped parcel that looks perfect, on the other the plain weights she chose herself beforehand, and the lamp on top glows coral because the two do not match, the way a test compares what your code gives back with the answer you worked out and complains when they differ.](images/the-balance-tips.webp)
+
 ## assert
 
 A test is built from `assert`: the word `assert` followed by something that
@@ -140,7 +142,8 @@ work/python-testing/test_grades.py ...                                   [100%]
 - `collected 3 items`: pytest found 3 tests.
 - Each **dot** after the file name is a test that **passed**. A failed test is
   an **`F`**, and an error while loading the file is an **`E`**.
-- The last line adds them up: `3 passed`. Green is good, red means look up.
+- The last line adds them up: `3 passed`. Green is good. Red means a test
+  failed: scroll up to read which one.
 
 To run a single file, name it: `uv run pytest work/python-testing/test_grades.py`.
 Add `-v` ("verbose") to see each test's name with `PASSED` or `FAILED`.
@@ -260,10 +263,10 @@ def double(x):
 runs, it's green, and it proves nothing. `assert double(5) == 10` catches the
 bug: `5 + 2` is 7.
 
-So pick values that only the right code gives the right answer for. Avoid
-special numbers like 0, 1 and 2 for normal cases (they're good for edge cases,
-below), and use more than one item in a list, with different values, so you'd
-notice an item being skipped or counted twice.
+So pick values where wrong code would give a different answer. Avoid special
+numbers like 0, 1 and 2 for normal cases (they're good for edge cases, below),
+and use more than one item in a list, with different values, so you'd notice
+an item being skipped or counted twice.
 
 ## Edge cases
 
@@ -278,6 +281,8 @@ loop runs zero times or a `>` should have been `>=`. For each function, test:
   90, and only a test at exactly 90 notices.
 - **Ties**: when values are equal, like two students with the same score in a
   sorted list. Does the order still come out the way the spec says?
+
+![An explorer kneels on a broad wooden staircase and sets a pebble exactly on the front edge of one step, where her lantern finds a small coral beetle hiding in a crack, while the pebbles left in the middle of every step found nothing: bugs hide at the edges, the exact values where the answer changes, so that is where a test has to look.](images/bugs-hide-at-the-edges.webp)
 
 The spec tells you what *should* happen at the edges. If it doesn't say, that's
 a question to ask before you write the code.
@@ -663,3 +668,25 @@ parametrize*) with **at least 3** `(price, expected)` pairs.
    git commit -m "python-testing: test many prices at once"
    git push
    ```
+
+## What you built
+
+![A long workshop bench holds a row of small brass balances weighing different things made in the workshop, a parcel, a bottle, a coil of wire, a wooden box, every beam level and every lamp a calm teal, while an explorer sets a glass dome over one caught coral beetle and another brings the next parcel to be weighed, the way your tests each check one behaviour of the shop, caught its one real bug, and stay to check every change after it.](images/what-you-built.webp)
+
+The tests for a small shop, one behaviour each. Every test in `test_shop.py`
+is one balance on the bench: on one side what `shop.py` gives back, on the
+other the answer you worked out by hand from the spec. Between them they weigh
+`price_with_tax`, `apply_discount`, `cart_total` and `shipping`, at ordinary
+values and at their edges, and check that a bad discount is refused. They
+tipped on every copy of `shop.py` the course planted a bug in, and one of your
+shipping tests tipped on the `shop.py` you were given: that was the real bug,
+the beetle under the glass. You fixed the code, not the test. The balances
+stay on the bench, so the next change to `shop.py`, yours, a teammate's or an
+AI assistant's, gets weighed again with one command.
+
+**Something to think about:** every expected value in your tests is one exact
+number: `price_with_tax(1000)` is `1200` and nothing else, so `==` can check
+it. Later in this course the code you test will be a language model, which can
+answer the same question in different words each time, and several of those
+answers are fine. What would you put on the other side of the `==`? And how
+would you know your test still fails when the model's answer is wrong?
