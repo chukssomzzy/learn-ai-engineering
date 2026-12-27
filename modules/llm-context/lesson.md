@@ -66,6 +66,8 @@ The model has no other memory (see *The model remembers nothing between
 calls* in *How LLMs work, for builders*). So every request your program sends
 is a choice: what goes in, what stays out, and in what order.
 
+![At the storyteller's desk a small explorer on a stool tips a scoop heaped with old teal and amber tiles into a copper still that the storyteller steadies with one hand, and only a few small tiles drip into a dish while wisps of colour drift away, leaving bare wood between the blank instruction card and the newest tiles: the model sees only what you put in the request, so when a chat grows long you choose what stays whole and have the old turns boiled down to a short summary that loses some detail.](images/the-old-story-boiled-down.webp)
+
 Three limits make that choice matter:
 
 - **The context window.** A model reads only so many tokens at once. Go over
@@ -77,7 +79,8 @@ Three limits make that choice matter:
   Text buried in the middle of a very long prompt is easier for it to miss.
   Less, and more relevant, is often better.
 
-This module covers four tools for it, one per task:
+This module covers four tools for making that choice, one for each of Tasks 1
+to 4:
 
 | Tool | What it does |
 |---|---|
@@ -181,9 +184,9 @@ client and the model's name. `chat(client, model, messages)` sends one request
 and gives back the **whole reply**, a dictionary: the text is in
 `reply["choices"][0]["message"]["content"]`, and the token counts in
 `reply["usage"]`. If the API answers `429` (too many requests), `chat()`
-waits and tries again, as long as the API's `Retry-After` header asks, or 2,
-4, 8... seconds. Any other error status raises `ChatError`. Both are written
-for you.
+waits and tries again: for the wait the API's `Retry-After` header asks for,
+or 2, 4, 8... seconds when there is none. Any other error status raises
+`ChatError`. Both are written for you.
 
 ## Counting a request's tokens
 
@@ -475,10 +478,10 @@ same start is sent again and again, like a long chat's.
 
 **The fake model caches too.** Its script turns on a simulation: when a
 request starts with the same tokens as an earlier one to the same model, it
-reports them as `cached_tokens`, exactly, as GPT-5.6 does. To let you see it
-on short chats, its minimum is only **64** tokens. It counts with the course's
-tokenizer, and includes the roles, so its `prompt_tokens` is a little more
-than your `count()`.
+reports them as `cached_tokens`, exact to the token, as GPT-5.6 does. To let
+you see it on short chats, its minimum is only **64** tokens. It counts with
+the course's tokenizer, and includes the roles, so its `prompt_tokens` is a
+little more than your `count()`.
 
 ### Cache-friendly requests
 
@@ -1133,3 +1136,28 @@ The last usage reports no cached tokens, so it counts as none.
    git commit -m "llm-context: measure what caching saves"
    git push
    ```
+
+## What you built
+
+![On a new evening the storyteller's desk is almost bare: a small explorer, just in through the tower door with a lantern, has emptied a little tin onto it, and the storyteller, smiling, picks up the first of the few glowing tiles that came out of the tin, which lie beside the blank instruction card and a short row of teal tiles, the greeting, while the copper still waits cold at the end of the desk: the model keeps nothing, so your program carries the memory and builds every request from what it chose to keep.](images/what-you-built.webp)
+
+Sam, a study buddy that chats for as long as you like and knows you next
+time. The desk is one request, which `build_messages` lays out afresh every
+turn, always in the same order: Sam's instructions (the card), what Sam
+remembers, the summary, then the turns. `count` measures the row. When it's
+over the budget, `trim` lifts off the oldest turns and `summarise` is the
+still from the first picture: one more model call that hands back a few tiles
+for many. The tin is `memory.json`: `remember` fills it when a session ends
+and `load_memory` opens it at the start of the next, which is the only reason
+the storyteller seems to know Ada. Each request starts like the one before,
+so the provider can reuse its work, and `cached_tokens` reads how much it
+did; if you did Task 6, `saving` turns that into dollars. In Task 5 a real
+model sat at the desk, and `live_run.json` is the record.
+
+**Something to think about:** every time Sam compacts, the new summary is
+made from the old summary and the dropped turns: after a long chat, a summary
+of a summary of a summary. The six lines of code Ada pasted didn't survive
+the first one. Fifty turns later she asks what was wrong with her very first
+version. Those turns were only left out of the request: your program could
+have kept them in a file. How would Sam know which of hundreds of old turns
+to bring back for this one question?
