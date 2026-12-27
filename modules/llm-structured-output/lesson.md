@@ -21,6 +21,8 @@ You'll ask the model for JSON, check its answer with Pydantic, make the model
 reply cut off half way, a refusal, and a model that doesn't support schemas
 at all.
 
+![At the foot of the library tower, a small explorer has wheeled in a brass clockwork engine with one narrow slot, under which a tangle of loose tiles has spilled because it could not go in; at his desk the storyteller instead sets his tiles into the four windows of a wooden frame taken from the engine, a dark pebble in the window that has nothing to hold: a program can't use an answer that rambles, so you hand the model the exact shape your program takes, and what comes back must fit it.](images/the-frame-and-the-engine.webp)
+
 You'll use what you learned in
 [Type hints and Pydantic](../python-pydantic/lesson.md): `BaseModel`, `str | None`,
 `Literal`, `model_validate_json` and `ValidationError`. If any of those feel
@@ -95,10 +97,9 @@ MODEL = os.environ.get("LLM_MODEL", "course-model")
   exists, your code talks to the fake model, even once the course folder's
   `.env` names a real one. (Without this module's `.env`, the course folder's
   settings are the first ones read, and your code would call your real
-  model.) Only
-  `uv run course live` (Task 6) sets the three variables itself, first, to
-  reach your real model. The course's checks do the same to make sure your
-  code talks to their fake model, whatever your files say.
+  model.) Only `uv run course live` (Task 6) sets the three variables itself,
+  first, to reach your real model. The course's checks do the same to make
+  sure your code talks to their fake model, whatever your files say.
 - `os.environ.get("LLM_MODEL", "course-model")` gives the default after the
   comma when the variable isn't set at all, so without any `.env` the fake
   model is used too.
@@ -491,8 +492,8 @@ has your keys. Use `json_schema` when the model supports it.
 
 Two things stay true even with strict mode: the reply is still **text**
 (`"content"` is a string of JSON, so you still parse it), and you still check
-it with Pydantic. It costs nothing, and the next sections show replies that
-don't fit the schema even in strict mode.
+it with Pydantic. The check costs nothing, and the next sections show replies
+that don't fit the schema even in strict mode.
 
 ## Strict-compatible schemas
 
@@ -526,10 +527,10 @@ ModelAPIError: the model API answered 400: {"error": {"message": "Invalid schema
 Read them as a programmer reads an error. `In context=()` says **where** in
 the schema: `()` is the top. (For a model inside a model it names the path
 to it, like `('$defs', 'Item')`: see *A model inside a model* below.) Then
-**what** rule was broken, and
-for `required`, which field: `Missing 'order_id'`. Why `order_id`? With a
-default, Pydantic leaves it out of `"required"` and adds `"default": null` to
-its schema, so the model would be allowed to skip it.
+**what** rule was broken, and for `required`, which field:
+`Missing 'order_id'`. Why `order_id`? With a default, Pydantic leaves it out
+of `"required"` and adds `"default": null` to its schema, so the model would
+be allowed to skip it.
 
 So, to make a Pydantic model strict-compatible:
 
@@ -810,9 +811,10 @@ Anthropic's [API versions](https://platform.claude.com/docs/en/api/versioning)
 page in December 2026. `output_config`, the stop reasons and the schema
 rules below are from its
 [structured outputs guide](https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
-(The fake model needs the header, but accepts any version in it.) The reply's `"content"` is a list of **blocks**.
-For Ada, the fake model sends one text block, with the same JSON text as
-before:
+(The fake model needs the header, but accepts any version in it.)
+
+The reply's `"content"` is a list of **blocks**. For Ada, the fake model
+sends one text block, with the same JSON text as before:
 
 ```
 [{'type': 'text', 'text': '{"sender_name": "Ada Lovelace", "order_id": "A-1042", "category": "refund", "urgent": false}'}]
@@ -876,6 +878,7 @@ If every call crashes with `httpx.ConnectError`, the fake model isn't running:
 start it in your second terminal (see *Set up: .env and the fake model*). Watch
 its terminal as you try things: each request's line names the recorded reply
 it chose.
+
 Don't leave test lines like `print(extract_fields(client, ADA))` at the bottom
 of `solution.py`. The checks load your whole file, and there's no `client`
 there, so a stray line crashes and makes **every** check fail.
@@ -1407,3 +1410,28 @@ EmailFields(sender_name='Ada Lovelace', order_id='A-1042', category='refund', ur
    This joins the `"text"` of every text block (here there's one).
 6. `return EmailFields.model_validate_json(text)`. Try Ada, Margaret and
    Mallory, then check, commit and push.
+
+## What you built
+
+![Later that night the explorer's engine is running, its lantern lit and a row of filled frames taken in, while the explorer carries one frame back to the desk with a coral ribbon tied where it stuck in the slot; at the desk the storyteller pushes back a frame with no tiles at all, and another lies half filled beside an empty bowl: your extractor takes in every reply that fits the shape, sends a misfit back with what was wrong, and tells a refusal and a cut-off reply apart before either reaches the check.](images/what-you-built.webp)
+
+An email field extractor whose answers a program can use. The engine is your
+`EmailFields` class, and the frame is the schema it writes for itself:
+`response_format_for` packs that frame into the request `extract_fields`
+sends, and `model_validate_json` is the slot each reply has to slide back
+into. The pebble in the first picture is `None`: a window with nothing to say
+is still filled, as `order_id` was for Linus. The two frames still on the
+desk never went near the slot, because `content_of` looks first: the one that
+stops half way raises `CutOffError`, the one pushed back bare raises
+`RefusalError`, and `measure.py` counted them, 5 of 7 emails extracted. The
+frame with the ribbon is `extract_with_retries`, for a model that can't be
+held to the frame while it writes: a reply that doesn't fit goes back with
+the reason, a limited number of times. In Task 6 a real model filled the same
+frames, and `live_run.json` is the record. The slot feels only a frame's
+shape, never whether the tiles in it are true.
+
+**Something to think about:** your schema guarantees that `urgent` is always
+`True` or `False`, and it can never tell you whether it's the right one. In
+a real support inbox, which mistake costs more: a calm email marked urgent,
+or an urgent one that isn't? Who should decide that, and how would you make
+your extractor lean the way they chose?
