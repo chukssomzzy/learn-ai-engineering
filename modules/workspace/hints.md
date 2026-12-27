@@ -8,7 +8,7 @@
 <details><summary>Hint 1</summary>
 
 Open `work/workspace/quiz.yaml` and write each answer after the colon, like
-`q1: b`. Save the file, then run `uv run course check workspace`. Each wrong
+`q1: a`. Save the file, then run `uv run course check workspace`. Each wrong
 answer comes with a link to the part of the lesson to re-read.
 </details>
 

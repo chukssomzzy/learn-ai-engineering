@@ -1,7 +1,8 @@
 # Module 0: Your workspace
 
 > Reading this in your Codespace? Right-click `lesson.md` in the Explorer and
-> choose **Open Preview** to see it formatted, with working links.
+> choose **Open Preview** to see it formatted, with pictures and working
+> links.
 
 Welcome! By the end of this module you'll have your own copy of the course,
 a coding workspace in your browser, and your first piece of work saved on GitHub.
@@ -23,6 +24,8 @@ is affected.
 A **Codespace** is a computer in the cloud with everything already installed:
 Python, Git, and this course's tools. It opens in your browser and looks like
 the VS Code editor.
+
+![A tiny explorer in a green hooded cloak climbs a rope ladder from a young glowing tree up to a cosy hut on a small cloud, where the lamp is lit and the tools already hang on the wall, while a path winds away towards a far-off lantern tree, workshop, tower and lighthouse: your Codespace is a ready-made workshop in the cloud, reached from your own repo, and the whole course lies ahead.](images/a-workshop-on-a-cloud.webp)
 
 To open it: on your repo's page, click **Code → Codespaces → Create codespace on main**.
 
@@ -131,7 +134,7 @@ uv run course start workspace
 
 This creates the folder `work/workspace/` with two files: `hello.md` (your
 profile) and `quiz.yaml` (the quiz). Open `work/workspace/quiz.yaml` from the
-Explorer. Write each answer after the colon, like `q1: b`, and save the file
+Explorer. Write each answer after the colon, like `q1: a`, and save the file
 (Ctrl+S, or Cmd+S on a Mac; or ☰ → **File → Save**). Then check it:
 
 ```bash
@@ -200,8 +203,8 @@ listing `hello.md` and `quiz.yaml`. That's expected: Task 1 commits them.
    uv run course check workspace
    ```
 
-   `course check` looks at both: some checks read your saved file, others read
-   your last commit. GitHub only sees commits you've pushed.
+   `course check` looks in two places: some checks read your saved file,
+   others read your last commit. GitHub only sees commits you've pushed.
 
    - `hello.md has no blanks left` reads your **saved** file, so it now has a ✓.
    - `Your introduction is committed` reads your **last commit**, so it doesn't
@@ -280,3 +283,24 @@ because you'll do it many times a day from now on. Your goals must go in a
 
 Stuck on any task? Hints, from gentle to explicit, are in
 `modules/workspace/hints.md`.
+
+## What you built
+
+![The same cloud hut later on: the explorer at the cloud's edge winds an empty rope back up, and on the young tree below hang three lanterns, the old one that was there at the start and two new ones with ribbons, ringed by green fireflies: the commits you made in your Codespace now hang in your own repo on GitHub, checked and safe, whatever becomes of the cloud.](images/what-you-built.webp)
+
+Your profile, `hello.md`, in a repo that is really yours. The lantern at the
+bottom was on the tree when you arrived: your copy of the course. The two
+above it are your commits, "Link the course to my repo" and "Say hello", each
+with its message tied on like a ribbon (if you did Task 3, picture a third,
+"Add my goals"). You made them up in the hut, your Codespace, and they reached
+the tree, your repo on GitHub, when you pushed. The green fireflies are the
+tick on your **Actions** tab. A cloud is only a cloud: one day the hut may
+drift off, and that's fine, because everything you want to keep hangs on the
+tree.
+
+**Something to think about:** in this module "saved" meant three different
+things: saved in the file, committed, and pushed. Most apps you've used have
+one Save button, or none at all: every keystroke is kept as you type. Why
+might people who build software want to choose those moments themselves,
+instead of having every keystroke go straight to GitHub? Think of something
+you once typed and were glad nobody else ever saw.
