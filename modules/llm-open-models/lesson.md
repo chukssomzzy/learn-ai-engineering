@@ -35,8 +35,8 @@ optional Task 6 uses a free hosted key if you have one.
 
 This module builds on *Your first model call* (calling a chat API with
 `httpx`), *Prompt engineering* (few-shot examples), *Structured output* (JSON
-replies) and *Multi-service apps with Docker Compose*. Start the module now, so your files are ready
-while you read:
+replies) and *Multi-service apps with Docker Compose*. Start the module now,
+so your files are ready while you read:
 
 ```bash
 uv run course start llm-open-models
@@ -58,9 +58,9 @@ As in earlier modules, there are three kinds of code block:
 ## Open weights and closed models
 
 A model is a program plus a very long list of numbers, its **weights** (or
-**parameters**). Training finds the numbers; using the model multiplies your
-text through them. SmolLM2 360M, the model you'll run, has 361,821,120 of
-them. A big hosted model has hundreds of billions.
+**parameters**). Training finds the numbers; using the model runs your text
+through them. SmolLM2 360M, the model you'll run, has 361,821,120 of them. A
+big hosted model has hundreds of billions.
 
 - A **closed** model's weights never leave the company that made it. You use
   it through an API, on their terms and their computers: Gemini, GPT and
@@ -68,6 +68,8 @@ them. A big hosted model has hundreds of billions.
 - An **open-weights** model's weights are published: you can download the
   file and run it yourself, on any computer that has room. Llama, Gemma,
   Qwen, Phi, Mistral's small models and SmolLM2 are open weights.
+
+![At dusk a tiny explorer in a green cloak pulls a small handcart up the hill path to their own lit hut, with one great blue book, its pages glowing, lying on the cart, while far behind across the valley stands the library tower and, at the start of the path, a stall of more such books: an open model is a copy you may take home and run yourself, so your questions no longer have to cross the valley.](images/a-book-to-take-home.webp)
 
 **Open weights isn't the same as open source.** Open-source software gives you
 the source code, and the right to use, change and share it. For a model, the
@@ -86,7 +88,7 @@ you'll meet most:
 
 | Licence | What it lets you do | Models |
 |---|---|---|
-| **Apache 2.0** | Anything, commercial use included: keep the licence notice, and say if you changed the files. It also grants you the authors' patents for it. | SmolLM2, Qwen2.5 (most sizes), Mistral's small models |
+| **Apache 2.0** | Anything, commercial use included: keep the licence notice, and say if you changed the files. It also lets you use any patents the authors hold on it. | SmolLM2, Qwen2.5 (most sizes), Mistral's small models |
 | **MIT** | Anything, commercial use included: keep the copyright notice. Shorter than Apache 2.0, with no patent clause. | Phi-4-mini, GPT-2 |
 | **A model's own licence** | Commercial use, with conditions written by the company. The Llama licence asks for a separate licence from Meta if your product has more than 700 million monthly users, asks you to show "Built with Llama", and comes with a list of uses that aren't allowed. Gemma's terms come with a list of banned uses too. | Llama 3.x, Gemma |
 | **Non-commercial** (like CC BY-NC 4.0) | Research and personal use only. You can't use it in anything you sell, or at most jobs. | Some research models, like Jina's reader-lm |
@@ -229,6 +231,8 @@ scale. Each weight now costs 4 bits, plus a share of its block's scale. You
 lose detail: two weights that were 0.30 and 0.33 of the scale may land on the
 same step.
 
+![Three editions of the same book, from a great tome down to a pocket book, lie open at the same painted sunset: the tome's sky is blended from countless shades, the middle book's looks almost the same, and the pocket book's is a few flat bands of colour, though every hill is still there: quantising keeps every number and stores each one more coarsely, so the file shrinks and a little detail goes.](images/the-same-picture-coarser.webp)
+
 The names in a GGUF file say how it was done:
 
 - **`q8_0`**: 8 bits per weight, one scale per block of 32. Almost no loss.
@@ -244,11 +248,13 @@ tables a format keeps at higher precision. Small models feel it most. In
 SmolLM2's `q4_K_M` file, only 11% of the weights are really 4-bit. A K-quant
 needs rows whose length divides by 256, and most of SmolLM2's rows are 960
 long, so llama.cpp falls back to an older 5-bit format, `Q5_0`, for 64% of
-the weights ([its quantiser](https://github.com/ggml-org/llama.cpp/blob/master/src/llama-quant.cpp)
-swaps `Q4_K` for `Q5_0`, and `Q6_K` for `Q8_0`, when a row doesn't fit); its word table (the embeddings: one row of 960 numbers for each
-of its 49,152 tokens, 14% of the weights) is kept at 8 bits. You'll measure
-the real bits per weight in Task 4. Ask Ollama's own API with
-`"verbose": true` and it lists every table and its format.
+the weights:
+[its quantiser](https://github.com/ggml-org/llama.cpp/blob/master/src/llama-quant.cpp)
+swaps `Q4_K` for `Q5_0`, and `Q6_K` for `Q8_0`, when a row doesn't fit. Its
+word table (the embeddings: one row of 960 numbers for each of its 49,152
+tokens, 14% of the weights) is kept at 8 bits. You'll measure the real bits
+per weight in Task 4. Ask Ollama's own API with `"verbose": true` and it
+lists every table and its format.
 
 **The quality cost.** Fewer bits means the model's answers drift from the
 original's. At 8 bits you'll rarely see a difference; at 4 bits a big model
@@ -267,7 +273,10 @@ memory ≈ parameters × bits ÷ 8 (the weights)
 
 Your `memory_gb()` in Task 1 adds a flat 1 GB for the last two: rough, but
 on the safe side for a small model with Ollama's default context of 4,096
-tokens. On this Mac, `ollama ps` showed the 271 MB `q4_K_M` file using 517 MB once loaded, and the 726 MB `fp16` file 922 MB: the rest is the context's memory and the runtime's.
+tokens. On the course's test Mac (described at the end of this section),
+`ollama ps` showed the 271 MB `q4_K_M` file using 517 MB once loaded, and the
+726 MB `fp16` file 922 MB: the rest is the context's memory and the
+runtime's.
 
 Where that memory is decides the speed:
 
@@ -1395,3 +1404,33 @@ your Ollama's). So its numbers are checked from your `results.json`, where
 
    If you run `course live` again later, it rewrites `results.json` without
    the hosted row: run `golocal.py hosted` again after it.
+
+## What you built
+
+![Inside the explorer's hut at night, three blue books of three sizes lie open on the table with the same row of teal tiles set before each, and amber tiles rise from all three as the explorer looks along the row, the empty handcart stands by the shut door and the library tower shines far off in the window: the same model in three files, asked the same questions on your own machine and compared side by side.](images/what-you-built.webp)
+
+Your assistant on your own machine, and a table that says what the move
+costs. The path home in the first picture is `pick_model`: of the nine
+models on the Hub, one you may use freely (the ribbon is its licence) and
+small enough to carry. The handcart is Ollama, the `ollama` service in your
+`compose.yaml`: it fetched the three files and keeps them in its own volume,
+out of your course folder and out of Git (your `.gitignore` catches any that
+stray in). The three blue books are those files: the same SmolLM2, with
+every one of its 361,821,120 numbers, each kept in fewer bits from one book
+to the next. `hello`, then `connect`, `chat` and `ask`, are your assistant
+asking a book on your own table where it used to ask the tower, with a long
+wait and one more try for a slow first opening. The same teal row in front
+of each book is `compare`: the same prompts and the same ten questions for
+all three, so `model_facts`, `tokens_per_second` and `quality` fill one fair
+row each in `results.json`. The shut door is the `127.0.0.1:` in front of
+the port: nobody else on the network can walk in, and in the whole run,
+about 45 requests, nothing left your computer. And if you did Task 6,
+`compare_hosted` sent those ten questions across the valley too, and put the
+tower's answers on the same table.
+
+**Something to think about:** if your table left you wanting a better model,
+a much bigger one is a line of `.env` away, on someone else's computer.
+Suppose the questions were your customers' private messages. What would you
+want to measure, and what would you need to know about where the text goes,
+before choosing between the small model at home and the big one across the
+valley?
