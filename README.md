@@ -6,7 +6,7 @@ tested step at a time:
 1. **Git**: save, share and undo your work like a professional.
 2. **Python**: the language of AI engineering.
 3. **LLM applications**: prompts, structured output, tool calling, RAG, agents
-   and evals. *(coming soon)*
+   and evals.
 
 Every module is the same loop: **read** a short lesson → answer a **quiz** →
 build a **project**. Automatic checks tell you, in seconds, exactly what's
@@ -56,6 +56,12 @@ when you're stuck.
 
 See [`docs/DESIGN.md`](docs/DESIGN.md) for how the platform works and why, and
 [`docs/AUTHORING.md`](docs/AUTHORING.md) for adding a module.
+
+To evaluate a module, run the Claude Code workflow in
+[`.claude/workflows/evaluate-module.js`](.claude/workflows/evaluate-module.js).
+One agent does the module as a beginner, using only the lesson. Two reviewers
+check the tests and the reading. Other agents then try to disprove the serious
+findings, and the module gets a green, amber or red verdict.
 
 ## Licence
 
