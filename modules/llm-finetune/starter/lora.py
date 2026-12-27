@@ -30,7 +30,7 @@ LOG_FILE = HERE / "lora_log.json"  # the loss of every step: commit it
 MODEL = "HuggingFaceTB/SmolLM2-135M"
 REVISION = "93efa2f097d58c2a74874c7e644dbc9b0cee75a2"
 
-# The training format, character for character as "Fine-tune vs RAG, and the data" saved it.
+# The training format, character for character as "Fine-tuning vs RAG, and the data" saved it.
 PROMPT = "Question: {question}\nReply with JSON naming the lesson that answers it.\nJSON:"
 
 STEPS = 300  # training steps
