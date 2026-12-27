@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.20.0...v0.20.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **quiz:** answer-sheet examples use qN, not real question ids ([#170](https://github.com/chukssomzzy/learn-ai-engineering/issues/170)) ([5566560](https://github.com/chukssomzzy/learn-ai-engineering/commit/55665603c23e29b7b4426e7ff39c064050f3ce0a))
+
 ## [0.20.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.19.0...v0.20.0) (2026-12-27)
 
 
