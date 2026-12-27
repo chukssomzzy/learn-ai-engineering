@@ -76,6 +76,8 @@ An eval has three parts:
 3. **How much to trust each number**: a small test set gives a rough number.
    You'll measure how rough.
 
+![A small explorer holds a question scroll with a golden leaf tied to it beside the few books the owl has just fetched, where a matching leaf peeks from exactly one book, and a bowl of amber and dark beads keeps count while the storyteller waits his turn: an eval asks questions whose right answers you marked beforehand, and counts how often the bot finds them.](images/a-leaf-in-the-right-book.webp)
+
 A RAG bot can fail in two places, and they need different fixes:
 
 - **Retrieval**: the search never found the chunk with the answer. No prompt
@@ -512,8 +514,8 @@ A question that wasn't found adds 0, but still counts when you divide.
 ## The noise of a small set
 
 Your dev set has 13 questions with a lesson. One question is 1/13 of the
-score: about **8 points**. If one search result moves by one place, recall
-moves by 0.08. So how much of a number is real?
+score: about **8 points**. If one answer slips from fifth place to sixth,
+recall@5 moves by 0.08. So how much of a number is real?
 
 ### Standard error
 
@@ -539,6 +541,8 @@ from about 0.65 to 1.0. That's a wide range, and it's honest.
 - **At 0 or 1, the formula gives 0**: 13 of 13 doesn't mean the bot is
   perfect, only that 13 questions weren't enough to see it fail. On a small
   set, treat every number as rough.
+
+![Beside a great stone basin of thousands of beads, mostly glowing amber with some dark ones mixed in, three small bowls scooped from it hold different mixes, one all amber, one with a couple of dark beads and one with several: a small test set is one handful, and another handful of questions would have given another score.](images/three-handfuls.webp)
 
 Real eval reports give each number with its standard error, so a reader
 knows how far to trust it: Anthropic's paper
@@ -651,8 +655,8 @@ starts. But they're blunt:
 - **A citation isn't proof.** `cites_lesson` checks that the answer cited a
   chunk of the right lesson, not that the chunk says what the answer says.
 
-Asking a second model to grade answers (an "LLM judge") catches more, and
-costs more, and needs checking itself: that's *Evals 2*.
+Asking a second model to grade answers (an "LLM judge") catches more, costs
+more, and needs checking itself: that's *Evals 2*.
 
 ## Generating test cases with a model
 
@@ -1195,3 +1199,29 @@ your code drops it.
    git commit -m "llm-evals: generate and check test cases"
    git push
    ```
+
+## What you built
+
+![Later at the foot of the tower, the owl has its own bowl of beads and the storyteller has his, each a small handful of mostly amber with a few dark, while the explorer holds one dark bead up to the lantern and a second bundle of scrolls stays tied shut: retrieval and answers measured separately, the misses read, and half the questions kept unseen.](images/what-you-built.webp)
+
+An eval for the course Q&A bot: a way to know how good it is, where before
+you could only hope. The scrolls with their golden leaves are
+`test_set.jsonl`: a leaf is a label, the lesson and phrase that answer the
+question, found before the test began, the way you labelled the last four.
+`split` set half the scrolls aside, the bundle still tied shut. The owl's
+bowl is retrieval: `retrieval_ranks` looked for each leaf among the books the
+search brought back, and `recall_at_k` and `mean_reciprocal_rank` turned that
+into numbers. The storyteller's bowl is `grade_answers`: three plain string
+checks on what he said. Each bowl holds one small handful, which is why
+`standard_error` puts a `±` on its number, and why `flips` counts the
+questions that changed before you call anything a gain. The dark bead in the
+explorer's hand is a miss, read: the bot's mistake, or the label's? In Task 6
+a real model took the storyteller's chair, and only his bowl changed. And if
+you did Task 7, `keep_grounded` dropped the questions a model wrote around a
+leaf that was in no book.
+
+**Something to think about:** from now on, the report is the thing you'll try
+to push up. Suppose a teammate gets "says the key phrase" to 1.00 by telling
+the model to repeat every command it finds in the chunks. The number went up,
+and nobody read a single answer. Is the bot better? What would you look at,
+besides the report, before you believed it?
