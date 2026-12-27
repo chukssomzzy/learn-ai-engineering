@@ -90,8 +90,8 @@ The parts you'll build:
 2. **The loop**: think, call a tool, read the result, repeat.
 3. **State**: what the agent has done so far, kept in one dictionary and
    printed as a **trace**.
-4. **Stopping**: when the model says it's done, when it runs out of steps, or
-   when it goes round in circles.
+4. **Stopping**: when the model says it's done or runs out of steps, and
+   what to do when it goes round in circles.
 5. **An eval**: did it answer right, did it use the right tools, and how often.
 
 ## Start the fake model
@@ -375,7 +375,7 @@ Real models don't always write a thought: some send tool calls with an empty
 
 ## Stopping
 
-A loop needs a way out. An agent has three:
+A loop needs a way out. An agent has two:
 
 1. **The model says it's done.** Give it a tool for that, `final_answer`, with
    one string argument, `"answer"`. When the model calls it, take the answer
@@ -388,9 +388,11 @@ A loop needs a way out. An agent has three:
    in *Tool calling*'s loop. When the loop ends without an answer, the result
    must say so plainly: `"status": "gave_up"`, `"answer": None`. Never pass
    off the last thought as an answer.
-3. **It goes round in circles.** See *Repeated calls*.
+Going round in circles isn't a third way out. The agent spots a call it has
+already made and doesn't run it again (see *Repeated calls*), but the loop
+goes on until one of those two ends it.
 
-There's a fourth way out, one you don't choose: **the model API fails**
+There's a third way out, one you don't choose: **the model API fails**
 mid-run. A 429 after every retry, or a 500: `chat()` raises `AgentError`. A
 dropped connection or a timeout raises an `httpx` error instead (see *Reading
 an error*). Either way, `run_agent` stops right there. The state lives inside
