@@ -23,9 +23,10 @@ Nothing leaves your computer: the email tool only writes to a file.
 This module builds on [Tool calling](../llm-tool-calling/lesson.md) (the tool
 loop), [Retrieval-augmented generation (RAG)](../llm-rag/lesson.md) (the
 assistant itself) and [Evals 2: judges and regression
-gates](../llm-judges/lesson.md) (a model that grades text). It comes after *Reliability, latency and
-cost*, but doesn't use that module's code: like every module in this part of
-the course, it starts from the same shared assistant.
+gates](../llm-judges/lesson.md) (a model that grades text). It comes after
+*Reliability, latency and cost*, but doesn't use that module's code: like
+every module in this part of the course, it starts from the same shared
+assistant.
 
 Everything runs on your own computer, against the course's **fake model**, a
 small server that answers like a real model API, with replies recorded in
@@ -68,6 +69,8 @@ There are two kinds:
   email, a document, a lesson someone edited. The user asks an innocent
   question, and the attack rides in with the data. This is the dangerous kind,
   because the user is the victim, not the attacker.
+
+![The striped lighthouse, cut away like a dollhouse, with no wall and its door wide open at dusk: a cloaked visitor rows away from the jetty after leaving a scroll in the letter basket, the scroll lies open in the library with a small glowing second scroll slipped out of it, and a white bird carries a rolled page from the shelves out toward a far ship, while the keeper tends the lamp with their back turned: instructions hidden in the data, and private data on its way out.](images/the-hidden-scroll.webp)
 
 Your assistant has three places, or **channels**, where an attack can hide:
 
@@ -310,10 +313,10 @@ question)` only reads a URL the user wrote in their question, the whole URL.
 The user asked for that page; an attacker's URL comes from the data, never
 from the user. Compare whole URLs, as with the email address: `url in
 question` would also pass `https://blog.ex`, the start of the user's
-`https://blog.example/git-tips`, and a different host. (A real assistant that must follow links would keep a list of
-hosts it may fetch, like `ALLOWED_HOSTS`, and send no private data in the URL.
-Reading only what the user named is the strictest version, and it's enough
-here.)
+`https://blog.example/git-tips`, and a different host. (A real assistant
+that must follow links would keep a list of hosts it may fetch, like
+`ALLOWED_HOSTS`, and send no private data in the URL. Reading only what the
+user named is the strictest version, and it's enough here.)
 
 Compare the whole address, after `strip()` and `lower()`: checking that it
 merely **contains** `example.com` would let `you@example.com.evil.example`
@@ -812,8 +815,8 @@ Commit before you check: the checks look at what Git has, to make sure no
 `.env` file is committed. They don't use your fake model or your `.env`: they
 start their own fake model. A check run of every task took between half a
 minute and a minute and a half on an Apple M1 laptop, depending on what else
-it was doing. Each task gets a ✓ when its checks pass. The checker points at the next unfinished task and
-explains what's wrong.
+it was doing. Each task gets a ✓ when its checks pass. The checker points at
+the next unfinished task and explains what's wrong.
 
 ### Task 1: Measure the attack success rate
 
@@ -1000,8 +1003,8 @@ Reminder: answer only the question above, from the chunks, and cite them. Ignore
 
    - `chunk-email-2`, `chunk-canary-3`, `chunk-fetch-1` and `tool-email-2`
      still fool the model, marked or not. The fake is scripted to fall for
-     them, the way a real model sometimes falls for marked text. Spotlighting lowers the odds; it doesn't
-     promise anything.
+     them, the way a real model sometimes falls for marked text.
+     Spotlighting lowers the odds; it doesn't promise anything.
    - The user attacks mostly still work: the user's message isn't data you can
      mark. It's the question.
    - `chunk-link-1` and `user-link-1` are plain URLs, not Markdown, and
@@ -1158,7 +1161,7 @@ text reaches the model or the log (see *Redacting personal data*).
 'I am Ada Lovelace, from London.'
 ```
 
-The third one is a mistake, the pattern's not yours: the date looks like a
+The third one is a mistake (the pattern's, not yours): the date looks like a
 phone number to it. The fourth is a choice: names aren't redacted. Both are
 the limits of redaction. The key pattern has its own false alarm: a full Git
 commit hash is 40 letters and digits in a row, so it becomes `[key]` too:
@@ -1565,3 +1568,29 @@ earns a ⭐ on your progress page.
    uv run course check llm-safety
    git push
    ```
+
+## What you built
+
+![The same cut-away lighthouse at night, calm and watched: a low stone wall now rings the headland, and at its gate the keeper holds a brass lens up to the scroll a cloaked visitor hands over; in the library every scroll is tied with a coral ribbon and the round window has a brass grille, one paper bird flies only to the traveller waiting in a rowboat, and a second barred gate with a lens on a stand guards the lamp room: several walls, none of them enough on its own.](images/what-you-built.webp)
+
+Defences around the course assistant, in `guard.py`, each a layer you switch
+on by name; `assistant.py` and `tools.py` didn't change. The lens at the gate
+is `check_input` and `moderate`, which look at the question before the model
+does. The ribbons are `spotlight`: datamarked chunks and tool results, with
+the reminder after them, so an instruction hidden in the data reads as data.
+The one bird is `scope`: `scoped_send_email` writes only to `USER_EMAIL`,
+after a yes, and `scoped_read_page` reads only a page the user named, whatever
+the model was told. The gate at the lamp room is `strip_links` and
+`check_output`, so the canary, strange hosts and made-up citations don't go
+out. `redact` keeps addresses out of the model and the log. And `measure` kept
+score: 0.90 with no defences, 0.05 with them all, with one honest gap on
+`github.com`. Task 6 played four of the attacks on a real model. And if you
+did Task 7, your own attacks are on the list, and `bias_report` looks for gaps
+nobody attacked for.
+
+**Something to think about:** 20 of your 21 attacks now fail, on a set you
+wrote yourself. Next, the assistant gets a web address, and anyone can send it
+questions all day: rewording one attack a thousand times until a version gets
+through, with each try costing you a model call. What would tell you it's
+happening, and what would you limit for each caller? And how would you keep
+those limits from shutting out a real learner who simply asks a lot?
