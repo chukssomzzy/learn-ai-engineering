@@ -77,6 +77,8 @@ library do the checking:
 - `ordered_on` is a date.
 - `shipped_on` is a date, or nothing yet.
 
+![At the open door of a lantern-lit workshop, a tall brass doorkeeper with a blue drawing of a jar clipped to its chest unwraps one of the jars just delivered on a cart and finds it whole and glowing, while inside an explorer shelves the ones it let in and outside a dark, cracked one waits to go back with a coral ribbon tied at the crack: you describe once what good data looks like, and everything that comes from outside is checked against that description at the door.](images/checked-at-the-door.webp)
+
 Python already has a way to write "is a whole number": **type hints**. You
 met them in dataclasses (`title: str`). Pydantic reads them, and checks the
 data against them.
@@ -132,7 +134,7 @@ see, Pydantic uses them to check data.
 
 ## Hints for lists, dictionaries and tuples
 
-For a list, say what's **in** it, in square brackets:
+For a list, a dictionary or a tuple, say what's **in** it, in square brackets:
 
 - `list[str]`: a list of texts, like `["to", "be"]`.
 - `dict[str, int]`: a dictionary whose keys are texts and whose values are
@@ -154,9 +156,9 @@ def count_words(words: list[str]) -> dict[str, int]:
 ```
 
 In *Text processing*, `split_email` gave back two values at once, as a
-**tuple**. A tuple's hint lists what's in it, in order: a function that gives back a list of
-texts and a count has `-> tuple[list[str], int]`. Hints nest: the brackets
-inside the brackets say what's in each part.
+**tuple**. A tuple's hint lists what's in it, in order: a function that gives
+back a list of texts and a count has `-> tuple[list[str], int]`. Hints nest:
+the brackets inside the brackets say what's in each part.
 
 ## Values that may be missing: None
 
@@ -204,6 +206,8 @@ programs can read them:
 That's the trick Pydantic uses. You write a class with type hints, Pydantic
 reads them, and checks every value against them when an object is made. Hints
 alone change nothing when the program runs; Pydantic turns them into checks.
+
+![The same workshop door with no doorkeeper: the blue drawing of a jar is only pinned to the doorpost, a visitor walks in right by it carrying a dark, cracked jar, and another dark one already sits among the glowing jars inside while the explorer works with their back turned, the way a type hint says what a value should be while Python runs the code anyway, until something like the doorkeeper reads the hint and checks by it.](images/a-note-by-the-door.webp)
 
 ## Your first model
 
@@ -514,10 +518,10 @@ Each problem has these keys:
 Why is `loc` a tuple, `('seats',)`, and not just `'seats'`? A model can hold
 another model (an order with an address in it), and then the place of a
 problem is a path: `('address', 'city')`. You'll build one in *Nested models,
-lists and fixed choices*. To turn any `loc` into one text,
-join its parts with dots. The square brackets are a list comprehension (from
-*Lists and loops in depth*) that turns each part into text first, because a
-part can be a number (the position in a list):
+lists and fixed choices*. To turn any `loc` into one text, join its parts
+with dots. The square brackets are a list comprehension (from *Lists and
+loops in depth*) that turns each part into text first, because a part can be
+a number (the position in a list):
 
 ```python
 >>> for problem in err.errors():
@@ -916,8 +920,9 @@ class Ticket(BaseModel):
   where the spaces are stripped off. Forget the `return`, and the field
   becomes `None`.
 
-(A model's methods usually have a blank line between them. Here they don't, so
-you can type the class straight in at the prompt, where a blank line ends it.)
+(There's usually a blank line between a model's fields and its methods. Here
+there isn't, so you can type the class straight in at the prompt, where a
+blank line ends it.)
 
 ```python
 >>> Ticket(film="  Alien ", seats=2, day="2026-03-01").film
@@ -1353,3 +1358,30 @@ are already imported at the top of your file:
 Pydantic has a ready-made type for emails, `EmailStr`, but it needs an extra
 package that this course doesn't install. Writing the rule yourself shows how
 any rule of your own works.
+
+## What you built
+
+![Later that night a row of glowing jars stands on the shelf inside and the explorer works by their light, back to the door, where the brass doorkeeper rests with the blue drawing on its chest; outside, the cart sets off with the dark jars that were turned away, each marked with a coral ribbon, the way your checker keeps the good orders and sends every problem back with its line and its reason.](images/what-you-built.webp)
+
+Your checker for the partner's export. The blue drawing is your `Order`
+model: you described a good order once, and Pydantic, the doorkeeper, did the
+checking by it. `load_orders` brought it the lines of `orders.jsonl` one at a
+time. The glowing row inside is what it let in: the lines that became real
+`Order` objects, saved by `clean_export` as `clean.jsonl`. Line 2 is among
+them: its numbers came written as text, like the jar wrapped in sacking in
+the first picture, the same thing in different wrapping. Everything else went
+back on the cart, and the ribbons are your report: `reasons` turned each
+problem into one short text, and `load_orders` put the line number in front.
+The picture ties one ribbon to each jar; your report does better, with two
+lines for line 4, which was wrong in two places. Past the door, nobody checks
+again: the rest of a program can trust every `Order` it is handed. If you did
+Task 5, the drawing gained two rules of your own, and two jars that had
+looked fine went back on the cart as well.
+
+**Something to think about:** line 3 went back over one number, a quantity
+of `-1`. Its email and its title were fine, and Linus still wants his copy of
+*Persuasion*. What should happen to his order now: guess that `-1` meant `1`,
+hold it until the partner answers, or drop it? Pydantic already made one
+choice of that kind for you, without a word in the report, when it read
+`"1002"` as `1002`. Where does tidying data end and guessing begin, and who
+should decide?
