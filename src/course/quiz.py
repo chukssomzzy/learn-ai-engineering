@@ -122,9 +122,9 @@ def answer_sheet(title: str, slug: str, questions: list[dict]) -> str:
         "# Read the lesson first:  modules/%s/lesson.md" % slug,
         "# Write each answer after the colon, then run:  uv run course check %s" % slug,
         "#",
-        "#   one letter      ->  q1: b",
-        "#   several letters ->  q2: a, c",
-        "#   a command/word  ->  q3: git status",
+        "#   one letter      ->  qN: b",
+        "#   several letters ->  qN: a, c",
+        "#   a command/word  ->  qN: git status",
         "",
     ]
     for q in questions:
