@@ -161,8 +161,14 @@ def test_module_tests_never_skip():
 
 
 def test_file_budget():
-    """No more than 20 files changed: the module's files, its two test files and curriculum.toml."""
-    files = [f for f in MODULE.rglob("*") if f.is_file() and "__pycache__" not in f.parts]
+    """No more than 20 files changed: the module's files, its two test files and curriculum.toml.
+
+    Pictures (images/) came later, in a PR of their own, so they don't count."""
+    files = [
+        f
+        for f in MODULE.rglob("*")
+        if f.is_file() and "__pycache__" not in f.parts and "images" not in f.relative_to(MODULE).parts
+    ]
     assert len(files) + 3 <= 20, len(files)
 
 
@@ -194,6 +200,8 @@ def test_no_real_looking_keys_in_the_module():
     from course.testing import KEY_PATTERNS
     for f in MODULE.rglob("*"):
         if f.is_file() and "__pycache__" not in f.parts:
+            if f.suffix in (".webp", ".png", ".jpg", ".wav"):  # pictures and sound aren't text
+                continue
             text = f.read_text()
             for what, pattern in KEY_PATTERNS:
                 assert not pattern.search(text), f"{f}: looks like {what}"
