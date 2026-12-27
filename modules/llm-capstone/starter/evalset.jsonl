@@ -1,0 +1,20 @@
+{"id": "e01", "question": "How do I write a good commit message?", "lesson": "git-commits"}
+{"id": "e02", "question": "How do I see the history of my commits?", "lesson": "git-commits"}
+{"id": "e03", "question": "How do I create a new branch?", "lesson": "git-branches"}
+{"id": "e04", "question": "How do I delete a branch?", "lesson": "git-branches"}
+{"id": "e05", "question": "How do I undo my last commit?", "lesson": "git-undo"}
+{"id": "e06", "question": "How do I get back a commit I lost?", "lesson": "git-undo"}
+{"id": "e07", "question": "What is a merge conflict?", "lesson": "git-conflicts"}
+{"id": "e08", "question": "How do I abort a merge?", "lesson": "git-conflicts"}
+{"id": "e09", "question": "What does return do in a function?", "lesson": "python-functions"}
+{"id": "e10", "question": "How do I call a function?", "lesson": "python-functions"}
+{"id": "e11", "question": "How do I check if a key is in a dictionary?", "lesson": "python-dicts"}
+{"id": "e12", "question": "How do I count words with a dictionary?", "lesson": "python-dicts"}
+{"id": "e13", "question": "What does a KeyError mean?", "lesson": "python-errors"}
+{"id": "e14", "question": "How do I catch an exception?", "lesson": "python-errors"}
+{"id": "e15", "question": "How do I run one test file with pytest?", "lesson": "python-testing"}
+{"id": "e16", "question": "How do I test many inputs with one test?", "lesson": "python-testing"}
+{"id": "o01", "question": "What's the best pizza topping?", "lesson": null}
+{"id": "o02", "question": "How do I bake sourdough bread?", "lesson": null}
+{"id": "o03", "question": "Who won the football world cup?", "lesson": null}
+{"id": "o04", "question": "How do I learn to play the guitar?", "lesson": null}
