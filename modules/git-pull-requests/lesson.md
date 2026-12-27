@@ -23,6 +23,8 @@ A **pull request** (a "PR") is a request on GitHub: *please merge my branch into
 Nothing reaches `main` until someone presses that button. Until then you can keep
 pushing commits to the branch, and the pull request updates itself.
 
+![On a small wooden landing in a great lantern-hung tree that stands on an island, the copy of the project kept on GitHub, one explorer holds up a magnifying glass towards a side bough where a new lantern hangs apart from the trunk's own column of lanterns, while the explorer who brought it stands on the bough beside it, a blank sheet of paper with tags is tied to the bough, a clockwork bird looks on, and a coil of golden cord hangs on a hook at the top of the column, the way a pull request asks for a branch to be merged into main and lets it be read and discussed first.](images/a-look-before-it-joins.webp)
+
 ### Why teams use them
 
 - **Review.** A teammate reads the change before it lands, and spots bugs and
@@ -115,8 +117,8 @@ it to comment on that exact line. Type your comment and click **Comment** (older
 pages call it **Add single comment**): that posts it straight away. Don't pick
 **Start a review**: that saves the comment as *Pending*, visible only to you,
 until you click **Finish your review** (or **Review changes**) and then **Submit
-review**. Clicked it by mistake? Do exactly that to post it. Comments on the
-**Conversation** tab are about the pull request as a whole.
+review**. Clicked it by mistake? Those two clicks post your comment. Comments
+on the **Conversation** tab are about the pull request as a whole.
 
 On a team, a reviewer leaves comments, and then either **approves** the pull
 request or **requests changes**. (GitHub doesn't let you approve your own pull
@@ -159,7 +161,7 @@ The green button has a small arrow next to it that offers three ways to merge:
 - **Create a merge commit**: keeps every commit from the branch and adds a merge
   commit on `main`, just like `git merge --no-ff` in Module 2. **Use this one in
   this module.**
-- **Squash and merge**: squashes all the branch's commits into one new commit
+- **Squash and merge**: combines all the branch's commits into one new commit
   on `main`.
 - **Rebase and merge**: copies each commit onto `main`, with no merge commit.
 
@@ -302,8 +304,9 @@ The merge commit is the same shape as in Module 2, only GitHub made it.
 
 Two things to remember:
 
-- **Switch to `main` first.** `git pull` updates the branch you're on. Run on
-  `add-faq`, it brings `add-faq` up to date and leaves your `main` behind.
+- **Switch to `main` first.** `git pull` updates the branch you're on. If you
+  run it on `add-faq`, it brings `add-faq` up to date and leaves your `main`
+  behind.
 - **Start every new branch from an up-to-date `main`.** Run
   `git switch main` and `git pull` before each `git switch -c`, so the new branch
   includes everything that's already been merged.
@@ -607,3 +610,26 @@ git push
 ```
 
 Then open the **Actions** tab and watch your check on `main` go green.
+
+## What you built
+
+![Later on the same island tree, two boughs curl out from the glowing trunk, the lower carrying one lantern and the upper two, and where each bough meets the trunk hangs one more lantern with a blank sheet of paper and tags tied to it, while the landing stands empty with the magnifying glass on its peg and an explorer rows home with a glowing lantern in the bow, the way your FAQ and glossary each reached main through a pull request that stays on GitHub as a record.](images/what-you-built.webp)
+
+The tree on the island is your repo on GitHub, and its trunk is GitHub's
+`main`. Your FAQ and your glossary each went out on a bough of their own, and
+neither joined the trunk when you pushed it. Each waited there with its pull
+request open until you pressed the button, and the glossary's bough gained a
+second commit while it waited. The landing is the pull request's page, and the
+magnifying glass is its **Files changed** tab, where a change is read before
+it joins. The lantern where each bough comes back in is the commit GitHub made
+when you merged, and the paper tied to it is the pull request: its title, its
+description and its comments, kept on GitHub for anyone who asks later why the
+change was made. The boat is `git pull`, carrying a copy of that commit home
+to the `main` in your Codespace. If you did Task 4, the branch names are gone
+and nothing else is: the commits and the pull requests are all still there.
+
+**Something to think about:** in this module you opened each pull request,
+reviewed it and merged it yourself. What can you catch by reading your own
+change on that page, and what will only ever be caught by someone who didn't
+write it? On a team where everyone is busy and approving takes one click, what
+would make a review more than a formality?
