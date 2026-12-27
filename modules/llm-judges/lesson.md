@@ -82,6 +82,8 @@ A judge is a model call that grades another model's output. You send it:
 
 It sends back a **verdict** (here `"good"` or `"bad"`) and a **reason**.
 
+![At the foot of the library tower, a second old storyteller in a coral robe sits between two baskets, reads one of the first storyteller's answers beside the open books it came from, and counts off a cord with three knots before dropping the answer in the good basket or the bad one: a judge is a second model that grades an answer against a rubric, with the evidence in front of it.](images/the-second-storyteller.webp)
+
 A judge works well when the rules can be checked **with the text in front of
 it**: "is every claim in the answer said in these extracts?", "does it cite an
 extract?", "does it answer the question that was asked?". That's reading and
@@ -366,6 +368,8 @@ A judge with 3 and 1 is far too lenient for a safety check, even though the
 agreement looks high. Read the three it let through: they're what your rubric
 needs to catch.
 
+![Two baskets hold the judge's verdicts, amber for good and blue for bad, and every answer wears a ribbon for the label a person gave it: a few blue-ribboned answers hide in the amber basket and one amber-ribboned answer sits in the blue one, while the explorer reads the tag on one that slipped through and the judge waits to hear how it did, the way a confusion table shows which way a judge is wrong.](images/checking-the-judge.webp)
+
 In Python, the table is a dictionary of dictionaries, the judge's verdict
 first:
 
@@ -395,8 +399,8 @@ kappa = (observed - expected) / (1 - expected)
 - **observed**: the agreement, 26/30 = 0.867.
 - **expected**: the chance they agree by luck. The judge says "good" 22 times
   in 30 (the "good" row: 19 + 3), the person 20 times (the "good" column: 19 +
-  1). Both say "good" by chance with 22/30 × 20/30 = 0.489, and both say
-  "bad" with 8/30 × 10/30 = 0.089. Together, expected = 0.578.
+  1). The chance that both say "good" is 22/30 × 20/30 = 0.489, and that both
+  say "bad" is 8/30 × 10/30 = 0.089. Together, expected = 0.578.
 - **kappa** = (0.867 − 0.578) / (1 − 0.578) = 0.289 / 0.422 = **0.68**.
 
 The bottom line, `1 - expected`, is the most there was to win above luck;
@@ -447,8 +451,8 @@ matters, tune on a01 to a20 and hold out a21 to a30: simply the first 20 and
 the last 10, with about the same share of bad answers (7 of 20, 3 of 10). You've
 already read a24's disagreement here, so they're not perfectly fresh for you.
 On a real project, split at random with a seed, as in *Evals 1*, and before you
-read anything. That loop, change, measure on the tuning answers, read, is how a
-judge gets good.
+read anything. That loop (change the rubric, measure on the tuning answers,
+read the disagreements) is how a judge gets good.
 
 ## How judges go wrong
 
@@ -1334,3 +1338,29 @@ your file.
    git commit -m "llm-judges: new test cases from bad answers"
    git push
    ```
+
+## What you built
+
+![The gate out of the library tower stays closed: in a glass column on the gatepost, the glowing beads for the answers the judge called good stop short of the brass ring that marks last time's level, while the storyteller waits in a grand new hat, the judge sits between its two baskets, and the explorer studies the gap, the way your gate stops a change that makes the bot's score drop.](images/what-you-built.webp)
+
+A judge for the course Q&A bot, a measure of how far to trust it, and a gate
+that puts it to work. The storyteller in the coral robe is `judge()`: the
+knotted cord is your `RUBRIC`, and every answer gets one verdict and one
+reason, asked for a second time when the reply can't be read. Before you
+believed a single verdict, you checked the judge against a person's 30
+labels: the two baskets and their ribbons are `confusion`; `agreement` and
+`kappa` say how well they match, and `disagreements` gives you the answers to
+read. `ab_test` and `sign_test` showed that `PROMPT_B`, the grand new hat, was
+longer, friendlier and worse, by more than noise. The gate is what would stop
+a change like that: `evals.yml` runs `gate.py` on every push, the brass ring
+is `baseline.json`, the beads are today's `scores`, and when a score lands
+more than `THRESHOLD` under the ring, `regressions` names it and the run
+fails. In Task 5 a real model sat on the judge's stool, with the same rubric.
+And if you did Task 6, the bad answers in your log became new test cases.
+
+**Something to think about:** on a team, your gate becomes a required check,
+so for the next six months every change to the bot has to please this judge.
+In Task 2 you read three bad answers it let through. After six months of
+changes kept because the judge liked them, would you expect more answers
+like those three or fewer, and what would you have to do, and how often, to
+find out?
