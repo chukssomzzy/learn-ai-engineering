@@ -513,7 +513,7 @@ def test_embed_cached_gives_the_same_vectors_as_embed(tmp_path):
 def test_workflows_cache_the_model_and_grade_offline(name, grade):
     flow = yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text())
     assert flow["env"]["HF_HOME"]
-    steps = next(iter(flow["jobs"].values()))["steps"]
+    steps = flow["jobs"]["test" if name == "platform.yml" else "check"]["steps"]
     runs = [s.get("run", "") for s in steps]
     # The platform's own tests need every model, however few modules are started there (--all).
     extra = " --all" if name == "platform.yml" else ""
