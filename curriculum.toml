@@ -388,3 +388,13 @@ track = "LLM application engineering"
 requires = ["llm-api"]
 needs_models = true
 check_timeout = 600
+
+[[module]]
+slug = "llm-capstone"
+title = "Capstone: course assistant"
+track = "LLM application engineering"
+requires = ["llm-deployment"]
+needs_models = ["embedder", "second-embedder"]
+check_timeout = 600
+live = "uv run python work/llm-capstone/live.py"
+live_needs = ["LLM_EMBED_MODEL"]

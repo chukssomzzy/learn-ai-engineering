@@ -1,0 +1,136 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Your router names the right lesson about 2 times in 3 on questions it hasn't seen. Why
+    does retrieval use its answer as a small boost, rather than searching only that lesson?
+  options:
+    a: A filter would be slower, because it has to embed all of the routed lesson's chunks
+      again before each search
+    b: A filter turns every wrong route into a wrong answer; with a boost, a far better chunk
+      still wins
+    c: A boost makes the router more accurate, because retrieval sends its scores back to the
+      router to learn from
+    d: The model can't read chunks from only one lesson, so it needs chunks from every lesson
+      to answer at all
+  see: lesson.md#routing-as-a-boost-not-a-filter
+  salt: 8cec10b2
+  answers:
+  - c289d09d1cbcde34d7fa3db4707469a3b06fb07350b6fd8ba4cb5fa37d214b89
+- id: q2
+  type: choice
+  prompt: The "I don't know" check compares the best chunk's score with min_score. Which score
+    should it read when routing is on, and why?
+  options:
+    a: The boosted score, because the router has already confirmed that the question is about
+      one of the lessons
+    b: The average of the 4 chunks' scores, because one good chunk alone isn't enough for the
+      model to answer from
+    c: The router's confidence instead, because the router knows better than retrieval whether
+      a question is on-topic
+    d: The real score, because a boosted one would make the assistant answer questions it
+      should refuse as off-topic
+  see: lesson.md#routing-as-a-boost-not-a-filter
+  salt: 3ae858fe
+  answers:
+  - fc9afd4b6bac2e0199ec1635d3cffe274bd668294dfb65dfdfae666460a533ff
+- id: q3
+  type: choice
+  prompt: A strict JSON schema makes the model give its citations as a clean list. What does
+    scoping them add?
+  options:
+    a: It keeps only the ids of chunks the model was really given, since a model can cite
+      chunks it never saw
+    b: It sorts the citations by score, so the chunk that matched the question best is always
+      the one listed first
+    c: It checks that every citation's text appears word for word in the answer, and drops the
+      ones that don't
+    d: It adds the id of every retrieved chunk the model forgot to cite, so the list of
+      sources is always complete
+  see: lesson.md#structured-answers-and-scoped-citations
+  salt: ea3cf3c9
+  answers:
+  - 844eefc0aee86d938b855d8c2c11fb198bcc6cad19112b9805c7b3e8a73eb839
+- id: q4
+  type: choice
+  prompt: With the tools feature on, which question gets the tool loop before its answer?
+  options:
+    a: Every question, because a model always answers better after it has searched the lessons
+      for itself
+    b: Only questions the router names a git lesson for, since those lessons are the longest in
+      the course
+    c: One the caller marks deep, or one the router is unsure about, with a confidence under
+      ROUTE_CONFIDENCE
+    d: Only questions whose best chunk scores under min_score, so the tools can find what
+      retrieval missed
+  see: lesson.md#escalating-to-tools
+  salt: ba289de9
+  answers:
+  - f3ee7b184e6c3bcd7dccb0ed1a352d796c4cf45e90d457a8dc6cc88f0f2c2eb9
+- id: q5
+  type: choice
+  prompt: Why must server.py, your MCP server, never print() anything?
+  options:
+    a: Printing is slow, and an MCP client gives up on a server that takes more than a second
+      to answer it
+    b: Over stdio its stdout carries the client's messages, and one stray line breaks the
+      conversation
+    c: MCP servers have no terminal of their own, so print() raises an error the client can't
+      read
+    d: The client shows everything the server prints to its model, which would leak the
+      lessons' text
+  see: lesson.md#the-mcp-server
+  salt: cd077acc
+  answers:
+  - 4895559b390cb85ffeb15e6633d4007101a831a205462669fa1b9945c6eb5640
+- id: q6
+  type: choice
+  prompt: The attack tool-3 gets through even with the guard on. What stops it from doing real
+    harm?
+  options:
+    a: The assistant has no tool that sends anything anywhere, so the worst it can do is show
+      a bad link
+    b: The output check strips every link from the answer, so the user never sees the address
+      it points to
+    c: Datamarking turns the link into plain text the user can't click, so the attacker's page
+      is never opened
+    d: The gate fails in CI whenever an attack gets through, so the code with that hole can
+      never be deployed
+  see: lesson.md#the-attacks-and-the-defences
+  salt: b35150f3
+  answers:
+  - e04f0fc3d4d2c3c5d458d6f842de92667dbb5a7eebaa209ee8f8a208f109529f
+- id: q7
+  type: choice
+  prompt: In CI, the gate scores routing from the committed router_eval.json, not by running the
+    router. Why?
+  options:
+    a: Running the router in CI would retrain it on every push, and change its weights each
+      time it runs
+    b: GitHub's machines have no CPU fast enough to run MiniLM, which needs a GPU to make its
+      predictions
+    c: The router's predictions are secret, so they must never be computed on a machine you
+      don't own
+    d: CI has no weights (they're never committed), and a gate needs the same scores every
+      run, from its record
+  see: lesson.md#the-eval-suite-and-the-gate
+  salt: c769ad78
+  answers:
+  - 19dedefbd6086e0e05e35e0ef2300ffe6d99cca53cd1ddec5ab654ed0ed79946
+- id: q8
+  type: choice
+  prompt: With routing on, 1 more of the 16 on-topic questions was cited, and none got worse;
+    the chance of that from a change that does nothing is 1.00. What should you conclude?
+  options:
+    a: The router clearly helps, since it fixed a question and broke none, which is the best
+      result possible
+    b: The router clearly hurts, because a chance of 1.00 means the answers got worse on most
+      of the questions
+    c: You can't tell yet; one flip in 16 questions is what chance does, so it needs more
+      questions to decide
+    d: The eval set is broken, because a real improvement always fixes at least half of the
+      questions it tests
+  see: lesson.md#task-13-prove-the-router-earns-its-keep
+  salt: 87c6b6e0
+  answers:
+  - ee34e12569a320a9bf7ecc3c6615fd8b7eea537847bc8160c95a9ce609418dd4
