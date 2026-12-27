@@ -94,6 +94,15 @@ def test_normalise():
     assert quiz.normalise("choice", None) == ""
 
 
+def test_the_answer_sheet_header_names_no_real_question():
+    # The format examples sit above every module's questions. If they used
+    # real ids, "q1: b" would read as a hint for whichever quiz's q1 is b.
+    sheet = quiz.answer_sheet("T", "t", [])
+    header = [line for line in sheet.splitlines() if line.startswith("#")]
+    assert any("qN:" in line for line in header)
+    assert not any(re.search(r"\bq\d+:", line) for line in header)
+
+
 def test_answers_survive_beginner_typing():
     text = """
 # q1. a comment with a colon: ignored
