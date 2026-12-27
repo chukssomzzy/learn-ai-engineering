@@ -7,8 +7,8 @@ Put the two together, add a plan, a memory of what's been done, and rules for
 when to stop, and you have an **agent**.
 
 In this module you'll build a **research agent** that answers questions about
-the course's lessons. It doesn't get the right chunks handed to it, like the
-Q&A bot did: it decides what to search for, reads what it finds, searches
+the course's lessons. Unlike the Q&A bot, it doesn't get the right chunks
+handed to it: it decides what to search for, reads what it finds, searches
 again if that wasn't enough, and says when it's done:
 
 ```
@@ -67,6 +67,8 @@ An **agent** is a model in a loop with tools: it decides which tool to call,
 your code runs it, the model reads the result and decides what to do next,
 until it decides it's done. What makes it an agent is that **the model chooses
 the steps**. Your code only runs them, keeps track, and enforces the limits.
+
+![The old storyteller has read the two books the owl brought and set a new tile in a brass dish, so the small explorer sends the owl up a third time, past two loops of light left by its earlier flights, while a row of candles beside the explorer burns down: an agent goes round as often as the model asks, and your code runs each step, keeps track and holds the limit.](images/the-owl-goes-up-again.webp)
 
 Anthropic's guide [Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)
 (December 2024) draws the line well. A **workflow** is a fixed path you wrote:
@@ -624,8 +626,8 @@ of words) is paid for again on every step after it. Each call also takes time:
 on a real model, often a second or more, one after the other.
 
 The eval's "model calls per run" is the cost to watch. Here it's 3.28 on
-average: a plan, one or two tool turns, an answer. The stuck run of `t11` takes
-7. Ways to keep it down:
+average: a plan, one or two tool turns, an answer. The stuck run of `t11`
+takes 7. Ways to keep it down:
 
 - **A step limit**, always. It caps the worst case.
 - **Search before you read.** A search result is three short chunks; a lesson
@@ -1269,3 +1271,26 @@ uv run python -i work/llm-agents/evals.py
    git commit -m "llm-agents: measure pass^k"
    git push
    ```
+
+## What you built
+
+![Three trails of light, one amber, one teal and one coral, rise from the storyteller's desk into the tower, the paths the owl flew on three evenings for the same question: two reach the same glowing book by different routes and one goes to another shelf, while a small bell and a row of candles stand on the desk and the small explorer looks up, comparing them: your agent finds its own way each run, inside the limits you wrote, and your eval runs it three times and checks the path as well as the answer.](images/what-you-built.webp)
+
+A research agent, and a way to measure it. Each trail of light is one tool
+call inside `run_agent`: the model asks, `run_tool` sends the owl, and what
+comes back goes on the desk for the next request. The trails that stay
+hanging in the air are the state, which `show_trace` prints. The candles are
+`max_steps`, the bell is `final_answer`, and `is_repeat` is the explorer
+looking at the trails already there before the owl goes up again. The three
+colours are `run_eval`'s three runs of one task: `right_tools_ok` looks at
+where the trails went, `outcome_ok` at what the storyteller said at the end.
+In Task 6 a real model sat at the desk, and `live_run.json` is the record of
+that evening. If you did Task 8, `pass_hat_k(records, 3)` is the share of
+tasks where all three colours came out right.
+
+**Something to think about:** your repeat check catches a call made twice,
+word for word. A real model that's stuck rarely repeats itself exactly: it
+asks for nearly the same thing in new words each time, and every flight looks
+like progress until the candles are gone. A run that's slowly getting there
+looks much the same from inside the loop. What could your code watch to tell
+the two apart, and would you trust it enough to stop a run early?
