@@ -113,6 +113,8 @@ string and leaves the original alone:
 '  Ada  '
 ```
 
+![At a lantern-lit workbench, an explorer threads a new strand of glowing beads beneath an old strand that stays whole on its hooks: the same amber and teal beads in the same order, with the clear bead between them kept, but the clear beads at both ends left off, the way strip gives back a new string and leaves the original alone.](images/a-thread-of-beads.webp)
+
 To keep the result, store it (`raw = raw.strip()`, or `clean = raw.strip()`)
 or use it straight away. You can chain methods: each one works on the result of
 the one before it.
@@ -213,10 +215,11 @@ Three traps:
 
 Each separator makes one more piece, even when there's nothing between two of
 them: `"a,,b".split(",")` is `['a', '', 'b']`, three pieces with an empty one in
-the middle. So two commas always give three pieces, and `line.count(",")` tells
-you how many fields a line has. `split` can also stop early: a number after the separator
-(*maxsplit*) says how many splits to make at most, and the rest stays in the
-last piece:
+the middle. So two commas always give three pieces, and `line.count(",") + 1`
+is how many fields a line has.
+
+`split` can also stop early: a number after the separator (*maxsplit*) says how
+many splits to make at most, and the rest stays in the last piece:
 
 ```python
 >>> "note: Ada: the first programmer".split(":", 1)
@@ -259,6 +262,8 @@ squeezes any run of spaces down to one:
 >>> " ".join("ada     lovelace".split())
 'ada lovelace'
 ```
+
+![On a long workbench one explorer lays three short new strands of beads under a long strand that stays whole, one under each run of colour and nothing under its two coral separator beads, while a second explorer threads three short strands into one new strand with a brass bead between each pair and none at the end, the way split breaks text into pieces at a separator that disappears and join puts a separator only between the pieces.](images/split-and-join.webp)
 
 ## Many lines of text
 
@@ -440,7 +445,9 @@ def split_email(email):
 The round brackets show that Python packed the two values into a **tuple**,
 which is like a list that can't be changed. Unpacking works on lists too,
 as long as the numbers match: `first, last = "Ada Lovelace".split()`. If they
-don't match, Python stops with `ValueError: too many values to unpack`.
+don't match, Python stops with a `ValueError`: `too many values to unpack` when
+there are more values than names, or `not enough values to unpack` when there
+are fewer.
 
 ## Cleaning messy input, step by step
 
@@ -566,8 +573,8 @@ The last row matters. A dot means "any character", so `v1.2` also matches
 ['v1.2']
 ```
 
-**Groups.** Brackets in a pattern mark a part you want to take out of the
-match. `m.group(1)` is the first group, `m.group(2)` the second, and
+**Groups.** Round brackets in a pattern mark a part you want to take out of
+the match. `m.group(1)` is the first group, `m.group(2)` the second, and
 `m.group()` is the whole match:
 
 ```python
@@ -596,7 +603,7 @@ With two or more groups, each match is a tuple of the groups. When nothing
 matches, `findall` gives `[]`, not `None`.
 
 **Replacing: `sub`.** `re.sub(pattern, replacement, text)` replaces every
-match. Like every string method, it gives back a **new** string and leaves
+match. Like a string method, it gives back a **new** string and leaves
 the old one alone (see *A method gives back a new string*):
 
 ```python
@@ -1066,3 +1073,23 @@ stays exactly as it was:
    git commit -m "python-text: find and remove citation markers"
    git push
    ```
+
+## What you built
+
+![At a long lantern-lit bench, messy strands of beads stay coiled in a basket while an explorer lays clean new strands into a tray of rows, the first two columns pushed left and the last pushed right so every column lines up, and two strands that did not fit, one knotted and one never divided, wait in a dish, the way your cleaner turns messy contact lines into a tidy table and sets bad lines aside.](images/what-you-built.webp)
+
+Your contact-list cleaner, bead by bead. `parse_all` went through `SAMPLE`
+line by line, passing over the blank one. Every line with three fields was
+split at its commas by `parse_line`, its ends trimmed, the name tidied by
+`clean_name` and the email put in lower case, and became a contact: a row of
+the tray. The line with no commas and the line whose email `valid_email`
+turned down went into the dish, as the numbers in `skipped`. `format_row` laid
+each contact into the same three widths, so the columns line up, and
+`format_table` joined the rows with newlines. Through all of it, `SAMPLE`
+never changed: every step gave back a new string.
+
+**Something to think about:** you chose where to cut each line, at the commas,
+because you knew a contact has three fields. Before a language model reads any
+text, it cuts it into small pieces too, called tokens, without knowing which
+piece is a name or an email. If the text could be anything, a poem, a line of
+code, a word nobody has written before, where would you cut?
