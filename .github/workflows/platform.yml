@@ -13,17 +13,47 @@ on:
   # By hand, on any branch: `gh workflow run platform.yml --ref <branch>` runs 3.12 and 3.13.
   workflow_dispatch:
 
+# A new push to a pull request cancels that pull request's older run, which can only report on
+# code that's already been replaced. Runs on main are never cancelled: each one is a record.
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   HF_HOME: ~/.cache/huggingface  # where the local models are kept (see "models" below)
 
 jobs:
-  test:
+  # Which tests to run. A pull request that changes only one module's files (its folder, its
+  # test file, its solution) runs that module's tests plus the platform tests, in one job of a
+  # few minutes; anything else, and every push to main, runs the whole suite in four shards.
+  # The rules are in .github/scripts/test_scope.py, tested by tests/test_ci_scope.py.
+  scope:
     # A schedule event carries no repository in its payload, so it can't read is_template;
     # it names the course repo instead (learners' copies have other names).
     if: >-
       github.event.repository.is_template == true
       || (github.event_name == 'schedule' && github.repository == 'chukssomzzy/learn-ai-engineering')
-    name: test (${{ matrix.python }}, ${{ matrix.group }}/4)
+    runs-on: ubuntu-latest
+    outputs:
+      tests: ${{ steps.scope.outputs.tests }}
+    steps:
+      # A pull request checks out its merge commit: parent 1 is the base branch as it is now,
+      # so HEAD^1..HEAD is exactly what the pull request changes.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: scope
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git diff --name-only HEAD^1 HEAD | python3 .github/scripts/test_scope.py >> "$GITHUB_OUTPUT"
+          else
+            echo "tests=full" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  test:
+    needs: scope
+    name: test (${{ matrix.python }}, ${{ needs.scope.outputs.tests == 'full' && format('{0}/4', matrix.group) || 'one module' }})
     runs-on: ubuntu-latest
     # A hung test should fail fast and be named, not hold the runner for 6 hours.
     # The thread method dumps every stack and stops the worker, so xdist names the test.
@@ -41,7 +71,8 @@ jobs:
         # just measured; to refresh from a run on main (see docs/AUTHORING.md):
         #   gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
         #   jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
-        group: [1, 2, 3, 4]
+        # A module-only pull request needs one job.
+        group: ${{ fromJSON(needs.scope.outputs.tests == 'full' && '[1, 2, 3, 4]' || '[1]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -73,12 +104,22 @@ jobs:
           restore-keys: embeddings-${{ matrix.group }}-
       # The shard is chosen from the committed .test_durations before any test runs; only then
       # is the file overwritten with this shard's own times (--clean-durations drops the rest).
-      - run: >-
+      # `-n logical` starts one worker per vCPU (4 on ubuntu-latest). `-n auto` counts physical
+      # cores, which gave only 2, and shards ran into the 60-minute limit. Most tests wait on a
+      # subprocess or a local server, and torch takes a quarter of the CPUs per worker
+      # (course.embeddings.threads), so four workers don't fight.
+      - if: needs.scope.outputs.tests == 'full'
+        run: >-
           uv run pytest --splits 4 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
-          -n auto -v --timeout=300 --timeout-method=thread
+          -n logical -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
+      - if: needs.scope.outputs.tests != 'full'
+        run: uv run pytest $TESTS -n logical -v --timeout=300 --timeout-method=thread
+        env:
+          HF_HUB_OFFLINE: "1"
+          TESTS: ${{ needs.scope.outputs.tests }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

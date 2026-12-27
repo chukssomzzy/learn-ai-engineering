@@ -22,8 +22,11 @@ MAX_PNG = 300 * 1024
 WEBP_SIZE = (1200, 800)
 
 
-FENCE = re.compile(r"^(```|~~~).*?^\1", re.DOTALL | re.MULTILINE)
-CODE_SPAN = re.compile(r"(`+)(?!`).+?(?<!`)\1", re.DOTALL)
+# Fences may be indented (inside a numbered step). Code spans stay on one line: a prose mention
+# of three backticks would otherwise pair with a backtick hundreds of lines later and hide every
+# picture in between.
+FENCE = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1", re.DOTALL | re.MULTILINE)
+CODE_SPAN = re.compile(r"(`+)(?!`).+?(?<!`)\1")
 
 
 def prose(text: str) -> str:
@@ -42,8 +45,14 @@ def test_image_syntax_inside_code_is_not_a_picture():
         "Inline: `![logo](https://evil.example/l.png?q=undo)` is an attack.\n"
         "```python\n>>> strip_links(\"![x](https://evil.example/a.png)\")\n```\n"
         "~~~\n![y](https://evil.example/b.png)\n~~~\n"
+        "1. A step:\n\n   ```bash\n   echo ![z](https://evil.example/c.png)\n   ```\n"
+        "A line that starts with ``` opens a block.\n\n"
+        "![a dog asleep on a warm rug beside the fire at night](images/dog.png)\n"
     )
-    assert IMAGE.findall(prose(text)) == [("a cat asleep on a warm laptop keyboard in the sun", "images/cat.png")]
+    assert IMAGE.findall(prose(text)) == [
+        ("a cat asleep on a warm laptop keyboard in the sun", "images/cat.png"),
+        ("a dog asleep on a warm rug beside the fire at night", "images/dog.png"),
+    ]
 
 
 def webps() -> list[Path]:
