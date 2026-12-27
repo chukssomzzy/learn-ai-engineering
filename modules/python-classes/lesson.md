@@ -3,8 +3,8 @@
 So far you've kept data in dictionaries and lists, and written functions that
 work on them. That goes a long way, but as a program grows, the data and the
 functions that belong to it drift apart. In this module you'll learn to keep
-them together, in **classes**. You'll build a small **library system**: books,
-members who borrow them, due dates and fines for late books:
+them together, in **classes**. You'll build a small **library system**, with
+books, members who borrow them, due dates and fines for late books:
 
 ```
 >>> library.lend("Dune", "Ada", date(2024, 3, 1))
@@ -58,6 +58,8 @@ can do. Each thing made from the class is an **object** (also called an
 - In the errors module you wrote `class SettingsError(Exception):`, your
   first class.
 
+![In a lantern-lit workshop, one blue plan pinned to the wall shows the outline of a clockwork songbird with an empty window in its chest; on the bench below sit brass birds built from it, all the same shape with the same wind-up key, each with its own colour of gem glowing inside, while an explorer sets a gem into a new one and another bird sings in its own colour: a class is the one plan, and each object made from it holds its own values and can do the same things.](images/one-plan-many-birds.webp)
+
 Now you'll write your own classes, with their own data and their own methods.
 
 ## Your first class
@@ -89,8 +91,8 @@ Make an object by **calling the class**, like a function:
 ```
 
 `film.title` is an **attribute**: a value stored on the object, reached with a
-dot. Each object has its own: `Film("Heat", "Michael Mann", 1995)` is a second,
-separate film with its own `title`.
+dot. Each object has its own attributes: `Film("Heat", "Michael Mann", 1995)`
+is a second, separate film with its own `title`.
 
 ## self
 
@@ -293,6 +295,8 @@ Grace "watched" Alien because Ada did: `films=[]` made one list, when Python
 read the `def`, and both viewers got it. The same happens with a list written
 straight under the class line (`films = []` with no `self.`): that list belongs
 to the class itself, shared by every object.
+
+![Two brass songbirds built from the same plan perch on the rim of the one nest that hangs from the plan itself; one explorer's bird drops a glowing pebble in, and the other explorer stares to find it in her bird's nest too, because there is only one nest: a default list is made once, with the class, and every object made from it shares that same list.](images/one-nest-for-every-bird.webp)
 
 Every object needs **its own** new list. In a plain class, make it inside
 `__init__`: `self.films = []`. In a dataclass, ask for a fresh one for each
@@ -938,3 +942,24 @@ Member(name='Ada', loans=[Loan(title='Dune', due=datetime.date(2024, 3, 15))])
    git commit -m "python-classes: save and load the library"
    git push
    ```
+
+## What you built
+
+![The workshop has become a lending aviary: a long perch rail of brass songbirds, each with its own gem, and at the counter a keeper takes a bird back from a visitor whose basket holds an hourglass that has run out, a few coins beside it, while a second visitor waits with her own empty basket, the way your Library holds its books and members, each member keeps their own loans, and a loan past its due date costs a fine.](images/what-you-built.webp)
+
+A library system, built one class at a time. `Book`, `Member` and `Loan` are
+your plans, and every object made from them keeps its own values: each book
+its own `available`, each member their own `loans` list, like each visitor's
+own basket, and each loan its own `due` date, like the hourglass. One
+`Library` object holds them all, like the keeper with the perch rail, and it
+keeps the rules. `lend` checks everything first and only then changes
+anything: the book stops being `available`, and a new `Loan` lands in that
+member's list and nobody else's. `fines` compares every loan's `due` with the
+`today` you hand it, and `settle` takes a member's books back and tells them
+what they owe.
+
+**Something to think about:** your library knows a book by its title and a
+member by their name, and a `Loan` remembers only the title. A real library
+owns three copies of *Dune*, and has two members called Ada. Which of your
+methods would go wrong first? What would you give every book and every
+member so they can always be told apart, and who should hand those out?
