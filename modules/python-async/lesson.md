@@ -16,7 +16,8 @@ $ python work/python-async/solution.py
 Fetched 10 items in 0.5 seconds
 ```
 
-(Your time may be a little different.) Start the module now, so your files are ready while you read:
+(Your time may be a little different.) Start the module now, so your files
+are ready while you read:
 
 ```bash
 uv run course start python-async
@@ -146,6 +147,8 @@ still **one** cook, doing one thing at a time, but no time is wasted
 watching. That's **asynchronous** ("async") code: start something, and while
 it waits, get on with something else.
 
+![In the workshop's cooking corner one explorer in a green cloak cracks an egg into a pan while, behind them, a kettle heats and bread toasts by themselves, a stool in front of the kettle stands empty and a ribbon of lantern light traces the one path they walked between the three: async code starts something that takes time and, instead of watching it, gets on with the next thing, so the waiting overlaps though there is still only one cook.](images/nobody-watches-the-kettle.webp)
+
 Async helps when your program **waits**: for the network, a database, a
 file. It doesn't make Python calculate faster.
 
@@ -250,14 +253,14 @@ Use "await" directly instead of "asyncio.run()".
 
 The first line says "REPL": that's what Python calls the `>>>` prompt, where
 you type a line and see the answer straight away. The rest of the lesson uses
-this prompt for its examples. (Since its loop is
-already running, `asyncio.run()` gives the `RuntimeError` above here: just
-`await`.) `exit()` leaves it, as usual.
+this prompt for its examples. (Since its loop is already running,
+`asyncio.run()` gives the `RuntimeError` above here: just `await`.) `exit()`
+leaves it, as usual.
 
 ## Waiting without blocking: asyncio.sleep
 
-Here's a cook that takes some seconds to make a dish. Type it at the asyncio
-prompt; the next sections use it:
+Here's a job, `cook`, that takes some seconds to make one dish. Type it at
+the asyncio prompt; the next sections use it:
 
 ```python
 >>> async def cook(dish, seconds):
@@ -285,7 +288,7 @@ async def cook(dish, seconds):
 
 ```
 
-`await asyncio.sleep(seconds)` waits **without blocking**: while this cook
+`await asyncio.sleep(seconds)` waits **without blocking**: while this job
 waits, the event loop runs any other job that's ready.
 
 `time.sleep(seconds)`, which you may have used before, **blocks**: it stops
@@ -317,8 +320,9 @@ tea is ready
 ```
 
 All three started straight away, and the whole thing took 3 seconds (the
-slowest dish), not 6. Each cook said "start", reached its `await`, and while
-it waited the loop moved on to the next.
+slowest dish), not 6. Each job said "start", reached its `await`, and while
+it waited the loop moved on to the next. The loop is the one cook from the
+breakfast; tea, toast and eggs are its three dishes.
 
 Look at the result: `['tea', 'toast', 'eggs']`. The eggs were ready first,
 but `gather` gives back the results **in the order you passed the jobs in**,
@@ -388,12 +392,14 @@ eggs is ready
 ['tea', 'toast', 'eggs']
 ```
 
-That took 6 seconds (3 + 2 + 1), where `gather` took 3. `await` means "wait here until it's finished", so the
-loop doesn't make the next job until the last one is done. Nothing overlaps.
-It's the most common async mistake, because the code runs fine and gives the
-right answer: it's just slow. Fetching with `client.get` in the same kind of
-loop would send one request, wait for its answer, and only then send the next. To run things at the same time, make all the
-jobs first, **without** `await`, then await them **together** with `gather`.
+That took 6 seconds (3 + 2 + 1), where `gather` took 3. `await` means "wait
+here until it's finished", so the loop doesn't make the next job until the
+one before is done. Nothing overlaps. It's the most common async mistake,
+because the code runs fine and gives the right answer: it's just slow.
+Fetching with `client.get` in the same kind of loop would send one request,
+wait for its answer, and only then send the next. To run things at the same
+time, make all the jobs first, **without** `await`, then await them
+**together** with `gather`.
 
 ## An async client: httpx.AsyncClient
 
@@ -492,8 +498,9 @@ The jobs only wait for each other if they share **the same** semaphore. Make
 it **once**, before you make the jobs, and pass that one semaphore to every
 job. Make it inside the async function that gets the limit, not at the top of
 the file, and give it that limit: `asyncio.Semaphore(limit)`, not a fixed
-number such as `Semaphore(3)`. A new semaphore for each job (or inside the function that uses it) gives
-every job a café of its own, and nothing is limited.
+number such as `Semaphore(3)`. A new semaphore for each job (or inside the
+function that uses it) gives every job a café of its own, and nothing is
+limited.
 
 ## When some of them fail
 
@@ -595,12 +602,12 @@ wait **twice as long** after each failure (half a second, then 1, then 2...).
 That's called **backoff**, and it gives the server room to recover. Wait with
 `await asyncio.sleep(delay)`, so other requests carry on meanwhile.
 
-Real code goes a little further, and you'll add it later in the course. A 429 answer often has a `Retry-After`
-header that says how many seconds to wait (the fake API's `/limited/7` sends
-`Retry-After: 1`). Network errors such as `httpx.ConnectError` and
-`httpx.ReadTimeout` are worth retrying too. And adding a small random extra
-wait to each delay, called **jitter**, stops many clients from all retrying
-at the same moment.
+Real code goes a little further, and you'll add it later in the course. A
+429 answer often has a `Retry-After` header that says how many seconds to
+wait (the fake API's `/limited/7` sends `Retry-After: 1`). Network errors
+such as `httpx.ConnectError` and `httpx.ReadTimeout` are worth retrying too.
+And adding a small random extra wait to each delay, called **jitter**, stops
+many clients from all retrying at the same moment.
 
 Here's the idea with the fake API's flaky address, which fails twice before
 it works:
@@ -913,8 +920,7 @@ request that worked, and the urls that failed, each in the order of `urls`:
    otherwise append the result to `items`.
 4. `return items, failed`, after the loop, lined up with `for`. (Two values
    with a comma between them, as in the text module's *Giving back two
-   values*.) Try it, check, and commit and
-   push your work:
+   values*.) Try it, check, and commit and push your work:
 
 ```bash
 git add -A
@@ -970,3 +976,26 @@ The fake API's terminal shows `503`, `503`, then `200` for `/flaky/5`.
    git commit -m "python-async: retry flaky requests"
    git push
    ```
+
+## What you built
+
+![The same range, now busy: every one of its burners holds a steaming kettle while more kettles wait in a queue for one to come free, a long rack of cups fills up with each cup in its own place, a coral tag marks the one that failed while the rest carry on, and a ribbon of lantern light shows a single explorer in a green cloak weaving between them all, the way your fast fetcher sends many requests at once through one client, never more than the limit at a time, and keeps going when some fail.](images/what-you-built.webp)
+
+A fast fetcher, built one function at a time. Each kettle is one request: the
+fire does the heating, the way the server does the answering, and you are the
+one explorer. `fetch_one` sends a request and brings back its item, like one
+cup poured. `fetch_all` puts every kettle on before any has boiled, and each
+cup goes in its own place in the row, in the order of `urls`. `fetch_items`
+opens the one client they all share. `fetch_one_limited` and `fetch_limited`
+gave the range its burners: a kettle waits in the queue until one comes free.
+And `fetch_safely` keeps the rest going when one fails: you get the full cups
+in one list, and the addresses that got a tag in another. If you did Task 6,
+a kettle that failed goes back on for another try, after a wait that doubles
+each time.
+
+**Something to think about:** `limit` was handed to you. For a real API,
+nobody hands it over: too low and you're back to waiting, too high and the
+server slows down for everyone, or starts refusing you. How would you find a
+good number for a server you don't own? And when a thousand people run a
+fetcher like yours at the same moment, whose job is it to keep the server
+standing: theirs, or the server's?
