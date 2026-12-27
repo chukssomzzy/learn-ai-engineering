@@ -59,6 +59,8 @@ with:
 The model reads the messages and writes the next one. The answer comes back
 as JSON, with the model's message inside it.
 
+![Across a dusk valley from an enormous library tower, a small explorer at a cable-lift station sends off a letter closed with a wax seal only their own stamp can make, while a second car comes back with the storyteller's reply, a row of glowing tiles, and two tiny stacks counting what went in and out: a model call is a request over the network carrying your key and your messages, and a reply that comes back with its token count.](images/the-line-to-the-tower.webp)
+
 A **message** is a small dictionary with two keys: who said it (its **role**)
 and what they said (its **content**):
 
@@ -210,8 +212,9 @@ Python sets `__file__` to the path of the file it's running, so
 `Path(__file__).parent` is the folder that file is in, and `HERE / ".env"`
 joins a name onto it, as in
 [Files and paths](../python-files/lesson.md#paths-with-pathlib). That finds
-the `.env` next to your code, whichever folder you run it from. A path like `".env"` on its own would be looked up in
-the folder you're *in*, and break as soon as you run from somewhere else.
+the `.env` next to your code, whichever folder you run it from. A path like
+`".env"` on its own would be looked up in the folder you're *in*, and break
+as soon as you run from somewhere else.
 
 **Two `.env` files.** This track uses two:
 
@@ -399,7 +402,7 @@ in seconds since 1970. The `...` parts are shortened here.)
   cut off.
 - `"usage"` counts the **tokens** in and out. A token is a piece of a word
   (about four characters of English, on average), and providers charge by the
-  token, so this is what the call cost.
+  token, so these counts are what you pay for.
 
 So the text is `data["choices"][0]["message"]["content"]`: follow the keys
 one at a time, as with the weather's `data["current"]["temp_c"]`.
@@ -519,6 +522,8 @@ user's message, sends the whole list, and adds the model's answer to it as an
 `"assistant"` message. A list is changed in place by `append` (see
 [Lists](../python-lists/lesson.md)), so every part of the program that holds
 it sees the new messages.
+
+![Three cable cars travel from the explorer's station to the storyteller's tower one after another, each carrying more rows of tiles than the last, while the storyteller's pigeonholes stay empty and the explorer keeps every row in a tray at the station: the model keeps nothing between requests, so your program keeps the conversation and sends all of it every turn.](images/the-whole-story-every-time.webp)
 
 Sending everything every time has a price: the conversation grows, and you
 pay for every token of it, on every turn. Long chats get slower and dearer,
@@ -916,8 +921,8 @@ This command:
 
 What runs is the part of `solution.py` under
 `if __name__ == "__main__" and not sys.flags.interactive:`, which the starter
-file gives you: one conversation, with the NameError and
-then "How do I fix it?". That's two calls, well inside any free tier.
+file gives you: one conversation, with the NameError and then "How do I fix
+it?". That's two calls, well inside any free tier.
 
 ### What to notice
 
@@ -1078,9 +1083,8 @@ uv run course check llm-first-call
 ```
 
 The checks don't use your fake model or your `.env` files: they start their
-own.
-(Task 6 is the one exception: its check reads the record of your real run.)
-Each task gets a ✓ when its checks pass.
+own. (Task 6 is the one exception: its check reads the record of your real
+run.) Each task gets a ✓ when its checks pass.
 
 ### Task 1: Send one message
 
@@ -1359,3 +1363,24 @@ line after each piece, and `flush=True` shows each piece straight away.)
    git commit -m "llm-first-call: stream the reply"
    git push
    ```
+
+## What you built
+
+![From the explorer's finished cable-lift station, three cables run to three different towers, a brass lever choosing which one and a differently braided cable fitting through a brass coupling, while the explorer, having sent off a cracked grey tile, lifts out a row of glowing amber tiles that explains it: one helper that sends an error to whichever provider you choose, through an adapter where the shape differs, and brings back a plain explanation.](images/what-you-built.webp)
+
+An Explain-my-error helper that talks to a model over plain HTTP. The cracked
+tile is the error someone pastes in; the amber row is what `explain` gives
+back, shaped by your `SYSTEM_PROMPT`. Each trip down the line is `send`: the
+key from `.env` sealing the request, the messages in the body, the text read
+out of `choices`. `new_chat` and `chat_turn` keep the whole conversation at
+your end of the line and send all of it every turn. The lever is `settings`:
+three lines in `.env` choose the tower, so the same code reaches the fake
+model, Gemini, OpenRouter or Ollama, and `send_anthropic` is the coupling for
+a line of a different shape. In Task 6 you sent it to a real tower, and
+`live_run.json` is your receipt: each call's model, usage and seconds.
+
+**Something to think about:** people paste real errors into a helper like
+yours, and real errors carry file paths, usernames, sometimes even a key.
+Everything you send leaves your computer and may be kept. What should your
+helper take out before it sends anything, and how would you know it hadn't
+missed something?
