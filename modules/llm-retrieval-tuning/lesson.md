@@ -106,6 +106,8 @@ of them, your choices fit that set a little more, and its numbers get a little
 too good. After a dozen experiments, the dev set's numbers flatter your
 pipeline. The held-out set, looked at once, is the honest number.
 
+![A tiny explorer in a green cloak tries one tool at a time at a workbench under a row of question slips, each with its own lamp, where one lamp has just lit and one has gone dark, while a second bundle of questions waits sealed under a glass bell: change one thing, see which dev questions flip, and keep the held-out set for the end.](images/one-change-at-a-time.webp)
+
 Your test set is the 30 questions from *Evals 1: test sets and metrics*, with
 all their labels filled in. A label is a lesson and a phrase, not a chunk id:
 a chunk is relevant if it comes from that lesson and contains the phrase. That
@@ -577,9 +579,9 @@ the **ranks**: each chunk gets, from each ranking it's in,
 with ranks counting from 1, and the fused ranking sorts by the sum. k = 60 is
 the constant from the paper that introduced RRF (Cormack, Clarke and Büttcher,
 2009), and the usual default: their pilot runs showed "that k = 60 was
-near-optimal, but that the choice was not critical". A big k makes rank 1 and rank 5 worth almost the
-same, so a chunk that both searches rank fairly high beats a chunk that only
-one search ranks first. Two rankings of four ids:
+near-optimal, but that the choice was not critical". A big k makes rank 1 and
+rank 5 worth almost the same, so a chunk that both searches rank fairly high
+beats a chunk that only one search ranks first. Two rankings of four ids:
 
 ```python
 >>> rrf([["a", "b", "c"], ["c", "a", "d"]])
@@ -619,6 +621,8 @@ So you use both, in two stages:
 The reranker can only reorder what the first stage found: if the right chunk
 isn't in the 20, it's lost. That's why the first stage should be good at
 **recall** at 20, and the reranker at the order of the top.
+
+![The owl librarian has just dropped a quick, rough stack of books on a table, and a careful reader at a lectern reads each one with the question and stands the best five in order, while one book the owl never fetched glows unseen on a high shelf: the reranker reads the candidates closely, but it can only reorder what the first search found.](images/the-careful-reader.webp)
 
 Your reranker is `cross-encoder/ms-marco-MiniLM-L6-v2`, a small model (22.7
 million parameters) trained on MS MARCO, a big set of real search queries and
@@ -1424,10 +1428,10 @@ The first request was rate-limited, and `chat()` waited and tried again.
 (Started the fake earlier and already ran this? Then the 429 was used up, and
 you won't see that line.) The rewritten queries put the right chunk first more
 often: recall@1 from 0.54 to 0.69, two questions, so a lead rather than proof.
-Look at why: `git merge --abort`, `git
-stash`, `isinstance`. The model wrote the **answer's** words into the query,
-words the learner didn't know. That's the strength of rewriting, and its
-risk: a model that knows the wrong answer searches for it.
+Look at why: `git merge --abort`, `git stash`, `isinstance`. The model wrote
+the **answer's** words into the query, words the learner didn't know. That's
+the strength of rewriting, and its risk: a model that knows the wrong answer
+searches for it.
 
 Check, commit and push your code:
 
@@ -1600,3 +1604,23 @@ git add work/llm-retrieval-tuning
 git commit -m "llm-retrieval-tuning: try a second embedding model"
 git push
 ```
+
+## What you built
+
+![Later in the library workroom, every book has a ribbon at each chapter, a logbook of experiments lies open, a magnifying glass rests set aside, and the explorer reads the question slips from a bell jar lifted only once, under a row of lamps where most glow and two stay dark: a tuned search, measured honestly.](images/what-you-built.webp)
+
+A search you tuned the way a professional does, with a log to show for it.
+The ribbons in the books are `chunk_sections` with a contextual header on each
+section, and behind them runs the careful reader's pipeline: `vector_search`
+fetching `CANDIDATES`, then `rerank_search` keeping the best five. The open
+logbook is `results.json`: every experiment, its flips and its verdict, even
+BM25 and hybrid search, the magnifying glass you tried and set aside. And the
+empty bell jar is the held-out set, opened once by `tune.py --held-out`: most
+lamps lit, two still dark, so promising, not proven. (If your `final_choice()`
+picked another line, your shelves look a little different; the logbook and
+the bell jar don't.)
+
+**Something to think about:** your 30 questions were written by people who
+knew the lessons. Real learners ask in words nobody on the team would think
+of, and some ask about things no lesson covers. How would you collect your
+next 100 questions so that the test set sounds like them, and not like you?
