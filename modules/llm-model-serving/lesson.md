@@ -42,9 +42,9 @@ and no API key**: the model runs on your computer (see *llama.cpp in a
 container*). The optional Task 5 needs a free Google (Colab) or Kaggle
 account.
 
-This module builds on *Containers with Docker* and *Multi-service apps with Docker
-Compose* (a Compose service, ports, named volumes), *Async Python* (doing
-several things at once), *Open models: Hugging Face and Ollama* (GGUF,
+This module builds on *Containers with Docker* and *Multi-service apps with
+Docker Compose* (a Compose service, ports, named volumes), *Async Python*
+(doing several things at once), *Open models: Hugging Face and Ollama* (GGUF,
 quantisation, pinning a revision, tokens per second) and *Fine-tune an open
 model* (GPU notebooks in Colab and Kaggle). Start the module now, so your
 files are ready while you read:
@@ -69,8 +69,8 @@ As in earlier modules, there are three kinds of code block:
 
 An **inference server** is the program between a model's file and the
 programs that use it. "Inference" means using a trained model, as opposed to
-training it. Loading the weights and multiplying text through them is the
-easy part. A server adds what you need to share the model:
+training it. Loading the weights and running text through them is the easy
+part. A server adds what you need to share the model:
 
 - **An HTTP API.** Most servers speak the OpenAI-compatible one you've used
   since *Your first model call*: `POST /v1/chat/completions`. Your code
@@ -85,6 +85,8 @@ easy part. A server adds what you need to share the model:
   Hugging Face and Ollama*). The server decides how much of it each request
   gets.
 - **Numbers.** How long each request took, and where the time went.
+
+![Inside the lamp room of the striped lighthouse at dusk, one flame burns behind a brass arc of four round lenses and sends four beams out over the bay at the same moment, each resting on one small boat, while a few more boats wait unlit beyond them and the keeper tends the lamp: one model, loaded once, working on several requests at once, with the rest waiting their turn.](images/one-flame-four-beams.webp)
 
 You'll use two servers: **llama.cpp's server** on your CPU, and **vLLM** on a
 GPU (Task 5).
@@ -291,6 +293,8 @@ there are four:
 - each slot has its share of the context, 2048 tokens here. A prompt and
   reply longer than that don't fit in it.
 
+![Seen from the water at dusk, with the lighthouse far off and its beams fanning overhead: in the nearest pool of light one boat, every lantern on its string now lit, sails away while a boat with only its first lantern lit glides in to take the same beam, and the boats under the other beams go on filling, some lanterns lit and some not: a reply is written one token at a time, and when one finishes a waiting request takes its place while the others carry on.](images/a-beam-changes-boats.webp)
+
 You'll see the queue in your own numbers: with 8 requests at once and 4
 slots, 4 replies came back after 12.6 seconds and the other 4 after 25.9.
 
@@ -348,7 +352,7 @@ gets slower: latency rises. On this Mac's CPU, from 1 request to 8,
 throughput went from 12.8 to 19.8 tokens a second (1.5 times) while the mean
 latency went from 5 seconds to 19 (4 times). On the T4 with vLLM, from 1 to
 32: 8.6 times the throughput for 3.6 times the latency. A GPU has room to
-batch; a 2-core CPU barely has.
+batch; a 2-core CPU has hardly any.
 
 ## Why decode is slow: memory bandwidth
 
@@ -506,7 +510,7 @@ difference is who decides:
 
 - **Ollama** is made for convenience: a library of models by short name,
   `ollama pull`, models loaded when asked for and unloaded after a while
-  (keep-alive), several models in one server. It decides much for you. It
+  (keep-alive), several models in one server. It decides a lot for you. It
   handles **1 request at a time** per model by default on a CPU
   (`OLLAMA_NUM_PARALLEL`; [its FAQ](https://docs.ollama.com/faq)), and with
   more, it makes the context bigger to give each its share.
@@ -1266,3 +1270,27 @@ hardware.
 users: try Kaggle, or again a few hours later. If a session drops mid-run,
 reconnect and Run all again: the files of the old session are gone, but a
 run takes only minutes.
+
+## What you built
+
+![The same lighthouse at night from the rocks below it: its four beams rest on four boats out in the bay and a few more boats wait in the dark, while the keeper sits in the foreground with a tall brass hourglass and an open logbook, timing the whole bay at once, and far across the water a grander lighthouse sends out many more beams: your server, your benchmark of it, and the same model on a GPU.](images/what-you-built.webp)
+
+A model server of your own, and the numbers that say how much it can carry.
+The flame is SmolLM2's one file of weights, loaded once by the `llama`
+service in your `compose.yaml`; the four beams are its four slots, from
+`--parallel 4`. `wait_until_ready` and `server_info` ask whether the lamp is
+lit and how many beams it has, and `complete` is one boat asking, timed.
+`run_batch` sends a whole fleet in at the same moment, with the one hourglass
+running for all of them, and `benchmark` does that for 1, 2, 4 and 8 boats.
+The boats waiting in the dark are the queue you saw in `live_run.json`. The
+logbook is `results.json`, the table from your own computer, and `find_knee`
+reads from it where sending more boats stopped buying more light and only
+made each one wait longer. And if you did Task 5, the grand lighthouse across
+the bay is the T4 with vLLM: the same model, with room for many more beams.
+
+**Something to think about:** your benchmark sent every boat in at the same
+instant, each with the same prompt and each asking for the same length of
+reply. Real users arrive a few seconds apart, one pasting a page of notes and
+the next asking for a single word. What would your table look like then? And
+if you had to promise a user how long they'll wait, would you promise the
+mean latency in your table, or something else?
