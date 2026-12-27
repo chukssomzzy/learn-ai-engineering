@@ -13,6 +13,12 @@ on:
   # By hand, on any branch: `gh workflow run platform.yml --ref <branch>` runs 3.12 and 3.13.
   workflow_dispatch:
 
+# A new push to a pull request cancels that pull request's older run, which can only report on
+# code that's already been replaced. Runs on main are never cancelled: each one is a record.
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   HF_HOME: ~/.cache/huggingface  # where the local models are kept (see "models" below)
 
@@ -73,10 +79,14 @@ jobs:
           restore-keys: embeddings-${{ matrix.group }}-
       # The shard is chosen from the committed .test_durations before any test runs; only then
       # is the file overwritten with this shard's own times (--clean-durations drops the rest).
+      # `-n logical` starts one worker per vCPU (4 on ubuntu-latest). `-n auto` counts physical
+      # cores, which gave only 2, and shards ran into the 60-minute limit. Most tests wait on a
+      # subprocess or a local server, and torch takes a quarter of the CPUs per worker
+      # (course.embeddings.threads), so four workers don't fight.
       - run: >-
           uv run pytest --splits 4 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
-          -n auto -v --timeout=300 --timeout-method=thread
+          -n logical -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
       - uses: actions/upload-artifact@v7

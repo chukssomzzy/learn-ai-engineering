@@ -175,12 +175,16 @@ def test_greet():
 ### Platform tests in CI
 
 `.github/workflows/platform.yml` runs the platform's own tests (`tests/`) in
-four shards per Python version, each its own job, so a run takes minutes
-rather than half an hour. [pytest-split](https://jerry-git.github.io/pytest-split/)
+four shards per Python version, each its own job, with one pytest worker per
+vCPU (`-n logical`; `-n auto` counts physical cores and starts only half as
+many). [pytest-split](https://jerry-git.github.io/pytest-split/)
 picks the shards so they take about the same time, using each test's time in
 `.test_durations`. A new test that isn't in the file yet counts as the average
-test, so the file only needs refreshing when one shard gets noticeably slower
-than the others.
+test, so refresh the file after each batch of new modules, and whenever one
+shard gets noticeably slower than the others: in December 2026 the file was
+missing 1,430 tests (about 105 minutes of test time), and the slowest shard
+kept hitting the job's 60-minute limit. A new push to a pull request cancels
+that pull request's older run; runs on `main` are never cancelled.
 
 Which Python versions run depends on why the workflow runs. Learners are on
 3.12 (`.python-version`, the devcontainer, `check.yml`), so:
