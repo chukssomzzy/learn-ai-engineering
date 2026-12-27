@@ -1,0 +1,33 @@
+# Prompts for this lesson's pictures
+
+Made with Figma's `generate_image` (file *Course lesson art*) at 1536 x 1024, then
+`cwebp -q 80 -resize 1200 800`. The lighthouse and its keeper are the ones from
+*Observability and tracing*, *Reliability, latency and cost* and *Safety, security
+and guardrails*; here it opens a serving window to the world. New: a harbour office
+at the tower's foot, far islands for the clients, and small free-flying hot-air
+balloons (no strings, no cables) that carry requests in and answers out.
+
+## `the-window-stays-open.webp`
+
+- Model: `gpt-image-2.5-flare`
+- Date: 2026-12-26
+- Prompt:
+
+> A whimsical, painterly editorial illustration of a small white-and-coral striped stone lighthouse on a rocky headland above a calm sea at dusk, its lamp sending a steady warm beam over the water. The near wall of the tower is cut away like a dollhouse, showing three stacked rooms joined by a spiral stair: at the bottom a small workshop with a brass machine, in the middle a round library with shelves of blank books, and at the top the great lamp room. The tower's own door is shut and the stone jetty is empty: nobody needs to come here in person any more. Instead, a small stone harbour office with a coral striped awning is built against the foot of the tower, with one wide serving window open to the sea and a lantern burning on its sill. Far out across the water lie a few small islands, each with one little cottage and one warmly lit window. Between the islands and the window, the dusk sky is dotted with small hot-air balloons, each a round paper globe no bigger than a pumpkin, lit from inside by a tiny flame, with a tiny basket hanging beneath it. The balloons fly free, with no strings and no cables. Most are drifting in from the islands toward the window, each carrying one small rolled slip of paper in its basket, and one is drifting back out toward its island carrying one small glowing scroll. At the window the keeper, a small explorer in a green hooded cloak, wide awake, lifts a rolled slip out of the basket of a balloon that has just floated up to the sill. All books have blank covers and blank spines, and every slip and scroll is blank. No screens, no markings anywhere. A painterly storybook editorial illustration, gouache and watercolour texture, a warm dusk palette of amber, teal and coral against deep blue-violet, soft light, calm, with room to breathe. No text, no letters, no numbers, no logos.
+
+## `pages-for-nobody.webp`
+
+- Model: `gpt-image-2.5-flare`
+- Date: 2026-12-26
+- Prompt:
+
+> A whimsical, painterly editorial illustration of the same small white-and-coral striped stone lighthouse on a rocky headland above a calm sea, just after dusk. The near wall of the tower is cut away like a dollhouse, showing three stacked rooms joined by a spiral stair: at the bottom a small workshop with a brass machine, in the middle a round library with shelves of blank books, and at the top the great lamp room, where the great lamp burns at full blaze. A small stone harbour office with a coral striped awning is built against the foot of the tower, with one wide serving window open to the sea. Far out across the water lie three small islands, each with one little cottage. Two of the cottages have warmly lit windows. The third cottage is dark, its window unlit, nobody home. From the serving window a long procession of small hot-air balloons floats out one behind another toward that dark island, each a round paper globe lit from inside by a tiny flame and carrying exactly one small glowing page beneath it, flying free with no strings and no cables. The first balloons have already drifted past the dark cottage and on over the empty sea beyond it, where their flames are going out one by one as they sink toward the water; a couple of them float there on the waves, dark. At the window the keeper, a small explorer in a green hooded cloak, head bent over the work, is letting go of yet another lit balloon with its page, not looking up. All books have blank covers and blank spines, and every page is blank. No screens, no markings anywhere. A painterly storybook editorial illustration, gouache and watercolour texture, a warm dusk palette of amber, teal and coral against deep blue-violet, soft light, calm, with room to breathe. No text, no letters, no numbers, no logos.
+
+## `what-you-built.webp`
+
+- Model: `gpt-image-2.5-flare`
+- Date: 2026-12-26
+- Prompt (the second try; the first drew a lettered tag on the crate and faint
+  lines on a page, and its procession didn't start at the window):
+
+> A whimsical, painterly editorial illustration of the same small white-and-coral striped stone lighthouse on a rocky headland above a calm sea at night, its lamp sending a steady warm beam over the water. The near wall of the tower is cut away like a dollhouse, showing warm lit rooms and a spiral stair. A small stone harbour office with a coral striped awning is built against the foot of the tower, with one wide serving window open to the sea. Above the window hangs one round teal glass lantern, lit, bright enough to be seen from far across the water. Far out across the water lie three small islands, each with one little cottage. Toward the first island floats a single large hot-air balloon, a round paper globe lit from inside by a flame, carrying one whole rolled glowing scroll in its basket. Toward the second island floats a long procession of much smaller balloons, one behind another, each carrying exactly one small glowing page, a plain blank sheet. The procession begins at the serving window and stretches all the way across the water to the second island: the first have already reached the cottage, where a tiny figure with a lantern reaches up to catch one, while the last is only just leaving the window. All the balloons fly free, with no strings and no cables. The third island's cottage is dark, and the sky toward it is empty: no balloons fly that way, and a few small unlit balloons rest folded in a plain wicker crate beside the window, kept back; the crate has no label and no tag. At the window the keeper, a small explorer in a green hooded cloak, holds up one small brass key that came tied to the basket of an arriving balloon and compares it with a ring of brass keys hanging on a hook. All books have blank covers and blank spines, and every scroll and page is a plain blank sheet with no lines and no marks. No screens, no markings anywhere. A painterly storybook editorial illustration, gouache and watercolour texture, a warm dusk palette of amber, teal and coral against deep blue-violet, soft light, calm, with room to breathe. No text, no letters, no numbers, no logos.
