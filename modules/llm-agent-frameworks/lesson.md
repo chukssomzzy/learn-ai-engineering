@@ -118,6 +118,8 @@ And what it costs:
   and responses", and advises starting with the model's API directly and
   adding complexity only when it helps.
 
+![A narrow water channel, neatly built into the library floor, has carried one small boat of glowing tiles round a loop between the storyteller's desk and the explorer's tool cart; the small explorer still hands the tiles to the storyteller themselves, a little sluice gate with a lever stands ready where a side channel leaves for the doorway, and for one stretch the water runs out of sight under heavy stone slabs: a framework is the loop you built by hand, now carried for you, with ready-made places to stop it and a layer you can't see into.](images/the-current-carries-it.webp)
+
 So this module uses LangGraph for **orchestration only**: the graph, its
 state and its interrupts. Every node calls the model through `chat()`, the
 same small `httpx` function you've used since *Your first model call*. You
@@ -268,9 +270,9 @@ uv run python -i work/llm-agent-frameworks/graph.py
 The model asks for a search, and nothing has run it yet: in Task 1, your
 tools node will. The first search that really runs builds the index (loading
 the embedding model, then embedding 256 chunks: from a few seconds to a
-minute), then keeps it. You may see a warning about **unauthenticated requests** to the
-HF Hub, saying to set a `HF_TOKEN`. Ignore it: this model is public, so no
-token is needed.
+minute), then keeps it. You may see a warning about **unauthenticated
+requests** to the HF Hub, saying to set a `HF_TOKEN`. Ignore it: this model
+is public, so no token is needed.
 
 ## State and reducers
 
@@ -486,9 +488,9 @@ def pick_next(state):
 `pick_next` follows the decision only when it names a worker,
 `"researcher"` or `"writer"`. Anything else counts as done: `"done"` itself,
 but also a name the model made up (like `"editor"`), if its provider didn't
-hold it to the schema (see the next section). Never finish without a draft
-(send it to the writer first), and after `MAX_ROUNDS` decisions, finish with
-what there is.
+hold it to the schema (see the next section). Those are the two guards: never
+finish without a draft (send the run to the writer first), and after
+`MAX_ROUNDS` decisions, finish with what there is.
 
 ## Routing with structured output
 
@@ -511,9 +513,9 @@ ROUTE = {
 
 `"enum"` lists the only values allowed: where strict mode is enforced, the
 model can't make up a fourth worker. `"reason"` is a sentence on why, which
-you print in the trace: it's how you'll understand a strange route later. Strict mode needs
-`"additionalProperties": False` on the object and every property in
-`"required"`.
+you print in the trace: it's how you'll understand a strange route later.
+Strict mode needs `"additionalProperties": False` on the object and every
+property in `"required"`.
 
 Don't take the schema on trust, though. Providers vary: some enforce strict
 mode, some take the schema as a hint, and a small local model may not follow it
@@ -534,7 +536,7 @@ return {"next": decision["next"], "decisions": [decision], "calls": state["calls
 The team answers `t10` with 7 model calls. Your single agent answers it with 3:
 two searches and an answer. The extra four are the supervisor deciding three
 times and the writer rewriting the notes. For these tasks the team adds cost
-and time, and no quality: the researcher's notes already were the answer.
+and time, and no quality: the researcher's notes were already the answer.
 
 More steps also mean more chances to go wrong, because errors **compound**.
 If each step is right 95% of the time, and a run needs every step right, 7
@@ -603,8 +605,9 @@ A paused `invoke` gives back the state so far, with an extra key,
 ```
 
 (You'll be able to run this after Task 3.) `graph.get_state(config).next`
-says which node the paused run will run next. The pause can last as long as
-you like: with a database checkpointer, even across a restart of the program.
+says which node the paused run will carry on with. The pause can last as long
+as you like: with a database checkpointer, even across a restart of the
+program.
 
 **The node runs again from its start.** When the graph resumes, LangGraph
 doesn't continue in the middle of `approve`: it runs `approve` again from its
@@ -1195,3 +1198,28 @@ for the exact same tool call twice.
    git commit -m "llm-agent-frameworks: compare the two agents"
    git push
    ```
+
+## What you built
+
+![At night the one small boat, carrying a lantern and a short row of amber tiles, waits tied to a mooring post at a closed sluice gate in the library's doorway, and the small explorer holds their own lantern up at the gate, not yet opening it; behind them three look-alike storytellers in teal, blue and amber robes wait at their desks along the water, one with an owl and open books, one with a boat pole, one with a quill, and two stacks of coins, one clearly taller, stand on the ledge: your team's draft goes nowhere until a person has looked at it, and the team's extra steps were paid for.](images/what-you-built.webp)
+
+A research agent on a framework, and a team grown from it. The water is
+LangGraph: it carries the boat, your state, from stop to stop, and everything
+on the banks is yours. The desk with the owl is `build_agent`, your Task 1
+loop, now working as the researcher inside `build_team`. The storyteller with
+the pole is the supervisor, whose pointing `pick_next` follows only within its
+two guards, and the desk with the quill is the writer: one model in three
+robes, each with its own prompt. The closed gate is `approve`, and the mooring
+post is the checkpointer, which is why the boat can wait as long as the
+explorer takes before `run_team` carries on with their answer. The two stacks
+of coins are `t10`: 3 model calls for your one agent, 7 for the team. In Task
+4 a real model sat at all three desks, and `live_run.json` is the record of
+that evening. If you did Task 5, `compare.py` put a loop with no water at all
+beside this one.
+
+**Something to think about:** the gate stops every boat. This week that's ten
+drafts a day, and the person at the gate reads each one. Then the course gets
+popular: two thousand a day, and they start typing `y` without reading. Which
+drafts really need a person, how would your graph tell those from the rest,
+and what should happen to a boat still moored at the gate when everyone has
+gone home?
