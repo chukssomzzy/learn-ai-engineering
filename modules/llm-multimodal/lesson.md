@@ -36,9 +36,9 @@ uv run course start llm-multimodal
 ```
 
 The first time, it installs the speech packages (faster-whisper and
-sherpa-onnx, a download of about 60 to 110 MB). They don't install on an Intel Mac: use a
-Codespace there. Then fetch the two speech models once (about 115 MB in all;
-it does nothing for a model you already have):
+sherpa-onnx, a download of about 60 to 110 MB). They don't install on an
+Intel Mac: use a Codespace there. Then fetch the two speech models once
+(about 115 MB in all; it does nothing for a model you already have):
 
 ```bash
 uv run course models
@@ -74,6 +74,8 @@ Your assistant uses both: the first for the screenshot, the second for the
 voice. Going the other way, a **text-to-speech** model turns text into
 speech, for the spoken answer in Task 5.
 
+![At the foot of the library tower the old storyteller, in round spectacles, leans in to look at a small painting of a closed gate that stands on an easel on the desk, while at the other end a tiny explorer in a green cloak holds a seashell over their own small blue book, soft rings of sound falling from the shell onto its open pages and a row of teal tiles running from the book across the desk toward the storyteller: the picture goes to the model as it is, and the voice is written down as text first, by a small model of your own.](images/a-painting-and-a-shell.webp)
+
 ## How a model sees an image
 
 A language model works on tokens (*How LLMs work, for builders*). An image
@@ -89,6 +91,8 @@ works like tokens:
 3. Those vectors go into the language model alongside the text's tokens, and
    it reads them all together. That's how it can answer "what does the error
    in this screenshot say?".
+
+![A small painting of a closed gate stands on an easel on the storyteller's desk, ruled into a grid of little squares, and one tile for each square drifts down, carrying that square's colours, to settle into a long row on the desk beside the few teal tiles of the question, while the storyteller reads along the whole row: a model sees a picture as many small patches, each read like a token next to the text, so a picture takes up far more of the desk than the question does.](images/a-picture-in-tiles.webp)
 
 So **images cost tokens**, like text does, and you pay for them on every
 request that carries the image. How many depends on the provider. Gemini's
@@ -113,7 +117,7 @@ dozen tokens instead of a thousand. Your assistant does exactly that in
 Task 3. Second, a vision model reads text in an image well, but not
 perfectly: tiny text, a blurry photo or a cropped line can be misread, the
 same way a person squints. A copied error message is always better than a
-screenshot of one, when the user can give you it.
+screenshot of one, when the user can give it to you.
 
 ## Sending an image
 
@@ -269,9 +273,9 @@ git check-ignore -v work/llm-multimodal/.env
 ```
 
 The line names the rule that ignores the file (the line number may differ in
-your copy). If the command prints nothing,
-put a line `.env` back in the `.gitignore` at the top of the course folder. The
-checks fail if Git tracks a `.env` file.
+your copy). If the command prints nothing, put a line `.env` back in the
+`.gitignore` at the top of the course folder. The checks fail if Git tracks a
+`.env` file.
 
 In Task 4 you'll put a real model's settings in a second `.env`, at the top of
 the course folder. The assistant reads the one in `work/llm-multimodal/`
@@ -377,11 +381,11 @@ detection.
 How long does it take? On our Mac (an Apple M1, with 2 threads, while other
 work was running), loading the model took from under a second to 5 seconds
 (once per program, so `whisper_model()` in the starter keeps it), and
-transcribing the 4.2-second question took from under a second to 3 seconds. On a free 2-core
-Codespace, expect it about 3 times slower: that's what the course measured
-on those machines for its training runs (Whisper wasn't timed there). A
-real-time voice assistant would need a smaller delay, and runs Whisper on a
-GPU or streams the audio in pieces.
+transcribing the 4.2-second question took from under a second to 3 seconds.
+On a free 2-core Codespace, expect it about 3 times slower: that's what the
+course measured on those machines for its training runs (Whisper wasn't timed
+there). A real-time voice assistant would need a smaller delay, and runs
+Whisper on a GPU or streams the audio in pieces.
 
 ### Word error rate
 
@@ -422,7 +426,7 @@ about 2.5 seconds to load and about 2 seconds to say a 13-word sentence.
 
 The voice turns each word into sounds with a **pronunciation dictionary**, and
 any "word" that isn't in it is **skipped**, with a line in the terminal like
-`OOV word skipped: '`git'` (OOV: out of vocabulary). Ordinary words are all
+`` OOV word skipped: '`git' `` (OOV: out of vocabulary). Ordinary words are all
 there, but `` `git `` with a backtick stuck to it, or `(fix` with a bracket,
 isn't a word it knows, so it skips it, and rare words like `reflog` aren't in
 it at all. So before speaking a model's answer, take out the characters a
@@ -968,3 +972,32 @@ editor's file list to hear it.
    git commit -m "llm-multimodal: speak the answer back"
    git push
    ```
+
+## What you built
+
+![The same desk at night: the painting on its easel is covered with a cloth, with a few coral tiles at its foot saying what it showed, a little blue book and a quiet seashell sit by the teal tiles of the question, and the storyteller, eyes on the desk, lays down a row of amber tiles, while the explorer holds a second little book whose pages send up soft amber rings of sound: your assistant looked once, listened on your own computer, answered from the two pieces of text, and can say the answer aloud.](images/what-you-built.webp)
+
+A beginner's assistant with eyes and ears. The painting is `screenshot.png`,
+and standing it where the storyteller can see it is `image_part`: the file
+itself, checked, then written out as a data URL. `describe_image` is the
+storyteller looking, and the coral tiles are what he wrote down. The shell
+is `question.wav`, and the little blue book is Whisper tiny inside
+`transcribe`: one more open model that you fetched and keep, so the voice
+stayed with you and only the teal tiles crossed the desk. The cloth over
+the painting is `answer`: `assist` had the storyteller look once, then put
+the question to him with the two pieces of text in front of him, and no
+picture. In Task 4 he looked for real: `uv run course live` sent the
+screenshot to a model that can see, across the valley or, with Ollama, on
+your own table, and `live_run.json` is the record of its two requests. And
+if you did Task 5, the second little book is `speak`: another small model
+of your own, saying the answer aloud, and Whisper writing it back down was
+your round trip.
+
+**Something to think about:** your assistant was handed one tidy screenshot
+and one four-second question. A real user is more likely to send a
+two-minute screen recording, talking all the way through it while the error
+flashes past: thousands of frames, each one a picture the model must be
+paid to look at, and a voice that says "this thing here" where you hoped
+for the error's name. What would you keep, and what would you throw away,
+before anything reaches the model? And how would you know you hadn't thrown
+away the one frame that mattered?
