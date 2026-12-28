@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.20.1...v1.0.0) (2026-12-28)
+
+
+### Miscellaneous Chores
+
+* release 1.0.0 ([#178](https://github.com/chukssomzzy/learn-ai-engineering/issues/178)) ([bf53893](https://github.com/chukssomzzy/learn-ai-engineering/commit/bf538932aa687ab419d401637231dbc0b4bb5c4a))
+
 ## [0.20.1](https://github.com/chukssomzzy/learn-ai-engineering/compare/v0.20.0...v0.20.1) (2026-12-27)
 
 
