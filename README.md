@@ -6,7 +6,12 @@ tested step at a time:
 1. **Git**: save, share and undo your work like a professional.
 2. **Python**: the language of AI engineering.
 3. **LLM applications**: prompts, structured output, tool calling, RAG, agents
-   and evals.
+   and evals, then open models, fine-tuning, and putting an assistant into
+   production: tracing, reliability, safety, an API and a deployment.
+
+51 modules in all, and each track ends in a capstone project that brings its
+modules together. See [`docs/CURRICULUM.md`](docs/CURRICULUM.md) for the full
+list.
 
 Every module is the same loop: **read** a short lesson → answer a **quiz** →
 build a **project**. Automatic checks tell you, in seconds, exactly what's
