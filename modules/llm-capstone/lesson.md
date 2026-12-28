@@ -30,6 +30,8 @@ Nothing here is new. Every piece comes from a module you've done, and the
 lesson points back to it by name. What's new is making them work together:
 deciding the order, keeping each layer switchable, and measuring the whole.
 
+![At dusk the tiny explorer has rowed home into their own cove and set down on the quay the things gathered along the way, a pointer board ringed with stones, a spool of coral ribbon and a jar of amber beads, with the barn owl on the bow of the boat, while the striped lighthouse waits with its lamp still dark: every piece is already yours, and the work left is making them one.](images/every-piece-comes-home.webp)
+
 Not every layer is here. From *Serving with FastAPI*, the rate limits and the
 per-key quotas are left out, to keep the capstone's API small. In production
 they matter as much as the guard: without them, one caller (or one leaked API
@@ -219,6 +221,8 @@ the fake model's embeddings:
 `git-commits#9` holds the `git log --oneline` the answer needs. Without
 routing, a chunk from the branches lesson (a `git log --graph` picture) takes
 its place.
+
+![In the library a row of books of different heights stands on the desk, and the tiny explorer has slid a thin wooden block under each coral book, the colour the pointer board points at, so one of them now just tops its blue neighbour while the tallest blue book still stands above them all and the barn owl waits to take the tallest few.](images/a-small-step-up.webp)
 
 Two rules keep the boost honest:
 
@@ -431,8 +435,9 @@ model and two endpoints:
 
 The server's features are fixed by the lifespan: `structured` and `guard`
 always, `route` only when the setting `ROUTE` is 1. `tools` only for a request
-that says `"deep": true`: a caller decides when an answer may cost more. Like
-the router, the tool loop is something you choose per request, not per server.
+that says `"deep": true`: a caller decides when an answer may cost more.
+Unlike the router, the tool loop is something you choose per request, not per
+server.
 
 The router loads only when `ROUTE` is 1, with a **lazy import** inside the
 lifespan (`from router import predictor`), never at the top of the file. A
@@ -548,11 +553,12 @@ Your folder has the shared assistant and the given parts of each file. Keep
 the given parts as they are: the checks and the fake model's recorded replies
 depend on them.
 
-- **`assistant.py`**: the shared assistant, the same in every module from here
-  on. `load_settings()`, `connect(settings)`, `build_index(client, settings)`
-  (every chunk, embedded over HTTP, cached), `embed(...)`, `search(index,
-  vector, k)` (gives `(score, chunk)` pairs, best first), `chat(...)`,
-  `build_messages(...)`, `cite(text, chunks)`, and `NO_ANSWER`.
+- **`assistant.py`**: the shared assistant, the same file every production
+  module of this track starts from. `load_settings()`, `connect(settings)`,
+  `build_index(client, settings)` (every chunk, embedded over HTTP, cached),
+  `embed(...)`, `search(index, vector, k)` (gives `(score, chunk)` pairs, best
+  first), `chat(...)`, `build_messages(...)`, `cite(text, chunks)`, and
+  `NO_ANSWER`.
 - **`tools.py`**: the two tools (`TOOLS`, the schemas the model sees, and
   `make_tools(client, index, settings)`, the Python functions), and the attacks
   (`load_attacks()`, `play_attacks(answer, ...)`).
@@ -1631,3 +1637,36 @@ the same as "it doesn't help": 16 questions can't show a small gain. To decide,
 you'd need more questions (at least 6 fixed and none broken to beat the
 noise), or a cheaper way to get the same boost. Keep that habit: measure a
 layer before you keep it, and read the noise before you believe a number.
+
+## What you built
+
+![At night, at the foot of the lit lighthouse in the home cove, the tiny explorer has set a glowing teal tile under a pointer board by the door, where one stone on the rim glows; through the open door, under the lit teal lantern, the barn owl flies up the stair with a book tied in a coral ribbon, a glass column of amber beads on the quay is full to its brass ring, and the great library tower glows far away through the gap in the cliffs: every piece you carried home, in its place and at work on one question.](images/what-you-built.webp)
+
+The course assistant, every layer of it, behind one `answer()`. The cove is
+your computer, and the things from the quay in the first picture are in their
+places now. The board by the door is `route`, asking the router that
+`train_router` made at the forge on that quay, and the tile is one question.
+The owl is `retrieve`, with the routed lesson's books given their small step
+up, and the ribbon is `datamark`, tied on by `spotlight_messages`. The lamp
+overhead is the answer: an `Answer` from `chat_structured`, its citations
+passed through `scope`, and let out only after `check_output`. The teal
+lantern is `/health` in your `app.py`, and the door is `/ask`, which opens to
+a caller with a key. The column of beads is `gate.py`: `scores` fills it,
+`baseline.json` is the ring, and `assistant-ci.yml` looks at it on every
+push. The tower through the gap is the real model that answered through your
+own API in Task 11, with `live_run.json` as the record (with Ollama, that
+model is at home in the cove too). Not everything shows from the quay:
+`tool_loop` sends the owl up again for a hard question, `server.py` lends the
+same owl to any MCP client, and with `trace` on, every step of the climb
+leaves a span. And if you did Tasks 12 and 13, your API packs into a
+container, and `compare_routing` has measured what the board's step up is
+worth.
+
+**Something to think about:** `check_output` reads a finished answer. In
+*Serving with FastAPI*, `/ask/stream` let each piece of an answer go while
+the model was still writing, and people like that: the first words arrive in
+a second. Give this assistant a streaming endpoint, and the canary could be
+on a caller's screen before there is a whole answer to check. Would you hold
+every answer back until it's finished, check it piece by piece on its way
+out, or stream it and take it back? What does each cost the learner who's
+waiting, and what does it cost you on the day an attack gets through?
