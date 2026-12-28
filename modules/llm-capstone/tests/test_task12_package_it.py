@@ -66,7 +66,7 @@ def test_requirements_and_dockerignore():
     """requirements.txt pins the API's packages, without PyTorch; .dockerignore keeps out .env"""
     lines = [line.split("#")[0].strip().lower() for line in
              text_of("requirements.txt", "Write it as the lesson shows, then commit it.").splitlines()]
-    names = {re.split(r"[=<>!~\[ ;]", line, 1)[0] for line in lines if line}
+    names = {re.split(r"[=<>!~\[ ;]", line, maxsplit=1)[0] for line in lines if line}
     heavy = sorted(n for n in names if n in HEAVY)
     expect(not heavy, f"requirements.txt installs {', '.join(heavy)}. The API never routes in "
            "the container, so it needs no PyTorch: hundreds of MB the image doesn't need.",
