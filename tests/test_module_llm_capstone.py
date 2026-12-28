@@ -124,7 +124,7 @@ def run_checks(task_modules, workspace, monkeypatch, files, tasks, records=None,
     results = {}
     for task in tasks:
         results[task] = []
-        for name, func in vars(task_modules[task]).items():
+        for name, func in list(vars(task_modules[task]).items()):  # a warning adds __warningregistry__
             if not (name.startswith("test_") and callable(func)) or (only and name not in only):
                 continue
             try:
