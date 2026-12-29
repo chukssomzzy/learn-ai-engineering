@@ -1,6 +1,6 @@
 """The `course` command.
 
-Learner commands:   init, status, start, check, upgrade, fake-llm, live, models
+Learner commands:   init, status, start, check, upgrade, redraw, explain, fake-llm, live, models
 CI / maintainers:   ci, publish-progress, hash
 """
 
@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -65,9 +66,36 @@ def _grade_all(roots: Roots) -> list[grading.ModuleResult]:
     return [grading.grade_module(roots, m) for m in load_curriculum(roots.course)]
 
 
+def _optional_tracks(results: list[grading.ModuleResult]) -> list[str]:
+    """Tracks whose every module is optional (e.g. Interview prep, Agents in production), in
+    course order. A track with any required module (SQL, Docker, multimodal, ... sit inside
+    required tracks) never qualifies, so `_next` still skips just those modules, not a whole
+    track."""
+    all_optional: dict[str, bool] = {}
+    for r in results:
+        t = r.module.track
+        all_optional[t] = all_optional.get(t, True) and r.module.optional
+    order: list[str] = []
+    for r in results:
+        if all_optional[r.module.track] and r.module.track not in order:
+            order.append(r.module.track)
+    return order
+
+
 def _next(results: list[grading.ModuleResult]) -> grading.ModuleResult | None:
-    """The first unfinished module, skipping optional ones (learners may skip them)."""
-    return next((r for r in results if not r.passed and not r.module.optional), None)
+    """The first unfinished required module. Once every required module is done, the first
+    unfinished module of an optional track the learner has already started (so finishing the
+    required course never silently points into a track nobody asked for)."""
+    required = next((r for r in results if not r.passed and not r.module.optional), None)
+    if required:
+        return required
+    for track in _optional_tracks(results):
+        mods = [r for r in results if r.module.track == track]
+        if any(r.status != grading.NOT_STARTED for r in mods):
+            nxt = next((r for r in mods if not r.passed), None)
+            if nxt:
+                return nxt
+    return None
 
 
 # --------------------------------------------------------------------------- init
@@ -147,7 +175,17 @@ def cmd_status(args) -> int:
         print(f"  {ui.ICONS[r.status]} {i}. {title:<42} {ui.dim(r.status)}")
     nxt = _next(results)
     if nxt is None:
-        print(ui.green("\n🎓 Every module is complete."))
+        untouched = [
+            t for t in _optional_tracks(results)
+            if all(r.status == grading.NOT_STARTED for r in results if r.module.track == t)
+        ]
+        if untouched:
+            print(ui.green("\n🎓 Every required module is complete. Optional tracks:"))
+            for t in untouched:
+                first = next(r for r in results if r.module.track == t)
+                print(f"  uv run course start {first.module.slug}")
+        else:
+            print(ui.green("\n🎓 Every module is complete."))
     elif nxt.status == grading.NOT_STARTED:
         print(f"\nNext:  uv run course start {nxt.module.slug}")
     else:
@@ -195,9 +233,27 @@ def cmd_start(args) -> int:
         shutil.copytree(starter, work_dir)
     else:
         work_dir.mkdir(parents=True)
-    questions = quiz.load_questions(roots.module_dir(module.slug))
-    if questions:
-        (work_dir / "quiz.yaml").write_text(quiz.answer_sheet(module.title, module.slug, questions))
+    quiz_obj = quiz.load_quiz(roots.module_dir(module.slug))
+    if quiz_obj.questions:
+        if quiz_obj.bank is not None:
+            sheet = quiz.answer_sheet(
+                module.title, module.slug, quiz_obj.questions, bank=quiz_obj.bank,
+                seed=secrets.token_hex(4), revision=quiz_obj.bank["revision"],
+            )
+        else:
+            # Stamp the sheet with the course version, but only when a `since` question is
+            # already in play: every current module's sheet stays byte-identical otherwise.
+            # Stamp even "unreleased" (a contributor on main, no release yet): parse_version
+            # treats any non-numeric stamp as newer than every release, so `since` is required
+            # rather than permanently optional for them (P8).
+            course_version = None
+            if any(q.get("since") for q in quiz_obj.questions):
+                # Missing entirely (no version set yet) is the same situation as "unreleased",
+                # matching cmd_upgrade's own `settings.get("version", "unreleased")` fallback -
+                # not None, which would silently reproduce P8 under a different circumstance.
+                course_version = load_settings(roots.work).get("version") or "unreleased"
+            sheet = quiz.answer_sheet(module.title, module.slug, quiz_obj.questions, course_version=course_version)
+        (work_dir / "quiz.yaml").write_text(sheet)
 
     print(ui.green(f"✓ Started: {module.title}"))
     print(f"  Your files are in work/{module.slug}/")
@@ -261,6 +317,20 @@ def add_new_questions(roots: Roots, modules=None) -> dict[str, list[str]]:
     return added
 
 
+def _optional_for_this_sheet(roots: Roots, slug: str, ids: list[str]) -> bool:
+    """True when every one of `ids` is a `since` question this learner's sheet predates, so
+    it's purely an optional extra for them, never something they must answer."""
+    quiz_obj = quiz.load_quiz(roots.module_dir(slug))
+    if quiz_obj.bank is not None or not ids:
+        return False
+    by_id = {q["id"]: q for q in quiz_obj.questions}
+    version = quiz.sheet_version(roots.work_dir(slug))
+    try:
+        return all(not quiz.is_required_for_sheet(by_id[i], version) for i in ids if i in by_id)
+    except ValueError:
+        return False  # a malformed `since` (S2): default to "not optional", never crash here
+
+
 def cmd_check(args) -> int:
     roots = _roots(args)
     curriculum = load_curriculum(roots.course)
@@ -304,9 +374,11 @@ def cmd_check(args) -> int:
             print(f"Begin with:  uv run course start {first.slug}")
             return 0
         for slug, ids in added.items():
+            action = ("they're optional for your version: answer them if you like, then commit"
+                      if _optional_for_this_sheet(roots, slug, ids) else "answer there, then commit")
             print(ui.yellow(f"\n📝 The {slug} quiz gained {', '.join(ids)} in a course update. I added "
                             f"{'it' if len(ids) == 1 else 'them'} to the end of work/{slug}/quiz.yaml: "
-                            "answer there, then commit."))
+                            f"{action}."))
         passed_slugs = {r.module.slug for r in results if r.passed}
         for r in results:
             missing = [q for q in r.module.requires if q not in passed_slugs and not (
@@ -533,14 +605,18 @@ def cmd_upgrade(args) -> int:
     set_setting(work, "version", target)
     if settings.get("repo"):
         apply_progress_block(work / "README.md", settings["repo"])
-    added = add_new_questions(Roots(course=work, work=work))
+    upgrade_roots = Roots(course=work, work=work)
+    added = add_new_questions(upgrade_roots)
     starters = refresh_starters(work, old_starters)
     print(ui.green(f"✓ Upgraded the course from {current} to {target}."))
     if added:
         print("  Your answers weren't changed. These quizzes gained questions, now at the end of")
         print("  their work/<module>/quiz.yaml for you to answer:")
         for slug, ids in added.items():
-            print(f"    {slug}: {', '.join(ids)}")
+            # Plain quizzes (no `since`) print exactly today's line; only a since-exempt extra
+            # earns the extra note, so no existing module's upgrade output changes (P2).
+            note = " (optional for your version)" if _optional_for_this_sheet(upgrade_roots, slug, ids) else ""
+            print(f"    {slug}: {', '.join(ids)}{note}")
     if starters["updated"] or starters["added"]:
         print("  The course updated these given files. You hadn't changed them, so nothing of yours")
         print("  was lost:")
@@ -558,6 +634,83 @@ def cmd_upgrade(args) -> int:
         print("  Your work/ folder was not touched.")
     print("  Review the changes with `git status`, then commit them:")
     print(f'  git add -A && git commit -m "Upgrade course to {target}"')
+    return 0
+
+
+# --------------------------------------------------------------------------- redraw / explain (bank quizzes)
+
+
+def cmd_redraw(args) -> int:
+    """Give a question-bank quiz a fresh draw: a new seed, at the bank's current revision."""
+    roots = _roots(args)
+    module = find_module(load_curriculum(roots.course), args.module)
+    quiz_obj = quiz.load_quiz(roots.module_dir(module.slug))
+    if quiz_obj.bank is None:
+        print(f"'{module.slug}' isn't a question-bank quiz, so there's nothing to redraw.")
+        return 1
+    work_dir = roots.work_dir(module.slug)
+    if not work_dir.is_dir():
+        print(f"'{module.slug}' hasn't been started yet:  uv run course start {module.slug}")
+        return 1
+    sheet_rel = f"work/{module.slug}/quiz.yaml"
+    status = _git("status", "--porcelain", "--", sheet_rel, cwd=roots.work).stdout.strip()
+    # Untracked (never committed) is fine: there's no old attempt to lose by redrawing over it
+    # (P5). A tracked sheet with uncommitted changes is refused, so git keeps the old draw.
+    if status and not status.startswith("??"):
+        print(f"{sheet_rel} has uncommitted changes. Commit your current attempt first (git keeps "
+              "the old draw in history), then run this again.")
+        return 1
+    sheet = quiz.answer_sheet(
+        module.title, module.slug, quiz_obj.questions, bank=quiz_obj.bank,
+        seed=secrets.token_hex(4), revision=quiz_obj.bank["revision"],
+    )
+    (work_dir / "quiz.yaml").write_text(sheet)
+    print(ui.green(f"✓ Drew a fresh set of questions for {module.slug}."))
+    print(f"  Answer them in work/{module.slug}/quiz.yaml, then:  uv run course check {module.slug}")
+    return 0
+
+
+def cmd_explain(args) -> int:
+    """Explanations for a question-bank quiz: locked (area bands only, same view as `course
+    check`) until it passes, then the right answers' explanations and the wrong ones' lesson
+    links."""
+    roots = _roots(args)
+    module = find_module(load_curriculum(roots.course), args.module)
+    module_dir, work_dir = roots.module_dir(module.slug), roots.work_dir(module.slug)
+    quiz_obj = quiz.load_quiz(module_dir)
+    if quiz_obj.bank is None:
+        print(f"'{module.slug}' isn't a question-bank quiz: `uv run course check {module.slug}` already "
+              "links each wrong answer straight to its lesson section.")
+        return 1
+    result = quiz.grade(module_dir, work_dir)
+    if result.error:
+        print(ui.red(f"  📝 {result.error}"))
+        return 1
+    if not result.passed:
+        print(f"Pass the quiz first ({result.required} of {len(result.questions)} needed) to unlock "
+              "explanations. For now, here's where you stand:")
+        # Exactly `course check`'s locked view (P1): never its own, looser copy of the
+        # bands-and-pooling logic, which leaked exact per-area counts here.
+        ui.print_locked_bank_feedback(result, module.slug)
+        return 0  # not passing yet is the normal state, not a command failure
+
+    by_id = {q["id"]: q for q in quiz_obj.questions}
+    answers = quiz.load_answers(work_dir)
+    shown = False
+    for x in result.questions:
+        if args.qid and x.qid != args.qid:
+            continue
+        q = by_id[x.qid]
+        if x.correct:
+            text = quiz.explanation(q, answers.get(x.qid))
+            if text:
+                print(f"{x.qid}: {text}")
+                shown = True
+        elif x.see:
+            print(f"{x.qid}: see {ui.lesson_link(module.slug, x.see)}")
+            shown = True
+    if not shown:
+        print("Nothing to show yet." if not args.qid else f"No explanation for {args.qid}.")
     return 0
 
 
@@ -805,7 +958,9 @@ def cmd_models(args) -> int:
 
 
 def cmd_hash(args) -> int:
-    """Print the answer hash for a quiz question (for course authors)."""
+    """Print the answer hash for a quiz question (for course authors). With --explain, print the
+    encrypted explanation token for that answer instead (authoring.md: the plaintext stays only
+    in the git-ignored answers.local.toml)."""
     roots = _roots(args)
     questions = {q["id"]: q for q in quiz.load_questions(roots.module_dir(args.module))}
     if args.qid not in questions:
@@ -813,7 +968,10 @@ def cmd_hash(args) -> int:
         return 1
     q = questions[args.qid]
     norm = quiz.normalise(q["type"], args.answer)
-    print(quiz.answer_hash(q["salt"], q["id"], norm))
+    if args.explain:
+        print(quiz.encrypt_explanation(q["salt"], q["id"], norm, args.explain))
+    else:
+        print(quiz.answer_hash(q["salt"], q["id"], norm))
     return 0
 
 
@@ -856,6 +1014,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--to", help="a specific version, e.g. v0.2.0")
     sp.set_defaults(func=cmd_upgrade)
 
+    sp = sub.add_parser("redraw", help="draw a fresh set of questions for a question-bank quiz")
+    sp.add_argument("module", help="module name or number, e.g. interview-knowledge")
+    roots_args(sp)
+    sp.set_defaults(func=cmd_redraw)
+
+    sp = sub.add_parser("explain", help="see explanations for a question-bank quiz, once you've passed it")
+    sp.add_argument("module", help="module name or number, e.g. interview-knowledge")
+    sp.add_argument("qid", nargs="?", help="only this question (default: every one you got right)")
+    roots_args(sp)
+    sp.set_defaults(func=cmd_explain)
+
     sp = sub.add_parser("fake-llm", help="run a module's fake model server, for trying your code by hand")
     sp.add_argument("module", nargs="?", help="module name, e.g. llm-first-call")
     sp.add_argument("--port", type=int, default=8100, help="port to listen on (default 8100)")
@@ -891,6 +1060,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("module")
     sp.add_argument("qid")
     sp.add_argument("answer")
+    sp.add_argument("--explain", help=argparse.SUPPRESS)
     roots_args(sp)
     sp.set_defaults(func=cmd_hash)
     return p

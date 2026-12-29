@@ -95,6 +95,31 @@ extensions of the same project.
    A question can list several accepted hashes. The hash is
    `sha256(f"{salt}:{qid}:{normalised}")`, with a per-question salt. Feedback is
    per question, with a link to the lesson section. Retries are unlimited.
+
+   **Question banks** (the Interview prep track's knowledge round; `bank:` in `quiz.yaml`):
+   a large pool of questions, each with an `area`. `course start` draws a fixed-size sample,
+   deterministically, from `sha256(f"{seed}:{qid}")` (never the `random` module, so a local
+   check and CI always agree), and the quiz passes at a percentage (e.g. 80%), not all-correct.
+   Draw counts and the pass mark are frozen per sheet at the bank revision it was drawn at, so
+   growing the bank or raising the pass mark only affects new draws. Explanations are stored
+   encrypted (AUTHORING.md, "Question banks"), and only decrypt for the right answer; `course
+   explain <slug>` shows them, locked until the quiz passes. `course redraw <slug>` gives a
+   fresh draw, for a retake. A normal quiz keeps today's all-correct rule unchanged.
+   **What a bank buys, honestly:** friction, not prevention — with unlimited rechecks the total
+   score is still an oracle a determined learner can solve by elimination (same stance as
+   "Trust is deterrence" above). A sheet claiming a bank revision newer than the course
+   currently has is refused outright, but a learner can still claim an *older* one than the
+   course has — same as choosing their own seed, that's deterrence, not prevention.
+
+   **`since` on a normal quiz's question** (`since: "1.1.0"`): the course can add a question to
+   an existing module's quiz without turning every learner who already passed it red. It counts
+   toward passing only on an answer sheet started at or after that release; on an older sheet
+   it's an optional extra — shown, gradable, never required. `course start` stamps a sheet with
+   the course version only once a `since` question exists in that module's quiz, so every
+   current sheet is untouched; a sheet with no stamp counts as before every `since`. A stamp
+   that isn't a release number ("unreleased", a contributor's own build) counts as *after*
+   every `since` instead: running unreleased content means seeing its newest state, not one
+   that's permanently optional for lack of a release number.
 2. **Project.** It is graded only after the quiz passes (soft gate). The tests are
    pytest files in `modules/<slug>/tests/`, run in a subprocess with a timeout.
    Tests read `COURSE_WORK_DIR` / `COURSE_ROOT` through helpers in

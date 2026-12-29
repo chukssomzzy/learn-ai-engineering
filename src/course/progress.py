@@ -19,8 +19,36 @@ def required(modules: list[dict]) -> list[dict]:
     return [m for m in modules if not m.get("optional_module")]
 
 
+def _optional_tracks(modules: list[dict]) -> list[str]:
+    """Mirrors cli._optional_tracks(): tracks whose every module is optional, in course order."""
+    all_optional: dict[str, bool] = {}
+    for m in modules:
+        t = m.get("track", "")
+        all_optional[t] = all_optional.get(t, True) and bool(m.get("optional_module"))
+    order: list[str] = []
+    for m in modules:
+        t = m.get("track", "")
+        if all_optional[t] and t not in order:
+            order.append(t)
+    return order
+
+
 def next_module(modules: list[dict]) -> dict | None:
-    return next((m for m in required(modules) if not m["passed"]), None)
+    """Mirrors cli._next(): the first unfinished required module, then the first unfinished
+    module of an optional track the learner has already started. Byte-identical to the old
+    "first unfinished required module" for today's curriculum, since no track is all-optional
+    yet, so PROGRESS.md's "Next up" can't say "All done" while `course status` still points
+    into a track."""
+    req = next((m for m in required(modules) if not m["passed"]), None)
+    if req:
+        return req
+    for track in _optional_tracks(modules):
+        mods = [m for m in modules if m.get("track") == track]
+        if any(m["status"] != "not started" for m in mods):
+            nxt = next((m for m in mods if not m["passed"]), None)
+            if nxt:
+                return nxt
+    return None
 
 
 def render_markdown(report: dict) -> str:
@@ -56,7 +84,10 @@ def render_svg(report: dict) -> str:
     modules = required(report["modules"])
     done = sum(m["passed"] for m in modules)
     total = max(len(modules), 1)
-    nxt = next_module(modules)
+    # The bar above is required-only (today's "N / M modules" denominator), but "Next" must see
+    # every module, same as render_markdown, so the card doesn't say "Course complete" while
+    # PROGRESS.md (and `course status`) still point into an optional track.
+    nxt = next_module(report["modules"])
     width, bar_w = 480, 440
     filled = int(bar_w * done / total)
     status = f"Next: {nxt['title']}" if nxt else "Course complete 🎓"
@@ -71,11 +102,27 @@ def render_svg(report: dict) -> str:
 """
 
 
+def _redact_for_publish(report: dict) -> dict:
+    """progress.json is pushed to the learner's public `progress` branch. A bank quiz's exact
+    per-area counts could narrow down which single question was wrong (an area that draws
+    just one, say), so `areas` never leaves this local report (S4). Stripping it here is the
+    smaller change: nothing downstream reads `areas`, and the alternative (publishing bands
+    instead) would mean duplicating ui.py's pooling logic into progress.py too."""
+    modules = []
+    for m in report["modules"]:
+        m = dict(m)
+        if m.get("quiz"):
+            m["quiz"] = {k: v for k, v in m["quiz"].items() if k != "areas"}
+        modules.append(m)
+    return {**report, "modules": modules}
+
+
 def write_artifacts(report: dict, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "progress.json").write_text(json.dumps(report, indent=2) + "\n")
-    (out_dir / "PROGRESS.md").write_text(render_markdown(report))
-    (out_dir / "progress.svg").write_text(render_svg(report))
+    published = _redact_for_publish(report)
+    (out_dir / "progress.json").write_text(json.dumps(published, indent=2) + "\n")
+    (out_dir / "PROGRESS.md").write_text(render_markdown(published))
+    (out_dir / "progress.svg").write_text(render_svg(published))
 
 
 def _git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
