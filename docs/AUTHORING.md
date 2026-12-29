@@ -789,9 +789,9 @@ with 1 and says why (401: the key; 404: the URL or model; 429: a free-tier rate 
   `LLM_BASE_URL` gives one.
 - Each call has `path` (no query string), `status`, `model` (as the response names it),
   `response_id` (if any), `finish_reason` (`stop_reason` on `/v1/messages`), `usage` (exactly as
-  returned; for a stream, from the chunk that carried it), `reply_preview` (the first 300
-  characters of the reply text, or `name(arguments)` for each tool call; for an error, the
-  error message), `seconds`, and `message_count` (the number of messages sent, the only thing
+  returned; for a stream, from the chunk that carried it), `reply_preview` (a prefix of the
+  reply text, cut at `course.live.PREVIEW` characters, with `name(arguments)` for each tool
+  call; for an error, `error: <the message>`, or the raw body if it isn't JSON), `seconds`, and `message_count` (the number of messages sent, the only thing
   kept from the request). Fields the reply didn't have are `null`.
 - An **embeddings** call (`.../embeddings`) has no choices, so `finish_reason` is `null` and so
   is `message_count`; `model` and `usage` are as returned, and `reply_preview` says what came
@@ -1961,6 +1961,138 @@ verification (same day, primary sources): <https://render.com/docs/blueprint-spe
 <https://render.com/docs/docker>, <https://neon.com/pricing>,
 <https://neon.com/docs/introduction/plans>,
 <https://genai.owasp.org/top-10-for-llm-applications-2026/>, and the real Gemini calls.
+
+## Interview modules: the shared contract
+
+The optional "Interview prep" track rehearses the rounds of an AI-engineer interview loop. Its
+modules share three data files and **one given helper**, built before any module, the way the
+production modules share the course assistant. Modules never import it or each other's code:
+each starter ships its own byte-identical copy.
+
+### The interviewer: `tests/interviewer_base/interviewer.py`
+
+A real model plays the interviewer and the learner answers in the terminal. Its docstring starts
+`"""Given code: the course interviewer.` It imports only the standard library, `httpx` and
+`python-dotenv`, never a provider SDK or `course.*` (tested), and talks to any OpenAI-compatible
+`/chat/completions` with `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`, loaded like the
+assistant's (`work/<slug>/.env`, then the course root's; the environment wins).
+
+```
+uv run python work/<slug>/interviewer.py recruiter --portfolio work/interview-loop/portfolio.md --out work/interview-loop/screen.jsonl
+uv run python work/<slug>/interviewer.py screen --out work/interview-knowledge/screen.jsonl --report work/interview-knowledge/screen_report.md [--questions 4] [--seed S] [--area A ...]
+uv run python work/<slug>/interviewer.py review --design work/interview-design/design.md --out work/interview-design/review.jsonl --json-out work/interview-design/review.json
+  every mode: [--answers FILE] [--redact] [--max-calls N]
+```
+
+| Mode | Used by | Model calls | Default cap |
+|---|---|---|---|
+| `recruiter` | I1 Task 5: greeting and introduction, two questions on the portfolio, three lines of feedback | 4 | 5 |
+| `screen` | I2 Task 4: open questions drawn from `open-questions.jsonl`, each answer scored as strict JSON `{score 1-4, missing, follow_up}`, then the follow-up answer scored | 8 for 4 questions | 10 |
+| `review` | I5 Task 5: one call scores every `design.md` section against `rubrics.json` and asks 3 follow-ups; one call scores the answers | 2 | 4 |
+
+- **The transcript** (`--out`, JSON Lines) is written to `<out>.partial` as the interview goes,
+  each line flushed to disk as it's said, then put in place of `<out>` at the end **only if a
+  model call got a 200**: the rule `course live` follows for `live_run.json`, so a failed rerun
+  never replaces a good transcript that matches the committed record. A run on the **fake**
+  never replaces an `<out>` that already exists (it may be a real run's): a reply counts as the
+  fake's when it carries the `X-Course-Fake` header or names a `course-*` model. So a check that
+  runs the helper twice gives each run its own `--out`. The `--report` or `--json-out` file
+  follows the transcript: written when this run's transcript takes its place, removed when an
+  unfinished run's does, and left alone otherwise. Every line has `turn` (0, 1, 2, ...),
+  `session` (always 1 here; the capstone's resumable loop counts sessions), `role` (`meta`,
+  `interviewer` or `candidate`), `call` and `kind`. The first line is `meta`/`start` (mode,
+  model, seed and drawn question ids for `screen`, `redacted`, `max_calls`, `started`), the last
+  `meta`/`end` (`calls`, and `stopped`: `null`, `"cap"`, `"error"` or `"interrupted"`).
+- **One line per model request, in order.** A line with a `call` number (1, 2, ...) is a request
+  the helper made, in the same order as the calls in `live_run.json`: `status`, and `text`, the
+  reply content **exactly as it came back** (for an error, `"error: <the provider's message>"`,
+  as the proxy previews errors; course live's own 502 as `couldn't reach <host>: ...`; a body
+  that isn't JSON, raw, even on a 200), mirroring `course.live.summarise_json`, so each record
+  `reply_preview` is **a prefix of** its line's `text`, after the proxy's `***` masking of
+  key-like strings (tested through `course.live.start_proxy`). One case can drift: a request the
+  helper gave up on (a timeout, `status: null`) is in the record only if the provider answered
+  the proxy in the end.
+  JSON replies also carry `parsed` and `problem`. Lines with `"call": null` are the helper's own
+  words (a question from the data, a follow-up) and the candidate's answers.
+- **Answers.** Typed at the terminal: an empty line ends an answer (leading blank lines are
+  skipped; the lesson must say not to paste text with blank lines). Or `--answers <file>`:
+  answers separated by lines of `---`, used in order; an empty answer between two `---` lines
+  is refused by number (it would shift every later answer), and running out stops the run
+  kindly. With no terminal and no answers file it refuses before any call.
+- **Through `course live`.** It runs the command with `subprocess.run(...)` and no `stdin`
+  argument, so the script inherits the terminal. Tested on macOS only: a pseudo-terminal
+  (`pty.fork`) drove `course.live.run()` itself, with a direct and a nested `uv run` command,
+  against a stand-in provider; the script saw a terminal, read a two-line answer that ended on
+  a blank line, and the record was saved. **Not yet tested:** a Codespace's terminal, the
+  `uv run course live` command line, and a real provider. `course live` passes no extra arguments, so put the flags in the module's `live`
+  command; learners choose the rest with **`INTERVIEW_ANSWERS=<file>`**,
+  **`INTERVIEW_REDACT=1`**, `INTERVIEW_SEED`, `INTERVIEW_MAX_CALLS` and `INTERVIEW_DATA`, in the
+  environment or in either `.env` (both are read before the arguments are parsed). `--no-redact`
+  turns redaction off for one run.
+- **Strict JSON with one retry.** Scoring calls send `response_format` `json_schema` with
+  `strict: true` (schemas the fake's strict check accepts; scores are plain integers, as not
+  every provider takes an integer `enum`), the prompt also spells out the exact shape
+  (`SHAPES`), and the reply is checked locally (exact keys, 1-4 scores; a ```` ```json ````
+  fence is allowed). If it isn't valid, the helper sends
+  the bad reply back with what was wrong and asks once more; a second bad reply leaves that
+  answer unscored (`null`) and the interview goes on (a missing follow-up comes from the
+  question's own `follow_ups`). Scores are recorded, never gated.
+- **Provider quirks.** An error to a request with `response_format`, other than 401, 403, 404,
+  429 or 502 (`GIVE_UP`, as in `llm-structured-output`'s `live.py`), is taken as the provider
+  refusing the schema: the run switches to JSON-by-instruction and resends. A 429 is waited out once (`Retry-After`,
+  at most 60 s, else 30 s); a 429 that says "per day" stops at once.
+- **The hard call cap** counts every request (retries, 429s and refused schemas too) and is
+  checked before sending: at the cap the run stops, writes `stopped: "cap"` (a 429 that arrives
+  at the cap too), keeps the transcript and exits 1. Normal runs use 4, 8 and 2 calls; the
+  caps, 5, 10 and 4 (for a screen, 2 per question plus 2), are maximums that leave room for at
+  least one retry. Before the first call, a cap below what the interview needs is refused with
+  a kind error, and a cap with no room for a retry gets a note. A non-numeric
+  `INTERVIEW_MAX_CALLS` is named, like a bad `LLM_TIMEOUT`.
+- **`--redact`** (owner decision 11, for public repos) writes each candidate answer as
+  `"text": "[redacted: N words]"` with `words` and `redacted: true`. Interviewer lines stay
+  whole, so the record checks (counts, previews) still pass. The model still reads the answers,
+  and its replies (a follow-up, a `missing` item) can quote them: the lesson says so.
+- **Drawing** is `draw(questions, n, seed, areas=None)`: rank by `sha256("<seed>:<id>")`, take
+  one question per area while areas last, then fill. No `random`, so a seed draws the same
+  questions on every machine and Python version. The default seed is today's UTC date.
+- **The identity rule**, as for the assistant: I1, I2 and I5 copy the file into
+  `starter/interviewer.py` unchanged. `tests/test_interviewer_base.py` fails if any
+  `modules/*/starter/interviewer.py` starting with the marker docstring differs by a byte. It
+  counts toward each module's 20-file limit.
+- **The fake fragment** is `tests/interviewer_base/fake_llm.json`; a module's `fake_llm.json`
+  starts from a copy of its keys and rules (JSON has no includes). Rule names start
+  `interviewer-`, none uses `call`, and each matches the role by a phrase of its system prompt
+  (`recruiter running a`, `scoring one answer`, `reviewing a system design document`):
+  - recruiter: the opening, question 1, question 2 and the feedback, told apart by the step the
+    helper asks for next (`Next: ask question 1 of 2`, ...);
+  - scorer: an answer containing "I don't know" scores 1 (weak); one containing "it depends"
+    gets a reply that isn't JSON (malformed), and the retry gets valid JSON (score 3); any other
+    answer scores 4 (strong). A follow-up answer scores 3 unless it's weak or malformed;
+  - reviewer: all eleven sections scored with three follow-ups, then the three answers scored.
+    The helper always asks exactly three: if the model gives fewer, the rubric's
+    `fallback_follow_ups` fill the rest.
+
+  Checks feed answers files; a check that needs a reply the fragment doesn't have puts its own
+  rule first, as `tests/test_interviewer_base.py` does.
+
+### The data: `data/interview/`
+
+Documented field by field in [data/README.md](../data/README.md); validated by
+`tests/test_interview_data.py`.
+
+- **`open-questions.jsonl`**: 60 open questions for spoken or typed answers, in the
+  `interview-knowledge` bank's nine areas and its proportions (llm 10, rag 10, evals 10,
+  agents 9, prod 10, safety 4, tune 3, py 2, git 2). Each is a **rubric, not an answer key**:
+  `key_points` a scorer ticks off, two `follow_ups`, and `see`, the lesson sections it's
+  answerable from (checked against the real headings). Original, written from the lessons.
+- **`design-prompts.jsonl`**: 8 vague customer briefs with `constraints` and the `numbers` a
+  design must address; `must_address` names which of I5's estimates (`tokens_per_request`,
+  `daily_cost`, `peak_concurrency`, `index_bytes`, `tokens_per_second_needed`) they feed. Prices
+  are assumptions for the exercise, never a vendor's.
+- **`rubrics.json`**: the 1-4 scales the interviewer scores against: `answer` (the four moves),
+  `recruiter`, `design` (I5's eleven `design.md` sections, in order, with `fallback_follow_ups`),
+  `deep_dive` and `behavioural` (STAR), the last two for the capstone. `interviewer.py` keeps
+  its own copy of the section names (`DESIGN_SECTIONS`), tested to match.
 
 ## Releasing
 

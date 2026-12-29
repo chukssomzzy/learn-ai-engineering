@@ -1,0 +1,175 @@
+{
+ "description": "The scoring rubrics the course interviewer (tests/interviewer_base/interviewer.py) and the interview capstone score against. Every scale is 1 to 4. Scores come from a model: recorded, never gated.",
+ "version": 1,
+ "rubrics": {
+  "answer": {
+   "use": "Each answer and follow-up answer in a technical screen (interviewer.py screen, interview-capstone's knowledge segment), against the question's key_points.",
+   "moves": [
+    "Answer: the direct answer or decision, first",
+    "How it works: the mechanism behind it",
+    "Trade-off: what it costs and when the other option wins",
+    "Evidence: a number, a measurement or how you'd check it"
+   ],
+   "scale": {
+    "1": "Misses the point or is wrong on the mechanism; covers at most one key point.",
+    "2": "Partly right: names the idea but not why it works, or covers under half the key points.",
+    "3": "Right and explained: covers most key points with the mechanism, but the trade-off or the evidence is thin.",
+    "4": "Answer, mechanism, trade-off and evidence: covers the key points with a number or a way to measure it, and says when it would choose differently."
+   }
+  },
+  "recruiter": {
+   "use": "The feedback at the end of a recruiter screen (interviewer.py recruiter). Three lines: one thing that landed, one thing to tighten, one thing to prepare.",
+   "looks_for": [
+    "An introduction of about 60 seconds that names what they built and one number",
+    "Specific answers: a decision, an alternative and a result, not a list of tools",
+    "I, not we: what they did themselves",
+    "Answers that stop once the question is answered"
+   ],
+   "scale": {
+    "1": "Vague or rambling: no project, no number, no clear role.",
+    "2": "Names projects but not decisions or results.",
+    "3": "Clear projects with one decision and one number; some answers run long.",
+    "4": "Brief, specific and owned: decision, alternative, number and what they'd change."
+   }
+  },
+  "design": {
+   "use": "A design document reviewed section by section (interviewer.py review, interview-design Task 5, interview-capstone's design segment). The sections are interview-design's design.md headings.",
+   "scale": {
+    "1": "Missing, or says nothing a reader could build or check.",
+    "2": "Present but generic: no numbers, no alternatives, could fit any system.",
+    "3": "Specific to this system, with numbers; one important gap or unexamined assumption.",
+    "4": "Specific, numeric and argued: states the trade-off, what would change the decision and how it would be checked."
+   },
+   "sections": [
+    {
+     "name": "Requirements",
+     "looks_for": [
+      "Who the users are and what they do",
+      "Functional and non-functional requirements, separated",
+      "A latency target and a quality bar, stated as numbers",
+      "What is out of scope"
+     ]
+    },
+    {
+     "name": "Estimates",
+     "looks_for": [
+      "Tokens per request, built up from its parts",
+      "Daily cost from a stated price table",
+      "Peak concurrency from throughput and latency (Little's law)",
+      "Index size: chunks x dimensions x 4 bytes, plus overhead",
+      "Tokens per second needed at peak"
+     ]
+    },
+    {
+     "name": "Architecture",
+     "looks_for": [
+      "A diagram of the components and the request path",
+      "Where state lives",
+      "What runs synchronously and what goes through a queue"
+     ]
+    },
+    {
+     "name": "Data and retrieval",
+     "looks_for": [
+      "Where the documents come from and how they stay fresh",
+      "Chunking choice and why",
+      "Search method (vector, keyword, hybrid, reranking) and how it was chosen",
+      "Metadata filters, such as permissions"
+     ]
+    },
+    {
+     "name": "Models",
+     "looks_for": [
+      "Which model for which step, and why",
+      "Prompting, structured output or tool calling, as each step needs",
+      "When a smaller or fine-tuned model would do"
+     ]
+    },
+    {
+     "name": "Evals",
+     "looks_for": [
+      "A named metric and a dataset of a stated size",
+      "Dev and held-out sets",
+      "How noise is judged before a change ships",
+      "A regression gate"
+     ]
+    },
+    {
+     "name": "Failure modes",
+     "looks_for": [
+      "At least five failures, each with how it's detected and how it's handled",
+      "Silent quality failures as well as crashes",
+      "Timeouts, retries and fallbacks"
+     ]
+    },
+    {
+     "name": "Cost",
+     "looks_for": [
+      "Cost per 1,000 requests and per month, from the estimates",
+      "The biggest cost driver and the lever that cuts it",
+      "Caching and budgets"
+     ]
+    },
+    {
+     "name": "Security",
+     "looks_for": [
+      "Prompt injection, direct and indirect",
+      "Least privilege for tools",
+      "Personal data: what is stored, redacted and logged",
+      "Secrets kept out of code and images"
+     ]
+    },
+    {
+     "name": "Rollout",
+     "looks_for": [
+      "A staged release with a way back",
+      "What is watched after launch: traces, p95 latency, error rate, cost",
+      "How feedback becomes eval cases"
+     ]
+    },
+    {
+     "name": "What I'd cut",
+     "looks_for": [
+      "What is left out of version one, and why",
+      "What would bring it back"
+     ]
+    }
+   ],
+   "fallback_follow_ups": [
+    "Which number in your estimates are you least sure of, and how would you measure it before launch?",
+    "What is the first thing that breaks at ten times the traffic, and what do you change?",
+    "How would you know, a week after launch, that answer quality has quietly got worse?"
+   ]
+  },
+  "deep_dive": {
+   "use": "Questions about the candidate's own project (interview-capstone's deep-dive segment).",
+   "looks_for": [
+    "The decision and the alternative they rejected",
+    "A number they measured, with how they measured it",
+    "What they'd change now, and why",
+    "Ownership: what they did themselves"
+   ],
+   "scale": {
+    "1": "Can't explain why the project works the way it does.",
+    "2": "Describes what was built, not why.",
+    "3": "Explains a decision and its alternative, with a number; misses what they'd change.",
+    "4": "Decision, alternative, measured number and what they'd change, all owned."
+   }
+  },
+  "behavioural": {
+   "use": "A STAR story (interview-capstone's behavioural segment). The probe goes to the thinnest part.",
+   "parts": [
+    "Situation: the context, in a sentence or two",
+    "Task: what they had to achieve",
+    "Action: what they did, in the first person",
+    "Result: what happened, with a number if there is one, and what they learned"
+   ],
+   "scale": {
+    "1": "No clear story: no situation or no result.",
+    "2": "A story, but the action is 'we' or the result is missing.",
+    "3": "All four parts, with one thin (usually the result or the learning).",
+    "4": "All four parts, specific and in the first person, with a result and a lesson."
+   }
+  }
+ }
+}
