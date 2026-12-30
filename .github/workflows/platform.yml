@@ -114,16 +114,18 @@ jobs:
       # `-n logical` starts one worker per vCPU (4 on ubuntu-latest). `-n auto` counts physical
       # cores, which gave only 2, and shards ran into the 60-minute limit. Most tests wait on a
       # subprocess or a local server, and torch takes a quarter of the CPUs per worker
-      # (course.embeddings.threads), so four workers don't fight.
+      # (course.embeddings.threads), so four workers don't fight. `--dist loadgroup` keeps tests
+      # marked with one xdist_group on one worker: the two heavy-model files (llm-finetune,
+      # llm-retrieval-tuning) never run side by side, which ran the runner out of memory.
       - if: needs.scope.outputs.tests == 'full'
         run: >-
           uv run pytest --splits 6 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
-          -n logical -v --timeout=300 --timeout-method=thread
+          -n logical --dist loadgroup -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
       - if: needs.scope.outputs.tests != 'full'
-        run: uv run pytest $TESTS -n logical -v --timeout=300 --timeout-method=thread
+        run: uv run pytest $TESTS -n logical --dist loadgroup -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
           TESTS: ${{ needs.scope.outputs.tests }}
