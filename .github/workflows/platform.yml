@@ -21,6 +21,9 @@ concurrency:
 
 env:
   HF_HOME: ~/.cache/huggingface  # where the local models are kept (see "models" below)
+  # No __pycache__ inside the repo: tests that scan a module's folder as text would otherwise
+  # trip over a .pyc another test wrote there a moment earlier, depending on timing.
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   # Which tests to run. A pull request that changes only one module's files (its folder, its
