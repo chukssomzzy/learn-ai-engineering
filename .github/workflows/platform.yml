@@ -25,7 +25,7 @@ env:
 jobs:
   # Which tests to run. A pull request that changes only one module's files (its folder, its
   # test file, its solution) runs that module's tests plus the platform tests, in one job of a
-  # few minutes; anything else, and every push to main, runs the whole suite in four shards.
+  # few minutes; anything else, and every push to main, runs the whole suite in six shards.
   # The rules are in .github/scripts/test_scope.py, tested by tests/test_ci_scope.py.
   scope:
     # A schedule event carries no repository in its payload, so it can't read is_template;
@@ -53,7 +53,7 @@ jobs:
 
   test:
     needs: scope
-    name: test (${{ matrix.python }}, ${{ needs.scope.outputs.tests == 'full' && format('{0}/4', matrix.group) || 'one module' }})
+    name: test (${{ matrix.python }}, ${{ needs.scope.outputs.tests == 'full' && format('{0}/6', matrix.group) || 'one module' }})
     runs-on: ubuntu-latest
     # A hung test should fail fast and be named, not hold the runner for 6 hours.
     # The thread method dumps every stack and stops the worker, so xdist names the test.
@@ -65,14 +65,14 @@ jobs:
         # Learners are pinned to 3.12 (.python-version, the devcontainer, check.yml), so a pull
         # request runs only 3.12. Pushes to main, the weekly run and manual runs add 3.13.
         python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.13"]') }}
-        # pytest-split cuts the suite into 4 shards of about equal time, one job each, using
+        # pytest-split cuts the suite into 6 shards of about equal time, one job each, using
         # the times in .test_durations. A test missing from it counts as the average, so the
         # file only needs refreshing when the shards drift apart. Each job uploads the times it
         # just measured; to refresh from a run on main (see docs/AUTHORING.md):
         #   gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
         #   jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
         # A module-only pull request needs one job.
-        group: ${{ fromJSON(needs.scope.outputs.tests == 'full' && '[1, 2, 3, 4]' || '[1]') }}
+        group: ${{ fromJSON(needs.scope.outputs.tests == 'full' && '[1, 2, 3, 4, 5, 6]' || '[1]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -110,7 +110,7 @@ jobs:
       # (course.embeddings.threads), so four workers don't fight.
       - if: needs.scope.outputs.tests == 'full'
         run: >-
-          uv run pytest --splits 4 --group ${{ matrix.group }} --splitting-algorithm least_duration
+          uv run pytest --splits 6 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
           -n logical -v --timeout=300 --timeout-method=thread
         env:
