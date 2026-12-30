@@ -96,12 +96,16 @@ jobs:
       # chunking its lesson examples build, so a warm run reads ~1,700 vectors back instead of
       # embedding them. Inside the files vectors are keyed by their text, so an old entry is never
       # wrong, only unused: the key changes with the corpus or the embedding code, and the newest
-      # older cache is restored and topped up.
+      # older cache is restored and topped up. A shard with no cache of its own (a new shard after
+      # the split changes) starts from any other shard's: without one, module 35's tests embed
+      # everything from scratch, four workers at once, and the runner runs out of memory.
       - uses: actions/cache@v6
         with:
           path: .cache/course-embeddings
           key: embeddings-${{ matrix.group }}-${{ hashFiles('src/course/embeddings.py', 'data/course-lessons.jsonl', 'modules/llm-retrieval-tuning/starter/**') }}
-          restore-keys: embeddings-${{ matrix.group }}-
+          restore-keys: |
+            embeddings-${{ matrix.group }}-
+            embeddings-
       # The shard is chosen from the committed .test_durations before any test runs; only then
       # is the file overwritten with this shard's own times (--clean-durations drops the rest).
       # `-n logical` starts one worker per vCPU (4 on ubuntu-latest). `-n auto` counts physical
