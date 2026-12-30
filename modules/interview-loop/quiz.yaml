@@ -1,0 +1,97 @@
+questions:
+  - id: q1
+    type: choice
+    prompt: What does a recruiter / hiring-manager screen mainly check, per the lesson?
+    options:
+      a: Your knowledge of every topic the technical screen covers
+      b: Whether you can design a system from scratch in 45 minutes
+      c: Fit, motivation, and whether you can explain your own work briefly
+      d: Whether your portfolio repo has at least 50 commits
+      e: Whether you can solve a LeetCode-hard algorithm problem under time pressure
+    see: lesson.md#the-loop
+    salt: 3a7f10c2
+    answers: ["eb4d1e95f32cc1919d2fc5aa77a7dd24cbed0e2e10df9863bf8e8e5420fe2d2f"]
+
+  - id: q2
+    type: multi
+    prompt: Which of these does the lesson actually say about AI-assisted rounds? (Choose all that apply.)
+    options:
+      a: If you don't mention using an AI assistant, it's not something an interviewer would ask about
+      b: Anthropic's own hiring guidance says no AI in live interviews or take-homes unless you're told otherwise
+      c: Since AI tools are common now, you can assume a round allows them unless you're told otherwise
+      d: Canva's engineering blog describes a round that grades you on fixing an assistant's mistakes
+      e: The safest rule is to ask the recruiter what's allowed for a round, then follow it exactly
+    see: lesson.md#the-loop
+    salt: 9b2e44d1
+    answers: ["4f711e05e7ef6239cf4a9393bc44d8c3c754ee6a8a19edc79629e8108887529d"]
+
+  - id: q3
+    type: choice
+    prompt: >-
+      Your Action section says "we resolved the merge conflict by splitting up the files."
+      What does the lesson's "I, not we" rule ask you to do with it?
+    options:
+      a: Add a sentence crediting every other teammate by name
+      b: Delete the Action section, since teamwork can't be a STAR story
+      c: Leave it as it is; a team effort should be described as a team effort
+      d: Rewrite it to say what you specifically decided and did
+      e: Replace "we" with "the team" instead of "I"
+    see: lesson.md#stories
+    salt: 6c8a01ee
+    answers: ["2156c89bf788cdb1bbb9a5376ec3e434cb9793d398809c09e1b5e0618476c615"]
+
+  - id: q4
+    type: choice
+    prompt: >-
+      Your LLM capstone section in portfolio.md says "the assistant answers questions well."
+      What's missing, per the lesson?
+    options:
+      a: A real number you measured, from your own committed work
+      b: The exact git commit hash of the capstone's last commit
+      c: A screenshot of the terminal
+      d: Nothing; a clear sentence like that is exactly what an interviewer wants to hear
+      e: A list of every library the assistant imports
+    see: lesson.md#the-portfolio
+    salt: f1309abb
+    answers: ["9325452771ab3163e5efbc78ee3efefcb14c80893b45dddc523fc9209fcf9471"]
+
+  - id: q5
+    type: choice
+    prompt: About how long should pitch.md's introduction be, and why that length?
+    options:
+      a: As long as it takes, since there's no limit for a self-introduction
+      b: 30-40 words, so it fits in a tweet
+      c: 120-170 words, since that's about 60 seconds spoken at a normal pace
+      d: Exactly one sentence, since interviewers prefer brevity above all else
+      e: 500-600 words, so you cover everything you've ever built
+    see: lesson.md#the-60-second-introduction
+    salt: 2d6f88a0
+    answers: ["1e7952355b1d63d05086b8bf0f68091fa0cbf6ec29db651c641e3b15b79433e7"]
+
+  - id: q6
+    type: multi
+    prompt: Per "What this track can't do for you", which of these are honestly out of scope? (Choose all that apply.)
+    options:
+      a: LeetCode-hard algorithm rounds
+      b: Figuring out which of your own projects answers a specific line in a job posting
+      c: TypeScript and frontend work
+      d: Being asked for your 60-second introduction, then two questions about your portfolio
+      e: Large-scale distributed-systems design, as a whole course of its own
+    see: lesson.md#what-this-track-cant-do-for-you
+    salt: 77e4bc19
+    answers: ["75e0d89f5339743e5f4132e7e4317d15d5168757e88615d229e8a240b8534d3c"]
+
+  - id: q7
+    type: choice
+    prompt: >-
+      In map.md, a row claims "Experience with RAG systems" as a requirement you meet, with
+      no evidence path. What does the lesson say to do?
+    options:
+      a: Remove the row, since you can't prove any requirement with a job posting alone
+      b: Link to the RAG module's lesson page, since that taught you the topic
+      c: Leave it; the requirement text alone is evidence enough for an interviewer
+      d: Add a note saying "trust me" in the evidence column
+      e: Point it at a real file you've already committed in your repo
+    see: lesson.md#reading-a-posting
+    salt: 44b901ca
+    answers: ["e3fb2cd90bb03fe223a9dbbb0db687188733fa0e383e8013ca2924e70f0bdc2b"]

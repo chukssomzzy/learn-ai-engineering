@@ -398,3 +398,11 @@ needs_models = ["embedder", "second-embedder"]
 check_timeout = 600
 live = "uv run python work/llm-capstone/live.py"
 live_needs = ["LLM_EMBED_MODEL"]
+
+[[module]]
+slug = "interview-loop"
+title = "How AI-engineer interviews work, and your portfolio"
+track = "Interview prep"
+requires = ["llm-capstone"]
+optional = true
+live = "uv run python work/interview-loop/interviewer.py recruiter --portfolio work/interview-loop/portfolio.md --out work/interview-loop/screen.jsonl"
