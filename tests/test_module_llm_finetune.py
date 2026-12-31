@@ -25,6 +25,11 @@ from solutions import llm_finetune as sol
 
 from course.testing import FriendlyFailure
 
+# Real models (PyTorch training here, embedding models in llm-retrieval-tuning) take a few GB
+# each: run this file's tests on one worker, never beside the other heavy file's, or a 16 GB CI
+# runner runs out of memory (platform.yml runs xdist with --dist loadgroup).
+pytestmark = pytest.mark.xdist_group("heavy-models")
+
 SLUG = "llm-finetune"
 # The first test to need the short runs trains them (about 2 minutes on 2 threads; longer on a
 # slow runner), above CI's 300-second default.
