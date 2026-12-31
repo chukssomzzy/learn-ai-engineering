@@ -3,7 +3,7 @@
 Reads the changed paths (one per line) on stdin and prints one line for $GITHUB_OUTPUT:
 
 - `tests=full` when any change could reach beyond a single module (src/, data/,
-  curriculum.toml, shared tests, workflows, ...): the whole suite runs, in four shards;
+  curriculum.toml, shared tests, workflows, ...): the whole suite runs, in six shards;
 - otherwise `tests=<files>`: every changed module's own test file plus every platform test
   that isn't a module test (they're fast, and some sweep every module's lesson and starter).
 
