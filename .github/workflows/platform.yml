@@ -119,15 +119,17 @@ jobs:
       # llm-retrieval-tuning) never run side by side, which ran the runner out of memory.
       # --max-worker-restart=0: a worker killed by --timeout ends the run at once; a
       # replacement worker under loadgroup sat idle until the job's 60-minute limit.
+      # --timeout=600: a busy runner ran tests up to 2.4x slower than .test_durations says
+      # (a 125 s test hit 300 s), so the cap leaves room; a real hang still ends in 10 minutes.
       - if: needs.scope.outputs.tests == 'full'
         run: >-
           uv run pytest --splits 6 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
-          -n logical --dist loadgroup --max-worker-restart=0 -v --timeout=300 --timeout-method=thread
+          -n logical --dist loadgroup --max-worker-restart=0 -v --timeout=600 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
       - if: needs.scope.outputs.tests != 'full'
-        run: uv run pytest $TESTS -n logical --dist loadgroup --max-worker-restart=0 -v --timeout=300 --timeout-method=thread
+        run: uv run pytest $TESTS -n logical --dist loadgroup --max-worker-restart=0 -v --timeout=600 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
           TESTS: ${{ needs.scope.outputs.tests }}
