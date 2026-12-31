@@ -360,6 +360,9 @@ def test_optional_task_does_not_block_completion(learner):
     assert "✗ Task 7 (optional)" in r.stdout and "keep_grounded() isn't written yet" in r.stdout, r.stdout
 
 
+# It runs course check once per task version, about 290 s on CI: too close to the
+# workflow's 300 s cap, which killed its worker on a busy shard.
+@pytest.mark.timeout(900)
 def test_each_task_version_passes_its_own_task(learner):
     """The lesson builds evals.py up task by task: each version passes the tasks so far."""
     start(learner, SLUG)
