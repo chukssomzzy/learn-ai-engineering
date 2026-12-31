@@ -1,0 +1,130 @@
+questions:
+  - id: q1
+    type: choice
+    prompt: top_k()'s cosine(a, b) is asked to score a pair where b is an all-zero vector. What
+      does the lesson say to return?
+    options:
+      a: Raise ValueError, since a zero vector is a malformed input
+      b: 0.0, since a vector with no length has no direction to compare
+      c: 1.0, since an all-zero vector matches everything equally well
+      d: -1.0, the lowest possible cosine score, so it always sorts last
+      e: NaN, and let the caller's sort decide what to do with it
+    see: lesson.md#task-1-top-k-cosine-search
+    salt: 0a1b2c3d
+    answers: ["e26915558b81ab44344de14d6da100263050acd369b056e71fdac8b5eedad2c4"]
+
+  - id: q2
+    type: choice
+    prompt: top_k(query, vectors, 3) has two vectors tied for 3rd place, at indices 5 and 9.
+      Which one does the lesson say top_k() must return?
+    options:
+      a: Index 9, since a later vector was presumably added more recently
+      b: Whichever one the sort happens to put there, since a tie has no defined winner
+      c: Index 5, the earlier one, since ties break by index
+      d: Both, so the returned list has 4 items instead of 3
+      e: Neither; a tie for the last slot should raise an error
+    see: lesson.md#task-1-top-k-cosine-search
+    salt: 1b2c3d4e
+    answers: ["175667a7000a13f3ee9f8de48f33dfcc0b3efaf48a505e864a616d6539a35850"]
+
+  - id: q3
+    type: multi
+    prompt: Which of these does the lesson say chunk(text, max_tokens, overlap) must do?
+      (Choose all that apply.)
+    options:
+      a: Measure each chunk's size with count_tokens(), never a character count
+      b: Prefer splitting at a sentence boundary over splitting mid-sentence
+      c: Raise ValueError if overlap is not smaller than max_tokens
+      d: Always return chunks of exactly max_tokens tokens, padding a short last chunk
+      e: Guarantee that stripping each chunk after the first of its own overlap and joining
+         what's left rebuilds the original text exactly
+    see: lesson.md#task-7-a-chunker
+    salt: 2c3d4e5f
+    answers: ["68750c6e2c7f3d164026fdb5adaf2d51ca66353374b86bbb370865857d889255"]
+
+  - id: q4
+    type: choice
+    prompt: retry()'s fn() raises HTTPError(400, "bad request"). What does the lesson say
+      retry() should do?
+    options:
+      a: Re-raise it immediately, with no sleep and no further attempts
+      b: Wait backoff_delay(0, ...) seconds, then try fn() again
+      c: Wait exactly base seconds (no jitter), since a 400 is the server's own fault
+      d: Swallow it and return None, since a 400 means there's nothing more to try
+      e: "Treat it the same as a 429: wait for Retry-After, or back off if there isn't one"
+    see: lesson.md#task-2-retry-with-backoff
+    salt: 3d4e5f60
+    answers: ["17adcaeb5217c44046816e9b0d8c921efa1e6840dc2c5b852a5bcb6f64ff7972"]
+
+  - id: q5
+    type: choice
+    prompt: Per the lesson, what does "full jitter" mean for backoff_delay(attempt, base, cap,
+      rand)?
+    options:
+      a: "rand.uniform(0, min(cap, base * 2 ** attempt)): anywhere from 0 up to the capped ceiling"
+      b: Always exactly min(cap, base * 2 ** attempt), with no randomness at all
+      c: rand.uniform(base, cap), ignoring attempt entirely
+      d: A fixed one-second jitter added on top of a non-random exponential wait
+      e: random.random() called directly, since the check can't tell the difference anyway
+    see: lesson.md#task-2-retry-with-backoff
+    salt: 4e5f6071
+    answers: ["cfefc2c4a7f3ebae74fa7f111cefc5bcb3843ddcf1c1f30b8182bc1b8839a762"]
+
+  - id: q6
+    type: choice
+    prompt: A TokenBucket(rate=2, capacity=10) key has sat untouched for 10 seconds after
+      being emptied to 0 tokens. Per the lesson's fractional-refill rule, about how many
+      tokens does it have now?
+    options:
+      a: 0, since once a bucket is empty it stays empty until something resets it
+      b: 8, since refill always loses a little to rounding as a bucket nears its cap
+      c: 2, since refill only happens on a whole elapsed second at a time
+      d: 20, since 2 tokens/second for 10 seconds keeps accumulating past the cap
+      e: 10, since 2 tokens/second for 10 seconds would be 20, capped at capacity
+    see: lesson.md#task-3-a-rate-limiter
+    salt: 5f607182
+    answers: ["5d3db94df31a3aff82f1903d5063ce56a571ea30688c095b58ac79de46a2f129"]
+
+  - id: q7
+    type: multi
+    prompt: Which of these does the lesson say about parse_sse() and assemble()? (Choose all
+      that apply.)
+    options:
+      a: A byte chunk should be decoded to text as soon as it arrives, to keep latency low
+      b: Bytes should be buffered until a complete line is available before decoding
+      c: Two tool calls' streamed argument fragments can interleave, tagged by index
+      d: A tool call's arguments are reassembled by the order chunks arrive in, not by index
+      e: assemble()'s final tool_calls list is built by grouping fragments by their index
+    see: lesson.md#task-4-a-streamed-response-parser
+    salt: 6071829a
+    answers: ["733a07d4a6c09d92c5c3f91065a4b000f894231d5431abbac26a56d9cb63e609"]
+
+  - id: q8
+    type: choice
+    prompt: Per the lesson, which of these coding-round katas does real evidence report as a
+      specific problem candidates were actually asked, not just a topic named in passing?
+    options:
+      a: Top-k search and the chunker, since RAG is evidenced elsewhere in the track
+      b: The streamed-response parser, since streaming is named in sample B's postings
+      c: Retry with backoff, and the transactional key-value store genre (Task 5)
+      d: The rate limiter, since an Educative summary names rate limiting among what these
+         rounds favour
+      e: All five required katas equally, since they were all built from the same research
+    see: lesson.md#the-coding-round
+    salt: 718293ab
+    answers: ["a85c1d84896f1076eb241add1d6ef2a6b460da71153c777494ab905662af82ac"]
+
+  - id: q9
+    type: choice
+    prompt: Anthropic's hiring guidance and Canva's engineering blog disagree about AI in a
+      coding round. What rule does the lesson give for handling that?
+    options:
+      a: Always assume AI is allowed, since most companies now follow Canva's lead
+      b: Always assume AI is banned, since Anthropic's guidance is the most cautious default
+      c: Ask the recruiter what's allowed for that specific round, before the round, then
+         follow it exactly
+      d: Use an assistant only for the optional tasks, never the required ones, as a fixed rule
+      e: It doesn't matter, since no interviewer can actually tell either way
+    see: lesson.md#ai-banned-vs-ai-assisted-rounds-and-the-honest-limit-of-a-course-clock
+    salt: 8293ab4c
+    answers: ["efb4db8aec7ceadb80291e79d5a9b9c03b18db00ac4352bca4982aac93cd11b3"]
