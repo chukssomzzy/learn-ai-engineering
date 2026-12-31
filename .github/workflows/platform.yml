@@ -117,15 +117,17 @@ jobs:
       # (course.embeddings.threads), so four workers don't fight. `--dist loadgroup` keeps tests
       # marked with one xdist_group on one worker: the two heavy-model files (llm-finetune,
       # llm-retrieval-tuning) never run side by side, which ran the runner out of memory.
+      # --max-worker-restart=0: a worker killed by --timeout ends the run at once; a
+      # replacement worker under loadgroup sat idle until the job's 60-minute limit.
       - if: needs.scope.outputs.tests == 'full'
         run: >-
           uv run pytest --splits 6 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
-          -n logical --dist loadgroup -v --timeout=300 --timeout-method=thread
+          -n logical --dist loadgroup --max-worker-restart=0 -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
       - if: needs.scope.outputs.tests != 'full'
-        run: uv run pytest $TESTS -n logical --dist loadgroup -v --timeout=300 --timeout-method=thread
+        run: uv run pytest $TESTS -n logical --dist loadgroup --max-worker-restart=0 -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
           TESTS: ${{ needs.scope.outputs.tests }}
