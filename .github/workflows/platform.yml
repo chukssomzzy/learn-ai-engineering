@@ -21,11 +21,14 @@ concurrency:
 
 env:
   HF_HOME: ~/.cache/huggingface  # where the local models are kept (see "models" below)
+  # No __pycache__ inside the repo: tests that scan a module's folder as text would otherwise
+  # trip over a .pyc another test wrote there a moment earlier, depending on timing.
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   # Which tests to run. A pull request that changes only one module's files (its folder, its
   # test file, its solution) runs that module's tests plus the platform tests, in one job of a
-  # few minutes; anything else, and every push to main, runs the whole suite in four shards.
+  # few minutes; anything else, and every push to main, runs the whole suite in six shards.
   # The rules are in .github/scripts/test_scope.py, tested by tests/test_ci_scope.py.
   scope:
     # A schedule event carries no repository in its payload, so it can't read is_template;
@@ -53,7 +56,7 @@ jobs:
 
   test:
     needs: scope
-    name: test (${{ matrix.python }}, ${{ needs.scope.outputs.tests == 'full' && format('{0}/4', matrix.group) || 'one module' }})
+    name: test (${{ matrix.python }}, ${{ needs.scope.outputs.tests == 'full' && format('{0}/6', matrix.group) || 'one module' }})
     runs-on: ubuntu-latest
     # A hung test should fail fast and be named, not hold the runner for 6 hours.
     # The thread method dumps every stack and stops the worker, so xdist names the test.
@@ -65,14 +68,14 @@ jobs:
         # Learners are pinned to 3.12 (.python-version, the devcontainer, check.yml), so a pull
         # request runs only 3.12. Pushes to main, the weekly run and manual runs add 3.13.
         python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.12"]' || '["3.12", "3.13"]') }}
-        # pytest-split cuts the suite into 4 shards of about equal time, one job each, using
+        # pytest-split cuts the suite into 6 shards of about equal time, one job each, using
         # the times in .test_durations. A test missing from it counts as the average, so the
         # file only needs refreshing when the shards drift apart. Each job uploads the times it
         # just measured; to refresh from a run on main (see docs/AUTHORING.md):
         #   gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
         #   jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
         # A module-only pull request needs one job.
-        group: ${{ fromJSON(needs.scope.outputs.tests == 'full' && '[1, 2, 3, 4]' || '[1]') }}
+        group: ${{ fromJSON(needs.scope.outputs.tests == 'full' && '[1, 2, 3, 4, 5, 6]' || '[1]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -96,27 +99,33 @@ jobs:
       # chunking its lesson examples build, so a warm run reads ~1,700 vectors back instead of
       # embedding them. Inside the files vectors are keyed by their text, so an old entry is never
       # wrong, only unused: the key changes with the corpus or the embedding code, and the newest
-      # older cache is restored and topped up.
+      # older cache is restored and topped up. A shard with no cache of its own (a new shard after
+      # the split changes) starts from any other shard's: without one, module 35's tests embed
+      # everything from scratch, four workers at once, and the runner runs out of memory.
       - uses: actions/cache@v6
         with:
           path: .cache/course-embeddings
           key: embeddings-${{ matrix.group }}-${{ hashFiles('src/course/embeddings.py', 'data/course-lessons.jsonl', 'modules/llm-retrieval-tuning/starter/**') }}
-          restore-keys: embeddings-${{ matrix.group }}-
+          restore-keys: |
+            embeddings-${{ matrix.group }}-
+            embeddings-
       # The shard is chosen from the committed .test_durations before any test runs; only then
       # is the file overwritten with this shard's own times (--clean-durations drops the rest).
       # `-n logical` starts one worker per vCPU (4 on ubuntu-latest). `-n auto` counts physical
       # cores, which gave only 2, and shards ran into the 60-minute limit. Most tests wait on a
       # subprocess or a local server, and torch takes a quarter of the CPUs per worker
-      # (course.embeddings.threads), so four workers don't fight.
+      # (course.embeddings.threads), so four workers don't fight. `--dist loadgroup` keeps tests
+      # marked with one xdist_group on one worker: the two heavy-model files (llm-finetune,
+      # llm-retrieval-tuning) never run side by side, which ran the runner out of memory.
       - if: needs.scope.outputs.tests == 'full'
         run: >-
-          uv run pytest --splits 4 --group ${{ matrix.group }} --splitting-algorithm least_duration
+          uv run pytest --splits 6 --group ${{ matrix.group }} --splitting-algorithm least_duration
           --store-durations --clean-durations
-          -n logical -v --timeout=300 --timeout-method=thread
+          -n logical --dist loadgroup -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
       - if: needs.scope.outputs.tests != 'full'
-        run: uv run pytest $TESTS -n logical -v --timeout=300 --timeout-method=thread
+        run: uv run pytest $TESTS -n logical --dist loadgroup -v --timeout=300 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
           TESTS: ${{ needs.scope.outputs.tests }}
