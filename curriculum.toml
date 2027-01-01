@@ -406,3 +406,11 @@ track = "Interview prep"
 requires = ["llm-capstone"]
 optional = true
 live = "uv run python work/interview-loop/interviewer.py recruiter --portfolio work/interview-loop/portfolio.md --out work/interview-loop/screen.jsonl"
+
+[[module]]
+slug = "interview-debugging"
+title = "The debugging round"
+track = "Interview prep"
+requires = ["interview-loop"]
+optional = true
+live = "uv run python work/interview-debugging/live.py"

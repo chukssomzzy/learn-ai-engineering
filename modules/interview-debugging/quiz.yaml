@@ -1,0 +1,103 @@
+questions:
+  - id: q1
+    type: choice
+    prompt: >-
+      An issue report says "two neighbouring chunks that should share 20 words of overlap only
+      share 19, every time." Per the lesson, what should you do first?
+    options:
+      a: Rewrite the whole chunker from scratch, since a rewrite can't carry the old bug
+      b: Reproduce it yourself, with values you chose, before changing any code
+      c: Skim the whole file for anything that looks wrong, and fix the first thing you notice
+      d: Write the regression test first, before you've confirmed you can reproduce the symptom
+      e: Guess a fix for the symptom and see if the issue report goes away
+    see: lesson.md#reproduce-first-then-a-hypothesis-per-symptom
+    salt: a1f30c92
+    answers: ["ede2ae19bd900045af4bb21901f1b9a9188a4763ab00b182bebbb8d4e06f838c"]
+
+  - id: q2
+    type: multi
+    prompt: >-
+      Per "The fix, the regression test, the write-up", which of these does the lesson ask for
+      on EVERY bug in this project? (Choose all that apply.)
+    options:
+      a: Add the fix without a test, since a good root-cause write-up already proves it works
+      b: Fix the smallest amount of code that removes the symptom for the right reason
+      c: Write a regression test that passes on both the buggy code and the fix, so it's safe either way
+      d: Write a regression test that fails on the code you were given and passes once you've fixed it
+      e: Add a BUGS.md entry naming the symptom, root cause, fix, test, and how production would have caught it
+    see: lesson.md#the-fix-the-regression-test-the-write-up
+    salt: b7e81d04
+    answers: ["c12114282e3f0f178db409889026a558eb014bee8dd879fb3e7e6535b6a82a66"]
+
+  - id: q3
+    type: choice
+    prompt: Per "Reading an unfamiliar repo in 10 minutes", what should you look for, in order?
+    options:
+      a: Every function's docstring, alphabetically, before anything else
+      b: The newest file in the repo, since that's most likely where a bug was just added
+      c: The entry point, then the data flow through it, then the existing tests
+      d: The git log's commit messages, to guess at the bug from history alone
+      e: The test file names, in alphabetical order, skipping the code entirely
+    see: lesson.md#reading-an-unfamiliar-repo-in-10-minutes
+    salt: c92a471e
+    answers: ["d19ac37382903fa66476694349dedfddeba7e511f1023b932e97de6fe33bf73f"]
+
+  - id: q4
+    type: choice
+    prompt: >-
+      A bug only shows up on a long, multi-turn conversation. Per "Reproduce first, then a
+      hypothesis per symptom", what should you try before you start reading the code closely?
+    options:
+      a: Add logging everywhere, then run that exact same full conversation once more
+      b: Assume it must be a timing issue, since long conversations simply take longer
+      c: Skip reproducing it, and reason about the root cause from the report alone
+      d: Rewrite the whole conversation in a different format and see if it still fails
+      e: Shrink the input to the smallest case that still fails, before reading code
+    see: lesson.md#reproduce-first-then-a-hypothesis-per-symptom
+    salt: d10f8e63
+    answers: ["4f38d7c631ff35a1e380fded5097cc3ecc7f03cb786862bf11dcd4d20fbeacb4"]
+
+  - id: q5
+    type: choice
+    prompt: >-
+      Per "The AI-system failure catalogue", an inflated recall@k number that nobody notices
+      until an eval run is which kind of failure?
+    options:
+      a: A crash, since the eval run itself stops working partway through
+      b: A crash, because recall@k going above 1.0 raises an exception
+      c: Silent quality loss, not a crash -- nothing raises, it just quietly gets worse
+      d: Neither; a metric that's merely wrong isn't a real production failure
+      e: Silent quality loss, but only once it happens in production, never in an eval run
+    see: lesson.md#the-ai-system-failure-catalogue
+    salt: e4b02a7f
+    answers: ["6e4180d742c7fcca7a1745ecc3d7057f09ac231bd23f24ccb2e24543650116df"]
+
+  - id: q6
+    type: choice
+    prompt: >-
+      In this module's helpdesk, why does asking about a ticket AND the refund policy in one
+      message crash the unfixed agent, per the lesson?
+    options:
+      a: The model isn't allowed to ask for two tools in the same turn, by the API's own rules
+      b: Two tool calls in one turn always exceed the agent's step limit
+      c: The ticket lookup and the knowledge-base search can't run in the same process
+      d: An unanswered tool call makes the provider refuse the next request with a 400
+      e: The knowledge base can only be searched once per conversation
+    see: lesson.md#task-4-agent-bugs
+    salt: f58c3b10
+    answers: ["84274fb12527c97ff6f861fd44add0a3513676ecc7800c3c2e431b5f487226d4"]
+
+  - id: q7
+    type: multi
+    prompt: >-
+      Per "Talking while you debug", which of these does the lesson actually recommend? (Choose
+      all that apply.)
+    options:
+      a: Narrate your hypothesis before you test it
+      b: Stay silent until you're completely sure, then announce the fix all at once
+      c: Say out loud when a hypothesis turned out to be wrong, instead of quietly dropping it
+      d: Ask a clarifying question when the issue report is genuinely ambiguous
+      e: Explain the fix in detail only after you've already applied it, to save time while debugging
+    see: lesson.md#talking-while-you-debug
+    salt: 06d9e2c8
+    answers: ["6d8b46c34f73fbf1397c8df735c1610e820a21cf951e14de1a1dc68de169ec1e"]

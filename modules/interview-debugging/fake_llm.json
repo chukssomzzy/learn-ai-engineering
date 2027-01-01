@@ -1,0 +1,69 @@
+{
+ "description": "interview-debugging's fake model: scripts the three Task 6 questions by message content (never a call counter), so any agent sees the same script and behaves the way it should -- the still-buggy starter loops to its step limit on the ticket question; once bug 6's fix names ANY real ticket id (TK-100 through TK-104, whichever one the fix happens to mention -- not just this module's own reference phrasing, which names TK-100), the SECOND identical get_ticket(TK-999) call resolves in one more turn, whether the fix stops on the spot or substitutes that error result and asks again. trigger-a-400 is a standing rule for the --ask debug flag, not part of the three-question script: a fixed desk gives up after one try; the given, unfixed desk retries it three times, same as a 429. No other new fake capability: the 400 for an unanswered parallel tool call is the fake's own request validation, not a rule here.",
+ "model": "course-model",
+ "rules": [
+  {
+   "name": "password-search",
+   "when": {"last_role": "user", "last_user": "reset my password", "has_tools": true},
+   "reply": {"tool_calls": [{"name": "search_kb", "arguments": {"query": "password reset"}}]}
+  },
+  {
+   "name": "password-answer",
+   "when": {"last_role": "tool", "any_message": "reset my password"},
+   "reply": {"text": "To reset your password, go to Settings, then Security, then Reset Password. A reset link is emailed to you and expires in 1 hour."}
+  },
+  {
+   "name": "ticket-999-first",
+   "when": {"last_role": "user", "last_user": "TK-999", "has_tools": true},
+   "reply": {"tool_calls": [{"name": "get_ticket", "arguments": {"ticket_id": "TK-999"}}]}
+  },
+  {
+   "name": "ticket-999-resolved-100",
+   "when": {"last_role": "tool", "any_message": "TK-100"},
+   "reply": {"text": "I couldn't find that ticket; please double-check the id."}
+  },
+  {
+   "name": "ticket-999-resolved-101",
+   "when": {"last_role": "tool", "any_message": "TK-101"},
+   "reply": {"text": "I couldn't find that ticket; please double-check the id."}
+  },
+  {
+   "name": "ticket-999-resolved-102",
+   "when": {"last_role": "tool", "any_message": "TK-102"},
+   "reply": {"text": "I couldn't find that ticket; please double-check the id."}
+  },
+  {
+   "name": "ticket-999-resolved-103",
+   "when": {"last_role": "tool", "any_message": "TK-103"},
+   "reply": {"text": "I couldn't find that ticket; please double-check the id."}
+  },
+  {
+   "name": "ticket-999-resolved-104",
+   "when": {"last_role": "tool", "any_message": "TK-104"},
+   "reply": {"text": "I couldn't find that ticket; please double-check the id."}
+  },
+  {
+   "name": "ticket-999-unresolved-repeat",
+   "when": {"last_role": "tool", "any_message": "TK-999"},
+   "reply": {"tool_calls": [{"name": "get_ticket", "arguments": {"ticket_id": "TK-999"}}]}
+  },
+  {
+   "name": "parallel-ticket-and-refund",
+   "when": {"last_role": "user", "last_user": "TK-101", "has_tools": true},
+   "reply": {"tool_calls": [
+    {"name": "get_ticket", "arguments": {"ticket_id": "TK-101"}, "id": "call_ticket"},
+    {"name": "search_kb", "arguments": {"query": "refund policy"}, "id": "call_refund"}
+   ]}
+  },
+  {
+   "name": "parallel-answer",
+   "when": {"last_role": "tool", "any_message": "refund policy"},
+   "reply": {"text": "Ticket TK-101 is open. Refunds are issued within five business days of approval."}
+  },
+  {
+   "name": "trigger-a-400",
+   "when": {"last_user": "Test the retry-on-400 guard"},
+   "reply": {"error": {"status": 400, "message": "Invalid request: that's not something I can help with."}}
+  }
+ ]
+}
