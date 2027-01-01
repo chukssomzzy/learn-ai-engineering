@@ -683,6 +683,20 @@ def test_chat_adds_up_total_tokens_when_the_provider_leaves_it_out(base):
     assert usage == {"model": MODEL, "prompt_tokens": 40, "completion_tokens": 5, "total_tokens": 45}
 
 
+def test_chat_keeps_each_tool_call_as_it_came(base):
+    """Gemini 3 puts a thought signature in each tool call and answers 400 to the next request
+    if it's missing (module 37's "as it came, every key included")."""
+    call = {"id": "call_1", "type": "function",
+            "function": {"name": "get_ticket", "arguments": '{"ticket_id": "T-101"}'},
+            "extra_content": {"google": {"thought_signature": "c2lnbmF0dXJl"}}}
+    reply = {"model": MODEL, "usage": {"prompt_tokens": 9, "completion_tokens": 3},
+             "choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [call]}}]}
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=reply))
+    with httpx.Client(base_url="http://model.test/v1", transport=transport) as client:
+        message, _ = base.agent.chat(client, MODEL, [{"role": "user", "content": "T-101"}])
+    assert message == {"role": "assistant", "content": None, "tool_calls": [call]}
+
+
 def test_a_reply_sent_alongside_another_call_still_ends_the_run(base):
     """A real model may send the reply and another call in one message: the run ends there,
     and the answer is the reply the customer got, not whatever came after it."""

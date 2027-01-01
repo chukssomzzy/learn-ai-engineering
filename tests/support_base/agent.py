@@ -116,11 +116,10 @@ def chat(client, model, messages, tools=None, response_format=None):
         usage["total_tokens"] = (counts.get("total_tokens")
                                  or usage["prompt_tokens"] + usage["completion_tokens"])
         message = {"role": "assistant", "content": reply.get("content")}
-        if reply.get("tool_calls"):  # keep only what the next request needs
-            message["tool_calls"] = [{"id": c["id"], "type": "function",
-                                      "function": {"name": c["function"]["name"],
-                                                   "arguments": c["function"]["arguments"]}}
-                                     for c in reply["tool_calls"]]
+        if reply.get("tool_calls"):
+            # Each call exactly as it came, every key included: Gemini 3 puts a thought
+            # signature in its calls (extra_content) and refuses the next request without it.
+            message["tool_calls"] = [dict(call) for call in reply["tool_calls"]]
         return message, usage
 
 
