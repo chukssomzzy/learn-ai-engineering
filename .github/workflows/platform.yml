@@ -27,8 +27,9 @@ env:
 
 jobs:
   # Which tests to run. A pull request that changes only one module's files (its folder, its
-  # test file, its solution) runs that module's tests plus the platform tests, in one job of a
-  # few minutes; anything else, and every push to main, runs the whole suite in twelve shards.
+  # test file, its solution, its own curriculum.toml entry) runs that module's tests plus the
+  # platform tests, in one job of a few minutes; a docs/*.md change adds the module tests that
+  # read it; anything else, and every push to main, runs the whole suite in twelve shards.
   # The rules are in .github/scripts/test_scope.py, tested by tests/test_ci_scope.py.
   scope:
     # A schedule event carries no repository in its payload, so it can't read is_template;
@@ -119,10 +120,10 @@ jobs:
             embeddings-
       # What llm-finetune's reference scripts train (tests/test_module_llm_finetune.py's
       # `artifacts` fixture: about 10 minutes of CPU training), kept between runs for the
-      # llm-finetune job. The fixture keys its own folder on the same code and data, so a stale
+      # llm-finetune job and for a one-module job that runs its tests. The fixture keys its own folder on the same code and data, so a stale
       # entry is never used, only ignored. A cache is scoped to its branch and the base branch,
       # so a pull request's first run trains once, then reuses it.
-      - if: matrix.group == 'finetune'
+      - if: matrix.group == 'finetune' || contains(needs.scope.outputs.tests, 'test_module_llm_finetune')
         uses: actions/cache@v6
         with:
           path: .cache/llm-finetune
