@@ -56,7 +56,7 @@ jobs:
 
   test:
     needs: scope
-    name: test (${{ matrix.python }}, ${{ needs.scope.outputs.tests == 'full' && format('{0}/12', matrix.group) || 'one module' }})
+    name: test (${{ matrix.python }}, ${{ needs.scope.outputs.tests != 'full' && 'one module' || matrix.group == 'finetune' && 'llm-finetune' || format('{0}/12', matrix.group) }})
     runs-on: ubuntu-latest
     # A hung test should fail fast and be named, not hold the runner for 6 hours.
     # The thread method dumps every stack and stops the worker, so xdist names the test.
@@ -74,11 +74,16 @@ jobs:
         # just measured; to refresh from a run on main (see docs/AUTHORING.md):
         #   gh run download <run-id> -p 'durations-3.12-*' -D /tmp/durations
         #   jq -S --indent 4 -s 'add' /tmp/durations/*/.test_durations > .test_durations
-        # About 41,000 s of recorded test time over 4 workers: 12 shards is ~14 minutes of
-        # tests each, plus ~3 minutes of setup. Change the count here, in --splits below and in
+        # About 850 minutes of test time as measured on CI (January 2027) over 4 workers: 12
+        # shards is ~18 minutes of tests each, plus ~3 minutes of setup. Change the count here, in --splits below and in
         # the job name above together.
+        # llm-finetune's tests get a job of their own ("finetune"), kept out of the shards: they
+        # share one trained folder (see the cache below), and pytest-split spread them over
+        # three shards that each trained it from scratch. In that job `--dist load` spreads its
+        # tests over 2 workers: its xdist_group only keeps it apart from llm-retrieval-tuning,
+        # which isn't in the job, and 2 (not 4) keeps memory in hand.
         # A module-only pull request needs one job.
-        group: ${{ fromJSON(needs.scope.outputs.tests == 'full' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]' || '[1]') }}
+        group: ${{ fromJSON(needs.scope.outputs.tests == 'full' && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, "finetune"]' || '[1]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -113,11 +118,12 @@ jobs:
             embeddings-${{ matrix.group }}-
             embeddings-
       # What llm-finetune's reference scripts train (tests/test_module_llm_finetune.py's
-      # `artifacts` fixture: about 10 minutes of CPU training), kept between runs and shared by
-      # every shard. The fixture keys its own folder on the same code and data, so a stale entry
-      # is never used, only ignored. Without this, every shard that drew one of its tests trained
-      # from scratch, and a slow runner ran past the test's timeout.
-      - uses: actions/cache@v6
+      # `artifacts` fixture: about 10 minutes of CPU training), kept between runs for the
+      # llm-finetune job. The fixture keys its own folder on the same code and data, so a stale
+      # entry is never used, only ignored. A cache is scoped to its branch and the base branch,
+      # so a pull request's first run trains once, then reuses it.
+      - if: matrix.group == 'finetune'
+        uses: actions/cache@v6
         with:
           path: .cache/llm-finetune
           key: llm-finetune-${{ hashFiles('tests/solutions/llm_finetune.py', 'data/finetune-questions.jsonl') }}
@@ -133,11 +139,17 @@ jobs:
       # replacement worker under loadgroup sat idle until the job's 60-minute limit.
       # --timeout=600: a busy runner ran tests up to 2.4x slower than .test_durations says
       # (a 125 s test hit 300 s), so the cap leaves room; a real hang still ends in 10 minutes.
-      - if: needs.scope.outputs.tests == 'full'
+      - if: needs.scope.outputs.tests == 'full' && matrix.group != 'finetune'
         run: >-
           uv run pytest --splits 12 --group ${{ matrix.group }} --splitting-algorithm least_duration
-          --store-durations --clean-durations
+          --store-durations --clean-durations --ignore=tests/test_module_llm_finetune.py
           -n logical --dist loadgroup --max-worker-restart=0 -v --timeout=600 --timeout-method=thread
+        env:
+          HF_HUB_OFFLINE: "1"
+      - if: needs.scope.outputs.tests == 'full' && matrix.group == 'finetune'
+        run: >-
+          uv run pytest tests/test_module_llm_finetune.py --store-durations --clean-durations
+          -n 2 --dist load --max-worker-restart=0 -v --timeout=600 --timeout-method=thread
         env:
           HF_HUB_OFFLINE: "1"
       - if: needs.scope.outputs.tests != 'full'
