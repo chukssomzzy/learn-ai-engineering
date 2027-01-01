@@ -2071,7 +2071,10 @@ when no `hooks` are given. `Hooks()` does nothing, so checks that run in the che
 
 A module's `fake_llm.json` starts from a copy of the fragment's rules (JSON has no includes) and
 adds its own rules **before** them. The fragment lists no `embedding_models`, so a check that
-uses it doesn't load bge. The capstone adds `course-embed` for task 10.
+uses it doesn't load bge. The capstone's fake lists none either: its optional task 10 asks for
+`course-embed`, which a script with no `embedding_models` accepts, so bge loads only when the
+learner runs `memory.py` (the task's checks use a toy embedder). That's why the capstone's entry in
+`curriculum.toml` has `needs_models = ["embedder"]`.
 
 - **One rule per step, stateless:** `last_user` names the ticket (the agent's first user message
   is exactly `Handle support ticket T-101.`, and rules match `support ticket T-101.`) and

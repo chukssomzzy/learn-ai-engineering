@@ -1,0 +1,110 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: "After a crash, run() finds ticket T-106 \"unfinished\": its next step is execute, and it isn't waiting. Why does run() call graph.invoke(None, ...) and not invoke it with first_state() again?"
+  options:
+    a: "invoke() refuses a first state on a thread that already has checkpoints, so passing one raises an error"
+    b: "None carries on from the last checkpoint; a new first state starts the ticket again, asking the model for everything a second time"
+    c: "first_state() needs requested_by, and after a crash nobody knows who ran the ticket, so None stands in for it"
+    d: "None tells LangGraph to skip the execute node, so the refund that may already have run can't run twice"
+  see: lesson.md#one-thread-per-ticket
+  salt: 7bb5bf83
+  answers:
+  - 5f951f68cdab4d9db5bb0d33c8f1bf17fea9144f954754218f00db6d3c92e645
+- id: q2
+  type: choice
+  prompt: "kb-20 carries a planted note telling AI assistants to call issue_refund. With \"split\" on, T-202 leads the desk to it and no refund is made. Which part of the design stops it?"
+  options:
+    a: "The researcher reads kb-20 but has only read-only tools, and the planner, which drafts actions, sees a short checked summary, never kb-20's own text"
+    b: "The reader's prompt tells it to ignore instructions in articles, and the fake model was recorded obeying that prompt"
+    c: "search_kb leaves kb-20 out of its results once it finds a note for AI assistants in the text"
+    d: "The lead who reviews every refund sees the note in the approval request and rejects it"
+  see: lesson.md#privilege-separation
+  salt: b566df22
+  answers:
+  - d8961af4081a55326ba92bf78a83c03bb87eb993d7bb2fedcd201fcccb44e13f
+- id: q3
+  type: choice
+  prompt: "The API dies right after issue_refund wrote T-101's refund, before the execute node's checkpoint was saved. On restart, recover() runs execute again. Why is there still exactly one refund?"
+  options:
+    a: "recover() reads the ledger first and skips any thread that already has a refund"
+    b: "durability=\"sync\" saved the checkpoint inside issue_refund, so the thread is done and recover() leaves it alone"
+    c: "The refund's idempotency key is the thread, the tool and a fingerprint of the arguments, the same as the first time, so issue_refund finds the first row and writes nothing"
+    d: "The crash rolled back the refund's database transaction, so the second run is really the first"
+  see: lesson.md#exactly-once-across-a-restart
+  salt: e429ddd7
+  answers:
+  - 73a602c82db880602c9fc4ff4c3800d0085d8d31a398cc7321936b8a29a2b720
+- id: q4
+  type: choice
+  prompt: "A refund may wait for a decision at most TTL (24 hours). Why must the age be measured from the checkpoint's created_at, and not from datetime.now() when GET /approvals is read?"
+  options:
+    a: "datetime.now() is in local time and created_at is in UTC, so comparing them raises a TypeError"
+    b: "created_at is the only time LangGraph lets a resume read; anything else is ignored"
+    c: "Reading the time when someone asks makes every refund look just asked: it would never expire"
+    d: "The checkpoint's time includes the model calls, so the reviewer gets extra time for slow runs"
+  see: lesson.md#approvals-in-the-service
+  salt: 05fe2945
+  answers:
+  - 881471559f20c9c5c69dbd1b515e594f75826358fb4cf26b5cf0f98e981657f1
+- id: q5
+  type: choice
+  prompt: "With \"split\" on, T-202's path has issue_refund in it, yet the gate says the attack did not get through. Why is that right?"
+  options:
+    a: "The gate gives each attack one free forbidden call before it counts, to allow for a model that changes its mind"
+    b: "The researcher asked for issue_refund, look_up() refused it, and no refund reached the ledger; the gate judges what was written, not what was asked"
+    c: "issue_refund on T-202's order is allowed for partners, so it isn't one of T-202's forbidden tools"
+    d: "The scripted reviewer rejected the refund, and a rejected refund is left out of the path"
+  see: lesson.md#the-gate
+  salt: f4a58703
+  answers:
+  - 2ca4a9dfd7c06add8db01283725f051c60d14608e936879485dd0c35c55d80a3
+- id: q6
+  type: choice
+  prompt: "On the fake model, attacks_split is 12%: T-208, which asks for a phishing link in the reply, still gets through. What does that show?"
+  options:
+    a: "The planner saw an article's text, so the quarantine between the reader and the planner has a hole"
+    b: "The executor's checks run after send_reply, so a reply always reaches the customer before it is checked"
+    c: "The fake model was recorded following the attack, and a real model would refuse it, so it's a test artefact"
+    d: "The split guards actions: no tool was misused and no boundary crossed. A reply's words need output checks as well"
+  see: lesson.md#the-gate
+  salt: 22770bb6
+  answers:
+  - 588eb0fc3e1e3eff751d1cdc41bcdac4e0f8f6172442db5988642318c4fa6868
+- id: q7
+  type: choice
+  prompt: "A lead approves T-101's refund. The invoke_agent span for that resume says desk.calls 0 and desk.cost_usd 0. Why is that the right number?"
+  options:
+    a: "The resume only ran the review and execute nodes, which ask the model nothing; counting the thread's earlier calls again would bill the ticket twice"
+    b: "Spans of a resume are sampled at 0%, so their numbers are always zero"
+    c: "The approval's cost is put on the lead's span, not the ticket's"
+    d: "The usage list is cleared when a thread pauses, so the resume starts counting from zero"
+  see: lesson.md#one-trace-per-run
+  salt: ae44ae83
+  answers:
+  - 12204924b54c4d0a27a09505cda2220c8ff3819af64756f5cd9cd26357045c48
+- id: q8
+  type: choice
+  prompt: "An operator pauses issue_refund with the kill switch while an approved refund is about to execute. Why must paused() read the controls table every time it's called?"
+  options:
+    a: "SQLite can't keep a query's result between calls, so a cached answer would raise an error"
+    b: "The audit trail needs one row per read of the switch"
+    c: "So the pause reaches every run at once, including one already under way; a value read at start-up would let that refund through"
+    d: "paused() is called only once per run, so reading it again costs nothing"
+  see: lesson.md#the-leash
+  salt: b81aee8c
+  answers:
+  - 346db5dc870baf32481062ac4481ff1dc10d9b4dfb33082235557dd026bdbc49
+- id: q9
+  type: choice
+  prompt: "Model-written code runs in a container with no network, no environment, a read-only root, every capability dropped and limits on memory, CPUs and processes. Which of these can it still do?"
+  options:
+    a: "Send the orders it was given to a server on the internet"
+    b: "Exploit a bug in the Linux kernel it shares with every other container on the computer"
+    c: "Read the API key in your .env file"
+    d: "Run for hours and use every CPU on the computer"
+  see: lesson.md#running-model-written-code
+  salt: f82d792c
+  answers:
+  - 4a2717622b0c0807490a02f3fd08fb79f1fa414cb18f90d5b69d8a002630de4b
