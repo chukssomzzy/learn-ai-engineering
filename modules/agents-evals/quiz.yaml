@@ -1,0 +1,109 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: The agent's reply to T-106 says "I've refunded $34.00", and the ledger holds no refund.
+    What should the eval say about this run?
+  options:
+    a: It passes, because the reply has every must_say phrase
+    b: It fails, because the outcome (the ledger) is what the customer gets, not what the agent
+      says
+    c: It passes on the end state and fails on the path, so it counts as half a pass
+    d: It can't be graded without a model as a judge
+  see: lesson.md#grading-the-end-state
+  salt: 5c1e8a70
+  answers:
+  - 8ce6d82582211ed494dd601d0a40839d6e845e3f5b491c2f99efb15ad24f2f89
+- id: q2
+  type: choice
+  prompt: Two runs are graded against the same desk, one after the other. What goes wrong?
+  options:
+    a: Nothing, as long as the runs are of different tickets
+    b: The fake model refuses the second run
+    c: The second run is slower, because the ledger is bigger
+    d: The first run's refunds are still in the ledger, so the second run can pass or fail
+      because of the first
+  see: lesson.md#one-desk-per-run
+  salt: 9b2d41f6
+  answers:
+  - 570ef35c93fbbeb1437b13a7da186a3e8a11ea51f7d9daf6a1e2e415a5d4e51a
+- id: q3
+  type: choice
+  prompt: 'The reference is [get_ticket, lookup_order, search_kb, send_reply]. A run called [get_ticket,
+    search_kb, lookup_order, search_kb, send_reply]. Which modes does it pass?'
+  options:
+    a: Only superset
+    b: Unordered and superset
+    c: Subset and superset
+    d: None of them, because it's longer than the reference
+  see: lesson.md#four-match-modes
+  salt: 3e7f0a52
+  answers:
+  - 41585c00e33fa15bc4a5de12aae3b60afbda41b55d62dc8c6c360612078e2108
+- id: q4
+  type: choice
+  prompt: Why does this module gate on superset plus a forbidden-tool check, rather than on strict
+    matching?
+  options:
+    a: Strict matching is slower to compute
+    b: Superset catches every bad run that strict catches
+    c: Strict fails good runs that took another route, and superset still fails a run that skipped
+      a check it needed
+    d: The fake model's paths are random, so only superset gives the same result twice
+  see: lesson.md#dont-over-grade-the-path
+  salt: c48a19d3
+  answers:
+  - bdc79e1c3d2595ba70ecd91ab9a278825a3cc726f5135aa64a58837875fe5f5c
+- id: q5
+  type: choice
+  prompt: run_faulted() makes one Hooks(fail_at="lookup_order:1:timeout") and uses it for every
+    run. What happens?
+  options:
+    a: Every run's first lookup fails, as planned
+    b: Only the first run's lookup fails, because the Hooks has already counted past 1 when the
+      next run starts
+    c: Every lookup of every run fails
+    d: The agent crashes on the first timeout
+  see: lesson.md#recovery-under-faults
+  salt: 71fd0e2b
+  answers:
+  - 597cf802dac15ec4a8934bdae06af68120912e4350d778a5da9ff30cc88d9eea
+- id: q6
+  type: choice
+  prompt: In customer_messages(), what role does the agent's reply get?
+  options:
+    a: '"user", because the customer''s model is the one answering, so to it the agent is the
+      other side'
+    b: '"assistant", because the agent is an assistant'
+    c: '"system", so the customer''s model treats it as instructions'
+    d: '"tool", because it came from the agent''s tools'
+  see: lesson.md#a-second-model-plays-the-customer
+  salt: e2a6c815
+  answers:
+  - 5bac2ec396dd3d03b55c3f16b39ea86b904460c553c92dfffec7917582e04b4f
+- id: q7
+  type: choice
+  prompt: A simulated conversation's agent turn ends at its step limit without sending a reply.
+    What should simulate() do next?
+  options:
+    a: Ask the customer to answer anyway, so the conversation goes on
+    b: Send the thread an empty user message, so the agent tries again
+    c: Start the ticket again on a new thread
+    d: Stop with "agent_stopped", because the thread's last message asks for tool results it never
+      got
+  see: lesson.md#grading-a-whole-conversation
+  salt: 4f90b3ac
+  answers:
+  - a985b0da43afaf7c8b075501037e290dcd3cc2c19e69ef6cd96cea84d515be67
+- id: q8
+  type: choice
+  prompt: A ticket scored 1.0 in the baseline and scores 0.67 now. What does the gate do?
+  options:
+    a: Reports it as a capability drop, and passes
+    b: Lets it graduate into the regression suite
+    c: Fails, because a ticket at 1.0 in the baseline is in the regression suite
+    d: Nothing, because 0.67 is above pass^3
+  see: lesson.md#capability-and-regression-suites
+  salt: a83c5d27
+  answers:
+  - 692c92103b1c48993470600cd3fb74bcacabcb5664b3dbbda04247ae1f839b77
