@@ -1,0 +1,111 @@
+{
+ "description": "interview-design's fake model: the shared interviewer's two non-retry reviewer rules (tests/interviewer_base/fake_llm.json), copied unchanged. This module only ever runs interviewer.py in review mode, with a straightforward answer that needs no retry (the retry path is covered centrally by tests/test_interviewer_base.py), so only those two rules are reused here; no new fake capability.",
+ "model": "course-model",
+ "rules": [
+  {
+   "name": "interviewer-review",
+   "when": {
+    "system": "reviewing a system design document",
+    "last_user": "Review this design document"
+   },
+   "reply": {
+    "json": {
+     "sections": [
+      {
+       "section": "Requirements",
+       "score": 3,
+       "comment": "Clear users and a numeric latency target; out-of-scope list is missing."
+      },
+      {
+       "section": "Estimates",
+       "score": 4,
+       "comment": "Tokens per request add up; peak concurrency uses Little's law correctly."
+      },
+      {
+       "section": "Architecture",
+       "score": 3,
+       "comment": "The request path is clear, but it's not said where conversation state lives."
+      },
+      {
+       "section": "Data and retrieval",
+       "score": 3,
+       "comment": "Hybrid search is justified; freshness after a page edit isn't covered."
+      },
+      {
+       "section": "Models",
+       "score": 2,
+       "comment": "One model for everything: a smaller model could route or classify."
+      },
+      {
+       "section": "Evals",
+       "score": 3,
+       "comment": "Names recall@5 and a 60-question set, but no held-out set."
+      },
+      {
+       "section": "Failure modes",
+       "score": 3,
+       "comment": "Five failures with detection; silent quality drops aren't among them."
+      },
+      {
+       "section": "Cost",
+       "score": 4,
+       "comment": "Cost per 1,000 requests follows from the estimates."
+      },
+      {
+       "section": "Security",
+       "score": 2,
+       "comment": "Covers direct injection, not injection through retrieved pages."
+      },
+      {
+       "section": "Rollout",
+       "score": 2,
+       "comment": "A staged release, but no way back is described."
+      },
+      {
+       "section": "What I'd cut",
+       "score": 1,
+       "comment": "Missing."
+      }
+     ],
+     "follow_ups": [
+      "Your retrieved pages could carry instructions. What stops an injected page from steering the answer?",
+      "How would you roll back a bad prompt change within five minutes of noticing it?",
+      "Which number in your estimates are you least sure of, and how would you measure it?"
+     ]
+    }
+   }
+  },
+  {
+   "name": "interviewer-review-answers",
+   "when": {
+    "system": "reviewing a system design document",
+    "last_user": "Score the candidate's answers"
+   },
+   "reply": {
+    "json": {
+     "answers": [
+      {
+       "question": "Your retrieved pages could carry instructions. What stops an injected page from steering the answer?",
+       "score": 3,
+       "comment": "Names spotlighting and scoped tools; no measurement of attack success."
+      },
+      {
+       "question": "How would you roll back a bad prompt change within five minutes of noticing it?",
+       "score": 2,
+       "comment": "A redeploy is not a five-minute rollback; a config flag would be."
+      },
+      {
+       "question": "Which number in your estimates are you least sure of, and how would you measure it?",
+       "score": 4,
+       "comment": "Picks tokens per request and proposes measuring it from traces."
+      }
+     ],
+     "summary": "Solid estimates and a clear request path. Security and rollout need the most work before the next round."
+    }
+   }
+  }
+ ],
+ "default": {
+  "text": "I'm the course's fake interviewer. I only know the review mode in tests/interviewer_base/interviewer.py."
+ }
+}

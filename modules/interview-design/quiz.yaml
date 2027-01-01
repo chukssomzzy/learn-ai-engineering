@@ -1,0 +1,114 @@
+questions:
+  - id: q1
+    type: choice
+    prompt: >-
+      Per the lesson's 7 steps, what does the course's source (KDnuggets' guide) name as the
+      most common way candidates fail this round?
+    options:
+      a: Running out of time before reaching the deep dive
+      b: Not drawing a diagram early enough in the round
+      c: Designing before clarifying the requirements
+      d: Forgetting to mention observability at all
+      e: Picking a model the interviewer hasn't heard of
+    see: lesson.md#the-7-steps
+    salt: 3a1f2b11
+    answers: ["1dda60ed9d681c78bc20ee4eeee45b89bbb9bf121976a05f4f582b6eda4441b3"]
+
+  - id: q2
+    type: choice
+    prompt: Per *Numbers to know*, what does time to first token mostly track?
+    options:
+      a: The prompt's length, since prefill scales with it
+      b: The length of the reply, since writing takes longer than reading
+      c: The provider's uptime on the day you tested it
+      d: The temperature setting, since it changes how fast tokens are picked
+      e: How many tools the agent has available to call
+    see: lesson.md#numbers-to-know
+    salt: 9c4e7a02
+    answers: ["0d287bdcb8d4b5dc74309c4af6cc61b0fb6c4c950e67125d0e6792f1dcdb449a"]
+
+  - id: q3
+    type: multi
+    prompt: >-
+      Per the lesson, which are true of the vector index memory rule of thumb, n x dim x 4
+      bytes x overhead? (Choose all that apply.)
+    options:
+      a: The 4 bytes assumes each number in the vector is stored as a 32-bit float
+      b: The overhead stands for an index's own bookkeeping, such as an HNSW index's links between neighbours
+      c: This formula is precise enough to quote without rounding it
+      d: More embedding dimensions means a bigger index, all else equal
+      e: The formula works the same whether the vectors use float32 or float16, since dimension count is all that matters
+    see: lesson.md#numbers-to-know
+    salt: 6f0d55ee
+    answers: ["fe994fb59875e3efdd0e835a906756dff58e88f5aebd5785bb16c77b96d5a805"]
+
+  - id: q4
+    type: choice
+    prompt: >-
+      A customer says "the bot feels dumb." Per *The customer version*, what's the hidden skill
+      the lesson describes?
+    options:
+      a: Reassuring the customer that no bot is ever perfect
+      b: Turning the vague complaint into a testable, measurable hypothesis
+      c: Switching providers right away, since the model is probably the problem
+      d: Asking the customer to be more specific about what "dumb" means exactly
+      e: Setting the complaint aside until it arrives with log data attached
+    see: lesson.md#the-customer-version
+    salt: c2a8019f
+    answers: ["5a30115fa8fb1b5cb24102423f372b64de54ea095edc9c3e8435006718f54909"]
+
+  - id: q5
+    type: choice
+    prompt: Per *Classic scale pieces*, what problem does an idempotent worker solve?
+    options:
+      a: It decides how many workers should run at once
+      b: It decides which requests get answered first under heavy load
+      c: It rejects new work once a queue reaches its cap
+      d: It keeps a retried document from landing twice downstream
+      e: It shrinks vectors to save space in the index
+    see: lesson.md#classic-scale-pieces
+    salt: 17e4bd3c
+    answers: ["7178575cee4543cdd52c4892c75d20755cebb5707e9668e80c6bdeae491cf287"]
+
+  - id: q6
+    type: multi
+    prompt: >-
+      Per *The standard designs*, which are named as the hard part of a document-processing
+      pipeline, in the `dp-04` style? (Choose all that apply.)
+    options:
+      a: Meeting a fixed overnight deadline
+      b: Making sure a document reaches the downstream system at most once, even after a crash
+      c: Picking the chat widget's colour scheme
+      d: Choosing between RAG and a long context window
+      e: Writing code that a human reviewer, not the pipeline, approves
+    see: lesson.md#the-standard-designs
+    salt: b4d0a981
+    answers: ["bec2fec668697945d00e91c294612e493435095be55d0c139cd4914874ab0812"]
+
+  - id: q7
+    type: choice
+    prompt: >-
+      Per *What interviewers probe*, a design that's clever but silent on one of four things
+      reads as unfinished. Which of these is NOT one of the four?
+    options:
+      a: How you know it's actually working
+      b: What it costs to run
+      c: What breaks, and how
+      d: Whether it's safe to use
+      e: How many files the repo has
+    see: lesson.md#what-interviewers-probe
+    salt: 08cf33a1
+    answers: ["51a6709592b9154a942e66f48ad1c6a9ac092efe6cd5788fd1f89364b845939f"]
+
+  - id: q8
+    type: choice
+    prompt: Per *Numbers to know*, why does "free-tier and rate-limit thinking" matter for a design?
+    options:
+      a: A free tier mostly limits total monthly token volume, not request rate
+      b: A per-minute or per-day cap nudges some work toward batching and backoff
+      c: Rate limits mostly affect the embeddings step, rarely a model call
+      d: A free-tier design can usually skip a queue altogether
+      e: Rate limits mainly matter for a self-hosted GPU design, less for a hosted API
+    see: lesson.md#numbers-to-know
+    salt: f91c0e2d
+    answers: ["9818f6e421ad82c6948e0eda67ea789bc301fb8097bbf9d69e7f4de7c5c5a45f"]
