@@ -175,7 +175,7 @@ def test_greet():
 ### Platform tests in CI
 
 `.github/workflows/platform.yml` runs the platform's own tests (`tests/`) in
-six shards per Python version, each its own job, with one pytest worker per
+twelve shards per Python version, each its own job, with one pytest worker per
 vCPU (`-n logical`; `-n auto` counts physical cores and starts only half as
 many). [pytest-split](https://jerry-git.github.io/pytest-split/)
 picks the shards so they take about the same time, using each test's time in
