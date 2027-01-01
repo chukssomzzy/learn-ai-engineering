@@ -8,6 +8,10 @@ import subprocess
 import sys
 
 from helpers import ROOT, commit_all, course, git, set_setting, start
+
+from course.grading import NOT_STARTED as TODO
+from course.grading import PASSED as DONE
+from course.grading import PROJECT as BUSY
 from solutions import python_functions
 
 
@@ -335,6 +339,54 @@ def test_optional_module_is_labelled_and_skipped_by_next(learner):
     r = course(learner, "status")
     assert "Your workspace (optional)" in r.stdout, r.stdout
     assert "Next:  uv run course start git-commits" in r.stdout, r.stdout
+
+
+def _status_output(monkeypatch, capsys, modules):
+    """`course status` over built results: (slug, track, optional, status) per module."""
+    from course import cli, grading
+    from course.config import Module
+
+    results = [grading.ModuleResult(Module(slug=s, title=s.title(), track=t, optional=o), status)
+               for s, t, o, status in modules]
+    monkeypatch.setattr(cli, "_roots", lambda args: None)
+    monkeypatch.setattr(cli, "_grade_all", lambda roots: results)
+    cli.cmd_status(None)
+    return capsys.readouterr().out
+
+
+
+
+def test_next_points_into_an_optional_track_the_learner_started(monkeypatch, capsys):
+    """Once every required module has passed, a learner inside an optional track still gets
+    a pointer: the first unfinished module of that track, not of an untouched one."""
+    out = _status_output(monkeypatch, capsys, [
+        ("a", "Core", False, DONE), ("extra", "Core", True, TODO),
+        ("i1", "Interview prep", True, TODO), ("i2", "Interview prep", True, TODO),
+        ("a1", "Agents", True, DONE), ("a2", "Agents", True, TODO), ("a3", "Agents", True, TODO)])
+    assert "Next:  uv run course start a2" in out, out
+    out = _status_output(monkeypatch, capsys, [
+        ("a", "Core", False, DONE), ("a1", "Agents", True, DONE), ("a2", "Agents", True, BUSY)])
+    assert "Next:  uv run course check a2" in out, out
+
+
+def test_required_work_comes_before_an_optional_track(monkeypatch, capsys):
+    out = _status_output(monkeypatch, capsys, [
+        ("a", "Core", False, DONE), ("b", "Core", False, TODO), ("a1", "Agents", True, BUSY)])
+    assert "Next:  uv run course start b" in out, out
+
+
+def test_finishing_the_required_modules_names_the_optional_tracks(monkeypatch, capsys):
+    """An optional module inside a required track is a skip, not a track to suggest."""
+    out = _status_output(monkeypatch, capsys, [
+        ("a", "Core", False, DONE), ("extra", "Core", True, TODO),
+        ("i1", "Interview prep", True, TODO), ("a1", "Agents", True, TODO)])
+    assert "Every required module is complete." in out, out
+    assert "Optional track, Interview prep:  uv run course start i1" in out, out
+    assert "Optional track, Agents:  uv run course start a1" in out, out
+    assert "extra" not in out.split("complete.")[-1], out
+    out = _status_output(monkeypatch, capsys, [
+        ("a", "Core", False, DONE), ("extra", "Core", True, TODO), ("a1", "Agents", True, DONE)])
+    assert "Every module is complete." in out and "Optional track" not in out, out
 
 
 def test_progress_counts_only_required_modules_and_stars_optional_ones():

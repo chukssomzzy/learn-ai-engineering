@@ -65,9 +65,27 @@ def _grade_all(roots: Roots) -> list[grading.ModuleResult]:
     return [grading.grade_module(roots, m) for m in load_curriculum(roots.course)]
 
 
+def _optional_tracks(results: list[grading.ModuleResult]) -> dict[str, list[grading.ModuleResult]]:
+    """Tracks made only of optional modules (the Interview prep and Agents tracks), in order."""
+    tracks: dict[str, list[grading.ModuleResult]] = {}
+    for r in results:
+        tracks.setdefault(r.module.track, []).append(r)
+    return {t: rs for t, rs in tracks.items() if all(r.module.optional for r in rs)}
+
+
 def _next(results: list[grading.ModuleResult]) -> grading.ModuleResult | None:
-    """The first unfinished module, skipping optional ones (learners may skip them)."""
-    return next((r for r in results if not r.passed and not r.module.optional), None)
+    """The first unfinished required module (an optional one may be skipped). Once every
+    required module has passed: the first unfinished module of an optional track the learner
+    has started, so a learner inside a track still gets a pointer."""
+    required = next((r for r in results if not r.passed and not r.module.optional), None)
+    if required is not None:
+        return required
+    for rs in _optional_tracks(results).values():
+        if any(r.status != grading.NOT_STARTED for r in rs):
+            nxt = next((r for r in rs if not r.passed), None)
+            if nxt is not None:
+                return nxt
+    return None
 
 
 # --------------------------------------------------------------------------- init
@@ -147,7 +165,13 @@ def cmd_status(args) -> int:
         print(f"  {ui.ICONS[r.status]} {i}. {title:<42} {ui.dim(r.status)}")
     nxt = _next(results)
     if nxt is None:
-        print(ui.green("\n🎓 Every module is complete."))
+        todo = {t: rs for t, rs in _optional_tracks(results).items() if not all(r.passed for r in rs)}
+        if not todo:
+            print(ui.green("\n🎓 Every module is complete."))
+        else:
+            print(ui.green("\n🎓 Every required module is complete."))
+            for t, rs in todo.items():
+                print(f"Optional track, {t}:  uv run course start {rs[0].module.slug}")
     elif nxt.status == grading.NOT_STARTED:
         print(f"\nNext:  uv run course start {nxt.module.slug}")
     else:
