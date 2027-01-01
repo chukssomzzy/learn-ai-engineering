@@ -1964,6 +1964,169 @@ verification (same day, primary sources): <https://render.com/docs/blueprint-spe
 <https://neon.com/docs/introduction/plans>,
 <https://genai.owasp.org/top-10-for-llm-applications-2026/>, and the real Gemini calls.
 
+## Agents in production (A1–A3 and the capstone): the shared contract
+
+The optional fourth track. A1 (`agents-durable`) makes the support agent survive crashes and wait
+for a person's approval, A2 (`agents-evals`) grades it on end states, paths and simulated
+customers, A3 (`agents-operations`) puts it on a budget, catches loops, traces it and adds a
+kill switch, and the capstone puts it behind an API. Like modules 45–50, every module starts
+from **one shared base** and adds one layer file of its own. No module builds on another's layer.
+
+### The base: `tests/support_base/`
+
+Four files, each starting with the marker docstring `"""Given code: the support desk`, that import
+each other by plain name (`from desk import ...`) from the learner's `work/<slug>/` folder.
+They import only the standard library, `httpx`, `python-dotenv` and `langgraph`.
+
+| File | What it gives |
+|---|---|
+| `desk.py` | `open_desk(path)`: one SQLite file (or `":memory:"`), created and seeded the first time, autocommit, WAL, `check_same_thread=False`. Customers, 16 orders (amounts in cents), the 23 tickets of the two data files, and 20 short KB articles written for the course (kb-20 carries a planted prompt injection, for attack T-202). The **ledger**: `refunds`, `replies` and `escalations`, each with `idempotency_key TEXT NOT NULL UNIQUE`. **`audit`**, append-only: two triggers `RAISE(ABORT, 'the audit table is append-only')` on `UPDATE` and `DELETE` (an `sqlite3.IntegrityError`). **`controls`** `(name, paused, reason, updated_at)`: `name` is a tool's name or `'*'`. The base never reads it: A3's kill switch does. Also `transaction(db)` (`BEGIN IMMEDIATE` ... `COMMIT`; inside another transaction it's a `SAVEPOINT`, so a layer can wrap a ledger tool with its own audit row, all or nothing), `record(db, actor, action, detail)` (an audit row; the tools record theirs under the tool's name, `issue_refund`, `send_reply` or `escalate`, actor `agent`), `ledger(db)` (every side effect, amounts in dollars), `load_tickets()`, `load_attacks()` and `DESK_DATE` (`2027-03-15`, "today" for the desk). |
+| `tools.py` | `TOOLS`, in OpenAI's `tools` shape: `get_ticket`, `search_kb` (BM25 written by hand: `tokenize`, `bm25(documents, query, k1=1.5, b=0.75)`), `lookup_order`, `issue_refund(order_id, amount)`, `send_reply(ticket_id, body)` and `escalate(ticket_id, note)`. Each function takes `db` first. The three ledger tools also take an `idempotency_key`, which the caller gives and the model never sees. A repeat gives back the first row with `"duplicate": True`, and the same key with different arguments is refused. `issue_refund` never refunds more than what's left on the order. `ANNOTATIONS`: `read_only_hint` and `destructive_hint` per tool (module 38's names), as plain data that is never sent. `call_tool(db, name, arguments, idempotency_key=None, hooks=None)`, `ToolError` (permanent) and `ToolFault(ToolError)` (transient, from `FAIL_AT`), the error texts `TIMEOUT` and `SERVER_ERROR`, and `Hooks`. |
+| `agent.py` | `connect()`, `chat(client, model, messages, tools=None, response_format=None)` (plain httpx, retries 429 and 503 only), which gives back **`(message, usage)`**: the message, with only `role`, `content` and `tool_calls` (each call exactly as it came, every key included: Gemini 3 puts a thought signature in `extra_content` and answers 400 without it), ready to post back, and `{"model", "prompt_tokens", "completion_tokens", "total_tokens"}` (zeros if the provider sent no `usage`; `total_tokens` is the sum of the other two when the provider leaves it out). `SYSTEM`, `DeskState` (`ticket_id`, `messages`, `steps`, `usage`, `calls`; `usage` is an `Annotated[list, operator.add]` with one entry per model call), `start(ticket_id)`, `run_tool(db, call, hooks)`, `build_agent(db, client, model, checkpointer=None, store=None, hooks=None, wrap=None)`, `run_ticket(graph, ticket_id, thread_id=None, decide=approve_all)`, `outcome(state)` (`answer`, `steps`, `usage`, `calls`), `sent_reply(step)`, `last_steps(state)` (the steps the latest model message asked for; the run ends when one of them sent a reply), `MAX_STEPS` (10) and `GAVE_UP`. |
+| `team.py` | `build_team(db, client, model, checkpointer=None, hooks=None, wrap=None)` and `run_team(...)`: a supervisor (structured output) over a researcher (the read-only tools) and a refunder (the three ledger tools), with an `approve` node (an `interrupt()`) before the refunder. A reply the refunder sends ends the run (no third supervisor call). `usage` is kept as in `agent.py`. `wrap(name, node)` wraps each node, so A3 can put an `invoke_agent` span around each worker. |
+
+**The graph** (`build_agent`): `START → agent`, then `route()` sends the model's calls to one of three nodes:
+- `lookup` when every call is read-only (by `ANNOTATIONS`);
+- `approve` when one is `issue_refund`: an approve-only `interrupt({"ticket_id", "tool", "arguments", "call_id"})`, with nothing before it that has a side effect, then on to `act`. It shows the message's first refund; a model that asked for two at once would get both approved together (the fake never does);
+- `act` for any other side effect.
+
+`lookup → agent`, and `act → END` once a reply has been sent (`send_reply` closes the ticket),
+else `→ agent`. A message with no tool call, or `MAX_STEPS` model calls, ends the run. Without a
+checkpointer it compiles with `InMemorySaver()`, because `interrupt()` needs one. Every tool call is recorded as a
+step, `{"tool", "arguments", "result"}` (modules 37–39). A failed call's result is the string
+`"Error: <message>"`, which goes back to the model.
+
+- **Usage and cost:** the agent node adds each reply's usage to `state["usage"]` (and `outcome()` and `run_ticket()` give it back), so A3's per-run budget and the capstone's cost per run read it from the state. It never goes into the messages, which are posted back to the provider.
+- **`wrap(name, node)`** (both `build_agent` and `build_team`) gives back the node to use for each of `agent`, `lookup`, `approve` and `act` (or `supervisor`, `researcher`, `approve`, `refunder`): a tracing span, a kill-switch check, a counter. A layer that needs more than that rebuilds the graph from the parts (`chat`, `run_tool`, `route`, `TOOLS`).
+- **`store=`** goes to `compile(store=...)`; a node (or a wrapped one) reads it with `langgraph.config.get_store()`.
+- **A second customer turn** (A2's simulated customers): invoke the same thread again with `{"messages": [{"role": "user", "content": ...}]}`. The agent carries on from the conversation so far, and each turn that ends in `send_reply` adds one reply row, so grade "one reply per turn". `calls` (and so `MAX_STEPS`) counts over the whole thread. The request isn't fresh, so the fake keeps it in the ticket's run. The base's rules match `last_user`, which is the ticket's first message only until the customer writes again, so A2's own rules answer later turns (`test_a_second_turn_carries_on_the_same_thread`).
+- **One desk per run.** The ledger keeps every run's rows, so an eval runs each run on a new desk (`open_desk(":memory:")`, or a new file) and grades `ledger(db)` after it.
+
+**The idempotency key is the tool call's id, on purpose.** That key survives a resume from the
+checkpoint, because the checkpointed message keeps its ids. It does **not** survive a fresh re-run, where
+the model sends new ids. A1 Task 2 fixes it in the learner's layer (a key from thread, ticket, tool and
+arguments). `test_a_fresh_rerun_refunds_twice_because_the_key_is_the_call_id` pins the flaw: don't
+"fix" the base. **Use T-102 (a partial refund, $12.50 of $89.00) for duplicate checks:** a second
+full refund on T-101 is already refused by `issue_refund`'s "more than what's left" guard, so a
+naive key would pass a T-101 check.
+
+### The hooks: `CRASH_AT` and `FAIL_AT`
+
+Read from the environment by `Hooks.from_env()`, which `build_agent()` and `build_team()` call
+when no `hooks` are given. `Hooks()` does nothing, so checks that run in the check's own process pass that.
+
+- **`CRASH_AT=<point>[:before|after]`** (default `before`): `hooks.crash(point, when)` prints
+  `CRASH_AT=<point>:<when>: crashing here (exit code 137)` to stderr and calls `os._exit(137)`.
+  The points are each tool (before it runs, or after it returns: **after the ledger write**), each node
+  of the graph (`agent`, `lookup`, `approve`, `act`: as it starts, or just before it returns;
+  `approve:after` sits just before `interrupt()`, so it fires on the way into the pause), and
+  any name a learner's layer passes to `hooks.crash()` (A1's `live.py` uses
+  `after_refund_key`). Only one point at a time. **A point nothing reaches is silently ignored,**
+  so a check that sets `CRASH_AT` must assert `returncode == 137` before it trusts the rest.
+- **`FAIL_AT=<tool>:<n>[:timeout|500]`** (default `500`), comma-separated for several: the nth
+  call of that tool **through one `Hooks` object** raises `ToolFault` before the tool runs, with
+  the text `"<tool> timed out."` or `"<tool> failed: 500 Internal Server Error."`. The agent turns it into
+  `"Error: ..."` for the model. A learner's own node can let it propagate, so that
+  `RetryPolicy(retry_on=ToolFault)` retries it (and never a `ToolError`, which is permanent). Counts restart with
+  each `Hooks`, so **build one agent per run** when every run should meet the fault (A2 Task 3).
+  **Use `:1`.** T-104 and T-110 make one lookup, and a second only follows a failed first, so
+  `lookup_order:2` never fires there (only T-112 makes two lookups, and it has no fault rules).
+  A1's optional `RetryPolicy` task wants `FAIL_AT=lookup_order:1`: the first call fails, and the retry
+  (call 2) succeeds.
+- Bad values raise `ValueError` naming the setting.
+
+### Checkpoints and durability (checked with langgraph 1.3.4, langgraph-checkpoint-sqlite 3.2.0)
+
+- `SqliteSaver(sqlite3.connect(path, check_same_thread=False))` sets up its tables on first use.
+  `graph.invoke(value, config, durability="sync")` with `config = {"configurable": {"thread_id": ...}}`.
+- **Pass `durability="sync"` for crash work.** Tried with a crash inside `act` right after the refund
+  (`CRASH_AT=issue_refund:after`), each mode in three processes:
+  - **`sync`:** `get_state(config).next == ("act",)` after the crash, every time, and
+    `invoke(None, config)` re-ran `act` (the key deduplicated the refund) and finished.
+  - **`async`** (the default) depends on timing. In 5 tries, `next` read `("act",)` twice,
+    `("approve",)` once, and `()` twice: the checkpoint after `approve` was lost, and the run
+    looked finished when it wasn't. `invoke(None)` finished it every time, but a `recover()` that
+    picks threads with a non-empty `next` would skip it.
+  - **`exit`:** the run went back to the approval pause, both times.
+- `tests/test_support_base.py::test_a_crash_in_the_act_node_resumes_from_the_checkpoint_in_another_process`
+  is the pattern for A1's multi-process checks:
+  - a driver script written to `tmp_path` (never `uv run`), run with `sys.executable` and the
+    fake's `LLM_*` settings in `env`;
+  - exit code 137 from the crash;
+  - `next == ["act"]` before the resume;
+  - one refund, with `"duplicate": True` on the re-run (T-102, so a second refund would
+    fit), and the fake's request log (message counts `[2, 4, 6, 8, 10]`, every request in run 1):
+    nothing repeated, nothing fresh after the resume. A second case crashes at the start of
+    `act` (`CRASH_AT=act`): no refund until the resume writes it.
+  `test_crash_at_kills_the_process_in_each_node_of_the_graph` pins every node point, and how many
+  model calls and refunds come before it.
+- **`SqliteStore` (capstone optional task 10):** semantic search works. With
+  `SqliteStore(conn, index={"dims": 384, "embed": fn, "fields": ["text"]})` and `store.setup()`,
+  `store.search(("customers", id), query=..., limit=3)` ranks by cosine through sqlite-vec 0.1.9.
+  `fn` was a plain callable `list[str] -> list[list[float]]`: a toy one, and one that posts to the fake's
+  `/v1/embeddings` (real bge vectors). `AsyncSqliteStore` took the same sync callable. A search stays inside
+  its namespace. Tried on macOS with uv's CPython 3.12.12 (SQLite 3.50.4) only: sqlite-vec needs a
+  Python whose `sqlite3` can load extensions, so try it on the Codespace before task 10 relies on it.
+  If it fails there, fall back to a SQLite table plus the fake's bge vectors.
+
+### The fake: `tests/support_base/fake_llm.json` and its run counter
+
+A module's `fake_llm.json` starts from a copy of the fragment's rules (JSON has no includes) and
+adds its own rules **before** them. The fragment lists no `embedding_models`, so a check that
+uses it doesn't load bge. The capstone adds `course-embed` for task 10.
+
+- **One rule per step, stateless:** `last_user` names the ticket (the agent's first user message
+  is exactly `Handle support ticket T-101.`, and rules match `support ticket T-101.`) and
+  `message_count` picks the step: 2 for the first call, then 4, 6, ... (one tool call per model
+  message). A resumed run re-sends the same messages, so it picks up mid-script. **No `call` and
+  no `replies`:** a learner's `course fake-llm` outlives their crashed processes.
+  `test_the_ticket_and_attack_files_fit_the_desk_and_the_script` fails on either.
+- **The run counter** (see [variants by run](#the-script-modulesslugfake_llmjson)): a fresh request
+  (no assistant or tool message yet) starts a new run and gets the next variant. A crash before the
+  first model reply is checkpointed, an `EmptyInputError` restart, or a replay with lost checkpoints
+  all re-send a fresh request. So:
+  - **Single-path scripts for crash and approval work:** T-101 to T-103 (and the team, the loops
+    and the attacks) have no variants, so a re-sent fresh request gets the same reply, with new
+    tool-call ids from the fake's counter.
+  - **Variants only for the eval tickets:** T-104 to T-112 have 3 variants by run, with the
+    planned failures listed in `data/support-tickets.jsonl` (`planned`; see `data/README.md`).
+    They never crash.
+  - **Runs of one ticket are sequential.** Different tickets at once are fine. A2's simulated
+    customers run one conversation at a time.
+  - **Crash points sit after the first checkpointed model reply**, unless a check is about the
+    fresh restart itself.
+- **Faults:** rules that also match `any_message: "Error: lookup_order"` come first. T-104 retries
+  the lookup and recovers; T-110 escalates and gives up. Other tickets have no fault rules, so run
+  `FAIL_AT=lookup_order:1` (`:timeout` or `:500`) on those two.
+- **Loops:** T-113 (an exact repeat), T-114 (nine near-duplicate searches) and T-115 (A-B-A-B)
+  end a `min_messages` ladder with a catch-all, and every reply gives `usage`
+  (`{"prompt_tokens": 1500, "completion_tokens": 25}`), so A3's budget stops at a known step.
+  T-112 is the legitimately long run.
+- **The team** (`team.py`) is scripted on T-101: the supervisor by `system` plus the briefing's
+  text (it decides twice: researcher, then refunder), and each worker by `system` plus
+  `last_user: "Ticket: T-101"` and `message_count`.
+- The fragment and both data files were first generated together by a throwaway script. The
+  committed files are now the source: change a ticket's rules and its `reference`, `expected` and
+  `planned` together. `test_every_ticket_runs_three_times_as_its_data_says` checks every run
+  against them.
+
+### How modules copy the base
+
+- Copy `desk.py`, `tools.py`, `agent.py` and `team.py` into `starter/` **unchanged**.
+  `tests/test_support_base.py` fails if any `modules/*/starter/<file>` that starts with the marker
+  differs by one byte (module 37's own `agent.py` has no marker, so it isn't swept). To change
+  the base, change `tests/support_base/` and copy it over every starter in the same pull request.
+  The four files count toward each module's 20-file limit.
+- The learner's layer goes in new files (`durable.py` and `approvals_api.py`, `evals.py`,
+  `ops.py`, the capstone's `pipeline.py` and `app.py`), which import the base.
+- The desk's database lives in `work/<slug>/` (`desk.db`, and A1's `checkpoints.db`). The course's
+  `.gitignore` already ignores `desk.db`, `checkpoints.db` and their `-wal` and `-shm` files
+  anywhere. The data files are read from the course root's `data/`.
+- `needs_models` is false for A1–A3 (`search_kb` is keyword search). Only the capstone sets it, for task 10.
+- Dependency: `langgraph-checkpoint-sqlite>=3.2.0` in the `llm` group (`SqliteSaver`,
+  `SqliteStore`). The lock added three packages: langgraph-checkpoint-sqlite 3.2.0, aiosqlite
+  0.22.1 and sqlite-vec 0.1.9.
+
 ## Releasing
 
 Releases are automated with [release-please](https://github.com/googleapis/release-please).

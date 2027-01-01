@@ -37,3 +37,10 @@ checkpoint-*/
 .ollama/
 # ...except the small LoRA adapter module 43 commits (its adapter_config.json isn't ignored).
 !work/llm-finetune/adapter/adapter_model.safetensors
+
+# The support desk's databases (Agents in production): made on the first run, rebuilt by deleting
+# them. SQLite's WAL mode keeps a -wal and a -shm file beside each.
+desk.db
+desk.db-*
+checkpoints.db
+checkpoints.db-*
