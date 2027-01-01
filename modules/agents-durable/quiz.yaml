@@ -1,0 +1,135 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: Your graph runs with LangGraph's default durability mode, and the process is killed while the
+    third step runs. What can be lost?
+  options:
+    a: 'Nothing: every mode writes each checkpoint before the next step starts'
+    b: 'The whole thread: the default, "exit", writes only when the run ends'
+    c: 'The second step''s checkpoint: the default, "async", may still have been writing it in the background'
+    d: 'Only the usage numbers: the state itself is always written first'
+  see: lesson.md#durability-modes
+  salt: 78fa83e5
+  answers:
+  - 271e2e39c78aaf61b0bf2f0eecd9448734399037b8a622ce2d20ec82a9bb8893
+- id: q2
+  type: choice
+  prompt: What does `graph.invoke(None, config)` do on a thread that has no checkpoint at all?
+  options:
+    a: 'It raises `EmptyInputError`: there''s nothing to carry on, so start the thread with its start
+      state'
+    b: It starts the graph with an empty state
+    c: It gives back `None` and does nothing
+    d: It carries on the newest thread in the checkpointer instead
+  see: lesson.md#carrying-on-after-a-crash
+  salt: 8f64c8f6
+  answers:
+  - b1f0923d8852b8d23e9cbd4c26b642135c4f859fa9c08cab0434dad13f35dc17
+- id: q3
+  type: choice
+  prompt: Why must a refund's idempotency key never be the model's tool call id?
+  options:
+    a: Tool call ids are too long to store in SQLite
+    b: The ledger's UNIQUE constraint only accepts hexadecimal keys
+    c: Some providers don't send tool call ids at all
+    d: A model asked again gives the same call a new id, so a run started again from scratch would get
+      a new key, and a second refund
+  see: lesson.md#a-replayed-model-call-answers-differently
+  salt: bf01618d
+  answers:
+  - 2c8517a2496a3797a0191df0dab9cc31c6e38c5a1354e2157c876d34ec36e91b
+- id: q4
+  type: choice
+  prompt: Why does a decide node work out each call's key before the act node runs the call, instead of
+    act making the key itself?
+  options:
+    a: LangGraph only lets one node touch the ledger
+    b: The key is saved in decide's checkpoint first, so if act crashes and runs again, it runs with the
+      same keys, and the ledger refuses the second refund
+    c: Making a key is slow, and decide runs in parallel with act
+    d: act can't import hashlib
+  see: lesson.md#at-least-once-made-effectively-once
+  salt: bc0e87a3
+  answers:
+  - 683ced0d2459480563d12b0cb824cbdad9d9fed1a85f923d53c4c5a8684215d7
+- id: q5
+  type: choice
+  prompt: A node sends the customer an email, then calls `interrupt(...)`. A reviewer approves the next
+    morning. How many emails did the customer get?
+  options:
+    a: 'One: LangGraph remembers which lines already ran'
+    b: 'None: nothing in a node runs until it''s approved'
+    c: 'Two: on resume the node runs again from its first line, email included'
+    d: It depends on the durability mode
+  see: lesson.md#the-rules-of-interrupt
+  salt: 7290795f
+  answers:
+  - 9355d817e3fec2640c976b6648335d37f21b244fc5125dbd6254fcef108df749
+- id: q6
+  type: choice
+  prompt: Why does this module's `resume()` check a decision with `check_decision` before `Command(resume=decision)`,
+    rather than letting the node refuse it?
+  options:
+    a: 'A resume value is saved before the node runs: a bad one the node raises on stays saved and is
+      replayed on every later resume, so the thread is stuck'
+    b: LangGraph refuses any resume value that isn't a string
+    c: Checking inside the node would call the model again
+    d: '`Command` can only be used once per thread'
+  see: lesson.md#the-rules-of-interrupt
+  salt: 38dfae7c
+  answers:
+  - c208bd40e60eaef3bcb7065c6db50eed7255f07a3aeb6a8205f3ed96a3e57c8d
+- id: q7
+  type: choice
+  prompt: A refund waited overnight. Meanwhile a colleague refunded the order by hand, under their own
+    key. What stops the approved call from refunding it again?
+  options:
+    a: 'The ledger''s UNIQUE constraint: both refunds are on the same order'
+    b: 'The checkpointer: it notices the order changed'
+    c: 'Nothing can: an approved call must run'
+    d: The act node re-reads the ledger before the refund, sees a refund on that order under another key,
+      and tells the model instead of refunding
+  see: lesson.md#a-pause-that-lasts-hours
+  salt: a1d098bc
+  answers:
+  - ef954845f67f12c8cf65726f8fb09c5df2dc6aca03188dea88769f69464ee0e7
+- id: q8
+  type: choice
+  prompt: Your API receives a decision with an interrupt id that isn't the pause its thread is waiting
+    on. What should it do, and why?
+  options:
+    a: 'Apply it anyway: LangGraph refuses a decision for a pause that isn''t waiting'
+    b: 'Refuse it (409): it''s a replayed or forged decision, or one for a pause already answered, and
+      by default LangGraph won''t tell you: a plain decision goes to whatever pause waits now'
+    c: Apply it to the newest pause on any thread
+    d: 'Refuse it with 401: the reviewer''s key must be wrong'
+  see: lesson.md#who-may-approve
+  salt: 1b505a50
+  answers:
+  - 067377d73da0d2f14b0c62a46be434d3576a194e720c8b396599dd4f24ddbaa8
+- id: q9
+  type: choice
+  prompt: What does a durable execution engine like Temporal add that a checkpointer alone doesn't?
+  options:
+    a: It makes model calls cheaper by caching them
+    b: It stores checkpoints in a faster database
+    c: Something that notices a run stopped, works out where, and carries it on, on the same worker or
+      another, without a person restarting it
+    d: It removes the need for idempotency keys
+  see: lesson.md#checkpoints-are-not-durable-execution
+  salt: e0516f50
+  answers:
+  - a4c9f3b28be83e72950daa33ab8b3c2d89111dc0fd08fada5e585efd43ab7a48
+- id: q10
+  type: choice
+  prompt: Why does the approvals API write a decision's audit row before it resumes the run, not after?
+  options:
+    a: If the process dies during the refund, the decision is still on the record
+    b: The audit table's triggers refuse rows written after a refund
+    c: Resuming empties the audit table
+    d: It's faster that way
+  see: lesson.md#expiry-and-the-audit-trail
+  salt: 31d85c61
+  answers:
+  - 069ff98e94408dad10bb1266b50824d7106d830da9bba1a2934c986541c628f6
