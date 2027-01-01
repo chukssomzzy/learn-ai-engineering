@@ -78,6 +78,7 @@ class ModuleResult:
         return {
             "slug": self.module.slug,
             "title": self.module.title,
+            "track": self.module.track,
             "optional_module": self.module.optional,
             "status": self.status,
             "passed": self.passed,
@@ -87,6 +88,9 @@ class ModuleResult:
                 "passed": self.quiz.passed,
                 "correct": sum(q.correct for q in self.quiz.questions),
                 "total": len(self.quiz.questions),
+                "required": self.quiz.required,
+                "areas": None if self.quiz.areas is None
+                else {a: list(v) for a, v in self.quiz.areas.items()},
             },
             "tests": {"passed": sum(t.passed for t in self.tests), "total": len(self.tests)},
             "tasks": [

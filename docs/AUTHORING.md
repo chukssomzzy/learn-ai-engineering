@@ -152,6 +152,138 @@ uv run course hash <slug> <qid> "<answer>"
 `multi` answers are letters, e.g. `"a,c"`. `token` answers are compared
 lowercased with whitespace collapsed; list a hash per accepted variant.
 
+### Adding a question to an existing module's quiz, without turning it red
+
+A released module's quiz must never regrade a learner who already passed it as failing. Give a
+new question `since: "1.1.0"` (the course release it arrives in):
+
+```yaml
+questions:
+  - id: q7
+    type: choice
+    prompt: ...
+    since: "1.1.0"      # optional: a course version, "x.y.z" (no leading "v")
+    ...
+```
+
+- On a sheet started at or after `1.1.0`, it's required, exactly like any other question.
+- On an older sheet, it's an optional extra: shown on the sheet, graded, but never required to
+  pass. `uv run course check` and `course upgrade` say so when they add it.
+- A sheet records the course version it was started at (a `version:` line `course start` writes
+  the first time a module's quiz gains a `since` question — every current sheet has none, and a
+  sheet with no record always counts as before every `since`, so it's never affected).
+
+Never give an **existing** question a `since`: that would make it optional for everyone who
+already has a sheet, silently lowering the pass bar. `since` is for new questions only.
+
+## Question banks
+
+A large pool of questions a quiz draws a fixed sample from, instead of asking all of them (the
+Interview prep track's knowledge round). `bank:` in `quiz.yaml`:
+
+```yaml
+bank:
+  revision: 3                 # bumped whenever questions are added; each question records its own
+  rules:                      # append-only: never edit an entry, add one with a higher `from`
+    - from: 1                 # applies to sheets drawn at revision >= 1 (until a later entry)
+      draw: {llm: 7, rag: 6, evals: 7}   # how many of each area to draw
+      pass_percent: 80        # integer percent: no float rounding (0.8 * 30 is 24.000000000000004)
+  feedback: areas             # "areas" (area bands, no per-question reveal until it passes)
+                               # or "questions" (today's per-question behaviour)
+questions:
+  - id: q_rag_014             # must match q\w* (parse_answers); underscores, never hyphens
+    area: rag
+    added: 1                  # the bank revision it arrived in
+    type: multi
+    prompt: ...
+    options: {a: ..., b: ..., c: ..., d: ..., e: ...}
+    see: llm-rag/lesson.md#citing-sources   # bank mode is an exception to "anchor shown when
+                                             # it's wrong" above: until the quiz passes, a
+                                             # link is shown for every question *drawn* into
+                                             # the weakest area, not just the wrong ones, so
+                                             # which links appear never reveals which answers
+                                             # were wrong
+    salt: 8cec10b2
+    answers: [<hash>]
+    explain: [<token>]        # one per accepted answer, parallel to `answers`
+    retired: false            # true: voided; counts as correct for everyone
+    review_by: 2027-12        # optional
+```
+
+**Drawing.** `course start` picks a seed (`secrets.token_hex(4)`) and draws deterministically:
+per area, rank its questions (added at or before the bank's revision) by
+`sha256(f"{seed}:{qid}").hexdigest()`, and take the top `draw[area]`. Never `random`: a local
+check and CI must always agree, and growing the bank never changes an existing draw (a new
+question's `added` is higher than any sheet already drawn). The sheet records
+`draw: <seed> r<revision>` and `drawn: <ids>`; the grader recomputes the draw and refuses a
+sheet whose `drawn` line doesn't match (`uv run course redraw <slug>` gives a fresh one).
+
+**Retiring a question** (an ambiguous or dated one): set `retired: true`. It stays ranked, so
+draws stay reproducible, counts as correct for everyone, and is never replaced — an upgrade can
+only raise a score, never turn a passed sheet red.
+
+**Keeping a bank honest.** A released bank module ships a committed `bank_snapshot.json` next
+to its `quiz.yaml`: every question's salt, sorted answer hashes and `added`, plus the bank's
+`revision` and `rules` at the time of the snapshot. A sweep in `test_quizzes.py` compares it
+against the live `quiz.yaml` on every run, and fails on an edited or deleted question, a
+back-dated (or otherwise changed) `added`, a new question added without bumping `revision`
+past the snapshot's, or an edited past `rules` entry — any of which could turn an already-passed
+sheet red. Update the snapshot only once a revision's content is truly final (after it's
+merged, not while still drafting new questions for it):
+
+```bash
+uv run python -c "
+import json, sys
+sys.path.insert(0, 'src')
+from pathlib import Path
+from course import quiz
+
+slug = 'interview-knowledge'
+q = quiz.load_quiz(Path('modules') / slug)
+Path('modules', slug, 'bank_snapshot.json').write_text(
+    json.dumps(quiz.bank_snapshot(q.questions, q.bank), indent=2, sort_keys=True) + '\n'
+)
+"
+```
+
+A registered bank module without a `bank_snapshot.json` fails the sweep; one still being
+drafted (not yet in `course.toml`) doesn't need one yet.
+
+**Explanations.** Never store one in plaintext: it names the right option. Author them on your
+own machine, in the git-ignored `answers.local.toml`:
+
+```toml
+[interview-knowledge.explain]
+q_rag_014 = [["a,c", "..."]]   # [accepted answer, explanation]; q_rag_014 is `type: multi`, so
+                                # the accepted answer is the normalised *combination* (sorted,
+                                # comma-joined letters), not one entry per letter. For `choice`
+                                # or `token`, where several distinct answers can each be
+                                # independently correct, list one pair per accepted answer.
+```
+
+then regenerate the encrypted tokens into `quiz.yaml`:
+
+```bash
+uv run python scripts/rebuild_explanations.py
+```
+
+or one at a time, for a question not yet in `answers.local.toml`:
+
+```bash
+uv run course hash <slug> <qid> "<answer>" --explain "<text>"
+```
+
+A learner sees an explanation only by decrypting it with the right (normalised) answer
+(`uv run course explain <slug>`, locked to area scores until the quiz passes).
+
+**The difficulty rubric, author checks and bank quality gate** for a real bank (e.g. the
+Interview prep track's `interview-knowledge`) are specified in the track's own design, not
+here: scenario-based, every wrong option a real misconception, no tells, defensible from the
+course's own lessons, durable, original. A build-time, plaintext-only check — the right answer
+isn't the longest more than about 25% of the time, and `multi` questions are 35–40% of the
+bank — runs the same way `test_local_answer_key_matches` does: gated on `answers.local.toml`,
+skipped in CI.
+
 ## Tests
 
 Write checks for a beginner reading them, not a programmer:
@@ -175,7 +307,7 @@ def test_greet():
 ### Platform tests in CI
 
 `.github/workflows/platform.yml` runs the platform's own tests (`tests/`) in
-four shards per Python version, each its own job, with one pytest worker per
+twelve shards per Python version, each its own job, with one pytest worker per
 vCPU (`-n logical`; `-n auto` counts physical cores and starts only half as
 many). [pytest-split](https://jerry-git.github.io/pytest-split/)
 picks the shards so they take about the same time, using each test's time in
@@ -189,13 +321,15 @@ that pull request's older run; runs on `main` are never cancelled.
 Which Python versions run depends on why the workflow runs. Learners are on
 3.12 (`.python-version`, the devcontainer, `check.yml`), so:
 
-- a **pull request** runs only 3.12 (4 jobs). If it changes only one module's
+- a **pull request** runs only 3.12 (13 jobs). If it changes only one module's
   files (`modules/<slug>/`, `tests/test_module_<slug_>.py`,
   `tests/solutions/<slug_>.py`), it runs just that module's test file and the
-  platform tests that aren't module tests, in one job of a few minutes. The
-  rules are in `.github/scripts/test_scope.py`; anything shared runs
-  everything;
-- a **push to `main`** runs 3.12 and 3.13 (8 jobs);
+  platform tests that aren't module tests, in one job of a few minutes. Adding
+  or editing a module's own `curriculum.toml` entry counts as that module's
+  change, and a change to `docs/*.md` adds only the module tests that read that
+  file. The rules are in `.github/scripts/test_scope.py`; anything else shared
+  runs everything;
+- a **push to `main`** runs 3.12 and 3.13 (26 jobs);
 - a **weekly run** on `main` (Mondays, 06:00 UTC) runs both too, so a newer
   Python's changes show up before the course moves to it (3.13 already
   changed the reason phrase for HTTP 422);

@@ -4,6 +4,7 @@ any one module's content. Modules are solved via tests/solutions/."""
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 
@@ -166,11 +167,61 @@ def test_upgrade_adds_new_quiz_questions_to_answer_sheets(learner, upstream):
 
     r = course(learner, "upgrade")
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "python-functions: q2" in r.stdout
+    assert "python-functions: q2" in r.stdout  # kept: this was here before P2's fix, unchanged
+    # P2's own pin, on top of the line above: the exact, full `course upgrade` output for a
+    # plain quiz (a since-exempt extra earns its own note; a plain quiz's never should).
+    assert r.stdout == (
+        "✓ Upgraded the course from v0.1.0 to v0.2.0.\n"
+        "  Your answers weren't changed. These quizzes gained questions, now at the end of\n"
+        "  their work/<module>/quiz.yaml for you to answer:\n"
+        "    python-functions: q2\n"
+        "  Review the changes with `git status`, then commit them:\n"
+        '  git add -A && git commit -m "Upgrade course to v0.2.0"\n'
+    )
     sheet = (learner / "work/python-functions/quiz.yaml").read_text()
     assert sheet.startswith("q1: yes\n")  # the learner's answer is untouched
     assert "# q2. Pick b" in sheet and "#     b) Yes" in sheet and sheet.rstrip().endswith("q2:")
     assert "work/ folder was not touched" not in r.stdout  # it was, a little: say so
+
+
+def test_start_on_unreleased_stamps_the_sheet_so_a_since_question_is_required(learner):
+    """P8, exercised through `course start` itself (not a hand-written sheet, which would
+    pass even if the `cmd_start` fix were reverted): a course.toml version of "unreleased"
+    (running from main, no release tag yet) must still get stamped, so a later `since`
+    question is required for this learner, not permanently optional."""
+    import yaml
+
+    from course import quiz as quiz_module
+
+    module_dir = learner / "modules/python-functions"
+    data = yaml.safe_load((module_dir / "quiz.yaml").read_text())
+    data["questions"].append({
+        "id": "q2", "type": "choice", "prompt": "New?", "options": {"a": "No", "b": "Yes"},
+        "salt": "testsalt2", "answers": [quiz_module.answer_hash("testsalt2", "q2", "b")],
+        "since": "1.1.0",
+    })
+    (module_dir / "quiz.yaml").write_text(yaml.safe_dump(data))
+    set_setting(learner, "version", "unreleased")
+
+    r = course(learner, "start", "python-functions")
+    assert r.returncode == 0, r.stdout + r.stderr
+    sheet = learner / "work/python-functions/quiz.yaml"
+    assert "version: unreleased" in sheet.read_text()
+
+    # Fill in q1 only, in place: helpers.answer_quiz() overwrites the whole sheet (fine for a
+    # plain one-question test quiz elsewhere), which would erase the "version:" stamp itself.
+    sheet.write_text(sheet.read_text().replace("q1:\n", "q1: yes\n", 1))
+    r = course(learner, "check", "python-functions")
+    # The module's own returncode is 1 regardless (the project is still unsolved), so the
+    # bug this guards must be checked in the quiz's own line, not the overall exit code: if
+    # "unreleased" were ever treated as *before* every `since` (the bug), q2 would show here
+    # as an optional extra and the quiz would read "1/1 correct, passed" instead.
+    assert "Quiz: 1/2 correct, not yet" in r.stdout  # q2 required, unanswered: still missing
+    assert "optional for your version" not in r.stdout
+
+    sheet.write_text(sheet.read_text().rstrip() + " b\n")  # answer q2 too
+    r = course(learner, "check", "python-functions")
+    assert "Quiz: 2/2 correct, passed" in r.stdout
 
 
 def test_check_adds_a_question_missing_from_the_sheet(learner):
@@ -185,9 +236,13 @@ def test_check_adds_a_question_missing_from_the_sheet(learner):
 
     r = course(learner, "check", "python-functions")
     assert r.returncode == 1
-    assert "python-functions quiz gained q2" in r.stdout
+    # P2: a plain quiz's "gained" wording is untouched; only a since-exempt extra gets a
+    # different trailing clause.
+    assert ("The python-functions quiz gained q2 in a course update. I added it to the end "
+            "of work/python-functions/quiz.yaml: answer there, then commit.") in r.stdout
     assert "q2 (no answer yet)" in r.stdout
     assert sheet.read_text().startswith("q1: yes\n") and sheet.read_text().rstrip().endswith("q2:")
+    assert "# Added in a course update: answer these too." in sheet.read_text()  # P2: unchanged
 
     sheet.write_text(sheet.read_text().rstrip() + " b\n")  # answer it: "q2: b"
     r = course(learner, "check", "python-functions")
@@ -210,6 +265,112 @@ def test_upgrade_refuses_with_uncommitted_changes(learner):
     (learner / "work/notes.txt").write_text("wip")
     r = course(learner, "upgrade")
     assert r.returncode == 1 and "uncommitted" in r.stdout
+
+
+# --------------------------------------------------------------------------- bank quizzes (redraw / explain)
+
+
+def _set_bank_quiz(module_dir, *, pass_percent=87):
+    """A tiny, throwaway bank quiz for CLI-level redraw/explain tests: 6 questions in area
+    "big" (>=6: shown as a band, never a count) plus one "py" and one "git" (both pooled into
+    "other" regardless, so a single wrong/right answer there is never a per-question
+    verdict). `pass_percent=87`: ceil(0.87*8) = 7 of 8 needed."""
+    import yaml
+
+    from course import quiz
+
+    questions = []
+    for i in range(1, 7):
+        qid, salt = f"qb{i}", f"salt_b{i}"
+        questions.append({
+            "id": qid, "area": "big", "type": "token", "prompt": f"Say yes ({qid})", "salt": salt,
+            "see": f"lesson.md#big{i}",
+            "answers": [quiz.answer_hash(salt, qid, "yes")],
+            "explain": [quiz.encrypt_explanation(salt, qid, "yes", f"because {qid}")],
+        })
+    for area in ("py", "git"):
+        qid, salt = f"q_{area}", f"salt_{area}"
+        questions.append({
+            "id": qid, "area": area, "type": "token", "prompt": f"Say yes ({qid})", "salt": salt,
+            "see": f"lesson.md#{area}",
+            "answers": [quiz.answer_hash(salt, qid, "yes")],
+            "explain": [quiz.encrypt_explanation(salt, qid, "yes", f"because {qid}")],
+        })
+    data = {
+        "questions": questions,
+        "bank": {"revision": 1, "rules": [
+            {"from": 1, "draw": {"big": 6, "py": 1, "git": 1}, "pass_percent": pass_percent}
+        ]},
+    }
+    (module_dir / "quiz.yaml").write_text(yaml.safe_dump(data))
+
+
+def _answer_bank_sheet(me, slug, wrong=frozenset()):
+    from course import quiz
+
+    sheet_path = me / "work" / slug / "quiz.yaml"
+    text = sheet_path.read_text()
+    seed, revision, drawn = quiz.read_draw(text)
+    header = [line for line in text.splitlines() if line.startswith(("draw:", "drawn:"))]
+    body = [f"{qid}: {'no' if qid in wrong else 'yes'}" for qid in drawn]
+    sheet_path.write_text("\n".join(header + [""] + body) + "\n")
+
+
+def test_redraw_refuses_a_dirty_sheet(learner):
+    _set_bank_quiz(learner / "modules/python-functions")
+    assert course(learner, "start", "python-functions").returncode == 0
+    commit_all(learner, "Start the bank quiz")
+    (learner / "work/python-functions/quiz.yaml").write_text("garbage, not committed\n")
+
+    r = course(learner, "redraw", "python-functions")
+    assert r.returncode == 1 and "uncommitted" in r.stdout
+
+
+def test_redraw_allows_an_untracked_never_committed_sheet(learner):
+    """P5: a sheet that was never committed has nothing to lose, so redraw is allowed over it
+    (unlike a tracked sheet with uncommitted changes, refused above)."""
+    _set_bank_quiz(learner / "modules/python-functions")
+    assert course(learner, "start", "python-functions").returncode == 0  # never committed
+
+    r = course(learner, "redraw", "python-functions")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "fresh set of questions" in r.stdout
+
+
+def test_explain_before_passing_shows_no_per_question_detail(learner):
+    """P1/S1/P5: below the pass mark, `course explain` never reveals a wrong answer, never a
+    per-question or per-area exact count (not even the pooled "other" area's), and exits 0
+    (it's the normal not-yet-passed state, not a command failure)."""
+    _set_bank_quiz(learner / "modules/python-functions")
+    assert course(learner, "start", "python-functions").returncode == 0
+    _answer_bank_sheet(learner, "python-functions", wrong={"qb1", "qb2"})  # 6 of 8: below 7/8
+
+    r = course(learner, "explain", "python-functions")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Pass the quiz first" in r.stdout
+    for qid in ("qb1", "qb2", "qb3", "qb4", "qb5", "qb6", "q_py", "q_git"):
+        assert qid not in r.stdout  # no per-question detail at all, right or wrong
+    assert "because" not in r.stdout  # no explanation text either
+    assert "py:" not in r.stdout and "git:" not in r.stdout  # pooled, never shown on their own
+    assert not re.search(r"\d+/\d+", r.stdout)  # no exact count anywhere, pooled or not
+    assert "big:" in r.stdout and "other:" in r.stdout  # bands only
+
+
+def test_explain_after_passing_shows_right_answers_explanations_only(learner):
+    """Once it passes, a right answer's explanation decrypts; a wrong-but-passing answer gets
+    its lesson link, never its explanation (unchanged bank behaviour, now reusing the same
+    locked-view helper only while *not* passed)."""
+    _set_bank_quiz(learner / "modules/python-functions")
+    assert course(learner, "start", "python-functions").returncode == 0
+    _answer_bank_sheet(learner, "python-functions", wrong={"qb1"})  # 7 of 8: passes at 7/8
+
+    r = course(learner, "explain", "python-functions")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Pass the quiz first" not in r.stdout
+    for qid in ("qb2", "qb3", "qb4", "qb5", "qb6", "q_py", "q_git"):
+        assert f"because {qid}" in r.stdout
+    assert "because qb1" not in r.stdout  # wrong answer: no explanation
+    assert "see modules/python-functions/lesson.md#big1" in r.stdout  # ... just its link
 
 
 def test_progress_is_published_to_its_own_branch(learner, tmp_path):
@@ -337,6 +498,99 @@ def test_optional_module_is_labelled_and_skipped_by_next(learner):
     assert "Next:  uv run course start git-commits" in r.stdout, r.stdout
 
 
+def _track_results(*rows):
+    """rows: (slug, track, optional, status). Builds a fake grade_module() report."""
+    from course import grading
+    from course.config import Module
+
+    return [
+        grading.ModuleResult(Module(slug=s, title=s.title(), track=t, optional=o), st)
+        for s, t, o, st in rows
+    ]
+
+
+def test_next_lists_every_untouched_optional_track_once_required_is_done():
+    """5.7: all required modules passed, no optional track started -> both are listed."""
+    from course.cli import _next, _optional_tracks
+    from course import grading
+
+    results = _track_results(
+        ("req", "Core", False, grading.PASSED),
+        ("i1", "Interview prep", True, grading.NOT_STARTED),
+        ("i2", "Interview prep", True, grading.NOT_STARTED),
+        ("a1", "Agents in production", True, grading.NOT_STARTED),
+    )
+    assert _next(results) is None
+    assert _optional_tracks(results) == ["Interview prep", "Agents in production"]
+
+
+def test_next_points_at_the_first_unfinished_module_of_a_started_optional_track():
+    """5.7: a learner who started one optional track keeps 'Next' inside it."""
+    from course.cli import _next
+    from course import grading
+
+    results = _track_results(
+        ("req", "Core", False, grading.PASSED),
+        ("i1", "Interview prep", True, grading.PASSED),
+        ("i2", "Interview prep", True, grading.QUIZ),
+        ("a1", "Agents in production", True, grading.NOT_STARTED),
+    )
+    nxt = _next(results)
+    assert nxt is not None and nxt.module.slug == "i2"
+
+
+def test_next_is_none_once_every_module_including_optional_tracks_is_complete():
+    """5.7: required and every optional track all passed -> truly done."""
+    from course.cli import _next
+    from course import grading
+
+    results = _track_results(
+        ("req", "Core", False, grading.PASSED),
+        ("i1", "Interview prep", True, grading.PASSED),
+        ("a1", "Agents in production", True, grading.PASSED),
+    )
+    assert _next(results) is None
+
+
+def test_status_end_line_names_optional_tracks_or_says_everything_is_complete(tmp_path, monkeypatch):
+    """cmd_status's end line (5.7): every untouched optional track is named, in course order
+    (P6: two tracks here, not just one); once they're all passed too, the line reverts to
+    today's '🎓 Every module is complete.'"""
+    import argparse
+    import contextlib
+    import io
+
+    from course import cli, grading
+
+    args = argparse.Namespace(work_root=str(tmp_path), course_root=None)
+    results = _track_results(
+        ("req", "Core", False, grading.PASSED),
+        ("i1", "Interview prep", True, grading.NOT_STARTED),
+        ("a1", "Agents in production", True, grading.NOT_STARTED),
+    )
+    monkeypatch.setattr(cli, "_grade_all", lambda roots: results)
+
+    def run_status():
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli.cmd_status(args)
+        return buf.getvalue()
+
+    out = run_status()
+    assert "Optional tracks:" in out
+    assert "uv run course start i1" in out and "uv run course start a1" in out
+    assert out.index("uv run course start i1") < out.index("uv run course start a1")  # course order
+    assert "🎓 Every module is complete." not in out
+
+    results[:] = _track_results(
+        ("req", "Core", False, grading.PASSED),
+        ("i1", "Interview prep", True, grading.PASSED),
+        ("a1", "Agents in production", True, grading.PASSED),
+    )
+    out = run_status()
+    assert "🎓 Every module is complete." in out
+
+
 def test_progress_counts_only_required_modules_and_stars_optional_ones():
     from course.progress import render_markdown, render_svg
 
@@ -352,6 +606,116 @@ def test_progress_counts_only_required_modules_and_stars_optional_ones():
     assert "Next up: **B**" in md               # the skipped optional one isn't 'next'
     assert "Sql *(optional)*" in md and "⭐" in md.split("Sql *(optional)*")[1].split("\n")[0]
     assert "1 / 2 modules" in render_svg(report)
+
+
+def test_render_svg_next_also_follows_a_started_optional_track():
+    """render_svg used to compute 'Next' from the required-only module list, so the card
+    could say 'Course complete' while PROGRESS.md (and `course status`) still pointed into a
+    started optional track."""
+    from course.progress import render_svg
+
+    report = {"course_version": "test", "modules": [
+        {"slug": "req", "title": "Req", "track": "Core", "status": "passed", "passed": True,
+         "optional_module": False},
+        {"slug": "i1", "title": "I1", "track": "Interview prep", "status": "quiz to finish",
+         "passed": False, "optional_module": True},
+    ]}
+    svg = render_svg(report)
+    assert "Course complete" not in svg
+    assert "Next: I1" in svg
+
+
+def test_render_svg_still_says_complete_with_an_unfinished_optional_module_in_a_required_track():
+    """The fix above must not make an *in-track* optional module (Core's own "sql"/"docker",
+    neither required nor part of an all-optional track) look like a 'Next'."""
+    from course.progress import render_svg
+
+    report = {"course_version": "test", "modules": [
+        {"slug": "a", "title": "A", "track": "Core", "status": "passed", "passed": True,
+         "optional_module": False},
+        {"slug": "sql", "title": "Sql", "track": "Core", "status": "not started",
+         "passed": False, "optional_module": True},
+    ]}
+    svg = render_svg(report)
+    assert "Course complete" in svg
+    assert "Next" not in svg
+
+
+def test_progress_next_up_mirrors_cli_next_for_optional_tracks():
+    """progress.next_module() must agree with cli._next() (5.7): once required modules are
+    done, 'Next up' follows into a started optional track instead of saying 'All done' while
+    `course status` still points somewhere. Byte-identical to the old rule for today's
+    curriculum, since no track is all-optional yet (test_progress_counts_... above pins that)."""
+    from course.progress import next_module
+
+    def mod(slug, track, status, optional=False):
+        passed = status == "passed"
+        return {"slug": slug, "title": slug.title(), "track": track, "status": status,
+                "passed": passed, "optional_module": optional}
+
+    modules = [
+        mod("req", "Core", "passed"),
+        mod("i1", "Interview prep", "passed", optional=True),
+        mod("i2", "Interview prep", "quiz to finish", optional=True),
+        mod("a1", "Agents in production", "not started", optional=True),
+    ]
+    assert next_module(modules)["slug"] == "i2"  # follows the started track, not "all done"
+
+
+def test_progress_next_up_is_none_once_every_track_is_complete():
+    from course.progress import next_module
+
+    def mod(slug, track, status, optional=False):
+        return {"slug": slug, "title": slug.title(), "track": track, "status": status,
+                "passed": status == "passed", "optional_module": optional}
+
+    modules = [
+        mod("req", "Core", "passed"),
+        mod("i1", "Interview prep", "passed", optional=True),
+    ]
+    assert next_module(modules) is None  # the untouched track is never "next" on its own
+
+
+def test_progress_next_module_agrees_with_cli_next_through_to_json():
+    """Parity through the real serialization boundary (ModuleResult.to_json()), not a
+    hand-built dict: the `track` key to_json() gained must actually carry _next()'s own
+    grouping, or progress.next_module() and cli._next() could silently disagree."""
+    from course import cli, grading
+
+    results = _track_results(
+        ("req", "Core", False, grading.PASSED),
+        ("i1", "Interview prep", True, grading.PASSED),
+        ("i2", "Interview prep", True, grading.QUIZ),
+        ("a1", "Agents in production", True, grading.NOT_STARTED),
+    )
+    reports = [r.to_json() for r in results]
+    assert all("track" in r for r in reports)
+
+    from course.progress import next_module
+
+    expected = cli._next(results)
+    got = next_module(reports)
+    assert (got["slug"] if got else None) == (expected.module.slug if expected else None) == "i2"
+
+
+def test_write_artifacts_never_publishes_exact_bank_quiz_area_counts(tmp_path):
+    """S4: progress.json is pushed to the learner's public `progress` branch. A bank quiz's
+    exact per-area counts (e.g. an area that draws just one) could narrow down which single
+    question was wrong, so `areas` must never reach it."""
+    from course.progress import write_artifacts
+
+    report = {"course_version": "test", "modules": [{
+        "slug": "a", "title": "A", "track": "", "status": "passed", "passed": True,
+        "optional_module": False,
+        "quiz": {"passed": True, "correct": 4, "total": 4, "required": 3, "areas": {"py": [1, 1]}},
+        "tests": {"passed": 0, "total": 0}, "optional": {"done": 0, "total": 0},
+    }]}
+    out = tmp_path / "out"
+    write_artifacts(report, out)
+
+    published = (out / "progress.json").read_text()
+    assert "areas" not in published and "py" not in published
+    assert '"correct": 4' in published  # everything else about the quiz still publishes
 
 
 def test_check_timeout_defaults_and_can_be_raised(tmp_path):
