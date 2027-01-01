@@ -22,6 +22,10 @@ packages = ["src/course"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A test's tmp_path is deleted as soon as it passes; only failures keep theirs. Many tests copy
+# the whole course into tmp_path (about 130 MB each), and pytest's default keeps every one until
+# the session ends, which filled the CI runner's disk ("No space left on device").
+tmp_path_retention_policy = "failed"
 
 [tool.uv]
 # Install every group by default but `retrieval` and `multimodal`: a plain `uv sync` removes
