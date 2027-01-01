@@ -1,8 +1,9 @@
 # Curriculum outline
 
 The course takes a beginner from no coding experience to building and deploying LLM
-applications, in 51 modules and 3 capstones. Learners are assumed to know basic terminal and
-Linux use; everything else is taught.
+applications, in 51 modules and 3 capstones. An optional Interview prep track, after the LLM
+capstone, then rehearses getting hired on the strength of it. Learners are assumed to know
+basic terminal and Linux use; everything else is taught.
 
 - **Audience:** beginners to juniors with no real experience.
 - **Path:** Start here → Git essentials → Python, with deeper Git modules placed once there is
@@ -139,9 +140,31 @@ built in tasks like any module.
 | Python: study tracker | 24 | **Study tracker:** a packaged `study` command, built in 9 tasks: set up the package → a validated `Session` model → save and log sessions to SQLite → totals, the week and the streak → the `report` and `streak` commands → your own tests, which must catch planted bugs → CI on every push → release 1.0.0 with a changelog, a lock file and an annotated `studytrack-v1.0.0` tag → *optionally, run it in a container with its data in a volume* | Built |
 | LLM: course assistant | 50 | **Course assistant:** one pipeline that combines the track, built in 11 tasks: assemble the assistant → structured answers with scoped citations → train a MiniLM router on the CPU (trained in the capstone, not reused from the fine-tuning module) → route every question, as a boost → escalate hard questions to a bounded tool loop → its search as an MCP server → a trace per answer → defend it against prompt injection → an eval suite and regression gate → the gate in CI → serve it with FastAPI and run it on a real model → *optionally, package it locally with Docker Compose (no cloud deploy), and measure whether the router beats the noise* | Built |
 
+## Track 4: Interview prep *(optional)*
+
+An optional track for a learner who's finished the LLM capstone and now has to get hired. Five
+modules and a capstone rehearse the rounds an AI-engineer interview loop actually runs (a
+screen, a knowledge round, coding, debugging, system design, then a full mock interview), built
+from reading real 2026 job postings and hiring pages, not a generic interview-prep book. Every
+module is optional: skipping the whole track costs nothing. `uv run course status`'s "Next"
+doesn't point into an optional track today -- start it yourself, with
+`uv run course start interview-loop`, whenever you're ready -- but that's a platform behaviour,
+not a rule about this track, and a pending change (#181) may alter it.
+
+| Module | What you learn | Project and its tasks | Status |
+| --- | --- | --- | --- |
+| How AI-engineer interviews work, and your portfolio | The rounds a loop runs, AI-allowed vs AI-banned rounds, reading a posting against your own work, the portfolio README, STAR stories and a project deep dive, the 60-second introduction, what this track can't do for you | **Your interview kit:** map a posting to your own evidence → a portfolio README, one section per capstone → two STAR stories and a deep dive → your 60-second introduction → run a recruiter screen on a real model → *questions you ask them* → *a second posting, and its gaps* | Built, unreleased |
+| The knowledge round | Planned | Planned | Planned |
+| The coding round | Planned | Planned | Planned |
+| The debugging round | Planned | Planned | Planned |
+| The system design round | Planned | Planned | Planned |
+| Capstone: mock interview loop | Planned | Planned | Planned |
+
 ## Build order and totals
 
-All 51 modules and the three capstones are built and released: 0–24 and the Git and Python
+All 51 modules and the three capstones are built and released (the optional Interview prep
+track's first module, interview-loop, is also Built, unreleased: written and tested, waiting
+to be merged): 0–24 and the Git and Python
 capstones by v0.11.3, the first five LLM modules (25–29) in v0.12.0, modules 30–34 (context
 engineering, embeddings, vector databases, RAG, evals 1) in v0.13.0, module 35 (retrieval
 tuning) in v0.14.0, modules 36–39 (evals 2, agents, MCP, agent frameworks) in v0.15.0, modules

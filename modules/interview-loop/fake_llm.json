@@ -1,0 +1,49 @@
+{
+ "description": "interview-loop's fake model: the shared interviewer's recruiter rules (tests/interviewer_base/fake_llm.json), copied unchanged. This module only ever runs interviewer.py in recruiter mode, so only those four rules are reused here; no new fake capability.",
+ "model": "course-model",
+ "rules": [
+  {
+   "name": "interviewer-recruiter-open",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Begin the screen"
+   },
+   "reply": {
+    "text": "Hi, thanks for making the time today. To start, could you give me your 60-second introduction: who you are and what you've built?"
+   }
+  },
+  {
+   "name": "interviewer-recruiter-question-1",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Next: ask question 1 of 2"
+   },
+   "reply": {
+    "text": "Thanks. Your portfolio says your LLM capstone has an eval gate. What number does it check, and why that one?"
+   }
+  },
+  {
+   "name": "interviewer-recruiter-question-2",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Next: ask question 2 of 2"
+   },
+   "reply": {
+    "text": "Great. On your Python capstone, what's one trade-off you made, and would you make it again?"
+   }
+  },
+  {
+   "name": "interviewer-recruiter-feedback",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Next: give your feedback"
+   },
+   "reply": {
+    "text": "Landed: you named a real number from your own eval.\nTighten: your introduction ran long; cut the tool list.\nPrepare: one story where something you built failed, and what you changed."
+   }
+  }
+ ],
+ "default": {
+  "text": "I'm the course's fake interviewer. I only know the recruiter screen in tests/interviewer_base/interviewer.py."
+ }
+}
