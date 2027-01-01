@@ -31,9 +31,9 @@ from course.testing import FriendlyFailure
 pytestmark = pytest.mark.xdist_group("heavy-models")
 
 SLUG = "llm-finetune"
-# The first test to need the short runs trains them (about 2 minutes on 2 threads; longer on a
-# slow runner), above CI's 300-second default.
-TRAINING_TIMEOUT = 900
+# The first test to need the short runs trains them when CI's cache of them is cold: about
+# 10 minutes on CI, and a busy runner has run tests 2.4x slower, above the workflow's per-test cap.
+TRAINING_TIMEOUT = 1800
 MODULE = ROOT / "modules" / SLUG
 LESSON = (MODULE / "lesson.md").read_text()
 STARTER_NOTEBOOK = json.loads((MODULE / "starter/qlora.ipynb").read_text())
