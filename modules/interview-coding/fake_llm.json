@@ -1,0 +1,16 @@
+{
+  "description": "interview-coding Task 6: 3 streamed replies for live.py's QUESTIONS, one with a tool call, and the first question rate-limited once before it succeeds, so retry() gets a real workout.",
+  "model": "course-model",
+  "rules": [
+    {"name": "backoff-vs-fixed", "when": {"last_user_regex": "(?i)exponential backoff"},
+     "replies": [
+       {"error": {"status": 429, "message": "Rate limit reached for requests.", "retry_after": 0.1}},
+       {"text": "Exponential backoff waits longer after each failure (with jitter, so many clients don't retry in lockstep); a fixed delay always waits the same amount, which can hammer a server that's still struggling."}
+     ]},
+    {"name": "lisbon-time", "when": {"last_user_regex": "(?i)get_time tool", "has_tools": true},
+     "reply": {"tool_calls": [{"name": "get_time", "arguments": {"city": "Lisbon"}}]}},
+    {"name": "token-bucket-burst", "when": {"last_user_regex": "(?i)token bucket"},
+     "reply": {"text": "A token bucket lets you spend tokens you'd already saved up, so a quiet minute buys a short burst; a plain per-second cap resets to zero every second and never lets you spend ahead."}}
+  ],
+  "default": {"text": "I'm the course's fake model."}
+}
