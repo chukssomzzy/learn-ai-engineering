@@ -398,3 +398,11 @@ needs_models = ["embedder", "second-embedder"]
 check_timeout = 600
 live = "uv run python work/llm-capstone/live.py"
 live_needs = ["LLM_EMBED_MODEL"]
+
+[[module]]
+slug = "agents-durable"
+title = "Durable agents and human approval"
+track = "Agents in production"
+requires = ["llm-capstone"]
+optional = true
+live = "uv run python work/agents-durable/live.py"
