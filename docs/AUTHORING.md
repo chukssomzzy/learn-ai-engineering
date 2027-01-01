@@ -175,7 +175,7 @@ def test_greet():
 ### Platform tests in CI
 
 `.github/workflows/platform.yml` runs the platform's own tests (`tests/`) in
-four shards per Python version, each its own job, with one pytest worker per
+twelve shards per Python version, each its own job, with one pytest worker per
 vCPU (`-n logical`; `-n auto` counts physical cores and starts only half as
 many). [pytest-split](https://jerry-git.github.io/pytest-split/)
 picks the shards so they take about the same time, using each test's time in
@@ -189,13 +189,15 @@ that pull request's older run; runs on `main` are never cancelled.
 Which Python versions run depends on why the workflow runs. Learners are on
 3.12 (`.python-version`, the devcontainer, `check.yml`), so:
 
-- a **pull request** runs only 3.12 (4 jobs). If it changes only one module's
+- a **pull request** runs only 3.12 (13 jobs). If it changes only one module's
   files (`modules/<slug>/`, `tests/test_module_<slug_>.py`,
   `tests/solutions/<slug_>.py`), it runs just that module's test file and the
-  platform tests that aren't module tests, in one job of a few minutes. The
-  rules are in `.github/scripts/test_scope.py`; anything shared runs
-  everything;
-- a **push to `main`** runs 3.12 and 3.13 (8 jobs);
+  platform tests that aren't module tests, in one job of a few minutes. Adding
+  or editing a module's own `curriculum.toml` entry counts as that module's
+  change, and a change to `docs/*.md` adds only the module tests that read that
+  file. The rules are in `.github/scripts/test_scope.py`; anything else shared
+  runs everything;
+- a **push to `main`** runs 3.12 and 3.13 (26 jobs);
 - a **weekly run** on `main` (Mondays, 06:00 UTC) runs both too, so a newer
   Python's changes show up before the course moves to it (3.13 already
   changed the reason phrase for HTTP 422);
