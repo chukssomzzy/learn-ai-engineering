@@ -398,3 +398,13 @@ needs_models = ["embedder", "second-embedder"]
 check_timeout = 600
 live = "uv run python work/llm-capstone/live.py"
 live_needs = ["LLM_EMBED_MODEL"]
+
+[[module]]
+slug = "agents-capstone"
+title = "Capstone: support agent"
+track = "Agents in production"
+requires = ["agents-operations"]
+optional = true
+needs_models = ["embedder"]
+check_timeout = 600
+live = "uv run python work/agents-capstone/live.py"
