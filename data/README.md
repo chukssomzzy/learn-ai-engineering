@@ -159,3 +159,81 @@ saying in the lessons: error analysis (module 43) finds exactly these.
 from it, and module 43's GPU check (`course.testing.expect_gpu_run`) compares a learner's
 scored ids with its `held_out` split. If it must ever change, change it in one pull request
 with every lesson, check and recorded number of modules 41 to 43.
+
+## `interview/`: the interview track's shared data
+
+Three files that the optional Interview prep track's modules and the course interviewer
+(`tests/interviewer_base/interviewer.py`, see `docs/AUTHORING.md`, "Interview modules") read.
+Checked by `tests/test_interview_data.py`. All of it was written for this course from its own
+lessons (2026-12-29), not adapted from interview-prep sites or books.
+
+### `interview/open-questions.jsonl`
+
+60 open questions for a technical screen, one JSON object per line. They are **rubrics for
+spoken or typed answers, not answer keys**: a model scores an answer 1-4 against `key_points`.
+
+```json
+{"id": "rag-06", "area": "rag", "prompt": "Your HR-policy assistant answers questions like ...", "key_points": ["Search always returns k chunks, ...", "..."], "follow_ups": ["Why not copy a threshold from a blog post ...?", "..."], "see": ["llm-rag/lesson.md#when-retrieval-is-weak"]}
+```
+
+| Field | Value |
+|---|---|
+| `id` | `<area>-NN`, numbered within the area |
+| `area` | one of the `interview-knowledge` bank's areas: `llm`, `rag`, `evals`, `agents`, `prod`, `safety`, `tune`, `py`, `git` |
+| `prompt` | what the interviewer asks: a scenario with numbers or constraints, never a definition |
+| `key_points` | 3-5 claims a strong answer covers (mechanism, trade-off, evidence), each supported by a cited lesson |
+| `follow_ups` | 2 probing follow-up questions |
+| `see` | 1-3 lesson sections it's answerable from, as `<slug>/lesson.md#<anchor>` |
+
+| Area | `llm` | `rag` | `evals` | `agents` | `prod` | `safety` | `tune` | `py` | `git` | All |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Questions | 10 | 10 | 10 | 9 | 10 | 4 | 3 | 2 | 2 | **60** |
+
+The proportions follow the bank's (a quarter of its 240), which follow how often each topic
+appears in 2026 AI-engineer job postings. Numbers in prompts are made up for the scenario; no
+vendor prices or model versions.
+
+### `interview/design-prompts.jsonl`
+
+8 system-design prompts, one JSON object per line, each a deliberately vague customer brief.
+
+| Field | Value |
+|---|---|
+| `id`, `title` | `dp-01` to `dp-08`, and a short name |
+| `prompt` | the brief, in the customer's words |
+| `constraints` | 3-6 hard requirements the design must meet |
+| `numbers` | the inputs to estimate from, as positive numbers named with their unit (`users`, `requests_per_user_per_day`, `peak_to_average`, `p95_latency_slo_s`, `system_prompt_tokens`, `chunks_per_request`, `tokens_per_chunk`, `output_tokens`, `corpus_chunks`, `embedding_dimensions`, `price_input_per_million_usd`, `price_output_per_million_usd`, `days_per_month`, `monthly_budget_usd`, ...). Prices are **made up for the exercise** ($0.35 in and $2.80 out per million tokens), not any vendor's. Every prompt with a budget says `days_per_month: 30`: a month is 30 days of the daily traffic, weekends included |
+| `must_address` | which estimates the numbers feed: `tokens_per_request`, `daily_cost`, `peak_concurrency`, `index_bytes`, `tokens_per_second_needed` |
+| `follow_ups` | 2 questions an interviewer would push on |
+| `see` | 1-3 lesson sections the design draws on |
+
+Several are built to strain, so the design has to choose what to cut. At 30 days a month, as
+given: dp-01 costs about $728 a month against a $400 budget, dp-02 about $204 against $150,
+dp-03 about $1,922 against $1,200, and dp-08 about $737 against $500; dp-06 fits its budget
+(about $652 against $1,500), but its index is 1.2 million × 768 dimensions × 4 bytes, about
+3.7 GB. `test_the_prompts_built_to_strain_run_over_their_budget` recomputes these.
+
+Two prompts have numbers that need a definition:
+
+- **dp-03**, an agent: each step resends everything the earlier steps gathered, so step *k*
+  sends `system_prompt_tokens` plus *k* × `context_tokens_added_per_step`. A 5-step claim sends
+  5 × 800 + 3,000 × (1 + 2 + 3 + 4 + 5) = 49,000 tokens in and 5 × 300 = 1,500 out, about
+  $0.0214; a 15-step claim sends 15 × 800 + 3,000 × 120 = 372,000 in and 4,500 out, about
+  $0.143, almost seven times as much.
+- **dp-07**, self-hosted: `output_tokens_per_second_at_knee` is the GPU's generation speed with
+  `requests_at_knee` running, and `prefill_tokens_per_second` how fast it reads prompts. So
+  `tokens_per_second_needed` there is two figures at peak: 60,000 / 86,400 × 4 ≈ 2.78 tickets a
+  second, × 650 prompt tokens ≈ 1,806 to read (against 20,000) and × 20 ≈ 56 to generate
+  (against 1,500). One GPU keeps up.
+
+**Before a lesson uses them:** prod-08, prod-09 and dp-07 rest on the optional
+`llm-model-serving` module, and py-02 partly on `python-sql`; a module that draws them should
+point there, or a learner who skipped those meets them cold.
+
+### `interview/rubrics.json`
+
+The 1-4 scales the interviewer scores against, under `rubrics`: `answer` (open questions: the
+four moves answer, mechanism, trade-off, evidence), `recruiter`, `design` (the eleven sections
+of interview-design's `design.md`, in order, each with what it `looks_for`, plus three
+`fallback_follow_ups`), `deep_dive` and `behavioural` (STAR). Each has `use` (who scores with
+it) and `scale` (`"1"` to `"4"`).

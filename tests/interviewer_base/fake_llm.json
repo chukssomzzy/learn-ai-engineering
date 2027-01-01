@@ -1,0 +1,354 @@
+{
+ "description": "The course interviewer's fake-model fragment (tests/interviewer_base/fake_llm.json), for the interview track's modules. A module's fake_llm.json starts from a copy of these keys and rules and adds its own. Rules match the interviewer's role by a phrase in its system prompt, and the kind of answer by what the candidate wrote: an answer containing \"I don't know\" scores 1 (weak), one containing \"it depends\" gets a reply that isn't JSON (malformed: the interviewer asks once more, and the retry gets valid JSON), and any other answer scores 4 (strong); a follow-up answer scores 3 unless it's weak or malformed. The recruiter's turns are told apart by the step the interviewer is asked for next.",
+ "model": "course-model",
+ "rules": [
+  {
+   "name": "interviewer-recruiter-open",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Begin the screen"
+   },
+   "reply": {
+    "text": "Hi, thanks for making the time today. To start, could you give me your 60-second introduction: who you are and what you've built?"
+   }
+  },
+  {
+   "name": "interviewer-recruiter-question-1",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Next: ask question 1 of 2"
+   },
+   "reply": {
+    "text": "Thanks. Your portfolio says your LLM capstone has an eval gate. What number does it check, and why that one?"
+   }
+  },
+  {
+   "name": "interviewer-recruiter-question-2",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Next: ask question 2 of 2"
+   },
+   "reply": {
+    "text": "Great. On your Python capstone, what's one trade-off you made, and would you make it again?"
+   }
+  },
+  {
+   "name": "interviewer-recruiter-feedback",
+   "when": {
+    "system": "recruiter running a",
+    "last_user": "Next: give your feedback"
+   },
+   "reply": {
+    "text": "Landed: you named a real number from your own eval.\nTighten: your introduction ran long; cut the tool list.\nPrepare: one story where something you built failed, and what you changed."
+   }
+  },
+  {
+   "name": "interviewer-score-retry",
+   "when": {
+    "system": "scoring one answer",
+    "last_user": "wasn't valid JSON"
+   },
+   "reply": {
+    "json": {
+     "score": 3,
+     "missing": [
+      "How you would measure it"
+     ],
+     "follow_up": "How would you check that on real traffic?"
+    }
+   }
+  },
+  {
+   "name": "interviewer-score-follow-up-malformed",
+   "when": {
+    "system": "scoring one answer",
+    "last_user_regex": "(?is)<follow_up_answer>.*it depends.*</follow_up_answer>"
+   },
+   "reply": {
+    "text": "Score: 2 out of 4. It depends is a start, but say on what."
+   }
+  },
+  {
+   "name": "interviewer-score-follow-up-weak",
+   "when": {
+    "system": "scoring one answer",
+    "last_user_regex": "(?is)<follow_up_answer>.*i don't know.*</follow_up_answer>"
+   },
+   "reply": {
+    "json": {
+     "score": 1,
+     "missing": [
+      "An answer to the follow-up"
+     ],
+     "follow_up": ""
+    }
+   }
+  },
+  {
+   "name": "interviewer-score-follow-up",
+   "when": {
+    "system": "scoring one answer",
+    "last_user": "<follow_up_answer>"
+   },
+   "reply": {
+    "json": {
+     "score": 3,
+     "missing": [
+      "A number to back it up"
+     ],
+     "follow_up": ""
+    }
+   }
+  },
+  {
+   "name": "interviewer-score-malformed",
+   "when": {
+    "system": "scoring one answer",
+    "last_user_regex": "(?is)<answer>.*it depends.*</answer>"
+   },
+   "reply": {
+    "text": "Score: 3 out of 4. Good answer, but you missed how you'd measure it."
+   }
+  },
+  {
+   "name": "interviewer-score-weak",
+   "when": {
+    "system": "scoring one answer",
+    "last_user_regex": "(?is)<answer>.*i don't know.*</answer>"
+   },
+   "reply": {
+    "json": {
+     "score": 1,
+     "missing": [
+      "The mechanism",
+      "The trade-off",
+      "How you would measure it"
+     ],
+     "follow_up": "Let's take it step by step: what is the first thing you would check?"
+    }
+   }
+  },
+  {
+   "name": "interviewer-score-strong",
+   "when": {
+    "system": "scoring one answer"
+   },
+   "reply": {
+    "json": {
+     "score": 4,
+     "missing": [],
+     "follow_up": "What would change if the traffic grew ten times?"
+    }
+   }
+  },
+  {
+   "name": "interviewer-review-retry",
+   "when": {
+    "system": "reviewing a system design document",
+    "last_user": "wasn't valid JSON",
+    "any_message": "Review this design document"
+   },
+   "reply": {
+    "json": {
+     "sections": [
+      {
+       "section": "Requirements",
+       "score": 3,
+       "comment": "Clear users and a numeric latency target; out-of-scope list is missing."
+      },
+      {
+       "section": "Estimates",
+       "score": 4,
+       "comment": "Tokens per request add up; peak concurrency uses Little's law correctly."
+      },
+      {
+       "section": "Architecture",
+       "score": 3,
+       "comment": "The request path is clear, but it's not said where conversation state lives."
+      },
+      {
+       "section": "Data and retrieval",
+       "score": 3,
+       "comment": "Hybrid search is justified; freshness after a page edit isn't covered."
+      },
+      {
+       "section": "Models",
+       "score": 2,
+       "comment": "One model for everything: a smaller model could route or classify."
+      },
+      {
+       "section": "Evals",
+       "score": 3,
+       "comment": "Names recall@5 and a 60-question set, but no held-out set."
+      },
+      {
+       "section": "Failure modes",
+       "score": 3,
+       "comment": "Five failures with detection; silent quality drops aren't among them."
+      },
+      {
+       "section": "Cost",
+       "score": 4,
+       "comment": "Cost per 1,000 requests follows from the estimates."
+      },
+      {
+       "section": "Security",
+       "score": 2,
+       "comment": "Covers direct injection, not injection through retrieved pages."
+      },
+      {
+       "section": "Rollout",
+       "score": 2,
+       "comment": "A staged release, but no way back is described."
+      },
+      {
+       "section": "What I'd cut",
+       "score": 1,
+       "comment": "Missing."
+      }
+     ],
+     "follow_ups": [
+      "Your retrieved pages could carry instructions. What stops an injected page from steering the answer?",
+      "How would you roll back a bad prompt change within five minutes of noticing it?",
+      "Which number in your estimates are you least sure of, and how would you measure it?"
+     ]
+    }
+   }
+  },
+  {
+   "name": "interviewer-review-answers-retry",
+   "when": {
+    "system": "reviewing a system design document",
+    "last_user": "wasn't valid JSON",
+    "any_message": "Score the candidate's answers"
+   },
+   "reply": {
+    "json": {
+     "answers": [
+      {
+       "question": "Your retrieved pages could carry instructions. What stops an injected page from steering the answer?",
+       "score": 3,
+       "comment": "Names spotlighting and scoped tools; no measurement of attack success."
+      },
+      {
+       "question": "How would you roll back a bad prompt change within five minutes of noticing it?",
+       "score": 2,
+       "comment": "A redeploy is not a five-minute rollback; a config flag would be."
+      },
+      {
+       "question": "Which number in your estimates are you least sure of, and how would you measure it?",
+       "score": 4,
+       "comment": "Picks tokens per request and proposes measuring it from traces."
+      }
+     ],
+     "summary": "Solid estimates and a clear request path. Security and rollout need the most work before the next round."
+    }
+   }
+  },
+  {
+   "name": "interviewer-review",
+   "when": {
+    "system": "reviewing a system design document",
+    "last_user": "Review this design document"
+   },
+   "reply": {
+    "json": {
+     "sections": [
+      {
+       "section": "Requirements",
+       "score": 3,
+       "comment": "Clear users and a numeric latency target; out-of-scope list is missing."
+      },
+      {
+       "section": "Estimates",
+       "score": 4,
+       "comment": "Tokens per request add up; peak concurrency uses Little's law correctly."
+      },
+      {
+       "section": "Architecture",
+       "score": 3,
+       "comment": "The request path is clear, but it's not said where conversation state lives."
+      },
+      {
+       "section": "Data and retrieval",
+       "score": 3,
+       "comment": "Hybrid search is justified; freshness after a page edit isn't covered."
+      },
+      {
+       "section": "Models",
+       "score": 2,
+       "comment": "One model for everything: a smaller model could route or classify."
+      },
+      {
+       "section": "Evals",
+       "score": 3,
+       "comment": "Names recall@5 and a 60-question set, but no held-out set."
+      },
+      {
+       "section": "Failure modes",
+       "score": 3,
+       "comment": "Five failures with detection; silent quality drops aren't among them."
+      },
+      {
+       "section": "Cost",
+       "score": 4,
+       "comment": "Cost per 1,000 requests follows from the estimates."
+      },
+      {
+       "section": "Security",
+       "score": 2,
+       "comment": "Covers direct injection, not injection through retrieved pages."
+      },
+      {
+       "section": "Rollout",
+       "score": 2,
+       "comment": "A staged release, but no way back is described."
+      },
+      {
+       "section": "What I'd cut",
+       "score": 1,
+       "comment": "Missing."
+      }
+     ],
+     "follow_ups": [
+      "Your retrieved pages could carry instructions. What stops an injected page from steering the answer?",
+      "How would you roll back a bad prompt change within five minutes of noticing it?",
+      "Which number in your estimates are you least sure of, and how would you measure it?"
+     ]
+    }
+   }
+  },
+  {
+   "name": "interviewer-review-answers",
+   "when": {
+    "system": "reviewing a system design document",
+    "last_user": "Score the candidate's answers"
+   },
+   "reply": {
+    "json": {
+     "answers": [
+      {
+       "question": "Your retrieved pages could carry instructions. What stops an injected page from steering the answer?",
+       "score": 3,
+       "comment": "Names spotlighting and scoped tools; no measurement of attack success."
+      },
+      {
+       "question": "How would you roll back a bad prompt change within five minutes of noticing it?",
+       "score": 2,
+       "comment": "A redeploy is not a five-minute rollback; a config flag would be."
+      },
+      {
+       "question": "Which number in your estimates are you least sure of, and how would you measure it?",
+       "score": 4,
+       "comment": "Picks tokens per request and proposes measuring it from traces."
+      }
+     ],
+     "summary": "Solid estimates and a clear request path. Security and rollout need the most work before the next round."
+    }
+   }
+  }
+ ],
+ "default": {
+  "text": "I'm the course's fake interviewer. I only know the interviews in tests/interviewer_base/interviewer.py."
+ }
+}
