@@ -1,0 +1,98 @@
+# Answers are stored as salted hashes. Authors: compute one with `uv run course hash <module> <qid> <answer>`.
+questions:
+- id: q1
+  type: choice
+  prompt: "Every run has a budget of 20,000 tokens, checked in agent_step() before each model call. Why can a run still end having used more than 20,000 tokens?"
+  options:
+    a: "Tokens are added up only when the run ends, so the check always sees the previous run's total, not this one's"
+    b: "cost() rounds each call's price down to whole cents, so the dollar limit lags behind the token limit"
+    c: "The check sees only the calls already made; the call it lets through can use more than the room left, and its size isn't known until the reply comes"
+    d: "The wrap-up step makes one more model call to write its report, and that call isn't counted against the budget"
+  see: lesson.md#a-budget-per-run
+  salt: 1d3e8a32
+  answers:
+  - 620cf8597c0a0b6708f28efe03e7bc41d5e4f5a4a7039bf8d83e0a72445d1153
+- id: q2
+  type: choice
+  prompt: "A run uses a model that isn't in PRICES, with the budget {\"tokens\": None, \"usd\": 0.01, \"seconds\": None}. What happens?"
+  options:
+    a: "Its cost is unknown (None), so the dollar limit can't judge it and nothing stops the run; a token limit would have"
+    b: "cost() raises a KeyError for the missing model, so the run crashes at its first model call"
+    c: "cost() counts the unknown model as free, so the dollar budget is never reached and the step limit takes over"
+    d: "over_budget() treats an unknown cost as over budget, so the run wraps up before its first model call"
+  see: lesson.md#a-budget-per-run
+  salt: 22d30b0f
+  answers:
+  - bfa801b147cf87f8cb844409e2f8f56bd9f2220c03d47684e8688332fc176a10
+- id: q3
+  type: choice
+  prompt: "What is similarity({\"query\": \"refund damaged kettle\"}, {\"query\": \"damaged kettle refund policy\"}), the Jaccard similarity of their words?"
+  options:
+    a: "0.5"
+    b: "0.6"
+    c: "1.0"
+    d: "0.75"
+  see: lesson.md#near-duplicates
+  salt: b7440502
+  answers:
+  - 2ec760f777d5fb734bef70a001881fb24c262f667236cde5d05a2e2cfb30e9c0
+- id: q4
+  type: choice
+  prompt: "Why does a check insist that T-112, a six-step ticket, never trips no_progress()?"
+  options:
+    a: "T-112 is worked by the team, not the agent, and the team's runs are never checked for loops"
+    b: "A detector that stops honest work costs as much as one that misses loops: its thresholds are tuned on both kinds of run, like a classifier's"
+    c: "stale() may only look at the last four steps of a run, and T-112 has six, so it could never be stale"
+    d: "T-112 ends with an escalation, and an escalation clears what found() has seen, so the count starts again"
+  see: lesson.md#choosing-the-numbers
+  salt: 44b39e22
+  answers:
+  - 458c315cc0d9cdfdf7bf45cde8e7442d4fa001ebe4c7d9e79abf5035c2d1cd63
+- id: q5
+  type: choice
+  prompt: "Why is the team's root span invoke_workflow support-team, not invoke_agent support-team?"
+  options:
+    a: "invoke_agent is only for agents called over the network, and the team runs in your own process"
+    b: "The conventions forbid an invoke_agent span inside another one, so the workers would have nowhere to go"
+    c: "The team's graph, your code, picks who works next; invoke_agent is for when a model drives the control flow through tool calls"
+    d: "gen_ai.agent.name may appear only once per trace, and each worker already uses it for its own span"
+  see: lesson.md#a-teams-tree
+  salt: 20ce0615
+  answers:
+  - 62bc83cf8dd2e8b8a3044c75b478d4e2962416bce0dcb6ad1af2bb05ab87e0c1
+- id: q6
+  type: choice
+  prompt: "You name each run's root span after its ticket: invoke_agent T-101, invoke_agent T-102, and so on. What's wrong with that?"
+  options:
+    a: "A span's name may not contain a hyphen, so the exporter drops those spans without a word"
+    b: "The name must be the model's, as a chat span's is, or tracing tools can't price the run"
+    c: "Nothing: a name unique to each run makes every run easier to find, which is what the conventions ask for"
+    d: "The agent's name should be low-cardinality and stay the same; the ticket's id goes in an attribute like desk.ticket_id, so every run of the agent groups together"
+  see: lesson.md#agent-span-trees
+  salt: 0a058f35
+  answers:
+  - ee30c1798f02980540303d83a9015381129165bc3da7da1e739d4d7e2169925e
+- id: q7
+  type: choice
+  prompt: "loop_rate is above its threshold at every evaluation from 09:27 to 09:37 (eleven of them), and below it at 09:38. evaluate() runs once a minute. How many alerts about loop_rate reach the webhook?"
+  options:
+    a: "Two: firing at 09:27, and resolved at 09:38"
+    b: "Eleven: one each minute while the rule is firing"
+    c: "One: firing at 09:27; the end of a problem isn't worth an alert"
+    d: "Twelve: one each minute while the rule is firing, then one when it resolves"
+  see: lesson.md#alert-rules-and-their-noise
+  salt: 389fa047
+  answers:
+  - 163f565a0e101b5acecbf0c0eb2264e8c1c89e912556a4a6a4d108af037992c4
+- id: q8
+  type: choice
+  prompt: "A run waits at the approval before a refund. Meanwhile an operator pauses issue_refund, and then the approval says yes. Which design stops that refund?"
+  options:
+    a: "Reading the controls table once when the run starts, and keeping the answer in the Leash for the whole run"
+    b: "Reading the controls table in run_calls(), for each call, just before it runs"
+    c: "Setting an environment variable, PAUSED_TOOLS, in the operator's terminal"
+    d: "Checking paused(db, \"*\") in agent_step(), before each model call, and nowhere else"
+  see: lesson.md#kill-switches-and-circuit-breakers
+  salt: 36aca274
+  answers:
+  - 8b909abd5de532fba8ed2dca0ea485f16d2092ffea805b161963516683a3c9e8
